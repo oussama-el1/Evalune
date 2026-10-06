@@ -1,0 +1,671 @@
+{
+  "generatedFrom": "src/screenManifest.tsx",
+  "owners": {
+    "Member 1": [
+      {
+        "id": "PublicWelcome",
+        "title": "Public Welcome",
+        "route": "/",
+        "feature": "Application",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignIn",
+        "title": "Auth Sign In",
+        "route": "/sign-in",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignInInvalid",
+        "title": "Auth Sign In Invalid",
+        "route": "/sign-in/invalid",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignInLocked",
+        "title": "Auth Sign In Locked",
+        "route": "/sign-in/locked",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignInNetwork",
+        "title": "Auth Sign In Network",
+        "route": "/sign-in/network",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignUp",
+        "title": "Auth Sign Up",
+        "route": "/sign-up",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignUpSuccess",
+        "title": "Auth Sign Up Success",
+        "route": "/sign-up/success",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthOAuthCallback",
+        "title": "Auth OAuth Callback",
+        "route": "/oauth/:provider/:state",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthForgotPassword",
+        "title": "Auth Forgot Password",
+        "route": "/forgot-password",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthResetPassword",
+        "title": "Auth Reset Password",
+        "route": "/reset-password",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthVerifyEmail",
+        "title": "Auth Verify Email",
+        "route": "/verify-email",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSignedOut",
+        "title": "Auth Signed Out",
+        "route": "/signed-out",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AuthSessionExpired",
+        "title": "Auth Session Expired",
+        "route": "/session-expired",
+        "feature": "Authentication",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "PublicJoinByLink",
+        "title": "Public Join By Link",
+        "route": "/exam/:code",
+        "feature": "Invitations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "PublicJoinByLinkState",
+        "title": "Public Join By Link State",
+        "route": "/exam/:code/:state",
+        "feature": "Invitations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "LegalPrivacyPolicy",
+        "title": "Legal Privacy Policy",
+        "route": "/privacy",
+        "feature": "Legal",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "LegalTermsOfService",
+        "title": "Legal Terms Of Service",
+        "route": "/terms",
+        "feature": "Legal",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SystemStatus",
+        "title": "System Status",
+        "route": "/status",
+        "feature": "System states",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SystemForbidden",
+        "title": "System Forbidden",
+        "route": "/403",
+        "feature": "System states",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SystemNotFound",
+        "title": "System Not Found",
+        "route": "/404",
+        "feature": "System states",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SystemError",
+        "title": "System Error",
+        "route": "/500",
+        "feature": "System states",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SystemMaintenance",
+        "title": "System Maintenance",
+        "route": "/maintenance",
+        "feature": "System states",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedProfile",
+        "title": "Profile",
+        "route": "/profile",
+        "feature": "Shared account",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedContacts",
+        "title": "Contacts",
+        "route": "/contacts",
+        "feature": "Shared account",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedContactsEmpty",
+        "title": "Contacts Empty",
+        "route": "/contacts/empty",
+        "feature": "Shared account",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedNotifications",
+        "title": "Notifications",
+        "route": "/notifications",
+        "feature": "Notifications",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedFileManager",
+        "title": "File Manager",
+        "route": "/files",
+        "feature": "Shared account",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "SharedHelpPage",
+        "title": "Help Page",
+        "route": "/help",
+        "feature": "Shared account",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherOrganizationSettings",
+        "title": "Teacher Organization Settings",
+        "route": "/teacher/organization",
+        "feature": "Organizations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherOrganizationMembers",
+        "title": "Teacher Organization Members",
+        "route": "/teacher/organization/members",
+        "feature": "Organizations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherInvitationsIndex",
+        "title": "Teacher Invitations Index",
+        "route": "/teacher/invitations",
+        "feature": "Invitations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamInvitations",
+        "title": "Teacher Exam Invitations",
+        "route": "/teacher/exams/:id/invitations",
+        "feature": "Invitations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamInvitationsEmpty",
+        "title": "Teacher Exam Invitations Empty",
+        "route": "/teacher/exams/:id/invitations/empty",
+        "feature": "Invitations",
+        "readyForDevelopment": true
+      }
+    ],
+    "Member 2": [
+      {
+        "id": "TeacherDashboard",
+        "title": "Teacher Dashboard",
+        "route": "/teacher",
+        "feature": "Dashboard",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherDashboardEmpty",
+        "title": "Teacher Dashboard Empty",
+        "route": "/teacher/state/empty",
+        "feature": "Dashboard",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherOnboarding",
+        "title": "Teacher Onboarding",
+        "route": "/teacher/onboarding",
+        "feature": "Application",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamsIndex",
+        "title": "Teacher Exams Index",
+        "route": "/teacher/exams",
+        "feature": "Examinations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherQuestionBank",
+        "title": "Teacher Question Bank",
+        "route": "/teacher/questions",
+        "feature": "Exam builder",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherLiveSessions",
+        "title": "Teacher Live Sessions",
+        "route": "/teacher/live",
+        "feature": "Live exam",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamWizard",
+        "title": "Teacher Exam Wizard",
+        "route": "/teacher/exams/new",
+        "feature": "Exam builder",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamWizardStep",
+        "title": "Teacher Exam Wizard Step",
+        "route": "/teacher/exams/new/:step",
+        "feature": "Exam builder",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamOverview",
+        "title": "Teacher Exam Overview",
+        "route": "/teacher/exams/:id",
+        "feature": "Examinations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherLiveMonitor",
+        "title": "Teacher Live Monitor",
+        "route": "/teacher/exams/:id/monitor",
+        "feature": "Live exam",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherLiveMonitorEmpty",
+        "title": "Teacher Live Monitor Empty",
+        "route": "/teacher/exams/:id/monitor/empty",
+        "feature": "Live exam",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherLiveMonitorConnectionLost",
+        "title": "Teacher Live Monitor Connection Lost",
+        "route": "/teacher/exams/:id/monitor/connection-lost",
+        "feature": "Live exam",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherProjectorRoomCode",
+        "title": "Teacher Projector Room Code",
+        "route": "/teacher/exams/:id/projector",
+        "feature": "Live exam",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentDashboard",
+        "title": "Student Dashboard",
+        "route": "/student",
+        "feature": "Dashboard",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentDashboardEmpty",
+        "title": "Student Dashboard Empty",
+        "route": "/student/state/empty",
+        "feature": "Dashboard",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentInProgress",
+        "title": "Student In Progress",
+        "route": "/student/in-progress",
+        "feature": "Application",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentNotifications",
+        "title": "Student Notifications",
+        "route": "/student/notifications",
+        "feature": "Notifications",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentExamDetails",
+        "title": "Student Exam Details",
+        "route": "/student/exams/:id",
+        "feature": "Student exams",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentExamCancelled",
+        "title": "Student Exam Cancelled",
+        "route": "/student/exams/:id/cancelled",
+        "feature": "Student exams",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentWaitingRoom",
+        "title": "Student Waiting Room",
+        "route": "/student/exams/:id/waiting",
+        "feature": "Exam session",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentSecureExam",
+        "title": "Student Secure Exam",
+        "route": "/student/exam/:id/session/:state",
+        "feature": "Exam session",
+        "readyForDevelopment": true
+      }
+    ],
+    "Member 3": [
+      {
+        "id": "TeacherExamsIndexEmptyResults",
+        "title": "Teacher Exams Index Empty Results",
+        "route": "/teacher/exams/state/empty-results",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherGradingIndex",
+        "title": "Teacher Grading Index",
+        "route": "/teacher/grading",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherResultsIndex",
+        "title": "Teacher Results Index",
+        "route": "/teacher/results",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherAnalyticsIndex",
+        "title": "Teacher Analytics Index",
+        "route": "/teacher/analytics",
+        "feature": "Analytics & exports",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherImportPreviewHasErrors",
+        "title": "Teacher Import Preview Has Errors",
+        "route": "/teacher/exams/new/preview/has-errors",
+        "feature": "Question import",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherImportUploadQueued",
+        "title": "Teacher Import Upload Queued",
+        "route": "/teacher/exams/new/upload/queued",
+        "feature": "Question import",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherGradingOverview",
+        "title": "Teacher Grading Overview",
+        "route": "/teacher/exams/:id/grading",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherQcmSummary",
+        "title": "Teacher QCM Summary",
+        "route": "/teacher/exams/:id/grading/qcm",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherShortAnswerReview",
+        "title": "Teacher Short Answer Review",
+        "route": "/teacher/exams/:id/grading/short",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherShortAnswerReviewAiDown",
+        "title": "Teacher Short Answer Review Ai Down",
+        "route": "/teacher/exams/:id/grading/short/ai-down",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherSimilarAnswers",
+        "title": "Teacher Similar Answers",
+        "route": "/teacher/exams/:id/grading/similar",
+        "feature": "Grading",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherResultsPublication",
+        "title": "Teacher Results Publication",
+        "route": "/teacher/exams/:id/results",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherResultsPublicationBlocked",
+        "title": "Teacher Results Publication Blocked",
+        "route": "/teacher/exams/:id/results/blocked",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherExamAnalytics",
+        "title": "Teacher Exam Analytics",
+        "route": "/teacher/exams/:id/analytics",
+        "feature": "Analytics & exports",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentResultsList",
+        "title": "Student Results List",
+        "route": "/student/results",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentResultPending",
+        "title": "Student Result Pending",
+        "route": "/student/results/:id/pending",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentResultNotPublished",
+        "title": "Student Result Not Published",
+        "route": "/student/results/:id/not-published",
+        "feature": "Results",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentResultDetail",
+        "title": "Student Result Detail",
+        "route": "/student/results/:id",
+        "feature": "Results",
+        "readyForDevelopment": true
+      }
+    ],
+    "Member 4": [
+      {
+        "id": "AdminDashboard",
+        "title": "Admin Dashboard",
+        "route": "/admin",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminUsersList",
+        "title": "Admin Users List",
+        "route": "/admin/users",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminUsersListLoading",
+        "title": "Admin Users List Loading",
+        "route": "/admin/users/state/loading",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminUsersListEmpty",
+        "title": "Admin Users List Empty",
+        "route": "/admin/users/state/empty",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminUserDetail",
+        "title": "Admin User Detail",
+        "route": "/admin/users/:id",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminOrganizationsList",
+        "title": "Admin Organizations List",
+        "route": "/admin/organizations",
+        "feature": "Admin organizations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminOrganizationDetail",
+        "title": "Admin Organization Detail",
+        "route": "/admin/organizations/:id",
+        "feature": "Admin organizations",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminPlatformStatistics",
+        "title": "Admin Platform Statistics",
+        "route": "/admin/statistics",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminAuditActivity",
+        "title": "Admin Audit Activity",
+        "route": "/admin/audit",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminExamsList",
+        "title": "Admin Exams List",
+        "route": "/admin/exams",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminActiveSessions",
+        "title": "Admin Active Sessions",
+        "route": "/admin/sessions",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminIntegrity",
+        "title": "Admin Integrity",
+        "route": "/admin/integrity",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "AdminSettings",
+        "title": "Admin Settings",
+        "route": "/admin/settings",
+        "feature": "Platform administration",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherIntegrityIndex",
+        "title": "Teacher Integrity Index",
+        "route": "/teacher/integrity",
+        "feature": "Integrity",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "TeacherIntegrityReport",
+        "title": "Teacher Integrity Report",
+        "route": "/teacher/exams/:id/integrity/:student",
+        "feature": "Integrity",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentLobby",
+        "title": "Student Lobby",
+        "route": "/student/exams/:id/lobby",
+        "feature": "Security & location",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentLobbyFailed",
+        "title": "Student Lobby Failed",
+        "route": "/student/exams/:id/lobby/failed",
+        "feature": "Security & location",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "StudentLocationCheck",
+        "title": "Student Location Check",
+        "route": "/student/exams/:id/location/:state",
+        "feature": "Security & location",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "ProductMap",
+        "title": "Product Map",
+        "route": "/product-map",
+        "feature": "Product documentation",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "ProductMapFlows",
+        "title": "Product Map Flows",
+        "route": "/product-map/flows",
+        "feature": "Product documentation",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "ProductMapFoundations",
+        "title": "Product Map Foundations",
+        "route": "/product-map/foundations",
+        "feature": "Product documentation",
+        "readyForDevelopment": true
+      },
+      {
+        "id": "DeveloperHandoff",
+        "title": "Developer Handoff Catalog",
+        "route": "/developer-handoff",
+        "feature": "Product documentation",
+        "readyForDevelopment": true
+      }
+    ]
+  }
+}

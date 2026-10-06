@@ -1,0 +1,19 @@
+// One schema for the whole app. Owner: Member 4 (review any change).
+// Each member adds their tables in their own section below.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Member 1: users, organizations, invitations, notifications, files ----
+
+// ---- Member 2: questions, exams, attempts, answers ----
+
+// ---- Member 3: imports, grades, AI suggestions ----
+
+// ---- Member 4: integrity events, location rules ----

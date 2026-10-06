@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+infra/nginx/certs/*
+!infra/nginx/certs/.gitkeep
+.DS_Store
+.vscode/
+.idea/

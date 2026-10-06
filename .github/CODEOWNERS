@@ -1,0 +1,60 @@
+# Replace @member1..@member4 with real GitHub usernames before turning on branch protection.
+# The owner of a path is asked to review every PR that touches it.
+
+*                                    @member4
+
+# Member 1: accounts, organizations, invitations, notifications, files
+/apps/web/src/features/auth/         @member1
+/apps/web/src/features/account/      @member1
+/apps/web/src/features/organizations/@member1
+/apps/web/src/features/invitations/  @member1
+/apps/web/src/features/notifications/@member1
+/apps/web/src/features/files/        @member1
+/apps/api/src/modules/auth/          @member1
+/apps/api/src/modules/users/         @member1
+/apps/api/src/modules/organizations/ @member1
+/apps/api/src/modules/invitations/   @member1
+/apps/api/src/modules/notifications/ @member1
+/apps/api/src/modules/files/         @member1
+
+# Member 2: question editor, exam settings, publishing, live exam, live monitor, search
+/apps/web/src/features/question-editor/@member2
+/apps/web/src/features/exam-settings/@member2
+/apps/web/src/features/publishing/   @member2
+/apps/web/src/features/live-exam/    @member2
+/apps/web/src/features/live-monitor/ @member2
+/apps/web/src/features/search/       @member2
+/apps/api/src/modules/questions/     @member2
+/apps/api/src/modules/exams/         @member2
+/apps/api/src/modules/exam-sessions/ @member2
+
+# Member 3: import, AI correction, results, statistics, exports
+/apps/web/src/features/import/       @member3
+/apps/web/src/features/ai-correction/@member3
+/apps/web/src/features/results/      @member3
+/apps/web/src/features/analytics/    @member3
+/apps/web/src/features/exports/      @member3
+/apps/api/src/modules/import/        @member3
+/apps/api/src/modules/grading/       @member3
+/apps/api/src/modules/analytics/     @member3
+/apps/api/src/modules/ai-client/     @member3
+/apps/ai/                            @member3
+
+# Member 4: infrastructure, permissions/admin, Secure Exam Mode, location, integrity reports
+/apps/web/src/features/admin/        @member4
+/apps/web/src/features/secure-exam/  @member4
+/apps/web/src/features/location/     @member4
+/apps/web/src/features/integrity-reports/@member4
+/apps/api/src/modules/access-control/@member4
+/apps/api/src/modules/integrity/     @member4
+/apps/api/src/modules/location/      @member4
+/apps/web/src/app/                   @member4
+/apps/api/src/common/                @member4
+/apps/api/prisma/                    @member4
+/packages/                           @member4
+/infra/                              @member4
+/docker-compose.yml                  @member4
+/.github/                            @member4
+
+# Shared contracts: any member edits, Member 4 also reviews
+/packages/contracts/                 @member1 @member2 @member3 @member4

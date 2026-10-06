@@ -1,0 +1,52 @@
+# Skeleton: the 6 services of the spec (section 6). Member 4 finishes it in feat/m4-infra.
+name: evalune
+
+services:
+  proxy:            # Nginx: HTTPS, serves the built web app, forwards /api and /socket.io
+    build: { context: ., dockerfile: infra/docker/proxy.Dockerfile }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    environment: [SERVER_NAME]
+    volumes: [certs:/etc/nginx/certs]
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:              # NestJS modular monolith + Socket.IO
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    volumes: [uploads:/app/uploads]
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_started }
+    restart: unless-stopped
+
+  db:               # PostgreSQL
+    image: postgres:16-alpine
+    environment: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  cache:            # Redis: jobs, timers, live state
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  ai:               # Python FastAPI, internal only
+    build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
+    volumes: [models:/app/models]
+    restart: unless-stopped
+
+  mail:             # Mailpit: test SMTP + inbox UI
+    image: axllent/mailpit:latest
+    ports: ["${MAILPIT_UI_PORT:-8025}:8025"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:
+  models:
+  certs:

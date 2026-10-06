@@ -1,0 +1,10 @@
+{
+  "description": "Evalune is an online exam platform enabling teachers to create, manage, and grade exams while providing students a secure testing environment with real-time monitoring.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

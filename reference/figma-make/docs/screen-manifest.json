@@ -1,0 +1,4265 @@
+[
+  {
+    "id": "PublicWelcome",
+    "title": "Public Welcome",
+    "owner": "Member 1",
+    "feature": "Application",
+    "route": "/",
+    "demoRoute": "/",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-43"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Sign in",
+      "Sign up",
+      "Join with code"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Application / Public Welcome / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthSignIn",
+    "title": "Auth Sign In",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-in",
+    "demoRoute": "/sign-in",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Email/password",
+      "Google",
+      "42",
+      "Validation"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign In / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthSignInInvalid",
+    "title": "Auth Sign In Invalid",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-in/invalid",
+    "demoRoute": "/sign-in/invalid",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Invalid credentials state"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign In Invalid / Desktop / Default",
+      "M1 / Authentication / Auth Sign In Invalid / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "AuthSignInLocked",
+    "title": "Auth Sign In Locked",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-in/locked",
+    "demoRoute": "/sign-in/locked",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Locked account state"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign In Locked / Desktop / Default",
+      "M1 / Authentication / Auth Sign In Locked / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "AuthSignInNetwork",
+    "title": "Auth Sign In Network",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-in/network",
+    "demoRoute": "/sign-in/network",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Network error state"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign In Network / Desktop / Default",
+      "M1 / Authentication / Auth Sign In Network / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "AuthSignUp",
+    "title": "Auth Sign Up",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-up",
+    "demoRoute": "/sign-up",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-01",
+      "US-09"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Create account",
+      "Prefilled invite email",
+      "Password rules"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign Up / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthSignUpSuccess",
+    "title": "Auth Sign Up Success",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/sign-up/success",
+    "demoRoute": "/sign-up/success",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-01"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Success"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Check inbox"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Sign Up Success / Desktop / Default",
+      "M1 / Authentication / Auth Sign Up Success / Desktop / Success"
+    ]
+  },
+  {
+    "id": "AuthOAuthCallback",
+    "title": "Auth OAuth Callback",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/oauth/:provider/:state",
+    "demoRoute": "/oauth/google/connecting",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-01",
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Connecting",
+      "Denied",
+      "Link account",
+      "Pick role"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Connecting",
+      "Denied",
+      "Link account",
+      "Pick role"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth OAuth Callback / Desktop / Connecting",
+      "M1 / Authentication / Auth OAuth Callback / Desktop / Denied",
+      "M1 / Authentication / Auth OAuth Callback / Desktop / Link account",
+      "M1 / Authentication / Auth OAuth Callback / Desktop / Pick role"
+    ]
+  },
+  {
+    "id": "AuthForgotPassword",
+    "title": "Auth Forgot Password",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/forgot-password",
+    "demoRoute": "/forgot-password",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Send reset link"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Forgot Password / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthResetPassword",
+    "title": "Auth Reset Password",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/reset-password",
+    "demoRoute": "/reset-password",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Set new password"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Reset Password / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthVerifyEmail",
+    "title": "Auth Verify Email",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/verify-email",
+    "demoRoute": "/verify-email",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-01"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Continue to sign in"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Verify Email / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthSignedOut",
+    "title": "Auth Signed Out",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/signed-out",
+    "demoRoute": "/signed-out",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Sign in again"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Signed Out / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AuthSessionExpired",
+    "title": "Auth Session Expired",
+    "owner": "Member 1",
+    "feature": "Authentication",
+    "route": "/session-expired",
+    "demoRoute": "/session-expired",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Sign in"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Authentication API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Authentication / Auth Session Expired / Desktop / Default",
+      "M1 / Authentication / Auth Session Expired / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "PublicJoinByLink",
+    "title": "Public Join By Link",
+    "owner": "Member 1",
+    "feature": "Invitations",
+    "route": "/exam/:code",
+    "demoRoute": "/exam/K7Q-4MP",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-08",
+      "US-09"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Join",
+      "Request approval"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Invitations / Public Join By Link / Desktop / Default"
+    ]
+  },
+  {
+    "id": "PublicJoinByLinkState",
+    "title": "Public Join By Link State",
+    "owner": "Member 1",
+    "feature": "Invitations",
+    "route": "/exam/:code/:state",
+    "demoRoute": "/exam/K7Q-4MP/expired",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-08",
+      "US-09",
+      "US-10"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Expired",
+      "Revoked",
+      "Approval pending",
+      "Approved",
+      "Capacity full"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Expired",
+      "Revoked",
+      "Pending",
+      "Approved",
+      "Full"
+    ],
+    "modalsAndDrawers": [
+      "Revoked"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Invitations / Public Join By Link State / Desktop / Expired",
+      "M1 / Invitations / Public Join By Link State / Desktop / Revoked",
+      "M1 / Invitations / Public Join By Link State / Desktop / Approval pending",
+      "M1 / Invitations / Public Join By Link State / Desktop / Approved",
+      "M1 / Invitations / Public Join By Link State / Desktop / Capacity full"
+    ]
+  },
+  {
+    "id": "LegalPrivacyPolicy",
+    "title": "Legal Privacy Policy",
+    "owner": "Member 1",
+    "feature": "Legal",
+    "route": "/privacy",
+    "demoRoute": "/privacy",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-43"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Read sections"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Legal / Legal Privacy Policy / Desktop / Default"
+    ]
+  },
+  {
+    "id": "LegalTermsOfService",
+    "title": "Legal Terms Of Service",
+    "owner": "Member 1",
+    "feature": "Legal",
+    "route": "/terms",
+    "demoRoute": "/terms",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-43"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Read sections"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Legal / Legal Terms Of Service / Desktop / Default"
+    ]
+  },
+  {
+    "id": "SystemStatus",
+    "title": "System Status",
+    "owner": "Member 1",
+    "feature": "System states",
+    "route": "/status",
+    "demoRoute": "/status",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "View services"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / System states / System Status / Desktop / Default"
+    ]
+  },
+  {
+    "id": "SystemForbidden",
+    "title": "System Forbidden",
+    "owner": "Member 1",
+    "feature": "System states",
+    "route": "/403",
+    "demoRoute": "/403",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [
+      "US-02"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Go to dashboard"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / System states / System Forbidden / Desktop / Default",
+      "M1 / System states / System Forbidden / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "SystemNotFound",
+    "title": "System Not Found",
+    "owner": "Member 1",
+    "feature": "System states",
+    "route": "/404",
+    "demoRoute": "/404",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Go home"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / System states / System Not Found / Desktop / Default"
+    ]
+  },
+  {
+    "id": "SystemError",
+    "title": "System Error",
+    "owner": "Member 1",
+    "feature": "System states",
+    "route": "/500",
+    "demoRoute": "/500",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Retry"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / System states / System Error / Desktop / Default"
+    ]
+  },
+  {
+    "id": "SystemMaintenance",
+    "title": "System Maintenance",
+    "owner": "Member 1",
+    "feature": "System states",
+    "route": "/maintenance",
+    "demoRoute": "/maintenance",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "View status"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / System states / System Maintenance / Desktop / Default"
+    ]
+  },
+  {
+    "id": "SharedProfile",
+    "title": "Profile",
+    "owner": "Member 1",
+    "feature": "Shared account",
+    "route": "/profile",
+    "demoRoute": "/profile",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-03",
+      "US-42"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Upload avatar",
+      "Edit details",
+      "Sign out"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Shared account / Profile / Desktop / Default",
+      "M1 / Shared account / Profile / Mobile / Default"
+    ]
+  },
+  {
+    "id": "SharedContacts",
+    "title": "Contacts",
+    "owner": "Member 1",
+    "feature": "Shared account",
+    "route": "/contacts",
+    "demoRoute": "/contacts",
+    "roles": [
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-04"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default",
+      "Real-time"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Live presence",
+      "Search"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Shared account / Contacts / Desktop / Default",
+      "M1 / Shared account / Contacts / Desktop / Real-time",
+      "M1 / Shared account / Contacts / Mobile / Default",
+      "M1 / Shared account / Contacts / Mobile / Real-time"
+    ]
+  },
+  {
+    "id": "SharedContactsEmpty",
+    "title": "Contacts Empty",
+    "owner": "Member 1",
+    "feature": "Shared account",
+    "route": "/contacts/empty",
+    "demoRoute": "/contacts/empty",
+    "roles": [
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-04"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Empty state"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Shared account / Contacts Empty / Desktop / Default",
+      "M1 / Shared account / Contacts Empty / Desktop / Empty",
+      "M1 / Shared account / Contacts Empty / Mobile / Default",
+      "M1 / Shared account / Contacts Empty / Mobile / Empty"
+    ]
+  },
+  {
+    "id": "SharedNotifications",
+    "title": "Notifications",
+    "owner": "Member 1",
+    "feature": "Notifications",
+    "route": "/notifications",
+    "demoRoute": "/notifications",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Mark read",
+      "Open target"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Notification API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Notifications / Notifications / Desktop / Default",
+      "M1 / Notifications / Notifications / Mobile / Default"
+    ]
+  },
+  {
+    "id": "SharedFileManager",
+    "title": "File Manager",
+    "owner": "Member 1",
+    "feature": "Shared account",
+    "route": "/files",
+    "demoRoute": "/files",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-42"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Upload",
+      "Delete",
+      "Preview"
+    ],
+    "modalsAndDrawers": [
+      "Delete"
+    ],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "File upload API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Shared account / File Manager / Desktop / Default",
+      "M1 / Shared account / File Manager / Desktop / Critical dialog",
+      "M1 / Shared account / File Manager / Mobile / Default",
+      "M1 / Shared account / File Manager / Mobile / Critical dialog"
+    ]
+  },
+  {
+    "id": "SharedHelpPage",
+    "title": "Help Page",
+    "owner": "Member 1",
+    "feature": "Shared account",
+    "route": "/help",
+    "demoRoute": "/help",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student"
+    ],
+    "userStories": [
+      "US-43"
+    ],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Read guides"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Role-aware application shell"
+    ],
+    "requiredData": [
+      "public auth demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/public-auth/shared.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Shared account / Help Page / Desktop / Default",
+      "M1 / Shared account / Help Page / Mobile / Default"
+    ]
+  },
+  {
+    "id": "AdminDashboard",
+    "title": "Admin Dashboard",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin",
+    "demoRoute": "/admin",
+    "roles": [],
+    "userStories": [
+      "US-11"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "KPIs",
+      "Jump to queues"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Dashboard / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminUsersList",
+    "title": "Admin Users List",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/users",
+    "demoRoute": "/admin/users",
+    "roles": [],
+    "userStories": [
+      "US-11",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Drawer"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Filter",
+      "Sort",
+      "Bulk select",
+      "Paginate",
+      "Drawer"
+    ],
+    "modalsAndDrawers": [
+      "Drawer"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Users List / Desktop / Default",
+      "M4 / Platform administration / Admin Users List / Desktop / Drawer"
+    ]
+  },
+  {
+    "id": "AdminUsersListLoading",
+    "title": "Admin Users List Loading",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/users/state/loading",
+    "demoRoute": "/admin/users/state/loading",
+    "roles": [],
+    "userStories": [
+      "US-11"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Loading"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Skeleton"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Users List Loading / Desktop / Default",
+      "M4 / Platform administration / Admin Users List Loading / Desktop / Loading"
+    ]
+  },
+  {
+    "id": "AdminUsersListEmpty",
+    "title": "Admin Users List Empty",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/users/state/empty",
+    "demoRoute": "/admin/users/state/empty",
+    "roles": [],
+    "userStories": [
+      "US-11"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Empty filter"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Users List Empty / Desktop / Default",
+      "M4 / Platform administration / Admin Users List Empty / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "AdminUserDetail",
+    "title": "Admin User Detail",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/users/:id",
+    "demoRoute": "/admin/users/u3",
+    "roles": [],
+    "userStories": [
+      "US-11",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Change role",
+      "Suspend",
+      "Delete",
+      "View audit"
+    ],
+    "modalsAndDrawers": [
+      "Delete"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin User Detail / Desktop / Default",
+      "M4 / Platform administration / Admin User Detail / Desktop / Critical dialog"
+    ]
+  },
+  {
+    "id": "AdminOrganizationsList",
+    "title": "Admin Organizations List",
+    "owner": "Member 4",
+    "feature": "Admin organizations",
+    "route": "/admin/organizations",
+    "demoRoute": "/admin/organizations",
+    "roles": [],
+    "userStories": [
+      "US-05",
+      "US-11"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Search",
+      "Open org"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [
+      "Member 1 — accounts and notifications"
+    ],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Admin organizations / Admin Organizations List / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminOrganizationDetail",
+    "title": "Admin Organization Detail",
+    "owner": "Member 4",
+    "feature": "Admin organizations",
+    "route": "/admin/organizations/:id",
+    "demoRoute": "/admin/organizations/northfield",
+    "roles": [],
+    "userStories": [
+      "US-05",
+      "US-06"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Members",
+      "Suspend org"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [
+      "Member 1 — accounts and notifications"
+    ],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Admin organizations / Admin Organization Detail / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminPlatformStatistics",
+    "title": "Admin Platform Statistics",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/statistics",
+    "demoRoute": "/admin/statistics",
+    "roles": [],
+    "userStories": [
+      "US-40"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Charts"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Platform Statistics / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminAuditActivity",
+    "title": "Admin Audit Activity",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/audit",
+    "demoRoute": "/admin/audit",
+    "roles": [],
+    "userStories": [
+      "US-11",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Filter audit"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Audit Activity / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminExamsList",
+    "title": "Admin Exams List",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/exams",
+    "demoRoute": "/admin/exams",
+    "roles": [],
+    "userStories": [
+      "US-20"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Filter exams"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Exams List / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminActiveSessions",
+    "title": "Admin Active Sessions",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/sessions",
+    "demoRoute": "/admin/sessions",
+    "roles": [],
+    "userStories": [
+      "US-30"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Revoke session"
+    ],
+    "modalsAndDrawers": [
+      "Revoke session"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Active Sessions / Desktop / Default",
+      "M4 / Platform administration / Admin Active Sessions / Desktop / Critical dialog"
+    ]
+  },
+  {
+    "id": "AdminIntegrity",
+    "title": "Admin Integrity",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/integrity",
+    "demoRoute": "/admin/integrity",
+    "roles": [],
+    "userStories": [
+      "US-31",
+      "US-37"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Review escalations"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Integrity / Desktop / Default"
+    ]
+  },
+  {
+    "id": "AdminSettings",
+    "title": "Admin Settings",
+    "owner": "Member 4",
+    "feature": "Platform administration",
+    "route": "/admin/settings",
+    "demoRoute": "/admin/settings",
+    "roles": [],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Toggle providers",
+      "Retention"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "admin demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/admin/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Platform administration / Admin Settings / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherDashboard",
+    "title": "Teacher Dashboard",
+    "owner": "Member 2",
+    "feature": "Dashboard",
+    "route": "/teacher",
+    "demoRoute": "/teacher",
+    "roles": [],
+    "userStories": [
+      "US-21",
+      "US-30"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Real-time"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Live module",
+      "Quick create"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Dashboard / Teacher Dashboard / Desktop / Default",
+      "M2 / Dashboard / Teacher Dashboard / Desktop / Real-time"
+    ]
+  },
+  {
+    "id": "TeacherDashboardEmpty",
+    "title": "Teacher Dashboard Empty",
+    "owner": "Member 2",
+    "feature": "Dashboard",
+    "route": "/teacher/state/empty",
+    "demoRoute": "/teacher/state/empty",
+    "roles": [],
+    "userStories": [
+      "US-05"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Empty onboarding"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Dashboard / Teacher Dashboard Empty / Desktop / Default",
+      "M2 / Dashboard / Teacher Dashboard Empty / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "TeacherOnboarding",
+    "title": "Teacher Onboarding",
+    "owner": "Member 2",
+    "feature": "Application",
+    "route": "/teacher/onboarding",
+    "demoRoute": "/teacher/onboarding",
+    "roles": [],
+    "userStories": [
+      "US-05"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Create organization",
+      "Invite teachers"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Application / Teacher Onboarding / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherOrganizationSettings",
+    "title": "Teacher Organization Settings",
+    "owner": "Member 1",
+    "feature": "Organizations",
+    "route": "/teacher/organization",
+    "demoRoute": "/teacher/organization",
+    "roles": [],
+    "userStories": [
+      "US-05",
+      "US-06"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Edit org",
+      "Transfer ownership",
+      "Permission denied for members"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Organizations / Teacher Organization Settings / Desktop / Default",
+      "M1 / Organizations / Teacher Organization Settings / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "TeacherOrganizationMembers",
+    "title": "Teacher Organization Members",
+    "owner": "Member 1",
+    "feature": "Organizations",
+    "route": "/teacher/organization/members",
+    "demoRoute": "/teacher/organization/members",
+    "roles": [],
+    "userStories": [
+      "US-05",
+      "US-06",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Invite teacher",
+      "Change role",
+      "Remove"
+    ],
+    "modalsAndDrawers": [
+      "Remove"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Organizations / Teacher Organization Members / Desktop / Default",
+      "M1 / Organizations / Teacher Organization Members / Desktop / Critical dialog"
+    ]
+  },
+  {
+    "id": "TeacherExamsIndex",
+    "title": "Teacher Exams Index",
+    "owner": "Member 2",
+    "feature": "Examinations",
+    "route": "/teacher/exams",
+    "demoRoute": "/teacher/exams",
+    "roles": [],
+    "userStories": [
+      "US-20"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Search",
+      "Filter",
+      "Sort",
+      "Paginate"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Examinations / Teacher Exams Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherExamsIndexEmptyResults",
+    "title": "Teacher Exams Index Empty Results",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/teacher/exams/state/empty-results",
+    "demoRoute": "/teacher/exams/state/empty-results",
+    "roles": [],
+    "userStories": [
+      "US-20"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "No results"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Teacher Exams Index Empty Results / Desktop / Default",
+      "M3 / Results / Teacher Exams Index Empty Results / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "TeacherQuestionBank",
+    "title": "Teacher Question Bank",
+    "owner": "Member 2",
+    "feature": "Exam builder",
+    "route": "/teacher/questions",
+    "demoRoute": "/teacher/questions",
+    "roles": [],
+    "userStories": [
+      "US-20"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Search",
+      "Filter by tag"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Exam builder / Teacher Question Bank / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherInvitationsIndex",
+    "title": "Teacher Invitations Index",
+    "owner": "Member 1",
+    "feature": "Invitations",
+    "route": "/teacher/invitations",
+    "demoRoute": "/teacher/invitations",
+    "roles": [],
+    "userStories": [
+      "US-10"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open exam invitations"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Invitations / Teacher Invitations Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherLiveSessions",
+    "title": "Teacher Live Sessions",
+    "owner": "Member 2",
+    "feature": "Live exam",
+    "route": "/teacher/live",
+    "demoRoute": "/teacher/live",
+    "roles": [],
+    "userStories": [
+      "US-30"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open monitor"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Live exam / Teacher Live Sessions / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherGradingIndex",
+    "title": "Teacher Grading Index",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/grading",
+    "demoRoute": "/teacher/grading",
+    "roles": [],
+    "userStories": [
+      "US-34"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open grading"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher Grading Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherIntegrityIndex",
+    "title": "Teacher Integrity Index",
+    "owner": "Member 4",
+    "feature": "Integrity",
+    "route": "/teacher/integrity",
+    "demoRoute": "/teacher/integrity",
+    "roles": [],
+    "userStories": [
+      "US-37"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open report"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Integrity / Teacher Integrity Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherResultsIndex",
+    "title": "Teacher Results Index",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/teacher/results",
+    "demoRoute": "/teacher/results",
+    "roles": [],
+    "userStories": [
+      "US-38"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open results"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Teacher Results Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherAnalyticsIndex",
+    "title": "Teacher Analytics Index",
+    "owner": "Member 3",
+    "feature": "Analytics & exports",
+    "route": "/teacher/analytics",
+    "demoRoute": "/teacher/analytics",
+    "roles": [],
+    "userStories": [
+      "US-40"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open analytics"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/workspace.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Analytics / Teacher Analytics Index / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherExamWizard",
+    "title": "Teacher Exam Wizard",
+    "owner": "Member 2",
+    "feature": "Exam builder",
+    "route": "/teacher/exams/new",
+    "demoRoute": "/teacher/exams/new",
+    "roles": [],
+    "userStories": [
+      "US-17"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Start builder"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/wizard.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Exam builder / Teacher Exam Wizard / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherExamWizardStep",
+    "title": "Teacher Exam Wizard Step",
+    "owner": "Member 2",
+    "feature": "Exam builder",
+    "route": "/teacher/exams/new/:step",
+    "demoRoute": "/teacher/exams/new/basics",
+    "roles": [],
+    "userStories": [
+      "US-12",
+      "US-13",
+      "US-14",
+      "US-15",
+      "US-16",
+      "US-17",
+      "US-18",
+      "US-19",
+      "US-42"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Basics",
+      "Add-question method",
+      "CSV / DOCX upload",
+      "Parsing progress",
+      "Import preview",
+      "Manual question editor",
+      "Schedule",
+      "Delivery",
+      "Security",
+      "Location",
+      "Results visibility",
+      "Review and publish",
+      "Publication success"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Stepper",
+      "Save draft",
+      "Leave guard",
+      "Publish"
+    ],
+    "modalsAndDrawers": [
+      "Publish"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/wizard.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Basics",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Add-question method",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / CSV / DOCX upload",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Parsing progress",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Import preview",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Manual question editor",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Schedule",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Delivery",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Security",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Location",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Results visibility",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Review and publish",
+      "M2 / Exam builder / Teacher Exam Wizard Step / Desktop / Publication success"
+    ]
+  },
+  {
+    "id": "TeacherImportPreviewHasErrors",
+    "title": "Teacher Import Preview Has Errors",
+    "owner": "Member 3",
+    "feature": "Question import",
+    "route": "/teacher/exams/new/preview/has-errors",
+    "demoRoute": "/teacher/exams/new/preview/has-errors",
+    "roles": [],
+    "userStories": [
+      "US-12",
+      "US-15"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "OK question",
+      "Check question",
+      "Error question",
+      "Inline editing",
+      "AI answer-key confirmation"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Error filter preselected"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "File upload API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/wizard.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Question import / Teacher Import Preview Has Errors / Desktop / OK question",
+      "M3 / Question import / Teacher Import Preview Has Errors / Desktop / Check question",
+      "M3 / Question import / Teacher Import Preview Has Errors / Desktop / Error question",
+      "M3 / Question import / Teacher Import Preview Has Errors / Desktop / Inline editing",
+      "M3 / Question import / Teacher Import Preview Has Errors / Desktop / AI answer-key confirmation"
+    ]
+  },
+  {
+    "id": "TeacherImportUploadQueued",
+    "title": "Teacher Import Upload Queued",
+    "owner": "Member 3",
+    "feature": "Question import",
+    "route": "/teacher/exams/new/upload/queued",
+    "demoRoute": "/teacher/exams/new/upload/queued",
+    "roles": [],
+    "userStories": [
+      "US-13"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "AI parsing queued"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "AI queued"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "File upload API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/wizard.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Question import / Teacher Import Upload Queued / Desktop / AI parsing queued"
+    ]
+  },
+  {
+    "id": "TeacherExamOverview",
+    "title": "Teacher Exam Overview",
+    "owner": "Member 2",
+    "feature": "Examinations",
+    "route": "/teacher/exams/:id",
+    "demoRoute": "/teacher/exams/cell-bio-midterm",
+    "roles": [],
+    "userStories": [
+      "US-19"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Tabs",
+      "Duplicate",
+      "Copy link"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/exam.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Examinations / Teacher Exam Overview / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherExamInvitations",
+    "title": "Teacher Exam Invitations",
+    "owner": "Member 1",
+    "feature": "Invitations",
+    "route": "/teacher/exams/:id/invitations",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/invitations",
+    "roles": [],
+    "userStories": [
+      "US-07",
+      "US-08",
+      "US-10",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Paste emails",
+      "Open link",
+      "Approve/deny",
+      "Resend/revoke"
+    ],
+    "modalsAndDrawers": [
+      "Resend/revoke"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/exam.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Invitations / Teacher Exam Invitations / Desktop / Default",
+      "M1 / Invitations / Teacher Exam Invitations / Desktop / Critical dialog"
+    ]
+  },
+  {
+    "id": "TeacherExamInvitationsEmpty",
+    "title": "Teacher Exam Invitations Empty",
+    "owner": "Member 1",
+    "feature": "Invitations",
+    "route": "/teacher/exams/:id/invitations/empty",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/invitations/empty",
+    "roles": [],
+    "userStories": [
+      "US-07"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Empty state"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "teacher organization demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/teacher-organization/exam.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M1 / Invitations / Teacher Exam Invitations Empty / Desktop / Default",
+      "M1 / Invitations / Teacher Exam Invitations Empty / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "TeacherLiveMonitor",
+    "title": "Teacher Live Monitor",
+    "owner": "Member 2",
+    "feature": "Live exam",
+    "route": "/teacher/exams/:id/monitor",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/monitor",
+    "roles": [],
+    "userStories": [
+      "US-30",
+      "US-31",
+      "US-33"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Live table",
+      "Student detail drawer",
+      "Teacher message",
+      "Add time",
+      "Lock",
+      "Unlock",
+      "Force submit",
+      "Manual admission",
+      "End examination confirmation"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Live table",
+      "Drawer",
+      "Unlock",
+      "Force submit",
+      "Add time",
+      "Message",
+      "End exam"
+    ],
+    "modalsAndDrawers": [
+      "Drawer",
+      "Force submit",
+      "End exam"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/exam-session/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Live table",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Student detail drawer",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Teacher message",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Add time",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Lock",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Unlock",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Force submit",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / Manual admission",
+      "M2 / Live exam / Teacher Live Monitor / Desktop / End examination confirmation"
+    ]
+  },
+  {
+    "id": "TeacherLiveMonitorEmpty",
+    "title": "Teacher Live Monitor Empty",
+    "owner": "Member 2",
+    "feature": "Live exam",
+    "route": "/teacher/exams/:id/monitor/empty",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/monitor/empty",
+    "roles": [],
+    "userStories": [
+      "US-30"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "No joiners"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/exam-session/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Live exam / Teacher Live Monitor Empty / Desktop / Default",
+      "M2 / Live exam / Teacher Live Monitor Empty / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "TeacherLiveMonitorConnectionLost",
+    "title": "Teacher Live Monitor Connection Lost",
+    "owner": "Member 2",
+    "feature": "Live exam",
+    "route": "/teacher/exams/:id/monitor/connection-lost",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/monitor/connection-lost",
+    "roles": [],
+    "userStories": [
+      "US-30"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Real-time",
+      "Error / blocked"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Reconnect"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/exam-session/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Live exam / Teacher Live Monitor Connection Lost / Desktop / Default",
+      "M2 / Live exam / Teacher Live Monitor Connection Lost / Desktop / Real-time",
+      "M2 / Live exam / Teacher Live Monitor Connection Lost / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "TeacherProjectorRoomCode",
+    "title": "Teacher Projector Room Code",
+    "owner": "Member 2",
+    "feature": "Live exam",
+    "route": "/teacher/exams/:id/projector",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/projector",
+    "roles": [],
+    "userStories": [
+      "US-32"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Real-time"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "60 s countdown",
+      "Hide code",
+      "Fullscreen"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Location / room-code service"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/exam-session/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Live exam / Teacher Projector Room Code / Desktop / Default",
+      "M2 / Live exam / Teacher Projector Room Code / Desktop / Real-time"
+    ]
+  },
+  {
+    "id": "TeacherGradingOverview",
+    "title": "Teacher Grading Overview",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/exams/:id/grading",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/grading",
+    "roles": [],
+    "userStories": [
+      "US-34",
+      "US-35"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Queues"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher Grading Overview / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherQcmSummary",
+    "title": "Teacher QCM Summary",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/exams/:id/grading/qcm",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/grading/qcm",
+    "roles": [],
+    "userStories": [
+      "US-34"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Answer-key fix",
+      "Regrade"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher QCM Summary / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherShortAnswerReview",
+    "title": "Teacher Short Answer Review",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/exams/:id/grading/short",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/grading/short",
+    "roles": [],
+    "userStories": [
+      "US-35"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "AI suggested score",
+      "Streamed AI reason",
+      "High confidence",
+      "Low confidence",
+      "Score override"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Accept",
+      "Override",
+      "Shortcuts",
+      "Streamed reason"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher Short Answer Review / Desktop / Default",
+      "M3 / Grading / Teacher Short Answer Review / Desktop / AI suggested score",
+      "M3 / Grading / Teacher Short Answer Review / Desktop / Streamed AI reason",
+      "M3 / Grading / Teacher Short Answer Review / Desktop / High confidence",
+      "M3 / Grading / Teacher Short Answer Review / Desktop / Low confidence",
+      "M3 / Grading / Teacher Short Answer Review / Desktop / Score override"
+    ]
+  },
+  {
+    "id": "TeacherShortAnswerReviewAiDown",
+    "title": "Teacher Short Answer Review Ai Down",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/exams/:id/grading/short/ai-down",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/grading/short/ai-down",
+    "roles": [],
+    "userStories": [
+      "US-35"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Manual grading"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher Short Answer Review Ai Down / Desktop / Default",
+      "M3 / Grading / Teacher Short Answer Review Ai Down / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "TeacherSimilarAnswers",
+    "title": "Teacher Similar Answers",
+    "owner": "Member 3",
+    "feature": "Grading",
+    "route": "/teacher/exams/:id/grading/similar",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/grading/similar",
+    "roles": [],
+    "userStories": [
+      "US-36"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Side by side",
+      "Dismiss",
+      "Escalate"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Grading / Teacher Similar Answers / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherIntegrityReport",
+    "title": "Teacher Integrity Report",
+    "owner": "Member 4",
+    "feature": "Integrity",
+    "route": "/teacher/exams/:id/integrity/:student",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/integrity/s2",
+    "roles": [],
+    "userStories": [
+      "US-31",
+      "US-37"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Timeline",
+      "Accept/penalty/cancel with comment"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Integrity / Teacher Integrity Report / Desktop / Default"
+    ]
+  },
+  {
+    "id": "TeacherResultsPublication",
+    "title": "Teacher Results Publication",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/teacher/exams/:id/results",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/results",
+    "roles": [],
+    "userStories": [
+      "US-38",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Critical dialog"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Checklist",
+      "Notification preview",
+      "Publish"
+    ],
+    "modalsAndDrawers": [
+      "Publish"
+    ],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Teacher Results Publication / Desktop / Default",
+      "M3 / Results / Teacher Results Publication / Desktop / Critical dialog"
+    ]
+  },
+  {
+    "id": "TeacherResultsPublicationBlocked",
+    "title": "Teacher Results Publication Blocked",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/teacher/exams/:id/results/blocked",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/results/blocked",
+    "roles": [],
+    "userStories": [
+      "US-38"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Blocked until graded"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Teacher Results Publication Blocked / Desktop / Default",
+      "M3 / Results / Teacher Results Publication Blocked / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "TeacherExamAnalytics",
+    "title": "Teacher Exam Analytics",
+    "owner": "Member 3",
+    "feature": "Analytics & exports",
+    "route": "/teacher/exams/:id/analytics",
+    "demoRoute": "/teacher/exams/cell-bio-midterm/analytics",
+    "roles": [],
+    "userStories": [
+      "US-40"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Filtered",
+      "Export progress",
+      "Export success",
+      "Export failure"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Charts",
+      "Export PDF/CSV/JSON/XML"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "review analytics demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/review-analytics/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Analytics / Teacher Exam Analytics / Desktop / Default",
+      "M3 / Analytics / Teacher Exam Analytics / Desktop / Filtered",
+      "M3 / Analytics / Teacher Exam Analytics / Desktop / Export progress",
+      "M3 / Analytics / Teacher Exam Analytics / Desktop / Export success",
+      "M3 / Analytics / Teacher Exam Analytics / Desktop / Export failure"
+    ]
+  },
+  {
+    "id": "StudentDashboard",
+    "title": "Student Dashboard",
+    "owner": "Member 2",
+    "feature": "Dashboard",
+    "route": "/student",
+    "demoRoute": "/student",
+    "roles": [],
+    "userStories": [
+      "US-21"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Tabs",
+      "Resume"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Dashboard / Student Dashboard / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentDashboardEmpty",
+    "title": "Student Dashboard Empty",
+    "owner": "Member 2",
+    "feature": "Dashboard",
+    "route": "/student/state/empty",
+    "demoRoute": "/student/state/empty",
+    "roles": [],
+    "userStories": [
+      "US-21"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Empty"
+    ],
+    "routeType": "Static",
+    "stateType": "Stateful",
+    "interactions": [
+      "Empty"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Dashboard / Student Dashboard Empty / Desktop / Default",
+      "M2 / Dashboard / Student Dashboard Empty / Desktop / Empty"
+    ]
+  },
+  {
+    "id": "StudentInProgress",
+    "title": "Student In Progress",
+    "owner": "Member 2",
+    "feature": "Application",
+    "route": "/student/in-progress",
+    "demoRoute": "/student/in-progress",
+    "roles": [],
+    "userStories": [
+      "US-27"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Resume"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Application / Student In Progress / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentResultsList",
+    "title": "Student Results List",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/student/results",
+    "demoRoute": "/student/results",
+    "roles": [],
+    "userStories": [
+      "US-39"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Open result"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Student Results List / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentResultPending",
+    "title": "Student Result Pending",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/student/results/:id/pending",
+    "demoRoute": "/student/results/biochem-unit-2/pending",
+    "roles": [],
+    "userStories": [
+      "US-39"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Awaiting"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Student Result Pending / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentResultNotPublished",
+    "title": "Student Result Not Published",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/student/results/:id/not-published",
+    "demoRoute": "/student/results/biochem-unit-2/not-published",
+    "roles": [],
+    "userStories": [
+      "US-39"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Hidden result"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Student Result Not Published / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentResultDetail",
+    "title": "Student Result Detail",
+    "owner": "Member 3",
+    "feature": "Results",
+    "route": "/student/results/:id",
+    "demoRoute": "/student/results/biochem-unit-2",
+    "roles": [],
+    "userStories": [
+      "US-39"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Per-question correction",
+      "Download PDF"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M3 / Results / Student Result Detail / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentNotifications",
+    "title": "Student Notifications",
+    "owner": "Member 2",
+    "feature": "Notifications",
+    "route": "/student/notifications",
+    "demoRoute": "/student/notifications",
+    "roles": [],
+    "userStories": [
+      "US-38",
+      "US-41"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Mark read",
+      "Open"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Notification API"
+    ],
+    "crossTeamDependencies": [
+      "Member 1 — accounts and notifications"
+    ],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Notifications / Student Notifications / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentExamDetails",
+    "title": "Student Exam Details",
+    "owner": "Member 2",
+    "feature": "Student exams",
+    "route": "/student/exams/:id",
+    "demoRoute": "/student/exams/cell-bio-midterm",
+    "roles": [],
+    "userStories": [
+      "US-21"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "Go to lobby"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Student exams / Student Exam Details / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentExamCancelled",
+    "title": "Student Exam Cancelled",
+    "owner": "Member 2",
+    "feature": "Student exams",
+    "route": "/student/exams/:id/cancelled",
+    "demoRoute": "/student/exams/cell-bio-midterm/cancelled",
+    "roles": [],
+    "userStories": [
+      "US-21"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Cancelled notice"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Student exams / Student Exam Cancelled / Desktop / Default",
+      "M2 / Student exams / Student Exam Cancelled / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "StudentLobby",
+    "title": "Student Lobby",
+    "owner": "Member 4",
+    "feature": "Security & location",
+    "route": "/student/exams/:id/lobby",
+    "demoRoute": "/student/exams/cell-bio-midterm/lobby",
+    "roles": [],
+    "userStories": [
+      "US-22"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Default",
+    "interactions": [
+      "System checks",
+      "Accept rules"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Security & location / Student Lobby / Desktop / Default"
+    ]
+  },
+  {
+    "id": "StudentLobbyFailed",
+    "title": "Student Lobby Failed",
+    "owner": "Member 4",
+    "feature": "Security & location",
+    "route": "/student/exams/:id/lobby/failed",
+    "demoRoute": "/student/exams/cell-bio-midterm/lobby/failed",
+    "roles": [],
+    "userStories": [
+      "US-22"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Error / blocked"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Fix and retry"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Security & location / Student Lobby Failed / Desktop / Default",
+      "M4 / Security & location / Student Lobby Failed / Desktop / Error / blocked"
+    ]
+  },
+  {
+    "id": "StudentLocationCheck",
+    "title": "Student Location Check",
+    "owner": "Member 4",
+    "feature": "Security & location",
+    "route": "/student/exams/:id/location/:state",
+    "demoRoute": "/student/exams/cell-bio-midterm/location/outside",
+    "roles": [],
+    "userStories": [
+      "US-23",
+      "US-33"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Checking",
+      "Permission denied",
+      "Outside area",
+      "Invalid room code",
+      "Network mismatch",
+      "Manual admission",
+      "Passed"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Permission",
+      "Outside",
+      "Wrong network",
+      "Manual admit",
+      "Room code"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "Location / room-code service"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Security & location / Student Location Check / Desktop / Checking",
+      "M4 / Security & location / Student Location Check / Desktop / Permission denied",
+      "M4 / Security & location / Student Location Check / Desktop / Outside area",
+      "M4 / Security & location / Student Location Check / Desktop / Invalid room code",
+      "M4 / Security & location / Student Location Check / Desktop / Network mismatch",
+      "M4 / Security & location / Student Location Check / Desktop / Manual admission",
+      "M4 / Security & location / Student Location Check / Desktop / Passed"
+    ]
+  },
+  {
+    "id": "StudentWaitingRoom",
+    "title": "Student Waiting Room",
+    "owner": "Member 2",
+    "feature": "Exam session",
+    "route": "/student/exams/:id/waiting",
+    "demoRoute": "/student/exams/cell-bio-midterm/waiting",
+    "roles": [],
+    "userStories": [
+      "US-24",
+      "US-26"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default",
+      "Real-time"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Countdown",
+      "Enter fullscreen"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "student demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/student/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Exam session / Student Waiting Room / Desktop / Default",
+      "M2 / Exam session / Student Waiting Room / Desktop / Real-time"
+    ]
+  },
+  {
+    "id": "StudentSecureExam",
+    "title": "Student Secure Exam",
+    "owner": "Member 2",
+    "feature": "Exam session",
+    "route": "/student/exam/:id/session/:state",
+    "demoRoute": "/student/exam/cell-bio-midterm/session/single",
+    "roles": [],
+    "userStories": [
+      "US-24",
+      "US-25",
+      "US-26",
+      "US-27",
+      "US-28",
+      "US-29",
+      "US-33"
+    ],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Single choice",
+      "Multiple choice",
+      "Short answer",
+      "Final submission",
+      "Time-up submission",
+      "Reconnecting",
+      "Refresh recovery",
+      "Second session",
+      "Fullscreen exit warning",
+      "Rule warning",
+      "Attempt locked",
+      "Unlocked",
+      "Force submitted",
+      "Teacher message",
+      "Time added",
+      "Privacy overlay",
+      "Desktop only",
+      "Submitted"
+    ],
+    "routeType": "Parameterized",
+    "stateType": "Stateful",
+    "interactions": [
+      "Answer",
+      "Flag",
+      "Navigate",
+      "Submit",
+      "Overlays"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "exam session demo data"
+    ],
+    "dependencies": [
+      "Demo data store",
+      "WebSocket event contract",
+      "Exam API"
+    ],
+    "crossTeamDependencies": [
+      "Member 4 — security and permissions"
+    ],
+    "sourceFile": "src/features/exam-session/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M2 / Exam session / Student Secure Exam / Desktop / Single choice",
+      "M2 / Exam session / Student Secure Exam / Desktop / Multiple choice",
+      "M2 / Exam session / Student Secure Exam / Desktop / Short answer",
+      "M2 / Exam session / Student Secure Exam / Desktop / Final submission",
+      "M2 / Exam session / Student Secure Exam / Desktop / Time-up submission",
+      "M2 / Exam session / Student Secure Exam / Desktop / Reconnecting",
+      "M2 / Exam session / Student Secure Exam / Desktop / Refresh recovery",
+      "M2 / Exam session / Student Secure Exam / Desktop / Second session",
+      "M2 / Exam session / Student Secure Exam / Desktop / Fullscreen exit warning",
+      "M2 / Exam session / Student Secure Exam / Desktop / Rule warning",
+      "M2 / Exam session / Student Secure Exam / Desktop / Attempt locked",
+      "M2 / Exam session / Student Secure Exam / Desktop / Unlocked",
+      "M2 / Exam session / Student Secure Exam / Desktop / Force submitted",
+      "M2 / Exam session / Student Secure Exam / Desktop / Teacher message",
+      "M2 / Exam session / Student Secure Exam / Desktop / Time added",
+      "M2 / Exam session / Student Secure Exam / Desktop / Privacy overlay",
+      "M2 / Exam session / Student Secure Exam / Desktop / Desktop only",
+      "M2 / Exam session / Student Secure Exam / Desktop / Submitted"
+    ]
+  },
+  {
+    "id": "ProductMap",
+    "title": "Product Map",
+    "owner": "Member 4",
+    "feature": "Product documentation",
+    "route": "/product-map",
+    "demoRoute": "/product-map",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Role switch",
+      "Sitemap",
+      "Route matrix",
+      "Coverage"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Private documentation shell"
+    ],
+    "requiredData": [
+      "product map demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/product-map/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Product documentation / Product Map / Desktop / Default"
+    ]
+  },
+  {
+    "id": "ProductMapFlows",
+    "title": "Product Map Flows",
+    "owner": "Member 4",
+    "feature": "Product documentation",
+    "route": "/product-map/flows",
+    "demoRoute": "/product-map/flows",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Launch flows"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Private documentation shell"
+    ],
+    "requiredData": [
+      "product map demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/product-map/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Product documentation / Product Map Flows / Desktop / Default"
+    ]
+  },
+  {
+    "id": "ProductMapFoundations",
+    "title": "Product Map Foundations",
+    "owner": "Member 4",
+    "feature": "Product documentation",
+    "route": "/product-map/foundations",
+    "demoRoute": "/product-map/foundations",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Tokens",
+      "Logo",
+      "Icons",
+      "Type",
+      "Navigation variants"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Evalune design system",
+      "Private documentation shell"
+    ],
+    "requiredData": [
+      "product map demo data"
+    ],
+    "dependencies": [
+      "Demo data store"
+    ],
+    "crossTeamDependencies": [],
+    "sourceFile": "src/features/product-map/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Product documentation / Product Map Foundations / Desktop / Default"
+    ]
+  },
+  {
+    "id": "DeveloperHandoff",
+    "title": "Developer Handoff Catalog",
+    "owner": "Member 4",
+    "feature": "Product documentation",
+    "route": "/developer-handoff",
+    "demoRoute": "/developer-handoff",
+    "roles": [
+      "admin",
+      "owner",
+      "member",
+      "student",
+      "visitor"
+    ],
+    "userStories": [],
+    "breakpoints": [
+      "Desktop 1440",
+      "Mobile 390"
+    ],
+    "states": [
+      "Default"
+    ],
+    "routeType": "Static",
+    "stateType": "Default",
+    "interactions": [
+      "Search",
+      "Filter",
+      "Open real screen"
+    ],
+    "modalsAndDrawers": [],
+    "components": [
+      "Private documentation shell",
+      "Evalune design system"
+    ],
+    "requiredData": [
+      "Screen manifest",
+      "Ownership manifest"
+    ],
+    "dependencies": [
+      "Development build only"
+    ],
+    "crossTeamDependencies": [
+      "All members — ownership review"
+    ],
+    "sourceFile": "src/features/developer-handoff/screens.tsx",
+    "readyForDevelopment": true,
+    "figmaFrames": [
+      "M4 / Product Documentation / Developer Handoff Catalog / Desktop / Default",
+      "M4 / Product Documentation / Developer Handoff Catalog / Mobile / Default"
+    ]
+  }
+]
