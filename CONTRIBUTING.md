@@ -20,7 +20,7 @@ Example: `feat(exam-sessions): save answers over WebSocket`
 - One task = one PR. Keep it small enough to review in 15 minutes.
 - At least one review from another member. Member 4 reviews anything touching
   the Prisma schema, sockets, auth or Docker.
-- Fill in the PR template. Merge only when CI is green.
+- Fill in the PR template.
 
 ## Code rules
 
