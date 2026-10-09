@@ -2,8 +2,12 @@
   "name": "evalune-platform",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "dev:infra": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db cache ai mail",
+    "dev:infra:down": "docker compose -f docker-compose.yml -f docker-compose.dev.yml down",
     "dev:web": "pnpm --filter @evalune/web dev",
     "dev:api": "pnpm --filter @evalune/api start:dev",
     "build": "pnpm -r build",

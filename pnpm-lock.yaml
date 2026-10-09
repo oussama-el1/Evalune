@@ -40,6 +40,9 @@ importers:
       class-validator:
         specifier: ^0.14.1
         version: 0.14.4
+      prisma:
+        specifier: ^6.0.0
+        version: 6.19.3(typescript@5.9.3)
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -65,9 +68,6 @@ importers:
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.5
-      prisma:
-        specifier: ^6.0.0
-        version: 6.19.3(typescript@5.9.3)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

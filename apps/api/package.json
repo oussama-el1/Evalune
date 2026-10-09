@@ -8,7 +8,8 @@
     "start:dev": "nest start --watch",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push"
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@evalune/contracts": "workspace:*",
@@ -21,6 +22,7 @@
     "@prisma/client": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "prisma": "^6.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.0"
@@ -31,7 +33,6 @@
     "@nestjs/schematics": "^11.1.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
-    "prisma": "^6.0.0",
     "typescript": "^5.7.0"
   }
 }

@@ -13,3 +13,14 @@ Evalune is a 100% online exam platform. Teachers import an exam from a .docx or 
 - Secure Exam Mode with live alerts to the teacher
 - AI-assisted short-answer grading and similar-answer detection
 - Results, statistics, PDF / CSV export
+
+## Getting started
+
+```bash
+corepack enable && pnpm install
+cp .env.example .env && cp apps/api/.env.example apps/api/.env   # fill in CHANGE_ME values
+pnpm dev:infra && pnpm dev:api      # then, in another terminal: pnpm dev:web
+```
+
+Open <http://localhost:5173>. Full guide and the production-style run (`docker compose up --build`):
+[docs/architecture.md](docs/architecture.md#running-the-project).

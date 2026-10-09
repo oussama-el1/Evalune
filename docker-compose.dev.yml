@@ -1,0 +1,12 @@
+# Development add-on: publishes the infrastructure ports to your machine (localhost only),
+# so the API and web app can run outside Docker with hot reload.
+# Used by `pnpm dev:infra`. Production / evaluation still uses `docker compose up --build`.
+services:
+  db:
+    ports: ["127.0.0.1:5432:5432"]
+  cache:
+    ports: ["127.0.0.1:6379:6379"]
+  ai:
+    ports: ["127.0.0.1:8000:8000"]
+  mail:
+    ports: ["127.0.0.1:1025:1025"]

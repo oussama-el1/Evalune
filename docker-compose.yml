@@ -1,4 +1,4 @@
-# Skeleton: the 6 services of the spec (section 6). Member 4 finishes it in feat/m4-infra.
+# Skeleton: the 6 services in docs/architecture.md. Member 4 finishes it in feat/m4-infra.
 name: evalune
 
 services:
