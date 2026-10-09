@@ -1,6 +1,133 @@
-# Route manifest
+# Design handoff
 
-Canonical handoff inventory. Runtime routes are sourced from `src/screenManifest.tsx`; `/developer-handoff` is development-only. Parameterized routes use realistic demo values through `demoRoute` in `screen-manifest.json`.
+How to turn the design prototype into production pages.
+
+## The prototype
+
+`reference/figma-make/` is the clickable design prototype (React 19, Vite, Tailwind v4, demo data).
+
+- **Read it, copy from it, never edit it.** It is a reference snapshot, not part of the build.
+- It runs on demo data (`src/data/sample.ts`, `src/lib/store.tsx`); production pages call the real API
+  ([api/openapi.yaml](api/openapi.yaml)) and socket events ([api/socket-events.md](api/socket-events.md)).
+- Its demo route guards only hide pages. Real authorization is server-side
+  ([authorization-matrix.md](authorization-matrix.md)).
+- Its `src/features/*` folders (`public-auth`, `teacher-organization`, `exam-session`,
+  `review-analytics`, `student`, `admin`) are grouped by screen family. Production code goes into the
+  per-owner folders of `apps/web/src/features/` ([ownership.md](ownership.md#code-ownership)).
+- The `/files` screen is a component / state demo, not a standalone product area: its API is used
+  inside the profile, question and import pages.
+- Public, legal and system pages (welcome, privacy, terms, 403, 404, 500, maintenance, help) are
+  mostly static; `/status` calls `GET /api/v1/status`.
+- Development catalog: run the prototype and open `#/developer-handoff`. Every "Open screen" action
+  switches to an allowed demo role and opens the route with seeded data. It is development-only.
+
+## Design rules
+
+From `reference/figma-make/guidelines/Guidelines.md` and `src/index.css`:
+
+- **Stance:** Swiss-influenced minimalist information design. True-white surfaces on Cool Canvas,
+  hairline rules, **Evergreen** as the single brand color, **Signal Yellow** only for attention.
+- **Type:** Instrument Sans for UI and wordmark. IBM Plex Mono only for timers, codes, IDs, IP ranges
+  and tabular status numbers. Scale (size/line-height px): 36/42 display, 30/38 title, 22/30 section,
+  17/25 card, 15/23 body, 13/18 meta.
+- **Tokens:** semantic CSS variables in `reference/figma-make/src/index.css` (light, plus a `.dark`
+  placeholder). Copy them into `packages/ui`; do not hard-code hex values in features.
+
+  | Token | Light | Use |
+  | --- | --- | --- |
+  | `--canvas` | `#F3F5F4` | Page background |
+  | `--surface` | `#FFFFFF` | Cards, panels |
+  | `--graphite` | `#171B1A` | Main text |
+  | `--muted` | `#5E6966` | Secondary text |
+  | `--line` / `--line-strong` | `#D9DEDB` / `#BCC4C0` | Hairline rules, borders |
+  | `--evergreen` | `#123F36` | Brand, primary actions, focus ring |
+  | `--signal` / `--signal-ink` | `#F2B705` / `#6B5100` | Attention only |
+  | `--ocean` | `#315E72` | Info |
+  | `--leaf` | `#2F7258` | Success |
+  | `--oxide` | `#B54235` | Danger, errors |
+
+- **Shape:** radii 6–10 px. Shadows only for overlays (dialogs, drawers, menus).
+- **Status:** always icon + text + color, never color alone. Use the exact exam and attempt status
+  names from [project-overview.md](project-overview.md#exam-status).
+- **Copy:** calm, precise, no exclamation marks, no hype.
+- **Accessibility:** WCAG AA contrast, visible focus, keyboard support, reduced motion, labelled
+  form errors, table semantics, focus management in dialogs.
+
+## Figma structure
+
+- 00 — Cover, Sitemap & Flow Map
+- 01 — Foundations & Shared Components
+- 02 — Member 1 — Accounts, Organizations & Invitations
+- 03 — Member 2 — Exam Builder & Live Exam
+- 04 — Member 3 — Import, Grading, Results & Analytics
+- 05 — Member 4 — Admin, Permissions, Security & Location
+- 06 — Cross-Team End-to-End Flows
+- 07 — Edge Cases & Archived States
+
+Frame names follow `MEMBER / FEATURE / SCREEN / BREAKPOINT / STATE`. The exact frame names per
+screen are in `figmaFrames` of [design/screen-manifest.json](design/screen-manifest.json).
+
+## Screen manifest
+
+[design/screen-manifest.json](design/screen-manifest.json) is the machine-readable inventory
+(identical to `reference/figma-make/docs/screen-manifest.json`). One entry per screen:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `title` | Screen ID used everywhere in these docs |
+| `owner`, `feature` | Primary owner and feature group |
+| `route`, `demoRoute` | Production route pattern and a concrete demo URL |
+| `roles` | Prototype roles that may open it (`admin`, `owner`, `member`, `student`, `visitor`) |
+| `userStories` | Stories the screen covers |
+| `breakpoints`, `states` | What to build and capture (Desktop 1440, Mobile 390; Default, Empty, Loading, Error / blocked…) |
+| `interactions`, `modalsAndDrawers`, `components` | What the screen does and uses |
+| `requiredData`, `dependencies`, `crossTeamDependencies` | Data and other owners it needs |
+| `sourceFile` | Prototype source, relative to `reference/figma-make/` |
+| `figmaFrames` | Frame names to capture |
+
+## Definition of done for a page
+
+- Matches the prototype screen and every listed state and breakpoint.
+- Wired to the real API: loading, empty, success and failure states use real responses.
+- Uses shared components and tokens from `packages/ui`; no copy-pasted variants.
+- Accessible per the rules above.
+- No data the user's role may not see is fetched "just to hide it".
+
+## Shared components
+
+Shared assets have one primary owner and explicit consumers. Production versions go in
+`packages/ui` (Member 4 owns the package; the component owner below builds the component). Source
+paths are relative to `reference/figma-make/`.
+
+| Component | Primary owner | Consumers | Variants | States | Accessibility | Source | Data interface |
+|---|---|---|---|---|---|---|---|
+| Evalune logo | Member 1 | All members | Brand, mark, inverse | Default, compact | Accessible name when linked | src/foundations/Logo.tsx | Presentation props |
+| Design tokens | Member 4 | All members | Light, dark | Default, focus, reduced motion | WCAG AA contrast; visible focus | src/index.css | CSS custom properties |
+| Typography | Member 4 | All members | Display, title, section, body, meta, mono | Responsive sizes | Semantic hierarchy | src/index.css | Tailwind theme tokens |
+| SVG icon system | Member 4 | All members | Named icons, sizes | Decorative, labeled | aria-hidden or accessible label | src/foundations/Icons.tsx | IconName |
+| Buttons | Member 4 | All members | Primary, secondary, tertiary, danger, success | Default, hover, disabled, loading | Keyboard and focus-visible | src/components/ui.tsx | ButtonHTMLAttributes |
+| Inputs & form validation | Member 1 | Members 1–4 | Input, textarea, select, checkbox, radio, switch | Default, invalid, disabled | Labels and described errors | src/components/ui.tsx | Native input props |
+| Status chips | Member 2 | Members 2–4 | Exam, attempt, semantic tones | All domain statuses | Text and icon, not color alone | src/components/ui.tsx | ExamStatus \| AttemptStatus |
+| Tables & pagination | Member 4 | Members 1–4 | Sortable, selectable, paginated | Loading, empty, populated | Table semantics and aria-sort | src/components/ui.tsx | Column and page props |
+| Dialogs & drawers | Member 4 | Members 1–4 | Confirm, destructive, side drawer | Open, pending, error | Focus management and Escape | src/components/ui.tsx | Dialog content props |
+| Toasts & notifications | Member 1 | Members 1–4 | Success, info, warning, error | Unread, read, timed | Status announcements and dismiss | src/components/ui.tsx; src/components/shells.tsx | Toast \| Notice |
+| Search | Member 2 | Members 1–4 | Inline, command search | Empty, results | Search label and keyboard support | src/components/ui.tsx; src/components/shells.tsx | Search query |
+| Uploads | Member 1 | Members 1 and 3 | Avatar, file, import | Idle, progress, invalid, success | File type/size errors in text | src/components/ui.tsx | File metadata |
+| Charts | Member 3 | Members 3 and 4 | Bar, distribution, trend | Loading, empty, filtered | Text summaries and labels | src/components/ui.tsx | Series data |
+| Maps | Member 4 | Members 2 and 4 | Radius, student marker | Inside, outside, denied | Non-map textual result | src/features/teacher-organization/wizard.tsx | Radius and coordinates |
+| Application shells | Member 4 | All members | Public, auth, admin, teacher, student, exam | Desktop, mobile, compact | Landmarks and skip target | src/components/shells.tsx | Role and children |
+| Route guards | Member 4 | All members | Public, role restricted | Allowed, forbidden, signed out | Clear recovery action | src/App.tsx | ScreenEntry.roles |
+| Demo data types | Member 4 | All members | Seed records | Populated and edge data | Non-sensitive fixtures | src/data/sample.ts | Domain fixture types |
+| User and role types | Member 1 | All members | Admin, owner, member, student, visitor | Active, suspended | Authorization is server-enforced | src/lib/store.tsx | Role |
+| Examination types | Member 2 | Members 2–4 | Remote, on-site; lifecycle statuses | Draft through published | Status text plus icon | src/data/sample.ts | Exam |
+| Attempt types | Member 2 | Members 2–4 | Attempt lifecycle | Ready through graded | Status text plus icon | src/data/sample.ts | LiveStudent \| AttemptStatus |
+| WebSocket event contracts | Member 2 | Members 1–4 | Presence, timer, autosave, integrity, monitor | Connected, reconnecting, stale | Announce consequential updates | src/features/exam-session/screens.tsx | Documented event payloads |
+
+## Screen inventory
+
+Source paths are relative to `reference/figma-make/`. The Roles column is empty in the source manifest for
+screens under `/admin`, `/teacher` and `/student`; access to those follows the area
+([authorization-matrix.md](authorization-matrix.md)).
 
 | ID | Screen | Owner | Feature | Route | Roles | Stories | Captures | States | Source | Status |
 |---|---|---|---|---|---|---|---|---|---|---|

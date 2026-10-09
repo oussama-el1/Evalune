@@ -1,0 +1,205 @@
+# Feature specifications
+
+How each feature must behave. Owners are in [ownership.md](ownership.md); story IDs in
+[user-stories.md](user-stories.md). If a behaviour is not described here or in a story, do not invent
+it: raise it with the Product Owner (Member 1) and add it here first.
+
+## Exam import from .docx and .csv
+
+Stories: US-12 to US-15. Owner: Member 3.
+
+Teachers can upload a file instead of typing every question. The platform reads it, shows a preview,
+and **saves nothing until the teacher confirms**.
+
+1. The teacher uploads a .docx or .csv file (max 10 MB). The platform offers a template for each format.
+2. The backend sends the file to the Python service, which reads it.
+   - **CSV:** read row by row with the columns below.
+   - **DOCX that follows the template:** read with simple rules (numbered question, lettered options, answer line).
+   - **DOCX in another layout:** the AI extracts the questions, options and answers.
+3. The teacher sees a preview table. Each question is marked **OK**, **Check** (something is missing, for example no correct answer) or **Error** (could not be read).
+4. The teacher edits, deletes or adds questions, then saves them into the exam.
+
+### CSV columns
+
+| Column | Required | Example |
+| --- | --- | --- |
+| `type` | Yes | `qcm_single`, `qcm_multiple`, `short` |
+| `question` | Yes | What is the capital of Morocco? |
+| `option_a` to `option_f` | For QCM | Rabat |
+| `correct` | For QCM | `A` or `A;C` |
+| `reference_answer` | For short | The key idea the answer must contain |
+| `points` | No (default 1) | 2 |
+| `tags` | No | geography;capitals |
+| `difficulty` | No | easy, medium, hard |
+
+### DOCX template
+
+```text
+1. What is the capital of Morocco? [2 points]
+A) Casablanca
+B) Rabat
+C) Marrakech
+Answer: B
+
+2. Explain why the sky is blue. [4 points]
+Type: short
+Reference: Sunlight is scattered by air molecules; blue light is scattered the most.
+```
+
+## Question types
+
+Stories: US-16, US-34, US-35.
+
+| Type | Student does | How it is corrected |
+| --- | --- | --- |
+| QCM, one answer (`qcm_single`) | Picks one option | Automatically, with the confirmed answer key |
+| QCM, several answers (`qcm_multiple`) | Picks all correct options | Automatically; full points only if all correct options are picked and no wrong one (partial credit can be turned on) |
+| Short answer (`short`) | Types a few sentences | AI suggests a score and a reason; the teacher decides |
+
+Each question has points, tags, difficulty and an optional image (US-16).
+
+## Invitations and exam links
+
+Stories: US-07 to US-10. Owner: Member 1.
+
+- Each published exam gets a link: `https://<our-domain>/exam/<code>`.
+- **Invite-only** (default): the teacher pastes a list of emails. Only those people can join. They receive an email with the link.
+- **Open link:** anyone with the link can join after signing up. The teacher can require approval before the student can start.
+- A student without an account signs up from the link; the email is pre-filled.
+- The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
+- A link stops working after the exam window closes.
+
+## Location check for on-site exams
+
+Stories: US-18, US-23, US-32. Owner: Member 4.
+
+For on-site exams, the student must prove they are in the right place before starting and during the
+exam. The teacher picks one or more methods; we recommend **map area + room code**.
+
+| Method | How the teacher sets it | How it is checked | Limits |
+| --- | --- | --- | --- |
+| Map area | Pins the exam hall on a map (or clicks "use my location") and sets a radius (50 to 500 m) | The student's browser shares its location (with permission). The server checks the distance and the accuracy. | Location on laptops can be approximate; location can be faked by a technical student |
+| School network | Enters the school's public IP address or range | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
+| Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby | The code could be shared by phone for up to 60 seconds |
+
+Rules:
+
+- If the check fails, the student sees why ("You are 1.2 km from the exam hall") and cannot start.
+- During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
+- The teacher can always let a student in manually from the live monitor, and this is logged.
+- We store only the result of the check and the distance, **not the student's exact position**.
+
+## Live exam
+
+Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
+
+- **Autosave:** each answer is sent over WebSocket as soon as it changes. The server saves it and replies "saved"; the student sees a saved icon.
+- **Server timer:** start and end times live on the server. Changing the computer clock does nothing. When time is up, the server submits the attempt by itself.
+- **Reconnect:** if the connection drops, the page keeps unsent answers and sends them again when it reconnects. The server keeps the newest version of each answer.
+- **One session:** only one live connection per attempt. A second tab or device is refused.
+- **Live monitor (teacher):** every student's status, number of answered questions, time left, and alerts, updated live.
+- **Teacher actions:** message one student or all, add time, lock or unlock a student, force-submit, let a student in manually (on-site), end the exam for everyone.
+
+Event names are in [api/socket-events.md](api/socket-events.md).
+
+## Anti-cheating (Secure Exam Mode)
+
+Stories: US-22, US-28, US-31, US-37. Owner: Member 4.
+
+A web page cannot lock the whole computer. So we **block what the browser allows and detect and report
+the rest**. An alert is never a proof: the teacher always decides.
+
+| Protection | What happens |
+| --- | --- |
+| Fullscreen required | Leaving fullscreen hides the questions until the student returns; alert `FULLSCREEN_EXIT` |
+| Tab or window switch | Detected with the time away; alert `TAB_HIDDEN` or `WINDOW_BLUR` |
+| Copy, paste, cut, right-click, text selection, print | Blocked on the exam page; attempts logged (`COPY_ATTEMPT`, `PASTE_ATTEMPT`...) |
+| Common shortcuts (Ctrl+C, Ctrl+V, Ctrl+P, F12...) | Blocked when the browser allows it; logged `SHORTCUT_BLOCKED` |
+| Second screen | Checked in the lobby (cannot start) and during the exam; alert `SECOND_SCREEN` |
+| Very small window (split screen) | Alert `WINDOW_TOO_SMALL` |
+| Second tab or device | Refused; alert `SECOND_SESSION` |
+| Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
+| Different exam per student | Question pool and shuffled order |
+| Watermark | Student name and ID shown faintly over the questions |
+| Location (on-site) | Re-checked by the server every 5 minutes; leaving the area locks the attempt; alert `OUT_OF_AREA` |
+| Similar answers | After the exam, AI compares short answers between students; flag `SIMILAR_ANSWERS` |
+
+### Security levels (chosen per exam)
+
+| Level | Fullscreen | One screen | Default rule |
+| --- | --- | --- | --- |
+| Standard | Asked | Checked | Warn only |
+| Strict | Required | Required | Lock after 3 violations |
+| Maximum | Required | Required | Lock at the first violation |
+
+### Violation rule (chosen per exam)
+
+- Warn only.
+- Lock after N violations (the teacher unlocks or force-submits).
+- Auto-submit after N violations (attempt marked Flagged).
+
+### Integrity report
+
+After the exam, each student has a timeline of every event, the location checks, and any
+similar-answer matches. The teacher chooses: **accept**, **apply a penalty**, or **cancel the
+attempt**, with a comment.
+
+### Privacy
+
+We record events on the exam page only. No camera, no microphone, no screen recording, no exact
+position stored.
+
+## AI correction
+
+Stories: US-34 to US-36. Owner: Member 3.
+
+AI runs on our own server (Python service). **No exam content is sent to an outside AI company.**
+
+### QCM
+
+1. The answer key comes from the imported file or from the teacher.
+2. At grading time, answers are compared with the confirmed key. This is instant and gives the same result every time.
+3. The AI also flags questions where many students chose the same wrong answer, which can mean a mistake in the key.
+
+### Short answers
+
+1. The teacher gives a reference answer (and optional grading notes) for each question.
+2. After submission, the AI compares each answer with the reference and returns a suggested score, a one-line reason, and a confidence level.
+3. Low-confidence suggestions are highlighted so the teacher checks them first.
+4. The teacher accepts or changes every score. Nothing is published before the teacher confirms. **The teacher has the final word.**
+5. The AI reason is **streamed** to the teacher word by word (required by the LLM module).
+
+## Results and statistics
+
+Stories: US-38 to US-40. Owner: Member 3.
+
+- The teacher publishes results when ready; students get a notification and see their score per question (and corrections if the teacher allows it).
+- Statistics per exam: average, score distribution, success rate per question, time spent, number of alerts. Filters by date, group and exam.
+- Export: PDF report and CSV grade sheet.
+
+## Notifications
+
+Story: US-41. Owner: Member 1.
+
+**Every** create, update and delete that concerns a user sends a notification: a toast on screen and
+an entry in the notification center. Examples: invitation received, exam opens in 15 minutes, exam
+submitted, results published, alert on a student (teacher), member added to an organization.
+
+## Files
+
+Story: US-42. Owner: Member 1.
+
+Avatars, question images and import files (images, PDF, .docx, .csv). Type and size are checked on
+both the client and the server; uploads show a preview and a progress bar and can be deleted.
+
+## Failure handling
+
+| Situation | What the platform does |
+| --- | --- |
+| The file cannot be read or some questions are unclear | The preview marks those questions in red; the teacher fixes or deletes them before publishing |
+| The student's internet drops for a moment | The page shows "reconnecting" and keeps unsent answers in memory, then sends them. The event is logged. |
+| The student refreshes or reopens the browser | They return to where they were. The timer did not stop. The event is logged. |
+| The student opens the exam on a second tab or device | The second one is refused and the attempt gets an alert |
+| On-site: the location check fails | The student cannot start; they see why. The teacher can let them in manually from the monitor. |
+| On-site: the student leaves the area during the exam | The server locks the attempt and alerts the teacher, who unlocks or force-submits it |
+| The AI service is down | QCM with a confirmed answer key are still corrected. AI suggestions wait in a queue and run when the service is back. |

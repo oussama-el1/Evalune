@@ -1,0 +1,4159 @@
+# Evalune public API contract. Change this file in the same PR as the code (AGENTS.md).
+openapi: 3.1.0
+info:
+  title: Evalune API
+  version: 0.1.0
+  description: 'Public HTTP contract of the NestJS API. Generated from the route inventory and then maintained
+    by hand.
+
+
+    Status: route inventory only. Request and response schemas are added by the owner of each slice when
+    it is implemented (see docs/api/conventions.md). Every operation lists its owner (`x-owner`), NestJS
+    module (`x-module`) and user stories (`x-user-stories`).
+
+
+    Socket.IO events are documented in docs/api/socket-events.md; the internal AI service in docs/api/ai-service.md.'
+servers:
+- url: /api/v1
+  description: Behind Nginx; same origin as the web app
+security:
+- sessionCookie: []
+tags:
+- name: Auth
+  description: 'Owner: Member 1. NestJS module: `auth`.'
+- name: Users
+  description: 'Owner: Member 1. NestJS module: `users`.'
+- name: Organizations
+  description: 'Owner: Member 1. NestJS module: `organizations`.'
+- name: Invitations
+  description: 'Owner: Member 1. NestJS module: `invitations`.'
+- name: Notifications
+  description: 'Owner: Member 1. NestJS module: `notifications`.'
+- name: Files
+  description: 'Owner: Member 1. NestJS module: `files`.'
+- name: Questions
+  description: 'Owner: Member 2. NestJS module: `questions`.'
+- name: Exams
+  description: 'Owner: Member 2. NestJS module: `exams`.'
+- name: ExamSessions
+  description: 'Owner: Member 2. NestJS module: `exam-sessions`.'
+- name: Import
+  description: 'Owner: Member 3. NestJS module: `import`.'
+- name: Grading
+  description: 'Owner: Member 3. NestJS module: `grading`.'
+- name: Results
+  description: 'Owner: Member 3. NestJS module: `grading`.'
+- name: Analytics
+  description: 'Owner: Member 3. NestJS module: `analytics`.'
+- name: Admin
+  description: 'Owner: Member 4. NestJS module: `access-control`.'
+- name: Integrity
+  description: 'Owner: Member 4. NestJS module: `integrity`.'
+- name: Location
+  description: 'Owner: Member 4. NestJS module: `location`.'
+- name: Infrastructure
+  description: 'Owner: Member 4. NestJS module: `(shared)`.'
+paths:
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthRegister
+      summary: Create an email/password account and send verification email
+      description: 'Screens: AuthSignUp.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-01
+      - US-09
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/login:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthLogin
+      summary: Validate credentials and create session
+      description: 'Screens: AuthSignIn states.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-02
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/logout:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthLogout
+      summary: Revoke current session and clear cookie
+      description: 'Screens: SharedProfile, AuthSignedOut.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-02
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/session:
+    get:
+      tags:
+      - Auth
+      operationId: getAuthSession
+      summary: Return current user, role, organizations and session expiry
+      description: 'Screens: All protected shells.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-02
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/email-verification/request:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthEmailVerificationRequest
+      summary: Resend verification email
+      description: 'Screens: AuthSignUpSuccess.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-01
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/email-verification/confirm:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthEmailVerificationConfirm
+      summary: Consume verification token
+      description: 'Screens: AuthVerifyEmail.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-01
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/password/forgot:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthPasswordForgot
+      summary: Send reset link without revealing account existence
+      description: 'Screens: AuthForgotPassword.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-02
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/password/reset:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthPasswordReset
+      summary: Consume reset token and set new password
+      description: 'Screens: AuthResetPassword.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-02
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/oauth/{provider}/start:
+    get:
+      tags:
+      - Auth
+      operationId: getAuthOauthByProviderStart
+      summary: Start Google or 42 OAuth with PKCE/state
+      description: 'Screens: AuthSignIn, AuthSignUp.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-01
+      - US-02
+      parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/oauth/{provider}/callback:
+    get:
+      tags:
+      - Auth
+      operationId: getAuthOauthByProviderCallback
+      summary: Validate OAuth callback and create/link account
+      description: 'Screens: AuthOAuthCallback.'
+      x-owner: Member 1
+      x-module: auth
+      x-user-stories:
+      - US-01
+      - US-02
+      parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/oauth/link:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthOauthLink
+      summary: Link OAuth identity to an existing account after reauthentication
+      description: 'Screens: AuthOAuthCallback link-account state.'
+      x-owner: Member 1
+      x-module: auth
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/onboarding:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthOnboarding
+      summary: Save teacher/student choice and organization intent
+      description: 'Screens: AuthOAuthCallback pick-role state.'
+      x-owner: Member 1
+      x-module: auth
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /users/me:
+    get:
+      tags:
+      - Users
+      operationId: getUsersMe
+      summary: Load profile
+      description: 'Screens: SharedProfile.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-03
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - Users
+      operationId: patchUsersMe
+      summary: Edit name and profile fields
+      description: 'Screens: SharedProfile.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-03
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /users/me/avatar:
+    put:
+      tags:
+      - Users
+      operationId: putUsersMeAvatar
+      summary: Attach an uploaded avatar file ID
+      description: 'Screens: SharedProfile.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-03
+      - US-42
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Users
+      operationId: deleteUsersMeAvatar
+      summary: Remove avatar and restore default
+      description: 'Screens: SharedProfile.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-03
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /users/search:
+    get:
+      tags:
+      - Users
+      operationId: getUsersSearch
+      summary: Find users who may be added as contacts
+      description: 'Screens: SharedContacts.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /contacts:
+    get:
+      tags:
+      - Users
+      operationId: getContacts
+      summary: Paginated contacts with current presence
+      description: 'Screens: SharedContacts.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Users
+      operationId: postContacts
+      summary: Add a contact using `{ userId }`
+      description: 'Screens: SharedContacts.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/{contactUserId}:
+    delete:
+      tags:
+      - Users
+      operationId: deleteContactsByContactUserId
+      summary: Remove contact
+      description: 'Screens: SharedContacts.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - name: contactUserId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations:
+    get:
+      tags:
+      - Organizations
+      operationId: getOrganizations
+      summary: Organizations visible to current user
+      description: 'Screens: Teacher shell and onboarding.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizations
+      summary: Create organization; creator becomes Owner
+      description: 'Screens: TeacherOnboarding.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}:
+    get:
+      tags:
+      - Organizations
+      operationId: getOrganizationsByOrganizationId
+      summary: Organization settings and permissions
+      description: 'Screens: TeacherOrganizationSettings.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Organizations
+      operationId: patchOrganizationsByOrganizationId
+      summary: Edit organization settings; Owner only
+      description: 'Screens: TeacherOrganizationSettings.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/members:
+    get:
+      tags:
+      - Organizations
+      operationId: getOrganizationsByOrganizationIdMembers
+      summary: List memberships and invitation states
+      description: 'Screens: TeacherOrganizationMembers.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /organizations/{organizationId}/member-invitations:
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationsByOrganizationIdMemberInvitations
+      summary: Invite one or more teachers
+      description: 'Screens: TeacherOnboarding, TeacherOrganizationMembers.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization-invitations/{token}/accept:
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationInvitationsByTokenAccept
+      summary: Accept teacher invitation
+      description: 'Screens: OAuth/onboarding flow.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/members/{membershipId}:
+    patch:
+      tags:
+      - Organizations
+      operationId: patchOrganizationsByOrganizationIdMembersByMembershipId
+      summary: Change Owner/Member role
+      description: 'Screens: TeacherOrganizationMembers.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: membershipId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Organizations
+      operationId: deleteOrganizationsByOrganizationIdMembersByMembershipId
+      summary: Remove member and revoke access immediately
+      description: 'Screens: TeacherOrganizationMembers.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: membershipId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/transfer-ownership:
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationsByOrganizationIdTransferOwnership
+      summary: Transfer ownership atomically
+      description: 'Screens: TeacherOrganizationSettings.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/invitations:
+    get:
+      tags:
+      - Invitations
+      operationId: getExamsByExamIdInvitations
+      summary: Filterable invitation, approval and participation list
+      description: 'Screens: TeacherInvitationsIndex, TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-07
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/invitations/bulk:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsBulk
+      summary: Validate and invite pasted email list
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-07
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/join-link:
+    get:
+      tags:
+      - Invitations
+      operationId: getExamsByExamIdJoinLink
+      summary: Get active open-link policy and URL
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Invitations
+      operationId: putExamsByExamIdJoinLink
+      summary: Create/update open link, approval and capacity policy
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Invitations
+      operationId: deleteExamsByExamIdJoinLink
+      summary: Revoke open link
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /public/exams/join/{code}:
+    get:
+      tags:
+      - Invitations
+      operationId: getPublicExamsJoinByCode
+      summary: Public exam summary and link state without leaking private data
+      description: 'Screens: PublicJoinByLink states.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      - US-09
+      - US-10
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Invitations
+      operationId: postPublicExamsJoinByCode
+      summary: Join or request approval; require login only when needed
+      description: 'Screens: PublicJoinByLink.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      - US-09
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - {}
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/invitations/{invitationId}/approve:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsByInvitationIdApprove
+      summary: Approve pending request
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/invitations/{invitationId}/deny:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsByInvitationIdDeny
+      summary: Deny pending request
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/invitations/{invitationId}/resend:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsByInvitationIdResend
+      summary: Requeue invitation email
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/invitations/{invitationId}/revoke:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsByInvitationIdRevoke
+      summary: Revoke invitation and block its token
+      description: 'Screens: TeacherExamInvitations.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-10
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /notifications:
+    get:
+      tags:
+      - Notifications
+      operationId: getNotifications
+      summary: Paginated notification centre
+      description: 'Screens: SharedNotifications, StudentNotifications.'
+      x-owner: Member 1
+      x-module: notifications
+      x-user-stories:
+      - US-41
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /notifications/unread-count:
+    get:
+      tags:
+      - Notifications
+      operationId: getNotificationsUnreadCount
+      summary: Lightweight bell counter
+      description: 'Screens: Every authenticated shell.'
+      x-owner: Member 1
+      x-module: notifications
+      x-user-stories:
+      - US-41
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /notifications/{notificationId}/read:
+    patch:
+      tags:
+      - Notifications
+      operationId: patchNotificationsByNotificationIdRead
+      summary: Mark one notification read
+      description: 'Screens: Notification pages.'
+      x-owner: Member 1
+      x-module: notifications
+      x-user-stories:
+      - US-41
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /notifications/mark-all-read:
+    post:
+      tags:
+      - Notifications
+      operationId: postNotificationsMarkAllRead
+      summary: Mark all visible notifications read
+      description: 'Screens: Notification pages.'
+      x-owner: Member 1
+      x-module: notifications
+      x-user-stories:
+      - US-41
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /files:
+    post:
+      tags:
+      - Files
+      operationId: postFiles
+      summary: Multipart upload with `purpose`; validate MIME, extension and size
+      description: 'Screens: Avatar, question image, DOCX, CSV, PDF.'
+      x-owner: Member 1
+      x-module: files
+      x-user-stories:
+      - US-42
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /files/{fileId}:
+    get:
+      tags:
+      - Files
+      operationId: getFilesByFileId
+      summary: Authorized metadata and short-lived download/preview URL
+      description: 'Screens: Upload components.'
+      x-owner: Member 1
+      x-module: files
+      x-user-stories:
+      - US-42
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Files
+      operationId: deleteFilesByFileId
+      summary: Delete only when ownership and references allow it
+      description: 'Screens: Upload components.'
+      x-owner: Member 1
+      x-module: files
+      x-user-stories:
+      - US-42
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/questions:
+    get:
+      tags:
+      - Questions
+      operationId: getOrganizationsByOrganizationIdQuestions
+      summary: Search/filter/sort/paginate question bank
+      description: 'Screens: TeacherQuestionBank.'
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-20
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Questions
+      operationId: postOrganizationsByOrganizationIdQuestions
+      summary: Create manual question
+      description: 'Screens: Manual editor.'
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-16
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /questions/{questionId}:
+    get:
+      tags:
+      - Questions
+      operationId: getQuestionsByQuestionId
+      summary: Load question and file references
+      description: 'Screens: Question editor.'
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-16
+      parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Questions
+      operationId: patchQuestionsByQuestionId
+      summary: Edit type, content, options, key/reference, points, tags and difficulty
+      description: 'Screens: Question editor.'
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-16
+      parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Questions
+      operationId: deleteQuestionsByQuestionId
+      summary: Archive/delete question when safe
+      description: 'Screens: Question bank/editor.'
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-16
+      parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /questions/{questionId}/duplicate:
+    post:
+      tags:
+      - Questions
+      operationId: postQuestionsByQuestionIdDuplicate
+      summary: Duplicate into the same organization
+      description: 'Screens: Question bank.'
+      x-owner: Member 2
+      x-module: questions
+      parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/exams:
+    get:
+      tags:
+      - Exams
+      operationId: getOrganizationsByOrganizationIdExams
+      summary: Teacher exam search/filter/sort/pagination
+      description: 'Screens: TeacherExamsIndex.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-20
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Exams
+      operationId: postOrganizationsByOrganizationIdExams
+      summary: Create draft exam
+      description: 'Screens: TeacherExamWizard.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-17
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}:
+    get:
+      tags:
+      - Exams
+      operationId: getExamsByExamId
+      summary: Full exam overview allowed for current role
+      description: 'Screens: TeacherExamOverview, StudentExamDetails.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-19
+      - US-21
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Exams
+      operationId: patchExamsByExamId
+      summary: Save draft basics, schedule, delivery, security references and visibility
+      description: 'Screens: Wizard.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-17
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Exams
+      operationId: deleteExamsByExamId
+      summary: Archive a draft according to policy
+      description: 'Screens: Teacher exam list.'
+      x-owner: Member 2
+      x-module: exams
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/duplicate:
+    post:
+      tags:
+      - Exams
+      operationId: postExamsByExamIdDuplicate
+      summary: Duplicate exam and questions as a draft
+      description: 'Screens: TeacherExamOverview.'
+      x-owner: Member 2
+      x-module: exams
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/questions:
+    get:
+      tags:
+      - Exams
+      operationId: getExamsByExamIdQuestions
+      summary: Ordered exam questions and pool configuration
+      description: 'Screens: Wizard, overview.'
+      x-owner: Member 2
+      x-module: exams
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Exams
+      operationId: putExamsByExamIdQuestions
+      summary: Replace/reorder exam question selection
+      description: 'Screens: Wizard.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-16
+      - US-17
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/publish:
+    post:
+      tags:
+      - Exams
+      operationId: postExamsByExamIdPublish
+      summary: Validate all sections, publish and return active link
+      description: 'Screens: Wizard, overview.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-19
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/cancel:
+    post:
+      tags:
+      - Exams
+      operationId: postExamsByExamIdCancel
+      summary: Cancel future exam and notify invitees
+      description: 'Screens: StudentExamCancelled.'
+      x-owner: Member 2
+      x-module: exams
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /students/me/exams:
+    get:
+      tags:
+      - Exams
+      operationId: getStudentsMeExams
+      summary: Upcoming, active and past exam cards
+      description: 'Screens: StudentDashboard.'
+      x-owner: Member 2
+      x-module: exams
+      x-user-stories:
+      - US-21
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /exams/{examId}/live-session:
+    get:
+      tags:
+      - ExamSessions
+      operationId: getExamsByExamIdLiveSession
+      summary: Teacher live-session summary and server time
+      description: 'Screens: TeacherDashboard, TeacherLiveSessions.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-30
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - ExamSessions
+      operationId: postExamsByExamIdLiveSession
+      summary: Open a published exam session
+      description: 'Screens: Teacher exam overview.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-30
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/live-session/attempts:
+    get:
+      tags:
+      - ExamSessions
+      operationId: getExamsByExamIdLiveSessionAttempts
+      summary: Monitor rows, progress and connection state
+      description: 'Screens: TeacherLiveMonitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-30
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/live-session/end:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postExamsByExamIdLiveSessionEnd
+      summary: End session with confirmation and auto-submit policy
+      description: 'Screens: TeacherLiveMonitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-30
+      - US-33
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/attempts/prepare:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postExamsByExamIdAttemptsPrepare
+      summary: Create/recover student's single attempt and return gate state
+      description: 'Screens: StudentExamDetails, StudentLobby.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-22
+      - US-23
+      - US-24
+      - US-25
+      - US-26
+      - US-27
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}:
+    get:
+      tags:
+      - ExamSessions
+      operationId: getAttemptsByAttemptId
+      summary: Recover authoritative attempt, server time and answer versions
+      description: 'Screens: StudentInProgress, StudentSecureExam.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-26
+      - US-27
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attempts/{attemptId}/start:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdStart
+      summary: Start after gates pass; freeze personal question order and end time
+      description: 'Screens: StudentWaitingRoom.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-24
+      - US-26
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/answers/{questionId}:
+    put:
+      tags:
+      - ExamSessions
+      operationId: putAttemptsByAttemptIdAnswersByQuestionId
+      summary: HTTP fallback for idempotent autosave
+      description: 'Screens: StudentSecureExam.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-25
+      - US-27
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/submit:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdSubmit
+      summary: Final or time-up submission
+      description: 'Screens: StudentSecureExam.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-29
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/message:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsMessage
+      summary: Teacher message
+      description: 'Screens: Live monitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/add-time:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsAddTime
+      summary: Add seconds and recalculate server end time
+      description: 'Screens: Live monitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/lock:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsLock
+      summary: Lock attempt with reason
+      description: 'Screens: Live monitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/unlock:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsUnlock
+      summary: Unlock attempt with reason
+      description: 'Screens: Live monitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/force-submit:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsForceSubmit
+      summary: Submit remotely and audit actor
+      description: 'Screens: Live monitor.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/actions/admit:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdActionsAdmit
+      summary: Manual admission after Member 4 gate failure
+      description: 'Screens: Live monitor, StudentLocationCheck.'
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-33
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/templates/{format}:
+    get:
+      tags:
+      - Import
+      operationId: getImportsTemplatesByFormat
+      summary: Download canonical `csv` or `docx` template
+      description: 'Screens: Import step.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-14
+      parameters:
+      - $ref: '#/components/parameters/TemplateFormat'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/imports:
+    post:
+      tags:
+      - Import
+      operationId: postExamsByExamIdImports
+      summary: Create import job from Member 1 file ID and format
+      description: 'Screens: TeacherImportUpload.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-12
+      - US-13
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/{importId}:
+    get:
+      tags:
+      - Import
+      operationId: getImportsByImportId
+      summary: Job status, progress and clear failure reason
+      description: 'Screens: Parsing/queued states.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-12
+      - US-13
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /imports/{importId}/questions:
+    get:
+      tags:
+      - Import
+      operationId: getImportsByImportIdQuestions
+      summary: Preview rows with OK/Check/Error and issues
+      description: 'Screens: TeacherImportPreview.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-12
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Import
+      operationId: postImportsByImportIdQuestions
+      summary: Add preview row
+      description: 'Screens: Import preview.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/{importId}/questions/{rowId}:
+    patch:
+      tags:
+      - Import
+      operationId: patchImportsByImportIdQuestionsByRowId
+      summary: Edit one preview row without saving it to bank yet
+      description: 'Screens: Import preview.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rowId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Import
+      operationId: deleteImportsByImportIdQuestionsByRowId
+      summary: Delete preview row
+      description: 'Screens: Import preview.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rowId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/{importId}/answer-key-suggestions:
+    post:
+      tags:
+      - Import
+      operationId: postImportsByImportIdAnswerKeySuggestions
+      summary: Queue answer-key suggestion for selected ambiguous rows
+      description: 'Screens: Import preview.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/{importId}/commit:
+    post:
+      tags:
+      - Import
+      operationId: postImportsByImportIdCommit
+      summary: Validate all rows and save through Member 2 Questions service
+      description: 'Screens: Import preview explicit Save.'
+      x-owner: Member 3
+      x-module: import
+      x-user-stories:
+      - US-15
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /imports/{importId}/retry:
+    post:
+      tags:
+      - Import
+      operationId: postImportsByImportIdRetry
+      summary: Retry failed/queued AI job safely
+      description: 'Screens: AI-down/queued states.'
+      x-owner: Member 3
+      x-module: import
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /grading/exams:
+    get:
+      tags:
+      - Grading
+      operationId: getGradingExams
+      summary: Teacher grading work queue
+      description: 'Screens: TeacherGradingIndex.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-34
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /exams/{examId}/grading:
+    get:
+      tags:
+      - Grading
+      operationId: getExamsByExamIdGrading
+      summary: Counts, progress and blockers
+      description: 'Screens: TeacherGradingOverview.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-34
+      - US-35
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/grading/qcm:
+    get:
+      tags:
+      - Grading
+      operationId: getExamsByExamIdGradingQcm
+      summary: QCM summary and answer distribution
+      description: 'Screens: TeacherQcmSummary.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-34
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /questions/{questionId}/answer-key:
+    patch:
+      tags:
+      - Grading
+      operationId: patchQuestionsByQuestionIdAnswerKey
+      summary: Correct key with explicit reason
+      description: 'Screens: TeacherQcmSummary.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-34
+      parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/grading/qcm/regrade:
+    post:
+      tags:
+      - Grading
+      operationId: postExamsByExamIdGradingQcmRegrade
+      summary: Regrade affected answers atomically
+      description: 'Screens: TeacherQcmSummary.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-34
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/grading/short-answers:
+    get:
+      tags:
+      - Grading
+      operationId: getExamsByExamIdGradingShortAnswers
+      summary: Filtered/paginated short-answer queue
+      description: 'Screens: TeacherShortAnswerReview.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-35
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /answers/{answerId}/grading:
+    get:
+      tags:
+      - Grading
+      operationId: getAnswersByAnswerIdGrading
+      summary: Answer, reference, suggestion, reason, confidence and history
+      description: 'Screens: TeacherShortAnswerReview.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-35
+      parameters:
+      - name: answerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /answers/{answerId}/suggestion:
+    post:
+      tags:
+      - Grading
+      operationId: postAnswersByAnswerIdSuggestion
+      summary: Queue/retry AI suggestion
+      description: 'Screens: TeacherShortAnswerReview.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-35
+      parameters:
+      - name: answerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /answers/{answerId}/final-grade:
+    put:
+      tags:
+      - Grading
+      operationId: putAnswersByAnswerIdFinalGrade
+      summary: Accept suggestion or save overridden score and comment
+      description: 'Screens: TeacherShortAnswerReview.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-35
+      parameters:
+      - name: answerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/similar-answers:
+    get:
+      tags:
+      - Grading
+      operationId: getExamsByExamIdSimilarAnswers
+      summary: Side-by-side candidate pairs
+      description: 'Screens: TeacherSimilarAnswers.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-36
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /similarity-pairs/{pairId}/dismiss:
+    post:
+      tags:
+      - Grading
+      operationId: postSimilarityPairsByPairIdDismiss
+      summary: Mark false positive
+      description: 'Screens: TeacherSimilarAnswers.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-36
+      parameters:
+      - name: pairId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /similarity-pairs/{pairId}/escalate:
+    post:
+      tags:
+      - Grading
+      operationId: postSimilarityPairsByPairIdEscalate
+      summary: Create Member 4 integrity review item
+      description: 'Screens: TeacherSimilarAnswers.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-36
+      - US-37
+      parameters:
+      - name: pairId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /results/exams:
+    get:
+      tags:
+      - Results
+      operationId: getResultsExams
+      summary: Teacher results publication queue
+      description: 'Screens: TeacherResultsIndex.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-38
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /exams/{examId}/results/publication:
+    get:
+      tags:
+      - Results
+      operationId: getExamsByExamIdResultsPublication
+      summary: Checklist, blockers and notification preview
+      description: 'Screens: TeacherResultsPublication.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-38
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/results/publish:
+    post:
+      tags:
+      - Results
+      operationId: postExamsByExamIdResultsPublish
+      summary: Freeze/publish results and notify students
+      description: 'Screens: TeacherResultsPublication.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-38
+      - US-41
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /students/me/results:
+    get:
+      tags:
+      - Results
+      operationId: getStudentsMeResults
+      summary: Only results current student may see
+      description: 'Screens: StudentResultsList.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-39
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /students/me/results/{examId}:
+    get:
+      tags:
+      - Results
+      operationId: getStudentsMeResultsByExamId
+      summary: Published score and per-question correction; otherwise state only
+      description: 'Screens: Student result states.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-39
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /students/me/results/{examId}/report.pdf:
+    get:
+      tags:
+      - Results
+      operationId: getStudentsMeResultsByExamIdReportPdf
+      summary: Authorized student PDF report
+      description: 'Screens: StudentResultDetail.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-39
+      - US-40
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /analytics/exams:
+    get:
+      tags:
+      - Analytics
+      operationId: getAnalyticsExams
+      summary: Cross-exam teacher summaries
+      description: 'Screens: TeacherAnalyticsIndex.'
+      x-owner: Member 3
+      x-module: analytics
+      x-user-stories:
+      - US-40
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /exams/{examId}/analytics:
+    get:
+      tags:
+      - Analytics
+      operationId: getExamsByExamIdAnalytics
+      summary: Charts and metrics with filters
+      description: 'Screens: TeacherExamAnalytics.'
+      x-owner: Member 3
+      x-module: analytics
+      x-user-stories:
+      - US-40
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /exams/{examId}/exports:
+    post:
+      tags:
+      - Analytics
+      operationId: postExamsByExamIdExports
+      summary: Create async export job with `format` and filters
+      description: 'Screens: TeacherExamAnalytics.'
+      x-owner: Member 3
+      x-module: analytics
+      x-user-stories:
+      - US-40
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exports/{exportId}:
+    get:
+      tags:
+      - Analytics
+      operationId: getExportsByExportId
+      summary: Export progress, failure or download URL
+      description: 'Screens: Export states.'
+      x-owner: Member 3
+      x-module: analytics
+      x-user-stories:
+      - US-40
+      parameters:
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/dashboard:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminDashboard
+      summary: Admin KPI and queue counts
+      description: 'Screens: AdminDashboard.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminUsers
+      summary: Search/filter/sort/paginate users
+      description: 'Screens: AdminUsersList.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{userId}:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminUsersByUserId
+      summary: User, roles, status and audit summary
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Admin
+      operationId: patchAdminUsersByUserId
+      summary: Edit safe administrative fields
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Admin
+      operationId: deleteAdminUsersByUserId
+      summary: Policy-controlled deletion/anonymization
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/users/{userId}/role:
+    patch:
+      tags:
+      - Admin
+      operationId: patchAdminUsersByUserIdRole
+      summary: Change platform role with audit
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/users/{userId}/suspend:
+    post:
+      tags:
+      - Admin
+      operationId: postAdminUsersByUserIdSuspend
+      summary: Suspend and revoke active sessions
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/users/{userId}/restore:
+    post:
+      tags:
+      - Admin
+      operationId: postAdminUsersByUserIdRestore
+      summary: Restore suspended account
+      description: 'Screens: AdminUserDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/organizations:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminOrganizations
+      summary: Admin organization list using Member 1 domain service
+      description: 'Screens: AdminOrganizationsList.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-05
+      - US-11
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/organizations/{organizationId}:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminOrganizationsByOrganizationId
+      summary: Admin organization and membership view
+      description: 'Screens: AdminOrganizationDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/organizations/{organizationId}/suspend:
+    post:
+      tags:
+      - Admin
+      operationId: postAdminOrganizationsByOrganizationIdSuspend
+      summary: Suspend organization access with audit
+      description: 'Screens: AdminOrganizationDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/organizations/{organizationId}/restore:
+    post:
+      tags:
+      - Admin
+      operationId: postAdminOrganizationsByOrganizationIdRestore
+      summary: Restore organization
+      description: 'Screens: AdminOrganizationDetail.'
+      x-owner: Member 4
+      x-module: access-control
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/exams:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminExams
+      summary: Platform exam list and filters
+      description: 'Screens: AdminExamsList.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-20
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/sessions:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminSessions
+      summary: Active auth/exam sessions
+      description: 'Screens: AdminActiveSessions.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-30
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/sessions/{sessionId}/revoke:
+    post:
+      tags:
+      - Admin
+      operationId: postAdminSessionsBySessionIdRevoke
+      summary: Revoke selected session
+      description: 'Screens: AdminActiveSessions.'
+      x-owner: Member 4
+      x-module: access-control
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/audit-events:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminAuditEvents
+      summary: Filterable immutable audit log
+      description: 'Screens: AdminAuditActivity.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-11
+      - US-41
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/statistics:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminStatistics
+      summary: Platform statistics
+      description: 'Screens: AdminPlatformStatistics.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-40
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/integrity-cases:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminIntegrityCases
+      summary: Escalated integrity queue
+      description: 'Screens: AdminIntegrity.'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-31
+      - US-37
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/settings:
+    get:
+      tags:
+      - Admin
+      operationId: getAdminSettings
+      summary: Safe public platform settings
+      description: 'Screens: AdminSettings.'
+      x-owner: Member 4
+      x-module: access-control
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - Admin
+      operationId: patchAdminSettings
+      summary: OAuth provider toggles, retention and platform policy
+      description: 'Screens: AdminSettings.'
+      x-owner: Member 4
+      x-module: access-control
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/system-check-policy:
+    get:
+      tags:
+      - Integrity
+      operationId: getExamsByExamIdSystemCheckPolicy
+      summary: Required browser/device checks and fixes
+      description: 'Screens: StudentLobby.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-22
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attempts/{attemptId}/system-checks:
+    post:
+      tags:
+      - Integrity
+      operationId: postAttemptsByAttemptIdSystemChecks
+      summary: Record check results and return pass/fail reasons
+      description: 'Screens: StudentLobby.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-22
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/integrity-policy:
+    get:
+      tags:
+      - Integrity
+      operationId: getExamsByExamIdIntegrityPolicy
+      summary: Security level, monitored events and violation rule
+      description: 'Screens: Wizard/secure exam.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-17
+      - US-28
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Integrity
+      operationId: putExamsByExamIdIntegrityPolicy
+      summary: Save security and violation policy
+      description: 'Screens: Wizard.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-17
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/integrity-events:
+    post:
+      tags:
+      - Integrity
+      operationId: postAttemptsByAttemptIdIntegrityEvents
+      summary: HTTP fallback/batch ingestion for client events
+      description: 'Screens: StudentSecureExam.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-28
+      - US-31
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/integrity:
+    get:
+      tags:
+      - Integrity
+      operationId: getExamsByExamIdIntegrity
+      summary: Teacher integrity case list
+      description: 'Screens: TeacherIntegrityIndex.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-37
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attempts/{attemptId}/integrity-report:
+    get:
+      tags:
+      - Integrity
+      operationId: getAttemptsByAttemptIdIntegrityReport
+      summary: Timeline, evidence and current decision
+      description: 'Screens: TeacherIntegrityReport.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-37
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attempts/{attemptId}/integrity-decision:
+    post:
+      tags:
+      - Integrity
+      operationId: postAttemptsByAttemptIdIntegrityDecision
+      summary: Accept, penalize or cancel with required comment
+      description: 'Screens: TeacherIntegrityReport.'
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-37
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/location-rule:
+    get:
+      tags:
+      - Location
+      operationId: getExamsByExamIdLocationRule
+      summary: Load map/IP/room-code rule
+      description: 'Screens: Wizard, location check.'
+      x-owner: Member 4
+      x-module: location
+      x-user-stories:
+      - US-18
+      - US-23
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Location
+      operationId: putExamsByExamIdLocationRule
+      summary: Save map center/radius, CIDR range and room-code policy
+      description: 'Screens: Wizard.'
+      x-owner: Member 4
+      x-module: location
+      x-user-stories:
+      - US-18
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/location-checks:
+    post:
+      tags:
+      - Location
+      operationId: postAttemptsByAttemptIdLocationChecks
+      summary: Validate coordinates accuracy/distance, request IP and/or room code
+      description: 'Screens: StudentLocationCheck.'
+      x-owner: Member 4
+      x-module: location
+      x-user-stories:
+      - US-23
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/room-code:
+    get:
+      tags:
+      - Location
+      operationId: getExamsByExamIdRoomCode
+      summary: Authorized current rotating code and expiry
+      description: 'Screens: TeacherProjectorRoomCode.'
+      x-owner: Member 4
+      x-module: location
+      x-user-stories:
+      - US-32
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attempts/{attemptId}/location-recheck:
+    post:
+      tags:
+      - Location
+      operationId: postAttemptsByAttemptIdLocationRecheck
+      summary: Required five-minute recheck during on-site attempt
+      description: 'Screens: Secure exam.'
+      x-owner: Member 4
+      x-module: location
+      x-user-stories:
+      - US-23
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /health:
+    get:
+      tags:
+      - Infrastructure
+      operationId: getHealth
+      summary: Basic API liveness
+      x-owner: Member 4
+      x-module: (shared)
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+  /status:
+    get:
+      tags:
+      - Infrastructure
+      operationId: getStatus
+      summary: Sanitized service status used by the public status page
+      x-owner: Member 4
+      x-module: (shared)
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+  /time:
+    get:
+      tags:
+      - Infrastructure
+      operationId: getTime
+      summary: Optional lightweight authoritative server time; exam payloads should already include it
+      x-owner: Member 4
+      x-module: (shared)
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Secure, HTTP-only session cookie. The cookie name is final once Auth is implemented.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Client-generated key so a retried command is applied only once.
+      schema:
+        type: string
+        maxLength: 128
+    OAuthProvider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+        - google
+        - '42'
+    TemplateFormat:
+      name: format
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+        - csv
+        - docx
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 25
+    Sort:
+      name: sort
+      in: query
+      description: Field name, prefixed with `-` for descending, e.g. `-createdAt`.
+      schema:
+        type: string
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ValidationError:
+      allOf:
+      - $ref: '#/components/schemas/Error'
+      - type: object
+        required:
+        - fieldErrors
+        properties:
+          fieldErrors:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+    PageMeta:
+      type: object
+      required:
+      - page
+      - pageSize
+      - total
+      - pageCount
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        pageCount:
+          type: integer
+  responses:
+    PendingSchema:
+      description: Success. Response schema to be defined when this slice is implemented.
+    Unauthenticated:
+      description: No valid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated, but the role or ownership check failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Invalid state transition or duplicate command.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationFailed:
+      description: DTO validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
