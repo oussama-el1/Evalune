@@ -14,3 +14,5 @@ infra/nginx/certs/*
 .DS_Store
 .vscode/
 .idea/
+AGENTS.md
+CLAUDE.md
