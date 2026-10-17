@@ -1,17 +1,14 @@
 # User stories
 
-Canonical list of the 43 MVP stories. Each story becomes one or more tickets; the owner builds both
-the page and the backend for it. **Done when** is what the reviewer checks before merging.
+The 43 stories of the MVP. Each story becomes one or more tickets, and its owner builds both the page
+and the backend. The "Done when" column is what the reviewer checks before merging.
 
-- Behaviour details: [features.md](features.md).
-- API routes per story: search `x-user-stories` in [api/openapi.yaml](api/openapi.yaml).
-- Screens: IDs from [design-handoff.md](design-handoff.md#screen-inventory).
-- **Owner** is the story owner from the specification. **Screen owners** are the primary owners of the
-  screens that cover it ([ownership.md](ownership.md#page-ownership)); when they differ, the story owner
-  owns the API and business rules and the screen owner builds the page against that API.
-
-Numbering is canonical: US-41 notifications, US-42 uploads, US-43 legal pages. An older member checklist
-labelled these US-42 to US-44; that labelling is wrong.
+- Behaviour details are in [features.md](features.md).
+- To find the API routes of a story, search `x-user-stories` in [api/openapi.yaml](api/openapi.yaml).
+- Screen IDs come from the prototype (`reference/figma-make/docs/screen-manifest.json`).
+- "Owner" is the story owner from the specification. "Screens" lists the screens that cover the
+  story, with their owners in brackets. When the two differ, the story owner builds the API and the
+  business rules, and the screen owner builds the page on top of that API.
 
 ## Accounts, organizations, invitations
 
@@ -85,8 +82,3 @@ labelled these US-42 to US-44; that labelling is wrong.
 | US-41 | User | Get a notification for every create, update or delete that concerns me | Toast plus notification center entry | Member 1 | `SharedNotifications`, `AdminUsersList`, `AdminUserDetail`, `AdminAuditActivity`, `TeacherOrganizationMembers`, `TeacherExamInvitations`, `TeacherResultsPublication`, `StudentNotifications` (Member 1, Member 4, Member 3, Member 2) |
 | US-42 | User | Upload and delete files (avatar, question images, import files) | Type and size checked on both sides; preview; progress bar | Member 1 | `SharedProfile`, `SharedFileManager`, `TeacherExamWizardStep` (Member 1, Member 2) |
 | US-43 | Visitor | Read the Privacy Policy and Terms of Service | Linked in the footer of every page, real content | Member 1 | `PublicWelcome`, `LegalPrivacyPolicy`, `LegalTermsOfService`, `SharedHelpPage` (Member 1) |
-
-## Writing new stories
-
-New stories need the Product Owner's approval. Add them to the right section with the next free ID
-(US-44 onward), a measurable **Done when**, one owner, and the screens and API routes that cover them.

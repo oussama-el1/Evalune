@@ -1,7 +1,7 @@
 # Architecture
 
-> Figure 2 (system diagram) is in the live spec:
-> <https://claude.ai/code/artifact/0de00e46-b030-49df-88a4-f2767b635994>.
+How Evalune is built and run: the technology, the containers, the repository layout and the backend
+modules.
 
 ## Technology
 
@@ -15,14 +15,14 @@
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
 
-## Runtime: the 6 containers
+## Containers
 
-The platform runs on our server as 6 Docker containers started with `docker compose up --build`.
-Browsers talk only to Nginx over HTTPS; everything else stays inside the Docker network.
+The platform runs on our server as six Docker containers, started with `docker compose up --build`.
+Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker network.
 
 | Container | Technology | What it does |
 | --- | --- | --- |
-| `proxy` | Nginx | The only door in. HTTPS, rate limits; serves the React app (built static files) and sends `/api` and `/socket.io` to NestJS |
+| `proxy` | Nginx | The only entry point. Handles HTTPS and rate limits, serves the built React app, and forwards `/api` and `/socket.io` to NestJS |
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
@@ -32,7 +32,7 @@ Browsers talk only to Nginx over HTTPS; everything else stays inside the Docker 
 Uploaded files, database data, AI model files and certificates are kept in Docker volumes
 (`uploads`, `pgdata`, `models`, `certs`). Configuration comes from `.env` (template: `.env.example`).
 
-### How the parts talk
+### How the containers communicate
 
 | From | To | How | Used for |
 | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 
 ### Module boundaries
 
-- A module never reads or writes another module's tables. It calls that module's **exported service**.
+- A module never reads or writes another module's tables. It calls that module's exported service.
 - Authorization uses Member 4's reusable guards and policies (platform role, organization membership,
   ownership, exam access, attempt ownership). Nobody re-implements authorization inside a controller.
   See [authorization-matrix.md](authorization-matrix.md).
@@ -110,7 +110,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 
 | Surface | Contract | Notes |
 | --- | --- | --- |
-| Public HTTP API, `/api/v1` | [api/openapi.yaml](api/openapi.yaml) | Conventions in [api/conventions.md](api/conventions.md) |
+| Public HTTP API, `/api/v1` | [api/openapi.yaml](api/openapi.yaml) | Error codes in [authorization-matrix.md](authorization-matrix.md#response-codes) |
 | Socket.IO, `/socket.io` | [api/socket-events.md](api/socket-events.md) | Event names and payload types live in `packages/contracts` |
 | Internal AI service | [api/ai-service.md](api/ai-service.md) | Only the `api` container calls it (`AI_SERVICE_URL`) |
 
@@ -121,17 +121,17 @@ One NestJS app split into modules. Each module owns its tables and routes.
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
 
-## Recommended implementation order
+## Implementation order
 
-1. Members 1 and 2 design the data model and Prisma conventions; Member 4 defines guards, audit format, error format and Docker infrastructure.
+1. Members 1 and 2 design the data model and the Prisma conventions. Member 4 defines the guards, the audit format, the error format and the Docker infrastructure.
 2. Member 1 implements sessions, users, organizations and files so every other module has identity and tenancy.
 3. Member 2 implements questions, exams and attempt state transitions.
-4. Members 1 and 2 finish invitations and the student join/start path.
+4. Members 1 and 2 finish invitations and the student join and start flow.
 5. Member 4 adds location and integrity gates to the attempt lifecycle.
 6. Member 3 implements import against Member 2's question contract.
-7. Member 3 implements grading/results from Member 2's `attempt.submitted` event.
+7. Member 3 implements grading and results from Member 2's `attempt.submitted` event.
 8. All members integrate notifications, audit events and real frontend API clients.
-9. Add analytics/exports after the core exam lifecycle passes end-to-end tests.
+9. Analytics and exports come after the core exam lifecycle passes end-to-end tests.
 
 ## Running the project
 
@@ -141,7 +141,7 @@ There are two ways to run Evalune. Both use the same code and the same root `.en
 | --- | --- | --- |
 | Command | `pnpm dev:infra`, then `pnpm dev:api` and `pnpm dev:web` | `docker compose up --build` |
 | Open | <http://localhost:5173> | `https://localhost:<HTTPS_PORT>` (self-signed certificate warning is normal) |
-| In Docker | `db`, `cache`, `ai`, `mail` | all 6 containers |
+| In Docker | `db`, `cache`, `ai`, `mail` | all six containers |
 | On your machine | NestJS (`:3000`) and Vite (`:5173`), reload on save | nothing |
 | API settings | `apps/api/.env` (`localhost` addresses) | root `.env` (Docker names: `db`, `cache`, `ai`, `mail`) |
 | Mail inbox | <http://localhost:8025> (`MAILPIT_UI_PORT`) | same |
@@ -167,9 +167,9 @@ pnpm dev:web            # terminal 2: open http://localhost:5173 (forwards /api 
 pnpm dev:infra:down     # stop the containers (data is kept)
 ```
 
-After pulling changes that add migrations: `pnpm --filter @evalune/api prisma:deploy`.
-After changing `schema.prisma`: `pnpm --filter @evalune/api prisma:migrate --name <change>` and commit
-the new folder in `apps/api/prisma/migrations/` ([database.md](database.md)).
+- After pulling changes that add migrations, run `pnpm --filter @evalune/api prisma:deploy`.
+- After changing `schema.prisma`, run `pnpm --filter @evalune/api prisma:migrate --name <change>` and
+  commit the new folder in `apps/api/prisma/migrations/` (see [database.md](database.md)).
 
 ### Production-style check
 
@@ -181,4 +181,5 @@ docker compose down     # stop; add -v only if you want to DELETE the database
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
 
-Quality gates from the repo root: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
+Before opening a pull request, run from the repository root: `pnpm lint`, `pnpm typecheck`, `pnpm test`
+and `pnpm build`.

@@ -1,154 +1,142 @@
 # Authorization matrix
 
-Who may do what. **The backend enforces every rule.** Hiding a button in the UI is a convenience, not
-a control. Guards and policies are built once by Member 4 (`access-control` module) and applied by
-every module, on HTTP routes and on socket events alike.
+Who may do what. The backend enforces every rule: hiding a button in the interface is a convenience,
+not a security control. Member 4 builds the guards and policies once, in the `access-control` module,
+and every module applies them to its HTTP routes and socket events.
 
-Sources: [project-overview.md §Users and roles](project-overview.md#users-and-roles), the user stories,
-and the route notes in [api/openapi.yaml](api/openapi.yaml). Cells marked **❓** are not decided by the
-specification. Do not guess them: get a decision, then update this file in the same PR.
+The rules come from [project-overview.md](project-overview.md#users-and-roles), the user stories and
+the route notes in [api/openapi.yaml](api/openapi.yaml). Cells marked TBD are not decided by the
+specification. Do not guess them: get a team decision, then update this file in the same pull request.
 
 ## Actors
 
 | Actor | Definition |
 | --- | --- |
 | Visitor | Not signed in |
-| Student | Signed-in user with platform role `student` |
-| Teacher (Member) | Signed-in teacher with `member` membership in the organization concerned |
-| Teacher (Owner) | Signed-in teacher with `owner` membership in the organization concerned |
-| Exam owner | The teacher who created the exam (subset of Teacher) |
+| Student | Signed-in user with the platform role `student` |
+| Teacher (Member) | Signed-in teacher with a `member` membership in the organization concerned |
+| Teacher (Owner) | Signed-in teacher with an `owner` membership in the organization concerned |
+| Exam owner | The teacher who created the exam |
 | Admin | Platform administrator |
 
-Legend: ✅ allowed · ❌ refused · **own** only on their own resource · **org** only inside an organization they belong to · ❓ to confirm.
+## How to read the tables
+
+| Value | Meaning |
+| --- | --- |
+| Yes | Allowed |
+| No | Refused |
+| Own | Allowed only on their own resource |
+| Org | Allowed only inside an organization they belong to |
+| TBD | To be decided by the team |
+| n/a | Does not apply to this actor |
 
 ## Response codes
 
 | Case | Code |
 | --- | --- |
-| No session or expired session | `401` |
-| Signed in but role / membership / ownership check fails | `403` |
-| Valid request but invalid state transition (publish invalid exam, submit twice…) | `409` |
-| DTO validation fails | `422` |
+| No session, or the session has expired | `401` |
+| Signed in, but the role or membership check fails on a resource the user is allowed to see | `403` |
+| The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
+| Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
+| The request body fails validation | `422` |
 
 ## Accounts and profile (US-01 to US-04, US-41 to US-43)
 
 | Action | Visitor | Student | Teacher | Admin |
 | --- | --- | --- | --- | --- |
-| Sign up, log in, forgot / reset password, OAuth (Google, 42) | ✅ | — | — | — |
-| Log out, read own session | ❌ | ✅ | ✅ | ✅ |
-| View / edit own profile and avatar | ❌ | own | own | own |
-| Search users, add / remove contacts, see presence | ❌ | ✅ | ✅ | ❓ (prototype screen roles exclude admin) |
-| Read / mark own notifications | ❌ | own | own | own |
-| Upload a file | ❌ | ✅ (purpose-restricted ❓) | ✅ | ✅ |
-| Read / delete a file | ❌ | own, and only when references allow delete | own, same rule | ❓ |
-| Read Privacy Policy, Terms, status, help pages | ✅ | ✅ | ✅ | ✅ |
+| Sign up, log in, forgot or reset password, OAuth (Google, 42) | Yes | n/a | n/a | n/a |
+| Log out, read own session | No | Yes | Yes | Yes |
+| View or edit own profile and avatar | No | Own | Own | Own |
+| Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
+| Read and mark own notifications | No | Own | Own | Own |
+| Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
+| Read or delete a file | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
+| Read the Privacy Policy, Terms, status and help pages | Yes | Yes | Yes | Yes |
 
 ## Organizations (US-05, US-06)
 
-| Action | Teacher (non-member) | Teacher (Member) | Teacher (Owner) | Admin | Student |
+| Action | Teacher (not a member) | Teacher (Member) | Teacher (Owner) | Admin | Student |
 | --- | --- | --- | --- | --- | --- |
-| Create an organization (creator becomes Owner) | ✅ | ✅ | ✅ | ❓ | ❌ |
-| View organization and member list | ❌ | ✅ | ✅ | ✅ (admin endpoints) | ❌ |
-| Edit organization settings | ❌ | ❌ | ✅ | ❓ | ❌ |
-| Invite teachers to the organization | ❌ | ❓ | ✅ | ❓ | ❌ |
-| Accept an organization invitation | invited only | — | — | — | ❌ |
-| Change a member's role / remove a member (access lost at once) | ❌ | ❌ | ✅ | ❓ | ❌ |
-| Transfer ownership | ❌ | ❌ | ✅ | ❓ | ❌ |
-| Suspend / restore an organization | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Create an organization (the creator becomes Owner) | Yes | Yes | Yes | No | No |
+| View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
+| Edit organization settings | No | No | Yes | No | No |
+| Delete the organization (refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
+| Invite teachers to the organization | No | No | Yes | No | No |
+| Accept an organization invitation | Only if invited | n/a | n/a | n/a | No |
+| Change a member's role or remove a member (access is lost at once) | No | No | Yes | No | No |
+| Transfer ownership | No | No | Yes | No | No |
+| Suspend or restore an organization | No | No | No | Yes | No |
+
+Admins do not belong to organizations. They act on them only through the `/admin` routes: view,
+suspend and restore.
 
 ## Questions and exams (US-12 to US-20)
 
 | Action | Student | Teacher (Member) | Teacher (Owner) | Admin |
 | --- | --- | --- | --- | --- |
-| Search question bank of an organization | ❌ | org ❓ (own only, or whole org bank?) | org | ❌ |
-| Create / edit / delete / duplicate questions | ❌ | own, org | own, org; others' ❓ | ❌ |
-| Import (.csv / .docx), edit preview, commit | ❌ | own exam | own exam | ❌ |
-| Download import templates | ❌ | ✅ | ✅ | ❓ |
-| Create / edit / duplicate / archive / cancel exam | ❌ | own | own; others' ❓ | ❌ |
-| Set location rule and integrity policy | ❌ | own exam | own exam | ❌ |
-| Publish exam | ❌ | own | own | ❌ |
-| See another teacher's exam | ❌ | ❌ unless shared (sharing not specified ❓) | ❓ | list only (`/admin/exams`) |
-| See exams of another organization | ❌ | ❌ | ❌ | list only |
+| Search the question bank of an organization | No | Own questions only | Own questions only | No |
+| Create, edit, delete or duplicate questions | No | Own, Org | Own, Org | No |
+| Import a .csv or .docx file, edit the preview, save | No | Own exam | Own exam | No |
+| Download the import templates | No | Yes | Yes | No |
+| Create, edit, duplicate, archive or cancel an exam | No | Own | Own | No |
+| Set the location rule and the integrity policy | No | Own exam | Own exam | No |
+| Publish an exam | No | Own | Own | No |
+| See another teacher's exam | No | No (there is no sharing) | No | List only (`/admin/exams`) |
+| See the exams of another organization | No | No | No | List only |
+
+Questions and exams belong to the teacher who created them. Being Owner of the organization gives no
+access to another teacher's questions, exams, live monitor, grading or results, and there is no
+sharing between teachers in the MVP. In the tables below, "Other teacher" is therefore always No.
 
 ## Invitations and joining (US-07 to US-10)
 
 | Action | Visitor | Student | Exam owner | Other teacher | Admin |
 | --- | --- | --- | --- | --- | --- |
-| Read public exam summary from a link code (no private data) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Join from link / request approval | must sign up or log in first | ✅ if invited, or open link | — | — | ❌ (admins do not take exams) |
-| Invite by email list, manage open link, approve / deny, resend, revoke | ❌ | ❌ | ✅ | ❌ | ❌ |
-| See invitation statuses (opened, joined, started) | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Read the public exam summary from a link code (no private data) | Yes | Yes | Yes | Yes | Yes |
+| Join from a link, or request approval | Must sign up or log in first | Yes, if invited or if the link is open | n/a | n/a | No (admins do not take exams) |
+| Invite by email list, manage the open link, approve or deny, resend, revoke | No | No | Yes | No | No |
+| See invitation statuses (opened, joined, started) | No | No | Yes | No | No |
 
-Invitation-only exams accept only the invited emails. Revoked invitations and links stop working at
-once; every link stops working after the exam window closes.
+Invite-only exams accept only the invited email addresses. Revoked invitations and links stop working
+at once, and every link stops working when the exam window closes.
 
 ## Taking an exam (US-21 to US-29)
 
-| Action | Student (invited / approved, own attempt) | Other student | Teacher | Admin |
+| Action | Student (invited or approved, own attempt) | Other student | Teacher | Admin |
 | --- | --- | --- | --- | --- |
-| See upcoming exams on own dashboard | ✅ | — | — | — |
-| Prepare attempt, system checks, location checks | ✅ | ❌ | ❌ | ❌ |
-| Start (only after every gate passes, inside the window) | ✅ | ❌ | ❌ | ❌ |
-| Save answers, submit, send heartbeat and integrity events | ✅ while attempt is In progress | ❌ | ❌ | ❌ |
-| Open a second live connection on the same attempt | ❌ refused + `SECOND_SESSION` | ❌ | — | — |
+| See upcoming exams on their dashboard | Yes | n/a | n/a | n/a |
+| Prepare the attempt, run the system and location checks | Yes | No | No | No |
+| Start, only after every check passes and inside the time window | Yes | No | No | No |
+| Save answers, submit, send heartbeats and integrity events | Yes, while the attempt is In progress | No | No | No |
+| Open a second live connection on the same attempt | No (refused, raises `SECOND_SESSION`) | No | n/a | n/a |
 
 ## Live monitor and teacher actions (US-30 to US-33)
 
-| Action | Exam owner | Other teacher (same org) | Admin | Student |
+| Action | Exam owner | Other teacher (same organization) | Admin | Student |
 | --- | --- | --- | --- | --- |
-| Open / end live session, see monitor rows and alerts | ✅ | ❓ | active sessions list only | ❌ |
-| Message, add time, lock, unlock, force-submit, admit manually | ✅ (always audited) | ❓ | ❌ | ❌ |
-| Show the rotating room code | ✅ | ❓ | ❌ | ❌ |
-| Revoke an auth / exam session | ❌ | ❌ | ✅ | ❌ |
+| Open or end the live session, see monitor rows and alerts | Yes | No | Active sessions list only | No |
+| Message, add time, lock, unlock, force-submit, admit manually | Yes (always audited) | No | No | No |
+| Show the rotating room code | Yes | No | No | No |
+| Revoke an auth or exam session | No | No | Yes | No |
 
-## Grading, integrity, results, analytics (US-34 to US-40)
+## Grading, integrity, results and analytics (US-34 to US-40)
 
-| Action | Exam owner | Other teacher (same org) | Admin | Student |
+| Action | Exam owner | Other teacher (same organization) | Admin | Student |
 | --- | --- | --- | --- | --- |
-| Grading queue, QCM summary, correct answer key, regrade | ✅ | ❓ | ❌ | ❌ |
-| Review short answers, accept / override AI score | ✅ | ❓ | ❌ | ❌ |
-| Similar answers: view, dismiss, escalate | ✅ | ❓ | ❌ | ❌ |
-| Integrity report: read, decide (accept / penalty / cancel + comment) | ✅ | ❓ | read escalated queue (`/admin/integrity-cases`) | ❌ |
-| Publish results | ✅ | ❓ | ❌ | ❌ |
-| See own results and PDF report | — | — | — | own, **only after publication** |
-| Exam statistics and exports | ✅ | ❓ | platform statistics only | ❌ |
+| Grading queue, QCM summary, correct the answer key, regrade | Yes | No | No | No |
+| Review short answers, accept or change the AI score | Yes | No | No | No |
+| Similar answers: view, dismiss, escalate | Yes | No | No | No |
+| Integrity report: read and decide (accept, penalty or cancel, with a comment) | Yes | No | Read the escalated cases (`/admin/integrity-cases`) | No |
+| Publish results | Yes | No | No | No |
+| See own results and PDF report | n/a | n/a | n/a | Own, only after publication |
+| Exam statistics and exports | Yes | No | Platform statistics only | No |
 
 ## Platform administration (US-11)
 
 | Action | Admin | Anyone else |
 | --- | --- | --- |
-| Dashboard, users list / detail, edit safe fields | ✅ | ❌ |
-| Change platform role (applies on the user's next page load) | ✅ | ❌ |
-| Suspend / restore user (suspend revokes sessions), delete / anonymize user | ✅ | ❌ |
-| Organizations, exams, sessions, audit log, statistics, settings | ✅ | ❌ |
-| Take an exam | ❌ | — |
-
-## Socket events
-
-Every connection authenticates the session. The server puts each socket only in rooms it is allowed
-to join: one room per attempt (the student who owns it) and teacher rooms for exams the teacher may
-monitor. Full list: [api/socket-events.md](api/socket-events.md).
-
-| Event | Who may emit | Who receives |
-| --- | --- | --- |
-| `exam:join`, `answer:save`, `attempt:submit`, `heartbeat`, `integrity:event`, `location:check` | The student who owns the attempt | Server |
-| `teacher:action` | Teachers allowed to act on that exam (exam owner; others ❓) | Server |
-| `exam:started`, `attempt:locked`, `attempt:unlocked`, `time:changed` | Server | The attempt's student |
-| `monitor:update` | Server | Teachers allowed to monitor that exam |
-| `notification:new` | Server | The notified user |
-| `presence:update` | Server | Users who have the person as a contact |
-
-## Data that must never leak
-
-- Hidden scores, correct answers, answer keys and AI suggestions before results are published.
-- Other students' answers, grades, integrity events or similarity matches, to a student.
-- Exact student coordinates (only the check result and rounded distance are stored).
-- Storage paths of files (use authorized metadata and short-lived URLs).
-- Password hashes, session tokens, OAuth secrets and redirect configuration.
-- Private exam data on the public join page (`/public/exams/join/{code}`).
-- The school-network check uses the IP seen by the server, never an IP sent by the browser.
-
-## Required tests for every guarded route or event
-
-Per [AGENTS.md](../AGENTS.md): success, validation (`422`), authorization (`401` and `403` for each
-actor that must be refused), and failure (`404` / `409`). Use the factories in `packages/test-utils`.
+| Dashboard, user list and detail, edit safe fields | Yes | No |
+| Change a platform role (applies on the user's next page load) | Yes | No |
+| Suspend or restore a user (suspending revokes their sessions), delete or anonymize a user | Yes | No |
+| Organizations, exams, sessions, audit log, statistics, settings | Yes | No |
+| Take an exam | No | n/a |

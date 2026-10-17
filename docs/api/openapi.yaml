@@ -8,7 +8,7 @@ info:
 
 
     Status: route inventory only. Request and response schemas are added by the owner of each slice when
-    it is implemented (see docs/api/conventions.md). Every operation lists its owner (`x-owner`), NestJS
+    it is implemented. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
 
 
@@ -220,6 +220,7 @@ paths:
       summary: Start Google or 42 OAuth with PKCE/state
       description: 'Screens: AuthSignIn, AuthSignUp.'
       x-owner: Member 1
+      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-01
@@ -240,6 +241,7 @@ paths:
       summary: Validate OAuth callback and create/link account
       description: 'Screens: AuthOAuthCallback.'
       x-owner: Member 1
+      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-01
@@ -260,6 +262,7 @@ paths:
       summary: Link OAuth identity to an existing account after reauthentication
       description: 'Screens: AuthOAuthCallback link-account state.'
       x-owner: Member 1
+      x-scope: stretch
       x-module: auth
       responses:
         '200':
@@ -566,6 +569,38 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Organizations
+      operationId: deleteOrganizationsByOrganizationId
+      summary: Delete organization; Owner only
+      description: 'Screens: TeacherOrganizationSettings. Refused with `409` (`ORGANIZATION_HAS_ACTIVE_EXAMS`)
+        while an exam of the organization is Published, Open, Closed or In review. Otherwise deletes the
+        organization with its memberships, pending teacher invitations and exams, in one transaction,
+        and notifies every member.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /organizations/{organizationId}/members:
     get:
       tags:
@@ -1606,6 +1641,7 @@ paths:
       summary: Duplicate exam and questions as a draft
       description: 'Screens: TeacherExamOverview.'
       x-owner: Member 2
+      x-scope: stretch
       x-module: exams
       parameters:
       - name: examId
@@ -2238,7 +2274,7 @@ paths:
       - Import
       operationId: getImportsTemplatesByFormat
       summary: Download canonical `csv` or `docx` template
-      description: 'Screens: Import step.'
+      description: 'Screens: Import step. In NestJS, register this route before `/imports/{importId}` and parse `importId` with `ParseUUIDPipe`, so `templates` is never read as an import id.'
       x-owner: Member 3
       x-module: import
       x-user-stories:
@@ -2453,6 +2489,7 @@ paths:
       summary: Queue answer-key suggestion for selected ambiguous rows
       description: 'Screens: Import preview.'
       x-owner: Member 3
+      x-scope: stretch
       x-module: import
       x-user-stories:
       - US-15
@@ -3584,6 +3621,7 @@ paths:
       summary: Safe public platform settings
       description: 'Screens: AdminSettings.'
       x-owner: Member 4
+      x-scope: stretch
       x-module: access-control
       responses:
         '200':
@@ -3599,6 +3637,7 @@ paths:
       summary: OAuth provider toggles, retention and platform policy
       description: 'Screens: AdminSettings.'
       x-owner: Member 4
+      x-scope: stretch
       x-module: access-control
       responses:
         '200':
