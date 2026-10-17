@@ -2,7 +2,6 @@ packages:
   - "apps/web"
   - "apps/api"
   - "packages/*"
-# apps/ai is Python (pip), reference/ is never installed.
 
 # pnpm 10 blocks install scripts by default; these need them.
 onlyBuiltDependencies:

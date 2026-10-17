@@ -1,4 +1,3 @@
-// One schema for the whole app. Owners: Members 1 and 2 (they review every change).
 // Each member adds their tables in their own section below.
 
 generator client {
