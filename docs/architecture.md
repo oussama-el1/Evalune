@@ -128,7 +128,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 
 ## Implementation order
 
-1. Members 1 and 2 design the data model and the Prisma conventions. Member 4 defines the guards, the audit format, the error format and the Docker infrastructure.
+1. Members 1 and 2 design the data model and the Prisma conventions, and merge all tables, the first migration and a seed script in one pull request. Member 4 defines the guards, the audit format, the error format and the Docker infrastructure. Until this is merged, the other members build their pages on mock data shaped like `openapi.yaml`.
 2. Member 1 implements sessions, users, organizations and files so every other module has identity and tenancy.
 3. Member 2 implements questions, exams and attempt state transitions.
 4. Members 1 and 2 finish invitations and the student join and start flow.
