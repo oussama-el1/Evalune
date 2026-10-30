@@ -8,12 +8,17 @@ modules.
 | Layer | Technology |
 | --- | --- |
 | Frontend | React, Vite, TypeScript, Tailwind CSS, React Router (`apps/web`) |
-| Backend | NestJS modular monolith, Prisma, PostgreSQL (`apps/api`) |
+| Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
 | AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
 | Email | SMTP; Mailpit in development and evaluation |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
+
+We stay on Prisma ORM 7 (`^7` in `apps/api/package.json`): Prisma 6 only gets security fixes until
+19 November 2026, and Prisma 8 is still a release candidate with a different API. `pnpm add prisma`
+without a version now installs 8, so always add Prisma packages with `@^7`. Moving to 8 is a team
+decision.
 
 ## Containers
 
@@ -169,7 +174,9 @@ pnpm dev:infra:down     # stop the containers (data is kept)
 
 - After pulling changes that add migrations, run `pnpm --filter @evalune/api prisma:deploy`.
 - After changing `schema.prisma`, run `pnpm --filter @evalune/api prisma:migrate --name <change>` and
-  commit the new folder in `apps/api/prisma/migrations/` (see [database.md](database.md)).
+  commit the new folder in `apps/api/prisma/migrations/` (see [database.md](database.md)). The command
+  also regenerates the Prisma client in `apps/api/src/generated/prisma`. That folder is not committed;
+  `pnpm install` and `pnpm --filter @evalune/api prisma:generate` recreate it.
 
 ### Production-style check
 

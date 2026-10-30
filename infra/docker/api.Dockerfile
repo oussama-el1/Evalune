@@ -7,8 +7,6 @@ RUN pnpm install --frozen-lockfile --filter @evalune/api... \
  && pnpm --filter @evalune/api prisma:generate \
  && pnpm --filter @evalune/api build \
  && pnpm deploy --filter @evalune/api --prod --legacy /app
-# The Prisma client is generated code: generate it again inside /app so it ships with the image.
-RUN cd /app && ./node_modules/.bin/prisma generate
 
 FROM node:22-alpine
 RUN apk add --no-cache openssl
