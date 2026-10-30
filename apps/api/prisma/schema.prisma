@@ -12,6 +12,18 @@ datasource db {
   provider = "postgresql"
 }
 
+Enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+Enum MembershipRole
+{
+  OWNER
+  MEMBER
+}
+
 // ---- Member 1: users, organizations, invitations, notifications, files ----
 
 // ---- Member 2: questions, exams, attempts, answers ----

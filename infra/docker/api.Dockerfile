@@ -15,3 +15,8 @@ COPY --from=build /app .
 EXPOSE 3000
 # Apply committed migrations (apps/api/prisma/migrations), then start the API.
 CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/main.js"]
+
+
+#1. prisma:generate  ──► writes to /repo/node_modules  (needed for TypeScript build)
+#2. pnpm deploy      ──► creates fresh /app/node_modules (empty Prisma client!)
+#3. prisma generate  ──► writes to /app/node_modules   (needed for Node runtime)
