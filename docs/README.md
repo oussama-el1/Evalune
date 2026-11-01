@@ -17,6 +17,7 @@ The first time, read the documents in this order. Each one builds on the ones be
 | 4 | [ownership.md](ownership.md) | Team roles, code owners, backlog per member | You work outside your own area |
 | 5 | [architecture.md](architecture.md) | Containers, repository layout, backend modules, how to run the project | You add a module or call another module |
 | 6 | [database.md](database.md) | Tables, owners, enumerations, migration rules | You change `schema.prisma` |
+| 6b | [decisions.md](decisions.md) | Why the data model and the open product rules are the way they are; every decision with its reason | You wonder why a table or rule looks the way it does |
 | 7 | [authorization-matrix.md](authorization-matrix.md) | Who may do what, and the response codes | You add a route, a socket event or a page |
 | 8 | [api/openapi.yaml](api/openapi.yaml) | Every HTTP route, with its owner, module, stories and errors | You build or call an endpoint |
 | 9 | [api/socket-events.md](api/socket-events.md) | Socket.IO events and connection rules | You work on the live exam, the monitor or notifications |
