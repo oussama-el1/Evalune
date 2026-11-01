@@ -1,0 +1,63 @@
+// Integrity (Secure Exam Mode) (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+
+export const SecurityLevel = {
+  standard: 'standard',
+  strict: 'strict',
+  maximum: 'maximum',
+} as const
+export type SecurityLevel = (typeof SecurityLevel)[keyof typeof SecurityLevel]
+
+export const ViolationRule = {
+  warn_only: 'warn_only',
+  lock_after: 'lock_after',
+  auto_submit_after: 'auto_submit_after',
+} as const
+export type ViolationRule = (typeof ViolationRule)[keyof typeof ViolationRule]
+
+export const IntegrityEventType = {
+  FULLSCREEN_EXIT: 'FULLSCREEN_EXIT',
+  TAB_HIDDEN: 'TAB_HIDDEN',
+  WINDOW_BLUR: 'WINDOW_BLUR',
+  COPY_ATTEMPT: 'COPY_ATTEMPT',
+  PASTE_ATTEMPT: 'PASTE_ATTEMPT',
+  CUT_ATTEMPT: 'CUT_ATTEMPT',
+  CONTEXT_MENU: 'CONTEXT_MENU',
+  SELECT_ATTEMPT: 'SELECT_ATTEMPT',
+  PRINT_ATTEMPT: 'PRINT_ATTEMPT',
+  SHORTCUT_BLOCKED: 'SHORTCUT_BLOCKED',
+  SECOND_SCREEN: 'SECOND_SCREEN',
+  WINDOW_TOO_SMALL: 'WINDOW_TOO_SMALL',
+  SECOND_SESSION: 'SECOND_SESSION',
+  DISCONNECTED: 'DISCONNECTED',
+  RECONNECTED: 'RECONNECTED',
+  OUT_OF_AREA: 'OUT_OF_AREA',
+  SIMILAR_ANSWERS: 'SIMILAR_ANSWERS',
+} as const
+export type IntegrityEventType = (typeof IntegrityEventType)[keyof typeof IntegrityEventType]
+
+export const IntegritySeverity = {
+  info: 'info',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+} as const
+export type IntegritySeverity = (typeof IntegritySeverity)[keyof typeof IntegritySeverity]
+
+export const IntegrityDecisionType = {
+  accept: 'accept',
+  penalty: 'penalty',
+  cancel: 'cancel',
+} as const
+export type IntegrityDecisionType = (typeof IntegrityDecisionType)[keyof typeof IntegrityDecisionType]
+
+export const IntegrityCaseSource = {
+  similarity: 'similarity',
+  manual: 'manual',
+} as const
+export type IntegrityCaseSource = (typeof IntegrityCaseSource)[keyof typeof IntegrityCaseSource]
+
+export const IntegrityCaseStatus = {
+  open: 'open',
+  resolved: 'resolved',
+} as const
+export type IntegrityCaseStatus = (typeof IntegrityCaseStatus)[keyof typeof IntegrityCaseStatus]
