@@ -17,6 +17,8 @@ import { AiClientModule } from './modules/ai-client/ai-client.module'
 import { AccessControlModule } from './modules/access-control/access-control.module'
 import { IntegrityModule } from './modules/integrity/integrity.module'
 import { LocationModule } from './modules/location/location.module'
+import { AuthGuard } from './common/guards/auth.guard'
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
@@ -31,5 +33,11 @@ import { LocationModule } from './modules/location/location.module'
     // Member 4
     AccessControlModule, IntegrityModule, LocationModule,
   ],
+  providers :[
+    {
+      provide : APP_GUARD,
+      useClass : AuthGuard
+    }
+  ]
 })
 export class AppModule {}
