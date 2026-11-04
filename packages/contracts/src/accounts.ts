@@ -1,0 +1,26 @@
+// Accounts and users (Member 1). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+
+export const PlatformRole = {
+  admin: 'admin',
+  teacher: 'teacher',
+  student: 'student',
+} as const
+export type PlatformRole = (typeof PlatformRole)[keyof typeof PlatformRole]
+
+export const UserStatus = {
+  active: 'active',
+  suspended: 'suspended',
+} as const
+export type UserStatus = (typeof UserStatus)[keyof typeof UserStatus]
+
+export const AuthTokenType = {
+  email_verification: 'email_verification',
+  password_reset: 'password_reset',
+} as const
+export type AuthTokenType = (typeof AuthTokenType)[keyof typeof AuthTokenType]
+
+export const OAuthProvider = {
+  google: 'google',
+  forty_two: 'forty_two',
+} as const
+export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]

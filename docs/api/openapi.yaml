@@ -8,7 +8,8 @@ info:
 
 
     Status: route inventory only. Request and response schemas are added by the owner of each slice when
-    it is implemented. Every operation lists its owner (`x-owner`), NestJS
+    it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
+    matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
 
 
@@ -4163,6 +4164,1628 @@ components:
           type: integer
         pageCount:
           type: integer
+    PlatformRole:
+      type: string
+      enum:
+      - admin
+      - teacher
+      - student
+    UserStatus:
+      type: string
+      enum:
+      - active
+      - suspended
+    AuthTokenType:
+      type: string
+      enum:
+      - email_verification
+      - password_reset
+    OAuthProvider:
+      type: string
+      enum:
+      - google
+      - forty_two
+      description: Stored value. The URL path segment is `42` for `forty_two` (decision A8).
+    OrganizationStatus:
+      type: string
+      enum:
+      - active
+      - suspended
+    MembershipRole:
+      type: string
+      enum:
+      - owner
+      - member
+    OrganizationInvitationStatus:
+      type: string
+      enum:
+      - pending
+      - accepted
+      - revoked
+      - expired
+    InvitationSource:
+      type: string
+      enum:
+      - email
+      - link
+    ExamInvitationStatus:
+      type: string
+      enum:
+      - invited
+      - opened
+      - pending_approval
+      - joined
+      - denied
+      - revoked
+    NotificationCategory:
+      type: string
+      enum:
+      - invite
+      - alert
+      - update
+      - result
+      - message
+    FilePurpose:
+      type: string
+      enum:
+      - avatar
+      - question_image
+      - import_file
+      - export
+    QuestionType:
+      type: string
+      enum:
+      - qcm_single
+      - qcm_multiple
+      - short
+    Difficulty:
+      type: string
+      enum:
+      - easy
+      - medium
+      - hard
+    ExamType:
+      type: string
+      enum:
+      - remote
+      - on_site
+    ExamStatus:
+      type: string
+      enum:
+      - draft
+      - published
+      - open
+      - closed
+      - in_review
+      - results_published
+      - cancelled
+    ResultsVisibility:
+      type: string
+      enum:
+      - score_only
+      - score_and_corrections
+    AttemptStatus:
+      type: string
+      enum:
+      - invited
+      - ready
+      - in_progress
+      - disconnected
+      - locked
+      - submitted
+      - flagged
+      - graded
+    SubmitReason:
+      type: string
+      enum:
+      - student
+      - time_up
+      - teacher
+      - violation_rule
+      - session_ended
+    ImportFormat:
+      type: string
+      enum:
+      - csv
+      - docx
+    ImportStatus:
+      type: string
+      enum:
+      - queued
+      - processing
+      - ready
+      - failed
+      - committed
+    ImportParser:
+      type: string
+      enum:
+      - rules
+      - ai
+    ImportRowStatus:
+      type: string
+      enum:
+      - ok
+      - check
+      - error
+    AiSuggestionStatus:
+      type: string
+      enum:
+      - pending
+      - ready
+      - failed
+    SimilarityStatus:
+      type: string
+      enum:
+      - open
+      - dismissed
+      - escalated
+    ExportFormat:
+      type: string
+      enum:
+      - pdf
+      - csv
+      - json
+      - xml
+    ExportStatus:
+      type: string
+      enum:
+      - queued
+      - processing
+      - ready
+      - failed
+    SecurityLevel:
+      type: string
+      enum:
+      - standard
+      - strict
+      - maximum
+    ViolationRule:
+      type: string
+      enum:
+      - warn_only
+      - lock_after
+      - auto_submit_after
+    IntegrityEventType:
+      type: string
+      enum:
+      - FULLSCREEN_EXIT
+      - TAB_HIDDEN
+      - WINDOW_BLUR
+      - COPY_ATTEMPT
+      - PASTE_ATTEMPT
+      - CUT_ATTEMPT
+      - CONTEXT_MENU
+      - SELECT_ATTEMPT
+      - PRINT_ATTEMPT
+      - SHORTCUT_BLOCKED
+      - SECOND_SCREEN
+      - WINDOW_TOO_SMALL
+      - SECOND_SESSION
+      - DISCONNECTED
+      - RECONNECTED
+      - OUT_OF_AREA
+      - SIMILAR_ANSWERS
+      description: Codes stay UPPER_SNAKE, as shown on screen (decision C4).
+    IntegritySeverity:
+      type: string
+      enum:
+      - info
+      - low
+      - medium
+      - high
+    IntegrityDecisionType:
+      type: string
+      enum:
+      - accept
+      - penalty
+      - cancel
+    IntegrityCaseSource:
+      type: string
+      enum:
+      - similarity
+      - manual
+    IntegrityCaseStatus:
+      type: string
+      enum:
+      - open
+      - resolved
+    LocationMethod:
+      type: string
+      enum:
+      - map_area
+      - school_network
+      - room_code
+      - manual
+    LocationCheckKind:
+      type: string
+      enum:
+      - initial
+      - recheck
+    UserSummary:
+      type: object
+      description: Another user as shown in lists. No email unless the screen needs it.
+      required:
+      - id
+      - name
+      - avatarUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+    CurrentUser:
+      type: object
+      description: The signed-in user (`GET /users/me`, `GET /auth/session`).
+      required:
+      - id
+      - email
+      - name
+      - avatarUrl
+      - role
+      - onboarded
+      - emailVerified
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+        onboarded:
+          type: boolean
+        emailVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    AdminUser:
+      description: A user as the admin sees it (US-11).
+      allOf:
+      - $ref: '#/components/schemas/CurrentUser'
+      - type: object
+        required:
+        - status
+        - suspendedAt
+        - suspendReason
+        - lastSeenAt
+        - deletedAt
+        properties:
+          status:
+            $ref: '#/components/schemas/UserStatus'
+          suspendedAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          suspendReason:
+            type:
+            - string
+            - 'null'
+          lastSeenAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          deletedAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    OrganizationMembershipSummary:
+      type: object
+      required:
+      - id
+      - name
+      - role
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/MembershipRole'
+    Session:
+      type: object
+      description: '`GET /auth/session`.'
+      required:
+      - user
+      - organizations
+      - expiresAt
+      properties:
+        user:
+          $ref: '#/components/schemas/CurrentUser'
+        organizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationMembershipSummary'
+        expiresAt:
+          type: string
+          format: date-time
+    Contact:
+      type: object
+      description: A contact with live presence (US-04).
+      required:
+      - user
+      - online
+      - lastSeenAt
+      - createdAt
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        online:
+          type: boolean
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    Organization:
+      type: object
+      required:
+      - id
+      - name
+      - settings
+      - status
+      - myRole
+      - memberCount
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        settings:
+          type: object
+          additionalProperties: true
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        myRole:
+          anyOf:
+          - $ref: '#/components/schemas/MembershipRole'
+          - type: 'null'
+        memberCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Membership:
+      type: object
+      required:
+      - id
+      - user
+      - email
+      - role
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/MembershipRole'
+        createdAt:
+          type: string
+          format: date-time
+    OrganizationInvitation:
+      type: object
+      required:
+      - id
+      - email
+      - status
+      - invitedBy
+      - expiresAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        status:
+          $ref: '#/components/schemas/OrganizationInvitationStatus'
+        invitedBy:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    ExamJoinLink:
+      type: object
+      description: Open-link policy (US-08). The code is the exam's code (decision I3).
+      required:
+      - url
+      - code
+      - enabled
+      - requiresApproval
+      - capacity
+      - joinedCount
+      - revokedAt
+      properties:
+        url:
+          type: string
+          format: uri
+        code:
+          type: string
+        enabled:
+          type: boolean
+        requiresApproval:
+          type: boolean
+        capacity:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        joinedCount:
+          type: integer
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ExamInvitation:
+      type: object
+      description: One row of the invitation list (US-10).
+      required:
+      - id
+      - email
+      - user
+      - source
+      - status
+      - sendCount
+      - lastSentAt
+      - openedAt
+      - joinedAt
+      - approvedAt
+      - deniedAt
+      - startedAt
+      - revokedAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        user:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        source:
+          $ref: '#/components/schemas/InvitationSource'
+        status:
+          $ref: '#/components/schemas/ExamInvitationStatus'
+        sendCount:
+          type: integer
+        lastSentAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        openedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        joinedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        approvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        deniedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    PublicExamSummary:
+      type: object
+      description: '`GET /public/exams/join/{code}`: nothing private.'
+      required:
+      - code
+      - title
+      - organizationName
+      - type
+      - status
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - requiresApproval
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        organizationName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        windowStartsAt:
+          type: string
+          format: date-time
+        windowEndsAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        requiresApproval:
+          type: boolean
+    Notification:
+      type: object
+      required:
+      - id
+      - category
+      - type
+      - title
+      - body
+      - payload
+      - targetUrl
+      - readAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        type:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        payload:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        targetUrl:
+          type:
+          - string
+          - 'null'
+        readAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    FileMetadata:
+      type: object
+      description: Never contains the storage path.
+      required:
+      - id
+      - purpose
+      - originalName
+      - mimeType
+      - sizeBytes
+      - url
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        purpose:
+          $ref: '#/components/schemas/FilePurpose'
+        originalName:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Short-lived download or preview URL.
+        createdAt:
+          type: string
+          format: date-time
+    QuestionOption:
+      type: object
+      required:
+      - id
+      - text
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+    Question:
+      type: object
+      description: A question as its owner sees it, with the answer key.
+      required:
+      - id
+      - organizationId
+      - ownerId
+      - type
+      - text
+      - options
+      - correctOptionIds
+      - partialCredit
+      - referenceAnswer
+      - gradingNotes
+      - points
+      - tags
+      - difficulty
+      - imageFileId
+      - archivedAt
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        correctOptionIds:
+          type: array
+          items:
+            type: string
+        partialCredit:
+          type: boolean
+        referenceAnswer:
+          type:
+          - string
+          - 'null'
+        gradingNotes:
+          type:
+          - string
+          - 'null'
+        points:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        tags:
+          type: array
+          items:
+            type: string
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        imageFileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        archivedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    StudentQuestion:
+      type: object
+      description: 'A question during the exam: frozen copy, this student''s order, no answer key.'
+      required:
+      - questionId
+      - position
+      - type
+      - text
+      - options
+      - points
+      - imageUrl
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        points:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        imageUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+    Exam:
+      type: object
+      required:
+      - id
+      - organizationId
+      - owner
+      - title
+      - description
+      - group
+      - type
+      - status
+      - code
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      - questionCount
+      - totalPoints
+      - publishedAt
+      - openedAt
+      - closedAt
+      - cancelledAt
+      - cancelReason
+      - resultsPublishedAt
+      - archivedAt
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/UserSummary'
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        code:
+          type:
+          - string
+          - 'null'
+        windowStartsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        windowEndsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        durationMinutes:
+          type:
+          - integer
+          - 'null'
+        lateJoinMinutes:
+          type:
+          - integer
+          - 'null'
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type:
+          - integer
+          - 'null'
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
+        questionCount:
+          type: integer
+        totalPoints:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        openedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        closedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cancelledAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cancelReason:
+          type:
+          - string
+          - 'null'
+        resultsPublishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        archivedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Attempt:
+      type: object
+      description: The authoritative attempt state; `serverNow` lets the client correct its clock.
+      required:
+      - id
+      - examId
+      - student
+      - status
+      - startedAt
+      - endsAt
+      - serverNow
+      - extraSeconds
+      - submittedAt
+      - submitReason
+      - lockReason
+      - answeredCount
+      - questionCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        student:
+          $ref: '#/components/schemas/UserSummary'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        endsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        serverNow:
+          type: string
+          format: date-time
+        extraSeconds:
+          type: integer
+        submittedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        submitReason:
+          anyOf:
+          - $ref: '#/components/schemas/SubmitReason'
+          - type: 'null'
+        lockReason:
+          type:
+          - string
+          - 'null'
+        answeredCount:
+          type: integer
+        questionCount:
+          type: integer
+    Answer:
+      type: object
+      required:
+      - questionId
+      - selectedOptionIds
+      - text
+      - version
+      - savedAt
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        selectedOptionIds:
+          type: array
+          items:
+            type: string
+        text:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+          minimum: 0
+        savedAt:
+          type: string
+          format: date-time
+    ImportJob:
+      type: object
+      required:
+      - id
+      - examId
+      - fileId
+      - format
+      - status
+      - parser
+      - progress
+      - errorMessage
+      - rowCounts
+      - committedAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        fileId:
+          type: string
+          format: uuid
+        format:
+          $ref: '#/components/schemas/ImportFormat'
+        status:
+          $ref: '#/components/schemas/ImportStatus'
+        parser:
+          anyOf:
+          - $ref: '#/components/schemas/ImportParser'
+          - type: 'null'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        errorMessage:
+          type:
+          - string
+          - 'null'
+        rowCounts:
+          type: object
+          required:
+          - ok
+          - check
+          - error
+          properties:
+            ok:
+              type: integer
+            check:
+              type: integer
+            error:
+              type: integer
+        committedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    ImportRowIssue:
+      type: object
+      required:
+      - field
+      - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ImportRow:
+      type: object
+      description: One preview question; `draft` has the question fields as read from the file.
+      required:
+      - id
+      - position
+      - status
+      - issues
+      - draft
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ImportRowStatus'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRowIssue'
+        draft:
+          type: object
+          additionalProperties: true
+    AnswerGrade:
+      type: object
+      required:
+      - answerId
+      - attemptId
+      - questionId
+      - autoScore
+      - aiStatus
+      - aiScore
+      - aiReason
+      - aiConfidence
+      - finalScore
+      - comment
+      - confirmedBy
+      - confirmedAt
+      properties:
+        answerId:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        questionId:
+          type: string
+          format: uuid
+        autoScore:
+          type:
+          - number
+          - 'null'
+          description: Decimal with 2 decimals (points or score).
+        aiStatus:
+          anyOf:
+          - $ref: '#/components/schemas/AiSuggestionStatus'
+          - type: 'null'
+        aiScore:
+          type:
+          - number
+          - 'null'
+          description: Decimal with 2 decimals (points or score).
+        aiReason:
+          type:
+          - string
+          - 'null'
+        aiConfidence:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 1
+        finalScore:
+          type:
+          - number
+          - 'null'
+          description: Decimal with 2 decimals (points or score).
+        comment:
+          type:
+          - string
+          - 'null'
+        confirmedBy:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        confirmedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AttemptResult:
+      type: object
+      description: Frozen at publication (decision G2).
+      required:
+      - attemptId
+      - examId
+      - totalScore
+      - maxScore
+      - penaltyPoints
+      - finalScore
+      - cancelled
+      - publishedAt
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        totalScore:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        maxScore:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        penaltyPoints:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        finalScore:
+          type: number
+          description: Decimal with 2 decimals (points or score).
+        cancelled:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+    SimilarAnswer:
+      type: object
+      required:
+      - answerId
+      - attemptId
+      - student
+      - text
+      properties:
+        answerId:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        student:
+          $ref: '#/components/schemas/UserSummary'
+        text:
+          type: string
+    SimilarityPair:
+      type: object
+      required:
+      - id
+      - examId
+      - questionId
+      - score
+      - status
+      - answers
+      - decidedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        questionId:
+          type: string
+          format: uuid
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        status:
+          $ref: '#/components/schemas/SimilarityStatus'
+        answers:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/SimilarAnswer'
+        decidedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ExportJob:
+      type: object
+      required:
+      - id
+      - examId
+      - format
+      - status
+      - filters
+      - downloadUrl
+      - errorMessage
+      - expiresAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        format:
+          $ref: '#/components/schemas/ExportFormat'
+        status:
+          $ref: '#/components/schemas/ExportStatus'
+        filters:
+          type: object
+          additionalProperties: true
+        downloadUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+        errorMessage:
+          type:
+          - string
+          - 'null'
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    IntegrityPolicy:
+      type: object
+      required:
+      - securityLevel
+      - violationRule
+      - violationThreshold
+      properties:
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+    IntegrityEventInput:
+      type: object
+      description: One event sent by the exam page; `clientEventId` makes retries safe (decision S2).
+      required:
+      - clientEventId
+      - type
+      - occurredAt
+      properties:
+        clientEventId:
+          type: string
+          maxLength: 64
+        type:
+          $ref: '#/components/schemas/IntegrityEventType'
+        occurredAt:
+          type: string
+          format: date-time
+        durationMs:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    IntegrityEvent:
+      type: object
+      required:
+      - id
+      - attemptId
+      - type
+      - severity
+      - occurredAt
+      - receivedAt
+      - durationMs
+      - details
+      properties:
+        id:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/IntegrityEventType'
+        severity:
+          $ref: '#/components/schemas/IntegritySeverity'
+        occurredAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type:
+          - integer
+          - 'null'
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    IntegrityDecision:
+      type: object
+      required:
+      - attemptId
+      - decision
+      - penaltyPoints
+      - comment
+      - decidedBy
+      - createdAt
+      - updatedAt
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        decision:
+          $ref: '#/components/schemas/IntegrityDecisionType'
+        penaltyPoints:
+          type:
+          - number
+          - 'null'
+          description: Decimal with 2 decimals (points or score).
+        comment:
+          type: string
+        decidedBy:
+          $ref: '#/components/schemas/UserSummary'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IntegrityCase:
+      type: object
+      required:
+      - id
+      - attemptId
+      - examId
+      - source
+      - similarityPairId
+      - status
+      - escalatedToAdminAt
+      - resolvedAt
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        source:
+          $ref: '#/components/schemas/IntegrityCaseSource'
+        similarityPairId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          $ref: '#/components/schemas/IntegrityCaseStatus'
+        escalatedToAdminAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    SystemCheckItem:
+      type: object
+      required:
+      - check
+      - passed
+      - fix
+      properties:
+        check:
+          type: string
+        passed:
+          type: boolean
+        fix:
+          type:
+          - string
+          - 'null'
+    SystemCheckResult:
+      type: object
+      required:
+      - id
+      - attemptId
+      - passed
+      - results
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        passed:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemCheckItem'
+        createdAt:
+          type: string
+          format: date-time
+    LocationRule:
+      type: object
+      description: The room-code secret is never sent.
+      required:
+      - mapEnabled
+      - centerLat
+      - centerLng
+      - radiusM
+      - networkEnabled
+      - ipRanges
+      - roomCodeEnabled
+      properties:
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type:
+          - number
+          - 'null'
+          minimum: -90
+          maximum: 90
+        centerLng:
+          type:
+          - number
+          - 'null'
+          minimum: -180
+          maximum: 180
+        radiusM:
+          type:
+          - integer
+          - 'null'
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          items:
+            type: string
+            description: CIDR, for example 196.200.0.0/16
+        roomCodeEnabled:
+          type: boolean
+    LocationCheck:
+      type: object
+      description: Result and distance only, never coordinates.
+      required:
+      - id
+      - method
+      - kind
+      - passed
+      - distanceM
+      - accuracyM
+      - failureReason
+      - checkedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        method:
+          $ref: '#/components/schemas/LocationMethod'
+        kind:
+          $ref: '#/components/schemas/LocationCheckKind'
+        passed:
+          type: boolean
+        distanceM:
+          type:
+          - integer
+          - 'null'
+        accuracyM:
+          type:
+          - integer
+          - 'null'
+        failureReason:
+          type:
+          - string
+          - 'null'
+        checkedAt:
+          type: string
+          format: date-time
+    AuditEvent:
+      type: object
+      required:
+      - id
+      - actor
+      - action
+      - targetType
+      - targetId
+      - organizationId
+      - details
+      - ip
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type:
+          - string
+          - 'null'
+        organizationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        ip:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
   responses:
     PendingSchema:
       description: Success. Response schema to be defined when this slice is implemented.

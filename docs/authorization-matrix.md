@@ -4,10 +4,6 @@ Who may do what. The backend enforces every rule: hiding a button in the interfa
 not a security control. Member 4 builds the guards and policies once, in the `access-control` module,
 and every module applies them to its HTTP routes and socket events.
 
-The rules come from [project-overview.md](project-overview.md#users-and-roles), the user stories and
-the route notes in [api/openapi.yaml](api/openapi.yaml). Cells marked TBD are not decided by the
-specification. Do not guess them: get a team decision, then update this file in the same pull request.
-
 ## Actors
 
 | Actor | Definition |
@@ -60,10 +56,10 @@ specification. Do not guess them: get a team decision, then update this file in 
 | Create an organization (the creator becomes Owner) | Yes | Yes | Yes | No | No |
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
-| Delete the organization (refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
+| Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
 | Invite teachers to the organization | No | No | Yes | No | No |
 | Accept an organization invitation | Only if invited | n/a | n/a | n/a | No |
-| Change a member's role or remove a member (access is lost at once) | No | No | Yes | No | No |
+| Change a member's role or remove a member (access is lost at once; removal refused with `409` while the member owns an exam that is Published, Open, Closed or In review) | No | No | Yes | No | No |
 | Transfer ownership | No | No | Yes | No | No |
 | Suspend or restore an organization | No | No | No | Yes | No |
 

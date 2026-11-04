@@ -1,2 +1,13 @@
 // Re-export every domain file here.
-export {}
+export * from './accounts'
+export * from './organizations'
+export * from './invitations'
+export * from './notifications'
+export * from './files'
+export * from './exams'
+export * from './sessions'
+export * from './import'
+export * from './grading'
+export * from './analytics'
+export * from './integrity'
+export * from './location'

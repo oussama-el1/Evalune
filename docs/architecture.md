@@ -92,24 +92,266 @@ One NestJS app split into modules. Each module owns its tables and routes.
 
 ### Module boundaries
 
-- A module never reads or writes another module's tables. It calls that module's exported service.
+- A module never reads or writes another module's tables. It calls that module's exported service
+  (listed in [Module interfaces](#module-interfaces)) or reacts to its domain events.
 - Authorization uses Member 4's reusable guards and policies (platform role, organization membership,
   ownership, exam access, attempt ownership). Nobody re-implements authorization inside a controller.
   See [authorization-matrix.md](authorization-matrix.md).
-- Notifications go through Member 1's internal `notify(userId, type, payload, targetUrl)` service,
-  called in the same transaction that changes the related data.
+- Notifications go through Member 1's `notify(tx, ...)`, called inside the same transaction that
+  changes the related data; the live push happens after the commit
+  ([decisions.md](decisions.md) N3).
 - Admin controllers (Member 4) call the owning domain service (for example Member 1's organization
   service); they do not duplicate domain logic.
 
-### Internal domain events and commands
+## Module interfaces
 
-| Event / command | Producer | Consumer | Purpose |
+This is the contract between members. Each module exports one service (its `*.module.ts` lists it in
+`exports`), and other modules call only the methods below. With this list, every member can build
+against the others before they are finished.
+
+How to use it:
+
+- **Stub first.** Within a day of the schema being merged, each owner pushes their service with these
+  method signatures, and stub bodies where the logic is not written yet (fixed fake data, or
+  `NotImplementedException`). Others code against the signatures and get the real behaviour when it
+  lands. Changing a signature means telling its callers.
+- **Transactions.** Methods that write accept an optional Prisma transaction client `tx` as the
+  first argument, so a caller can combine its own write, the audit entry and the notification in one
+  transaction.
+- **Return plain objects**, not Prisma models with relations, so callers never depend on another
+  module's tables.
+- **Errors.** Methods throw Nest HTTP exceptions with the codes from the
+  [authorization matrix](authorization-matrix.md#response-codes) (`404`, `409`), so a controller can
+  let them pass through.
+- Method names are the plan. The owner may rename a method while building it, as long as this page
+  and the callers are updated in the same pull request.
+
+### Member 1 modules
+
+**`auth`**: `SessionService`
+
+| Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `attempt.submitted` (event) | ExamSessions (Member 2) | Grading (Member 3) | Start QCM grading and queue short-answer suggestions |
-| lock / unlock / submit attempt (commands) | Integrity (Member 4) | ExamSessions (Member 2) | Apply the outcome of a violation rule |
-| Bulk save confirmed questions (service or `POST /organizations/{id}/questions/bulk`) | Import (Member 3) | Questions (Member 2) | Commit an import |
-| Escalate similarity pair (service) | Grading (Member 3) | Integrity (Member 4) | Create an integrity review item |
-| `notify(...)` (service) | All modules | Notifications (Member 1) | Toast + notification-center entry |
+| `listActive({ userId? })` | Session summaries (id, user, created, last seen, IP) | access-control | `GET /admin/sessions` |
+| `revoke(sessionId)` | nothing | access-control | `POST /admin/sessions/{id}/revoke` |
+| `revokeAllForUser(userId)` | number revoked | users (suspend, anonymize) | A1, A7 |
+
+`auth` also exports the `@CurrentUser()` decorator and the `SessionUser` type (`{ userId }`) that
+Member 4's guards read.
+
+**`users`**: `UsersService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
+| `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
+| `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
+| `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
+| `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
+| `anonymize(tx, userId, actorId)` | nothing | access-control | A7 |
+| `adminSearch(filters, page)` | page of users | access-control | `GET /admin/users` |
+
+**`organizations`**: `OrganizationsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
+| `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
+| `isActive(organizationId)` | boolean | access-control, exams | Suspended or deleted organizations are read-only |
+| `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
+| `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
+
+**`invitations`**: `InvitationsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
+| `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
+| `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
+
+Listens to: `exam.published` (email and notify the invited students), `exam.cancelled` (notify them;
+links stop working), `attempt.started` (set `startedAt`, I2).
+
+**`notifications`**: `NotificationsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | nothing | every module | US-41; the socket push `notification:new` happens after the commit |
+
+**`files`**: `FilesService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
+| `openStream(fileId)` | readable stream | import (send to the AI service), analytics | Read the bytes |
+| `getDownloadUrl(fileId, userId)` | short-lived URL | questions, grading, analytics | Never a storage path |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 |
+
+### Member 2 modules
+
+**`questions`**: `QuestionsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
+| `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
+| `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
+
+**`exams`**: `ExamsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
+| `getByCode(code)` | public summary (title, type, window, duration, organization name, status) | invitations | `GET /public/exams/join/{code}` |
+| `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
+| `appendQuestions(tx, examId, questionIds[])` | nothing | import (commit) | Imported questions join the draft |
+| `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
+| `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
+| `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
+| `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
+| `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
+
+Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
+
+**`exam-sessions`**: `ExamSessionsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
+| `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
+| `submit(tx, attemptId, reason)` | new status | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
+| `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
+| `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
+| `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
+| `listAttempts(examId)` | `{ attemptId, studentId, status, startedAt, submittedAt }[]` | grading, integrity, analytics | Per-exam lists |
+| `listAnswers(examId, { questionId?, attemptId? })` | `{ answerId, attemptId, questionId, selectedOptionIds, text }[]` | grading (regrade, similarity), analytics | Final answers |
+
+Emits: `attempt.started`, `attempt.submitted`.
+
+### Member 3 modules
+
+**`grading`**: `GradingService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `listSimilarityForAttempt(attemptId)` | pairs with score and status | integrity (report) | US-37 timeline |
+| `getResultsSummary(examId)` | per-attempt totals | analytics | Same owner; listed so the boundary stays clear |
+
+Listens to: `attempt.submitted` (score QCM from the frozen key, queue short-answer suggestions,
+create `AnswerGrade` rows).
+Emits: `results.published`.
+
+**`analytics`**: `AnalyticsService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
+
+**`import`** exports nothing; it calls files, exams, questions and ai-client.
+
+**`ai-client`**: `AiClientService` (used by import and grading only): `parse(fileStream, format)`,
+`queueShortScore(answerGradeId, input)`, `queueSimilarity(examId, questionId, answers)`, `health()`.
+Results come back as jobs finish; the AI service contract is in [api/ai-service.md](api/ai-service.md).
+
+### Member 4 modules
+
+**`access-control`**: guards and `AuditService`
+
+| Export | Used by | For |
+| --- | --- | --- |
+| `AuthGuard`, `@Roles(...)`, `OrganizationMemberGuard`, `ExamOwnerGuard`, `AttemptOwnerGuard`, `QuestionOwnerGuard`, and their Socket.IO versions | every controller and gateway | The [authorization matrix](authorization-matrix.md) |
+| `AuditService.record(tx, { actorId, action, targetType, targetId, organizationId?, details?, ip? })` | every module, on every create, update and delete (S8) | `GET /admin/audit-events`, grading history (G3) |
+
+The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsService.getMembership`,
+`ExamsService.getAccessInfo`, `ExamSessionsService.getAttemptAccess` and
+`QuestionsService.getOwnership`.
+
+**`integrity`**: `IntegrityService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getPolicy(examId)` | `{ securityLevel, violationRule, violationThreshold }` (default when none, S1) | exam-sessions (start), exams (overview) | Rules applied during the exam |
+| `countAlerts(attemptIds[])` | alerts per attempt | exam-sessions (monitor rows), analytics | US-30, US-40 |
+| `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
+| `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
+| `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
+
+Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
+Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`
+to alert the exam owner.
+
+**`location`**: `LocationService`
+
+| Method | Returns | Called by | For |
+| --- | --- | --- | --- |
+| `getRule(examId)` | rule without the room-code secret, or `null` | exam-sessions (lobby gates), exams (publish check for on-site exams) | US-18, US-23 |
+| `recordManualAdmit(tx, attemptId, actorId)` | nothing | exam-sessions (`actions/admit`) | US-33 |
+| `listChecks(attemptId)` | checks with result and distance | integrity (report) | US-37 |
+
+Listens to: `attempt.started` (schedule the 5-minute rechecks for on-site exams), `attempt.submitted`
+(stop them).
+
+### Domain events
+
+Events are emitted in-process with `@nestjs/event-emitter`, **after** the transaction commits, so a
+listener never sees a change that was rolled back. A listener that does slow or retryable work (AI,
+email) puts a job on the Redis queue instead of doing the work in the listener. The payload types live
+in `apps/api/src/common/events.ts`.
+
+| Event | Producer | Payload | Consumers |
+| --- | --- | --- | --- |
+| `exam.published` | exams | `{ examId, ownerId, code }` | invitations |
+| `exam.cancelled` | exams | `{ examId, reason? }` | invitations |
+| `exam.opened` | exams | `{ examId }` | exam-sessions (notify ready students "exam is open") |
+| `exam.closed` | exams | `{ examId }` | grading (check whether it can move to In review) |
+| `attempt.started` | exam-sessions | `{ attemptId, examId, studentId, startedAt, endsAt }` | invitations, location |
+| `attempt.submitted` | exam-sessions | `{ attemptId, examId, studentId, submittedAt, reason, answers: [{ answerId, questionId, selectedOptionIds, text }] }` | grading, integrity, location |
+| `integrity.alert` | integrity | `{ attemptId, examId, type, severity, occurredAt, violationCount }` | exam-sessions |
+| `results.published` | grading | `{ examId }` | analytics |
+
+Socket.IO events (browser ↔ server) are a different thing, listed in
+[api/socket-events.md](api/socket-events.md).
+
+### Who depends on whom
+
+The arrows point from the caller to the module it calls or listens to. The build order below follows
+from it: the modules at the bottom have to exist, at least as stubs, first.
+
+```mermaid
+flowchart TD
+    AC[access-control M4] --> USERS[users M1]
+    AC --> ORGS[organizations M1]
+    AC --> EXAMS[exams M2]
+    AC --> ES[exam-sessions M2]
+    AC --> Q[questions M2]
+    INV[invitations M1] --> EXAMS
+    ES --> INV
+    ES --> EXAMS
+    ES --> INT[integrity M4]
+    ES --> LOC[location M4]
+    INT --> ES
+    LOC --> ES
+    IMP[import M3] --> Q
+    IMP --> EXAMS
+    IMP --> FILES[files M1]
+    IMP --> AIC[ai-client M3]
+    GR[grading M3] --> EXAMS
+    GR --> Q
+    GR --> ES
+    GR --> INT
+    GR --> AIC
+    AN[analytics M3] --> GR
+    AN --> ES
+    AN --> FILES
+    ORGS --> EXAMS
+    USERS --> AUTH[auth M1]
+    ALL((every module)) --> NOTIF[notifications M1]
+    ALL --> AUDIT[AuditService M4]
+```
+
+ExamSessions and Integrity call each other (gates and commands one way, policy and alert counts the
+other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
 
 ## API surfaces
 
