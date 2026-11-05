@@ -96,7 +96,7 @@ function IndeterminateCheckbox({
 {
   const ref = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  useEffect(() => { // run after the render has been commited
     if (ref.current) {
       ref.current.indeterminate = !!indeterminate
     }
