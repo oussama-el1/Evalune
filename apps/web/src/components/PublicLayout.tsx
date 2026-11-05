@@ -39,8 +39,8 @@ export function PublicHeader() {
   )
 }
 
-/** US-43: the Privacy Policy and Terms of Service links. Every shell (public, teacher, student,
-    admin) must render this footer, or its own with the same two links. */
+/** US-43: the Privacy Policy and Terms of Service links. In the design, this footer is on the public
+    and sign-in pages only; the dashboards (teacher, student, admin) have none and link to Help. */
 export function PublicFooter() {
   const link = 'text-ink-2 underline-offset-2 hover:text-ink hover:underline'
   return (
