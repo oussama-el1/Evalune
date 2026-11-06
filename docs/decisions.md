@@ -1,0 +1,143 @@
+# Design decisions
+
+The decisions behind the data model and the product rules the specification left open. The tables
+themselves are in [database.md](database.md); this page says **why** they look the way they do and
+what each decision means for the build.
+
+## Conventions for every table
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| C1 | Primary keys are UUID v7: `String @id @default(uuid(7)) @db.Uuid` | Ids appear in URLs; integers are guessable and reveal how many rows exist. v7 is time-ordered, so indexes stay compact
+| C2 | Every time is `timestamptz(3)` in UTC. Every table has `createdAt`; tables whose rows change also have `updatedAt`. Append-only tables (events, audit, checks) have no `updatedAt` | The server timer and exam windows must be unambiguous across time zones
+| C3 | Prisma models are PascalCase singular with camelCase fields; tables and columns are mapped to snake_case (`@@map("exam_invitations")`, `@map("created_at")`) | Readable SQL in `psql`, idiomatic TypeScript
+| C4 | Enum values are lower snake_case (`in_review`, `results_published`, `on_site`). Exception: integrity event codes stay UPPER_SNAKE (`TAB_HIDDEN`) because the specification and the screens show them as codes. The web app turns values into labels | The specification already uses `qcm_single` and `on_site`; one spelling everywhere
+| C5 | Enums are Prisma enums, mirrored with the same spelling in `packages/contracts` | Generated TypeScript types; the database refuses unknown values
+| C6 | Points and scores are `Decimal(6,2)`, sent as JSON numbers by the API | Partial credit and penalties make fractions; `Float` gives rounding errors on grade sheets
+| C7 | Foreign keys stay in the database even between modules, but a module's code never `include`s or queries another module's model. It calls that module's exported service | The database keeps the data consistent; the module rule keeps the code independent. Checked in code review
+| C8 | Tables used by another module's screens carry copies of the ids they are filtered by (for example `AnswerGrade.examId`, `IntegrityEvent.examId`), filled when the row is created | A module cannot join another module's tables, so it needs its own copy of the filter key
+| C9 | Every relation has a deliberate delete rule: **Cascade** for parts that mean nothing alone (memberships, exam questions, answers, import rows, events of an attempt); **Restrict** for history and for files (attempts, grades, results, any file in use); **SetNull** for optional "who did it" pointers | Deleting must never silently erase exam history. `Restrict` on files gives "a file is deleted only when nothing uses it" for free
+| C10 | `jsonb` only for data that is always read whole and never filtered or joined: organization settings, notification payload, question options, the frozen exam question, import row drafts and issues, audit details, integrity event details, system-check results, export filters | Anything filtered, joined or counted gets real columns
+
+## Accounts, sessions and users (Member 1)
+
+| ID | Decision | Why
+| --- | --- | --- |
+| A1 | Sessions live in Redis (express-session + connect-redis), with a Redis set per user listing their session ids. There is no session table | The admin can list and revoke a user's sessions, and suspending a user revokes all of them |
+| A2 | The session stores only the user id. Role, status and memberships are read from the database on every request | "A role change applies on the next page load", and a suspension or removal takes effect immediately
+| A3 | A new account gets the role `student` and `onboardedAt = null`. `POST /auth/onboarding` may switch it to `teacher` once. Only the seed or an admin can make an admin | Guards never deal with an empty role; nobody can make themselves admin
+| A4 | Email-verification and password-reset tokens share one `AuthToken` table with a `type`. Only a SHA-256 hash of each token is stored, with an expiry and a used time | A stolen database does not give working links; each token works once
+| A5 | Emails are stored lower-cased and trimmed, unique | `Ana@x.com` and `ana@x.com` are the same person, and invite-only exams match by email
+| A6 | Account states: `status` is `active` or `suspended` (with `suspendedAt` and `suspendReason`) on users and organizations. "Pending verification" is not a status: it means `emailVerifiedAt` is empty | One source of truth per state
+| A7 | Deleting a user anonymizes them: email, name, password and avatar are wiped, `deletedAt` is set, sessions are revoked, the id stays. Nothing that identifies the person is kept | Attempts, grades and the audit log point at users; a hard delete would break students' results and evidence. Also answers the Privacy Policy question "what is kept after deletion" |
+| A8 | OAuth (stretch): `OAuthIdentity` rows, unique per provider and provider user id. The Prisma enum is `google`, `forty_two` (an enum value cannot start with a digit); the URL keeps `/auth/oauth/42/...` | Linking several providers to one account
+| A9 | Contacts are one-way: adding someone creates one row (`userId` → `contactId`), no request or accept step | The API has `POST /contacts {userId}` and no accept route. The module only needs "contacts with online status"
+| A10 | User search for contacts matches an exact email or a name prefix, at least 3 characters, 20 results at most, and never returns admins, suspended or deleted users, or yourself | Stops anyone from listing every user of the platform
+| A11 | Presence (online or offline) lives only in Redis. `User.lastSeenAt` is written when the last socket of a user disconnects | Online state changes every second; the database only needs "last seen" for the admin list
+
+## Organizations (Member 1)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| O1 | An organization has exactly one Owner. Enforced by a partial unique index on memberships where `role = 'owner'`, and by the service, which transfers ownership in one transaction | "Transfer ownership atomically" can never leave zero or two owners
+| O2 | Teacher invitations (`OrganizationInvitation`): any email, 7-day expiry, always join as `member`, token stored hashed, one row per organization and email (re-inviting renews it). Accepting needs a verified email and a teacher account; someone who signs up from the invitation is onboarded as a teacher | Matches US-05 and the prototype's "invite pending" and "invite expired" states
+| O3 | Deleting an organization is a soft delete (`deletedAt`). It is refused while one of its exams is Published, Open, Closed or In review. Afterwards it disappears for teachers, but students keep their published results | The specification allows deletion while results are published; students must not lose their grades |
+| O4 | Removing a member is refused (409) while they own an exam that is Published, Open, Closed or In review, the same rule as deleting the organization. Otherwise they lose access at once and their questions and exams stay in the organization, read-only, still owned by them | Removing a teacher must not orphan a running exam |
+| O5 | Organizations are active as soon as they are created. The prototype's "Pending" organization state is not built | No document defines it
+
+## Exam invitations and joining (Member 1)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| I1 | One `ExamInvitation` table holds both email invitations and open-link joins (`source` = `email` or `link`), unique per exam and email | The teacher sees everyone in one list (US-10)
+| I2 | Invitation statuses: `invited`, `opened`, `pending_approval`, `joined`, `denied`, `revoked`. Approving sets `joined` and `approvedAt`. "Started" is not a status: Invitations sets `startedAt` when it receives the `attempt.started` event | Starting belongs to the attempt (Member 2); the invitation only records when it happened
+| I3 | Every exam has one link, `/exam/<code>`, for invited students and open-link students alike. `Exam.code` is created at publish by the Exams module. `ExamJoinLink` holds only the open-link policy: enabled, approval required, capacity | US-19 ("publish and get its link") is Member 2's; the open link (US-08) is Member 1's |
+| I4 | Invitation emails link to `/exam/<code>?i=<invitationId>`. Opening that page sets `openedAt`. Joining an invite-only exam needs a signed-in, verified account whose email matches the invitation | Tracks "opened" without a per-invitation secret; the verified email is the proof of identity
+| I5 | Revoking is refused (409) after the student has started. Joining is refused after the window closes, when revoked or denied, or when the open link's capacity is reached | Matches US-10 and "a link stops working after the exam window closes"
+
+## Notifications and files (Member 1)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| N1 | A notification has a `category` enum for the icon and colour (`invite`, `alert`, `update`, `result`, `message`, as in the prototype), a free `type` string for the exact event (`exam.published`, `organization.member_added`), a title, a body, a `payload` (jsonb), a `targetUrl` and `readAt` | New event types do not need a migration; the screen only needs the category
+| N2 | Read notifications older than 90 days are deleted by a daily job. Unread ones are kept | Keeps the table small without losing anything the user has not seen
+| N3 | `notify(...)` is called inside the same transaction as the change, and the socket push happens after the commit | No notification for a change that was rolled back
+| F1 | Every file has an owner and a `purpose`: `avatar`, `question_image`, `import_file`, or `export` (results files, see G6). The disk path is in `storageKey` and is never sent by the API | The purpose decides who may upload it and what size and type are allowed
+| F2 | A file is deleted only when nothing references it, enforced by `Restrict` foreign keys (C9). Removing an avatar first unlinks it, then deletes the file | Same rule in the API and in the database
+
+## Questions, exams and attempts (Member 2)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| E1 | **Exam content is frozen at publish.** Each `ExamQuestion` keeps a copy of the question (text, options, answer key, reference answer, points, image) taken when the exam is published. Attempts, grading and results read that copy | Teachers can keep editing their question bank without changing a published or graded exam, and results show students exactly what they saw. One copy per exam, not one per student |
+| E2 | After publish, the exam's settings and question list cannot change (409). The only change allowed is an answer-key correction during grading (G4) | Every student takes the same exam |
+| E3 | Options are stored as jsonb `[{ id, text }]` with stable option ids; the key is `correctOptionIds text[]`; a student's choice is `selectedOptionIds text[]` | Options are always loaded with their question. Analytics still counts choices with `unnest` |
+| E4 | Tags are a `text[]` with a GIN index | Free text per teacher; filters use `tags @> '{x}'` |
+| E5 | Partial credit is a boolean on each `qcm_multiple` question | The specification says partial credit "can be turned on" without saying where; per question is the most flexible |
+| E6 | Question pool: `Exam.drawCount` (optional). Each student gets that many random questions from the exam's selection | The simplest rule that meets "question pool" |
+| E7 | One attempt per student per exam (unique exam and student). No retakes | Nothing in the stories or routes asks for retakes |
+| E8 | An attempt row is created by `POST /exams/{id}/attempts/prepare` with status `invited`. It becomes `ready` when every check passes | Students who never open the lobby have only an invitation row |
+| E9 | Autosave keeps only the newest version of each answer (`version` number); older versions are refused | Matches `answer:save`; the history is not needed |
+| E10 | Time window: `windowStartsAt` and `windowEndsAt` are when a student may **start**. Each attempt ends at `startedAt + duration + extra time`, even when that is after `windowEndsAt`. On-site exams have a fixed start: `windowEndsAt = windowStartsAt + lateJoinMinutes` (default 15) | One model for remote and on-site exams; a late student on-site still has a defined rule |
+| E11 | The timer keeps running while an attempt is Disconnected or Locked. The teacher can add time | The server timer is the only clock (US-26) || E12 | Results visibility (per exam): `score_only` or `score_and_corrections`. Nothing is visible before results are published | The specification says "corrections if the teacher allows it" without values |
+| E13 | Questions and exams are archived (`archivedAt`), not deleted. A hard delete is only possible for a Draft exam without attempts, or a question used by no exam | Exam history stays complete |
+| E14 | `Exam.group` is an optional free-text field (for example "BIO 214 · Section A"), used by the analytics "group" filter | Analytics filters by group, but no Group entity exists; a text field is enough for the MVP |
+
+## Grading and results (Member 3)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| G1 | One `AnswerGrade` per answer, with copies of exam, attempt and question ids (C8). It holds the automatic score, the AI suggestion (`aiStatus`, score, reason, confidence), and the final score with who confirmed it and when | Grading owns scores; ExamSessions owns answers (already in the specification) | 
+| G2 | The total score is computed live by Grading until results are published. Publishing writes one `AttemptResult` per attempt (total, maximum, penalty, final score, cancelled), which never changes afterwards | "Freeze/publish results": published grades must not move | 
+| G3 | Grading history (who changed a score, when) comes from the audit log, not a separate table | One history mechanism for the whole platform |
+| G4 | An answer-key correction calls the Questions service (bank) and the Exams service (frozen copy, E1), then regrades. Grading never writes Member 2's tables itself | `PATCH /questions/{id}/answer-key` is in Grading but changes Member 2's data |
+| G5 | Similarity pairs are stored once per pair of answers, with a status `open`, `dismissed` or `escalated` | Matches US-36 dismiss and escalate | 
+| G6 | Exports run as jobs. The output is a `File` with purpose `export`, owned by the person who asked, deleted after 24 hours | Reuses the files module for storage and short-lived download links | 
+
+## Integrity and location (Member 4)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| S1 | Security level and violation rule live in `IntegrityPolicy` (one per exam, owned by Integrity), not on `Exam`. No row means Standard and Warn only | The route `PUT /exams/{id}/integrity-policy` is Member 4's, and one table has one owner. This settles the contradiction in the old table list || S2 | Integrity events carry a `clientEventId`, unique per attempt, plus the client time and the server time | Batches over HTTP can be retried without counting a violation twice |
+| S3 | Blocked-action codes besides those named in the specification: `CUT_ATTEMPT`, `CONTEXT_MENU`, `SELECT_ATTEMPT`, `PRINT_ATTEMPT` | The specification says "and the other blocked actions" without names |
+| S4 | An integrity penalty is a number of points (`penaltyPoints`) subtracted from the total score; Cancel gives the attempt no score | The specification names Penalty without a unit; points are what teachers grade in |
+| S5 | `IntegrityCase` rows are created when a similarity pair is escalated or by the teacher. The exam owner can escalate a case to the admin (`escalatedToAdminAt`); `/admin/integrity-cases` lists those | The specification has an admin queue of "escalated cases" without saying who escalates |
+| S6 | Room codes are computed from a secret stored on `LocationRule` and the current minute (like a two-factor app); nothing is written every 60 seconds | The code rotates without database writes, and every API instance computes the same code |
+| S7 | One `LocationCheck` row per check (initial, every 5-minute recheck, manual admit) with result, distance and accuracy, never coordinates | Required by the privacy rule; about 12 rows per student per hour |
+| S8 | The audit log records every create, update and delete **except** high-frequency writes that already have their own log: autosaves, heartbeats, integrity events, location checks | "Every write creates an audit entry" would otherwise mean thousands of rows per exam |
+| S9 | The audit log is append-only: the audit service has no update or delete method | "Immutable audit log" |
+
+## Status transitions
+
+The exam, attempt and invitation state machines, with who triggers each transition, are in
+[database.md](database.md#lifecycles). Two choices made there:
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| L1 | A server job moves an exam from Published to Open at `windowStartsAt`. After `windowEndsAt` nobody can start; the exam becomes Closed when its last attempt is submitted. `POST /exams/{id}/live-session` opens the teacher's monitor; it does not change the exam status | "Open: students can start inside the time window" is about time, not about a button |
+| L2 | Grading moves the exam from Closed to In review once every submitted attempt has its automatic scores, and to Results published when the teacher publishes | Exams owns the status; Grading asks for the change through the Exams service |
+
+## Module interfaces
+
+The list of service methods and events is in [architecture.md](architecture.md#module-interfaces).
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| M1 | Each owner pushes their exported service with the agreed method signatures, with stub bodies where needed, within a day of the schema being merged | Everyone can code against the others' modules before they are finished
+| M2 | Service methods that write take an optional transaction client `tx`, return plain objects (never Prisma models with relations), and throw Nest HTTP exceptions | A caller can put its write, the audit entry and the notification in one transaction; no module depends on another's tables |
+| M3 | Domain events use `@nestjs/event-emitter` in-process, emitted after the commit; slow or retryable work goes on the Redis queue from the listener. Payload types in `apps/api/src/common/events.ts` | Simple, no extra infrastructure, and a rolled-back change never triggers a listener |
+| M4 | Invitations, Location and Integrity react to `attempt.started` and `attempt.submitted` events instead of ExamSessions calling each of them | ExamSessions does not need to know who cares about a start or a submit |
+| M5 | ExamSessions and Integrity are the only pair of modules allowed to call each other (`forwardRef`) | Gates and commands go one way, policy and alert counts the other; any other cycle is a design smell |
+## What this changes in the backlog
+
+- **Member 1:** Redis session index per user (A1); onboarding sets the role once (A3); one-way contacts
+  and limited search (A9, A10); one-owner index and atomic transfer (O1); soft delete of organizations
+  and the "member owns an active exam" check (O3, O4); invitation statuses and the `?i=` link (I2, I4);
+  notification retention job (N2).
+- **Member 2:** freeze questions at publish and lock the exam afterwards (E1, E2); `drawCount`,
+  `lateJoinMinutes`, `group`, results visibility (E6, E10, E12, E14); open and close jobs (L1); a
+  service method so Grading can change the status (L2) and correct a frozen key (G4).
+- **Member 3:** `AttemptResult` written at publication (G2); `AnswerGrade` filled from the
+  `attempt.submitted` payload (G1); exports stored as files (G6).
+- **Member 4:** `IntegrityPolicy` instead of exam columns (S1); `clientEventId` (S2); room-code
+  secret (S6); audit exclusions (S8); admin escalation (S5).

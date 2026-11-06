@@ -1,11 +1,21 @@
 // Each member adds their tables in their own section below.
+// Design, diagrams and lifecycles: docs/database.md. Why it looks like this: docs/decisions.md
+// (ids such as C9 or E1 in the comments below refer to it).
+//
+// Conventions (docs/database.md#conventions):
+// - ids are UUID v7, times are timestamptz(3) in UTC, points and scores are Decimal(6,2);
+// - models and fields are camelCase in TypeScript and snake_case in SQL (@map / @@map);
+// - every relation states its delete rule: Cascade for parts, Restrict for history and files,
+//   SetNull for "who did it" pointers (C9);
+// - foreign keys may cross modules, but code never includes another module's model (C7).
 
 // The client is generated into src/generated/prisma (not committed) as CommonJS, because NestJS
 // compiles to CommonJS. Import it from 'src/generated/prisma/client'.
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "cjs"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -15,8 +25,1026 @@ datasource db {
 
 // ---- Member 1: users, organizations, invitations, notifications, files ----
 
+enum PlatformRole {
+  admin
+  teacher
+  student
+}
+
+enum UserStatus {
+  active
+  suspended
+}
+
+enum AuthTokenType {
+  email_verification
+  password_reset
+}
+
+enum OAuthProvider {
+  google
+  forty_two
+}
+
+enum OrganizationStatus {
+  active
+  suspended
+}
+
+enum MembershipRole {
+  owner
+  member
+}
+
+enum OrganizationInvitationStatus {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+enum InvitationSource {
+  email
+  link
+}
+
+enum ExamInvitationStatus {
+  invited
+  opened
+  pending_approval
+  joined
+  denied
+  revoked
+}
+
+enum NotificationCategory {
+  invite
+  alert
+  update
+  result
+  message
+}
+
+enum FilePurpose {
+  avatar
+  question_image
+  import_file
+  export
+}
+
+// Users are never hard-deleted: deleting anonymizes the row and keeps the id (A7).
+model User {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  // Stored lower-cased and trimmed (A5). Anonymizing replaces it with a unique placeholder.
+  email           String       @unique
+  // Null for accounts that only sign in with OAuth.
+  passwordHash    String?      @map("password_hash")
+  name            String
+  avatarFileId    String?      @map("avatar_file_id") @db.Uuid
+  role            PlatformRole @default(student)
+  onboardedAt     DateTime?    @map("onboarded_at") @db.Timestamptz(3)
+  // Null means "pending verification" (A6).
+  emailVerifiedAt DateTime?    @map("email_verified_at") @db.Timestamptz(3)
+  status          UserStatus   @default(active)
+  suspendedAt     DateTime?    @map("suspended_at") @db.Timestamptz(3)
+  suspendReason   String?      @map("suspend_reason")
+  lastSeenAt      DateTime?    @map("last_seen_at") @db.Timestamptz(3)
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  avatarFile File? @relation("UserAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
+
+  // Member 1
+  authTokens              AuthToken[]
+  oauthIdentities         OAuthIdentity[]
+  memberships             Membership[]
+  sentOrganizationInvites OrganizationInvitation[]
+  contacts                Contact[]                @relation("ContactOwner")
+  contactOf               Contact[]                @relation("ContactTarget")
+  examInvitations         ExamInvitation[]
+  notifications           Notification[]
+  files                   File[]                   @relation("FileOwner")
+  // Member 2
+  questions               Question[]
+  exams                   Exam[]
+  attempts                Attempt[]
+  // Member 3
+  importJobs              ImportJob[]
+  confirmedGrades         AnswerGrade[]
+  attemptResults          AttemptResult[]
+  exportJobs              ExportJob[]
+  // Member 4
+  integrityDecisions      IntegrityDecision[]
+  auditEvents             AuditEvent[]
+
+  @@map("users")
+}
+
+// Email-verification and password-reset links. Only a SHA-256 hash of the token is stored (A4).
+model AuthToken {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  type      AuthTokenType
+  tokenHash String        @unique @map("token_hash")
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+// Google and 42 sign-in (stretch).
+model OAuthIdentity {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  provider       OAuthProvider
+  providerUserId String        @map("provider_user_id")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@map("oauth_identities")
+}
+
+// Deleting an organization is a soft delete (O3), so its exams and results stay readable.
+model Organization {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  name          String
+  settings      Json               @default("{}")
+  status        OrganizationStatus @default(active)
+  suspendedAt   DateTime?          @map("suspended_at") @db.Timestamptz(3)
+  suspendReason String?            @map("suspend_reason")
+  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships Membership[]
+  invitations OrganizationInvitation[]
+  questions   Question[]
+  exams       Exam[]
+
+  @@map("organizations")
+}
+
+// A teacher in an organization. Exactly one owner per organization (O1).
+model Membership {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  role           MembershipRole
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@unique([organizationId], map: "memberships_one_owner_per_organization", where: raw("role = 'owner'"))
+  @@index([userId])
+  @@map("memberships")
+}
+
+// Teacher invitations. One row per organization and email; re-inviting renews it (O2).
+model OrganizationInvitation {
+  id             String                       @id @default(uuid(7)) @db.Uuid
+  organizationId String                       @map("organization_id") @db.Uuid
+  email          String
+  tokenHash      String                       @unique @map("token_hash")
+  status         OrganizationInvitationStatus @default(pending)
+  invitedById    String?                      @map("invited_by_id") @db.Uuid
+  expiresAt      DateTime                     @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime?                    @map("accepted_at") @db.Timestamptz(3)
+  createdAt      DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User?        @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, email])
+  @@index([email])
+  @@map("organization_invitations")
+}
+
+// One-way: userId added contactId (A9).
+model Contact {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  contactId String   @map("contact_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User @relation("ContactOwner", fields: [userId], references: [id], onDelete: Cascade)
+  contact User @relation("ContactTarget", fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contactId])
+  // Presence: "who has me as a contact" when I go online.
+  @@index([contactId])
+  @@map("contacts")
+}
+
+// Open-link policy of an exam. The link code itself is Exam.code (I3).
+model ExamJoinLink {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  examId           String    @unique @map("exam_id") @db.Uuid
+  enabled          Boolean   @default(true)
+  requiresApproval Boolean   @default(false) @map("requires_approval")
+  // Null means no limit.
+  capacity         Int?
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@map("exam_join_links")
+}
+
+// Email invitations and open-link joins in one list (I1). "Started" is a time, not a status (I2).
+model ExamInvitation {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  examId     String               @map("exam_id") @db.Uuid
+  // Lower-cased; matched against the verified email of the account (I4).
+  email      String
+  // Null until the invited person has an account.
+  userId     String?              @map("user_id") @db.Uuid
+  source     InvitationSource
+  status     ExamInvitationStatus
+  lastSentAt DateTime?            @map("last_sent_at") @db.Timestamptz(3)
+  sendCount  Int                  @default(0) @map("send_count")
+  openedAt   DateTime?            @map("opened_at") @db.Timestamptz(3)
+  joinedAt   DateTime?            @map("joined_at") @db.Timestamptz(3)
+  approvedAt DateTime?            @map("approved_at") @db.Timestamptz(3)
+  deniedAt   DateTime?            @map("denied_at") @db.Timestamptz(3)
+  startedAt  DateTime?            @map("started_at") @db.Timestamptz(3)
+  revokedAt  DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam Exam  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([examId, email])
+  @@index([examId, status])
+  @@index([userId])
+  // Link invitations to a new account at sign-up.
+  @@index([email])
+  @@map("exam_invitations")
+}
+
+// Read notifications older than 90 days are deleted by a daily job (N2).
+model Notification {
+  id        String               @id @default(uuid(7)) @db.Uuid
+  userId    String               @map("user_id") @db.Uuid
+  category  NotificationCategory
+  // The exact event, for example "exam.published" (N1).
+  type      String
+  title     String
+  body      String
+  payload   Json?
+  targetUrl String?              @map("target_url")
+  readAt    DateTime?            @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// Every reference to a file uses onDelete: Restrict, so a file in use cannot be deleted (F2).
+model File {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  ownerId        String      @map("owner_id") @db.Uuid
+  purpose        FilePurpose
+  originalName   String      @map("original_name")
+  mimeType       String      @map("mime_type")
+  sizeBytes      Int         @map("size_bytes")
+  // Where the bytes are in the uploads volume. Never sent by the API.
+  storageKey     String      @unique @map("storage_key")
+  checksumSha256 String?     @map("checksum_sha256")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner User @relation("FileOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  avatarOf      User[]         @relation("UserAvatar")
+  questions     Question[]
+  examQuestions ExamQuestion[]
+  importJobs    ImportJob[]
+  exportJobs    ExportJob[]
+
+  @@index([ownerId, purpose])
+  @@map("files")
+}
+
 // ---- Member 2: questions, exams, attempts, answers ----
+
+enum QuestionType {
+  qcm_single
+  qcm_multiple
+  short
+}
+
+enum Difficulty {
+  easy
+  medium
+  hard
+}
+
+enum ExamType {
+  remote
+  on_site
+}
+
+enum ExamStatus {
+  draft
+  published
+  open
+  closed
+  in_review
+  results_published
+  cancelled
+}
+
+enum ResultsVisibility {
+  score_only
+  score_and_corrections
+}
+
+enum AttemptStatus {
+  invited
+  ready
+  in_progress
+  disconnected
+  locked
+  submitted
+  flagged
+  graded
+}
+
+enum SubmitReason {
+  student
+  time_up
+  teacher
+  violation_rule
+  session_ended
+}
+
+// A question in a teacher's bank. Archived, not deleted, once an exam uses it (E13).
+model Question {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  ownerId          String       @map("owner_id") @db.Uuid
+  type             QuestionType
+  text             String
+  // [{ "id": "a", "text": "Rabat" }]; empty for short answers (E3).
+  options          Json         @default("[]")
+  correctOptionIds String[]     @default([]) @map("correct_option_ids")
+  // qcm_multiple only: proportional points instead of all-or-nothing (E5).
+  partialCredit    Boolean      @default(false) @map("partial_credit")
+  referenceAnswer  String?      @map("reference_answer")
+  gradingNotes     String?      @map("grading_notes")
+  points           Decimal      @default(1) @db.Decimal(6, 2)
+  tags             String[]     @default([])
+  difficulty       Difficulty   @default(medium)
+  imageFileId      String?      @map("image_file_id") @db.Uuid
+  archivedAt       DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  owner        User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  imageFile    File?        @relation(fields: [imageFileId], references: [id], onDelete: Restrict)
+
+  examQuestions   ExamQuestion[]
+  answers         Answer[]
+  answerGrades    AnswerGrade[]
+  similarityPairs SimilarityPair[]
+
+  @@index([organizationId, ownerId])
+  @@index([tags], type: Gin)
+  @@map("questions")
+}
+
+// Settings that apply during the exam. Security level and violation rule are in
+// IntegrityPolicy (S1); the location check is in LocationRule.
+model Exam {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  organizationId     String            @map("organization_id") @db.Uuid
+  ownerId            String            @map("owner_id") @db.Uuid
+  title              String
+  description        String?
+  // Free text used by the analytics "group" filter (E14).
+  group              String?
+  type               ExamType          @default(remote)
+  status             ExamStatus        @default(draft)
+  // The /exam/<code> link, created at publish (I3).
+  code               String?           @unique
+  // When students may start (E10). Required at publish, optional in a draft.
+  windowStartsAt     DateTime?         @map("window_starts_at") @db.Timestamptz(3)
+  windowEndsAt       DateTime?         @map("window_ends_at") @db.Timestamptz(3)
+  durationMinutes    Int?              @map("duration_minutes")
+  // On-site only: how long after the fixed start a student may still start (E10).
+  lateJoinMinutes    Int?              @map("late_join_minutes")
+  shuffleQuestions   Boolean           @default(true) @map("shuffle_questions")
+  shuffleOptions     Boolean           @default(true) @map("shuffle_options")
+  // Question pool: each student gets this many random questions; null means all (E6).
+  drawCount          Int?              @map("draw_count")
+  resultsVisibility  ResultsVisibility @default(score_only) @map("results_visibility")
+  publishedAt        DateTime?         @map("published_at") @db.Timestamptz(3)
+  openedAt           DateTime?         @map("opened_at") @db.Timestamptz(3)
+  closedAt           DateTime?         @map("closed_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason       String?           @map("cancel_reason")
+  resultsPublishedAt DateTime?         @map("results_published_at") @db.Timestamptz(3)
+  archivedAt         DateTime?         @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  owner        User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  // Member 1
+  joinLink           ExamJoinLink?
+  invitations        ExamInvitation[]
+  // Member 2
+  examQuestions      ExamQuestion[]
+  attempts           Attempt[]
+  // Member 3
+  importJobs         ImportJob[]
+  answerGrades       AnswerGrade[]
+  attemptResults     AttemptResult[]
+  similarityPairs    SimilarityPair[]
+  exportJobs         ExportJob[]
+  // Member 4
+  integrityPolicy    IntegrityPolicy?
+  integrityEvents    IntegrityEvent[]
+  integrityDecisions IntegrityDecision[]
+  integrityCases     IntegrityCase[]
+  locationRule       LocationRule?
+  locationChecks     LocationCheck[]
+
+  @@index([organizationId, ownerId, status])
+  // The jobs that open and close exams (L1).
+  @@index([status, windowStartsAt])
+  @@map("exams")
+}
+
+// A question selected in an exam. At publish, `frozen` receives a copy of the question (E1):
+// { type, text, options, correctOptionIds, partialCredit, referenceAnswer, gradingNotes, points }.
+// Attempts, grading and results read the copy, never the bank question.
+model ExamQuestion {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  examId      String    @map("exam_id") @db.Uuid
+  questionId  String    @map("question_id") @db.Uuid
+  position    Int
+  frozen      Json?
+  // The image at publish time, so replacing it in the bank does not break the exam.
+  imageFileId String?   @map("image_file_id") @db.Uuid
+  frozenAt    DateTime? @map("frozen_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam      Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question  Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  imageFile File?    @relation(fields: [imageFileId], references: [id], onDelete: Restrict)
+
+  attemptQuestions AttemptQuestion[]
+
+  @@unique([examId, questionId])
+  @@index([examId, position])
+  @@index([questionId])
+  @@map("exam_questions")
+}
+
+// One student's single try at an exam (E7). Created by "prepare" with status invited (E8).
+model Attempt {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  examId       String        @map("exam_id") @db.Uuid
+  studentId    String        @map("student_id") @db.Uuid
+  status       AttemptStatus @default(invited)
+  startedAt    DateTime?     @map("started_at") @db.Timestamptz(3)
+  // The server timer: startedAt + duration + extraSeconds (E10, E11).
+  endsAt       DateTime?     @map("ends_at") @db.Timestamptz(3)
+  extraSeconds Int           @default(0) @map("extra_seconds")
+  submittedAt  DateTime?     @map("submitted_at") @db.Timestamptz(3)
+  submitReason SubmitReason? @map("submit_reason")
+  lockedAt     DateTime?     @map("locked_at") @db.Timestamptz(3)
+  lockReason   String?       @map("lock_reason")
+  // The teacher let the student in after a failed location check.
+  admittedAt   DateTime?     @map("admitted_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam    Exam @relation(fields: [examId], references: [id], onDelete: Restrict)
+  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  // Member 2
+  attemptQuestions  AttemptQuestion[]
+  answers           Answer[]
+  // Member 3
+  answerGrades      AnswerGrade[]
+  result            AttemptResult?
+  // Member 4
+  integrityEvents   IntegrityEvent[]
+  integrityDecision IntegrityDecision?
+  integrityCases    IntegrityCase[]
+  systemChecks      SystemCheck[]
+  locationChecks    LocationCheck[]
+
+  @@unique([examId, studentId])
+  @@index([examId, status])
+  @@index([studentId])
+  @@map("attempts")
+}
+
+// The questions this student got and their order, fixed at start.
+model AttemptQuestion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  attemptId      String   @map("attempt_id") @db.Uuid
+  examQuestionId String   @map("exam_question_id") @db.Uuid
+  position       Int
+  // Option ids in the order this student sees them.
+  optionOrder    String[] @default([]) @map("option_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attempt      Attempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  examQuestion ExamQuestion @relation(fields: [examQuestionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, examQuestionId])
+  @@index([attemptId, position])
+  @@map("attempt_questions")
+}
+
+// The newest version of one answer; older versions are refused (E9).
+model Answer {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  attemptId         String   @map("attempt_id") @db.Uuid
+  questionId        String   @map("question_id") @db.Uuid
+  selectedOptionIds String[] @default([]) @map("selected_option_ids")
+  text              String?
+  version           Int      @default(0)
+  savedAt           DateTime @default(now()) @map("saved_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  grade              AnswerGrade?
+  similarityAsFirst  SimilarityPair[] @relation("SimilarityAnswerA")
+  similarityAsSecond SimilarityPair[] @relation("SimilarityAnswerB")
+
+  @@unique([attemptId, questionId])
+  @@map("answers")
+}
 
 // ---- Member 3: imports, grades, AI suggestions ----
 
+enum ImportFormat {
+  csv
+  docx
+}
+
+enum ImportStatus {
+  queued
+  processing
+  ready
+  failed
+  committed
+}
+
+enum ImportParser {
+  rules
+  ai
+}
+
+enum ImportRowStatus {
+  ok
+  check
+  error
+}
+
+enum AiSuggestionStatus {
+  pending
+  ready
+  failed
+}
+
+enum SimilarityStatus {
+  open
+  dismissed
+  escalated
+}
+
+enum ExportFormat {
+  pdf
+  csv
+  json
+  xml
+}
+
+enum ExportStatus {
+  queued
+  processing
+  ready
+  failed
+}
+
+model ImportJob {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  examId       String        @map("exam_id") @db.Uuid
+  fileId       String        @map("file_id") @db.Uuid
+  createdById  String        @map("created_by_id") @db.Uuid
+  format       ImportFormat
+  status       ImportStatus  @default(queued)
+  // Which reader handled a .docx: the template rules or the AI.
+  parser       ImportParser?
+  // 0 to 100.
+  progress     Int           @default(0)
+  errorMessage String?       @map("error_message")
+  committedAt  DateTime?     @map("committed_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  file      File @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  rows ImportRow[]
+
+  @@index([examId])
+  @@map("import_jobs")
+}
+
+// One preview question. `draft` has the Question fields as read from the file, not yet valid.
+model ImportRow {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  importJobId String          @map("import_job_id") @db.Uuid
+  position    Int
+  status      ImportRowStatus
+  // [{ "field": "correct", "message": "No correct answer marked" }]
+  issues      Json            @default("[]")
+  draft       Json
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId, position])
+  @@map("import_rows")
+}
+
+// The score of one answer (G1). examId, attemptId and questionId are copies from the
+// attempt.submitted event, so Grading filters without joining Member 2's tables (C8).
+model AnswerGrade {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  answerId      String              @unique @map("answer_id") @db.Uuid
+  attemptId     String              @map("attempt_id") @db.Uuid
+  examId        String              @map("exam_id") @db.Uuid
+  questionId    String              @map("question_id") @db.Uuid
+  // QCM: computed from the frozen key.
+  autoScore     Decimal?            @map("auto_score") @db.Decimal(6, 2)
+  // Short answers only; null for QCM.
+  aiStatus      AiSuggestionStatus? @map("ai_status")
+  aiScore       Decimal?            @map("ai_score") @db.Decimal(6, 2)
+  aiReason      String?             @map("ai_reason")
+  // 0.00 to 1.00.
+  aiConfidence  Decimal?            @map("ai_confidence") @db.Decimal(3, 2)
+  finalScore    Decimal?            @map("final_score") @db.Decimal(6, 2)
+  comment       String?
+  confirmedById String?             @map("confirmed_by_id") @db.Uuid
+  confirmedAt   DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  answer      Answer   @relation(fields: [answerId], references: [id], onDelete: Restrict)
+  attempt     Attempt  @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Restrict)
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  confirmedBy User?    @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  // The short-answer review queue.
+  @@index([examId, aiStatus])
+  @@index([attemptId])
+  @@map("answer_grades")
+}
+
+// Written once, when results are published; never changes afterwards (G2).
+model AttemptResult {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  attemptId     String   @unique @map("attempt_id") @db.Uuid
+  examId        String   @map("exam_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  totalScore    Decimal  @map("total_score") @db.Decimal(6, 2)
+  maxScore      Decimal  @map("max_score") @db.Decimal(6, 2)
+  // From the integrity decision (S4).
+  penaltyPoints Decimal  @default(0) @map("penalty_points") @db.Decimal(6, 2)
+  finalScore    Decimal  @map("final_score") @db.Decimal(6, 2)
+  // The integrity decision cancelled the attempt.
+  cancelled     Boolean  @default(false)
+  publishedAt   DateTime @map("published_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
+  student User    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([examId])
+  @@index([studentId])
+  @@map("attempt_results")
+}
+
+// Two answers to the same short question that look alike (G5).
+model SimilarityPair {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  examId     String           @map("exam_id") @db.Uuid
+  questionId String           @map("question_id") @db.Uuid
+  // Stored once per pair, with answerAId < answerBId.
+  answerAId  String           @map("answer_a_id") @db.Uuid
+  answerBId  String           @map("answer_b_id") @db.Uuid
+  // 0.000 to 1.000.
+  score      Decimal          @db.Decimal(4, 3)
+  status     SimilarityStatus @default(open)
+  decidedAt  DateTime?        @map("decided_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Restrict)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  answerA  Answer   @relation("SimilarityAnswerA", fields: [answerAId], references: [id], onDelete: Restrict)
+  answerB  Answer   @relation("SimilarityAnswerB", fields: [answerBId], references: [id], onDelete: Restrict)
+
+  integrityCase IntegrityCase?
+
+  @@unique([answerAId, answerBId])
+  @@index([examId, status])
+  @@map("similarity_pairs")
+}
+
+// The output is a File with purpose "export", deleted after 24 hours (G6).
+model ExportJob {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  examId        String       @map("exam_id") @db.Uuid
+  requestedById String       @map("requested_by_id") @db.Uuid
+  format        ExportFormat
+  filters       Json         @default("{}")
+  status        ExportStatus @default(queued)
+  fileId        String?      @map("file_id") @db.Uuid
+  errorMessage  String?      @map("error_message")
+  expiresAt     DateTime?    @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam        Exam  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  requestedBy User  @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  file        File? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@index([examId])
+  @@index([requestedById])
+  @@map("export_jobs")
+}
+
 // ---- Member 4: integrity events, location rules ----
+
+enum SecurityLevel {
+  standard
+  strict
+  maximum
+}
+
+enum ViolationRule {
+  warn_only
+  lock_after
+  auto_submit_after
+}
+
+// Codes stay UPPER_SNAKE: the specification and the screens show them as codes (C4).
+enum IntegrityEventType {
+  FULLSCREEN_EXIT
+  TAB_HIDDEN
+  WINDOW_BLUR
+  COPY_ATTEMPT
+  PASTE_ATTEMPT
+  CUT_ATTEMPT
+  CONTEXT_MENU
+  SELECT_ATTEMPT
+  PRINT_ATTEMPT
+  SHORTCUT_BLOCKED
+  SECOND_SCREEN
+  WINDOW_TOO_SMALL
+  SECOND_SESSION
+  DISCONNECTED
+  RECONNECTED
+  OUT_OF_AREA
+  SIMILAR_ANSWERS
+}
+
+enum IntegritySeverity {
+  info
+  low
+  medium
+  high
+}
+
+enum IntegrityDecisionType {
+  accept
+  penalty
+  cancel
+}
+
+enum IntegrityCaseSource {
+  similarity
+  manual
+}
+
+enum IntegrityCaseStatus {
+  open
+  resolved
+}
+
+enum LocationMethod {
+  map_area
+  school_network
+  room_code
+  manual
+}
+
+enum LocationCheckKind {
+  initial
+  recheck
+}
+
+// No row means Standard and Warn only (S1).
+model IntegrityPolicy {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  examId             String        @unique @map("exam_id") @db.Uuid
+  securityLevel      SecurityLevel @default(standard) @map("security_level")
+  violationRule      ViolationRule @default(warn_only) @map("violation_rule")
+  // N in "lock after N" and "auto-submit after N".
+  violationThreshold Int?          @map("violation_threshold")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@map("integrity_policies")
+}
+
+model IntegrityEvent {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  attemptId     String             @map("attempt_id") @db.Uuid
+  examId        String             @map("exam_id") @db.Uuid
+  type          IntegrityEventType
+  severity      IntegritySeverity
+  // Client time, as reported by the browser.
+  occurredAt    DateTime           @map("occurred_at") @db.Timestamptz(3)
+  receivedAt    DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
+  durationMs    Int?               @map("duration_ms")
+  details       Json?
+  // Makes HTTP batches safe to retry (S2).
+  clientEventId String?            @map("client_event_id")
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, clientEventId])
+  @@index([attemptId, occurredAt])
+  @@index([examId, receivedAt])
+  @@map("integrity_events")
+}
+
+model IntegrityDecision {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  attemptId     String                @unique @map("attempt_id") @db.Uuid
+  examId        String                @map("exam_id") @db.Uuid
+  decision      IntegrityDecisionType
+  // Penalty only: points subtracted from the total (S4).
+  penaltyPoints Decimal?              @map("penalty_points") @db.Decimal(6, 2)
+  comment       String
+  decidedById   String                @map("decided_by_id") @db.Uuid
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  exam      Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
+  decidedBy User    @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([examId])
+  @@map("integrity_decisions")
+}
+
+// A case to review. The exam owner may escalate it to the admin (S5).
+model IntegrityCase {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  attemptId          String              @map("attempt_id") @db.Uuid
+  examId             String              @map("exam_id") @db.Uuid
+  source             IntegrityCaseSource
+  similarityPairId   String?             @unique @map("similarity_pair_id") @db.Uuid
+  status             IntegrityCaseStatus @default(open)
+  escalatedToAdminAt DateTime?           @map("escalated_to_admin_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?           @map("resolved_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  attempt        Attempt         @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  exam           Exam            @relation(fields: [examId], references: [id], onDelete: Restrict)
+  similarityPair SimilarityPair? @relation(fields: [similarityPairId], references: [id], onDelete: Restrict)
+
+  @@index([examId, status])
+  @@index([escalatedToAdminAt])
+  @@map("integrity_cases")
+}
+
+// Lobby checks: browser, fullscreen, number of screens.
+model SystemCheck {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  attemptId String   @map("attempt_id") @db.Uuid
+  passed    Boolean
+  // [{ "check": "fullscreen", "passed": true, "fix": null }]
+  results   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt])
+  @@map("system_checks")
+}
+
+// The exam hall: the teacher's chosen point is stored, students' positions never are.
+model LocationRule {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  examId          String   @unique @map("exam_id") @db.Uuid
+  mapEnabled      Boolean  @default(false) @map("map_enabled")
+  centerLat       Decimal? @map("center_lat") @db.Decimal(9, 6)
+  centerLng       Decimal? @map("center_lng") @db.Decimal(9, 6)
+  // 50 to 500 meters.
+  radiusM         Int?     @map("radius_m")
+  networkEnabled  Boolean  @default(false) @map("network_enabled")
+  // CIDR ranges, for example "196.200.0.0/16".
+  ipRanges        String[] @default([]) @map("ip_ranges")
+  roomCodeEnabled Boolean  @default(false) @map("room_code_enabled")
+  // Room codes are computed from this secret and the current minute (S6). Never sent by the API.
+  roomCodeSecret  String?  @map("room_code_secret")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@map("location_rules")
+}
+
+// Result and distance only, never coordinates (S7).
+model LocationCheck {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  attemptId     String            @map("attempt_id") @db.Uuid
+  examId        String            @map("exam_id") @db.Uuid
+  method        LocationMethod
+  kind          LocationCheckKind
+  passed        Boolean
+  distanceM     Int?              @map("distance_m")
+  accuracyM     Int?              @map("accuracy_m")
+  failureReason String?           @map("failure_reason")
+  checkedAt     DateTime          @default(now()) @map("checked_at") @db.Timestamptz(3)
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
+
+  @@index([attemptId, checkedAt])
+  @@map("location_checks")
+}
+
+// Append-only (S9). organizationId and targetId have no foreign key on purpose: the log must
+// outlive what it describes.
+model AuditEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  // For example "organization.member_removed".
+  action         String
+  targetType     String   @map("target_type")
+  targetId       String?  @map("target_id")
+  organizationId String?  @map("organization_id") @db.Uuid
+  details        Json?
+  ip             String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@map("audit_events")
+}
+
+// Platform settings (stretch): OAuth toggles, retention.
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_settings")
+}

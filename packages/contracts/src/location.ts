@@ -1,0 +1,15 @@
+// Location check (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+
+export const LocationMethod = {
+  map_area: 'map_area',
+  school_network: 'school_network',
+  room_code: 'room_code',
+  manual: 'manual',
+} as const
+export type LocationMethod = (typeof LocationMethod)[keyof typeof LocationMethod]
+
+export const LocationCheckKind = {
+  initial: 'initial',
+  recheck: 'recheck',
+} as const
+export type LocationCheckKind = (typeof LocationCheckKind)[keyof typeof LocationCheckKind]
