@@ -34,6 +34,22 @@ const users: User[] = [
   { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '6 min ago', status: 'Active' },
   { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', last: '5 h ago', status: 'Active' },
   { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '2 s ago', status: 'Active' },
+  { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', last: '15 min ago', status: 'Active' },
+  { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '30 s ago', status: 'Active' },
+  { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', last: '2 days ago', status: 'Active' },
+  { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '8 min ago', status: 'Active' },
+  { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', last: '12 days ago', status: 'Suspended' },
+  { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '1 min ago', status: 'Active' },
+  { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', last: 'Now', status: 'Active' },
+  { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', last: 'Yesterday', status: 'Pending verification' },
+  { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '5 s ago', status: 'Active' },
+  { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', last: '4 h ago', status: 'Active' },
+  { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '3 min ago', status: 'Suspended' },
+  { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', last: '6 days ago', status: 'Active' },
+  { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '45 s ago', status: 'Pending verification' },
+  { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: '20 min ago', status: 'Active' },
+  { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', last: '1 day ago', status: 'Suspended' },
+  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '10 s ago', status: 'Active' },
 ]
 
 const PER_PAGE = 8
@@ -41,13 +57,27 @@ const PER_PAGE = 8
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 /** Avatar: Displays user initials with brand-consistent background */
-function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+function Avatar({ name, size = 22 }: { name: string; size?: number })
+{
+    let fullName : string | Array<string> = name.includes(' ') ? name.split(' ') : name;
+    let first , last;
+    if (fullName instanceof Array)
+        {
+          first = fullName[0].charAt(0);
+          last = fullName[1].charAt(0);
+          fullName = first + last;
+        }
+        else
+          fullName = fullName.charAt(0);
+
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--evergreen-100)] font-medium text-[var(--evergreen)]"
       style={{ width: size, height: size, fontSize: size * 0.42 }}
     >
-      {name.charAt(0)}
+      {
+        fullName
+      }
     </span>
   )
 }
@@ -55,7 +85,7 @@ function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 /**
  * StatusChip: Follows core design guideline: "Status = icon + text + colour, never colour alone"
  */
-function StatusChip({ status }: { status: User['status'] }) {
+export function StatusChip({ status }: { status: User['status'] }) {
   const config = {
     Active: {
       bg: 'bg-[var(--leaf-100)]',
@@ -96,15 +126,18 @@ function IndeterminateCheckbox({
 {
   const ref = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { // run after the render has been commited
-    if (ref.current) {
-      ref.current.indeterminate = !!indeterminate
-    }
-  }, [indeterminate])
+  // useEffect(() => { // run after the render has been commited
+  //   if (ref.current) {
+  //     ref.current.indeterminate = !!indeterminate
+  //   }
+  // }, [indeterminate])
 
   return (
     <input
-      ref={ref}
+      ref={(content) => { // React run  the ref after commiting
+        if (content)
+            content.indeterminate = !!indeterminate; // send the flag to the browser
+      }}
       type="checkbox"
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
@@ -129,6 +162,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   // Drawer & feedback states
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+
 
   // Derived filtered rows
   const filtered = useMemo(() => {
@@ -162,7 +196,8 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  function showToast(tone: 'success' | 'warning' | 'info', title: string, body?: string) {
+  function showToast(tone: 'success' | 'warning' | 'info', title: string, body?: string)
+  {
     setToast({ id: Date.now(), tone, title, body })
   }
 
@@ -197,24 +232,30 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   return (
     <main className="min-h-screen bg-[var(--canvas)] p-8 font-[var(--font-sans)]">
       {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <header className="mb-6 flex items-start justify-between gap-6">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[13px] font-medium text-[var(--evergreen)]">Directory</p>
-          <h1 className="mt-1 text-[30px] font-bold leading-[38px] text-[var(--graphite)]">
+          <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+            Directory
+          </p>
+          <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
             Users
           </h1>
-          <p className="mt-2 text-[13px] text-[var(--muted)]">
+          <p className="mt-1.5 text-[14px] text-[var(--muted)]">
             18,204 accounts across all organizations.
           </p>
         </div>
 
         <button
           onClick={() =>
-            showToast('success', 'Export ready', 'users-2026-10-01.csv')
+            showToast(
+              'success',
+              'Export ready',
+              `users-${new Date().toISOString().split('T')[0]}.csv`,
+            )
           }
-          className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--graphite)] px-4 py-2.5 text-[14px] font-medium text-white transition-opacity hover:opacity-90"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-[14px] font-medium text-[var(--graphite)] whitespace-nowrap transition-[background,border,color] duration-150 ease-out hover:bg-[var(--surface-2)] hover:border-[var(--ink-2)]/40"
         >
-          <Icon name="download" size={16} />
+          <Icon name="download" size={18} />
           Export CSV
         </button>
       </header>
@@ -241,6 +282,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
           </div>
 
           {/* Filter Dropdowns */}
+          <div className='relative inline-flex'>
           <select
             aria-label="Role"
             value={roleFilter}
@@ -248,14 +290,19 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               setRoleFilter(e.target.value)
               setPage(1)
             }}
-            className="h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[14px] outline-none focus:border-[var(--evergreen)]"
+            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
           >
             <option>All roles</option>
             <option>Admin</option>
             <option>Teacher</option>
             <option>Student</option>
           </select>
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
+          <Icon name="chevronD" size={14} />
+          </span>
+          </div>
 
+          <div className='relative inline-flex'>
           <select
             aria-label="Status"
             value={statusFilter}
@@ -263,14 +310,19 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               setStatusFilter(e.target.value)
               setPage(1)
             }}
-            className="h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[14px] outline-none focus:border-[var(--evergreen)]"
+            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
           >
             <option>All statuses</option>
             <option>Active</option>
             <option>Suspended</option>
             <option>Pending verification</option>
           </select>
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
+          <Icon name="chevronD" size={14} />
+          </span>
+          </div>
 
+          <div className='relative inline-flex'>
           <select
             aria-label="Provider"
             value={providerFilter}
@@ -278,13 +330,19 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               setProviderFilter(e.target.value)
               setPage(1)
             }}
-            className="h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[14px] outline-none focus:border-[var(--evergreen)]"
+            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
           >
             <option>All providers</option>
             <option>Email</option>
             <option>Google</option>
             <option>42</option>
           </select>
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
+          <Icon name="chevronD" size={14} />
+          </span>
+          </div>
+
+
 
           {/* Clear Filters (shown when filters are active) */}
           {activeFilterCount > 0 && (
@@ -328,7 +386,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         {/* ── Data Table ───────────────────────────────────────────────── */}
         <div className="max-h-[560px] overflow-auto">
           <table className="w-full text-left text-[14px]">
-            <thead className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--surface-2)] text-[13px] font-medium text-[var(--muted)]">
+            <thead className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--surface-2)] text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">
               <tr>
                 {/* Checkbox All column with Indeterminate dash */}
                 <th className="w-10 px-4 py-3">
@@ -343,16 +401,17 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                 <th className="px-4 py-3">
                   <button
                     onClick={() => toggleSort('name')}
-                    className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--graphite)]"
+                    className="inline-flex items-center gap-1 hover:text-[var(--graphite)]"
                   >
                     <span>User</span>
                     {sort.key === 'name' ? (
                       <Icon
                         name={sort.dir === 'asc' ? 'chevronU' : 'chevronD'}
-                        size={14}
+                        size={12}
+                        className="text-[var(--graphite)]"
                       />
                     ) : (
-                      <Icon name="sort" size={13} className="opacity-40" />
+                      <Icon name="chevronD" size={12} className="opacity-30" />
                     )}
                   </button>
                 </th>
@@ -365,16 +424,17 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                 <th className="px-4 py-3">
                   <button
                     onClick={() => toggleSort('last')}
-                    className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--graphite)]"
+                    className="inline-flex items-center gap-1 hover:text-[var(--graphite)]"
                   >
                     <span>Last active</span>
                     {sort.key === 'last' ? (
                       <Icon
                         name={sort.dir === 'asc' ? 'chevronU' : 'chevronD'}
-                        size={14}
+                        size={12}
+                        className="text-[var(--graphite)]"
                       />
                     ) : (
-                      <Icon name="sort" size={13} className="opacity-40" />
+                      <Icon name="chevronD" size={12} className="opacity-30" />
                     )}
                   </button>
                 </th>
@@ -474,32 +534,51 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         </div>
 
         {/* ── Pagination ───────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between border-t border-[var(--line)] px-4 py-3 text-[13px]">
-          <p className="text-[var(--muted)] tnum">
-            {rows.length === 0
+        <nav
+          aria-label="Pagination"
+          className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
+        >
+          <span className="tnum">
+            {filtered.length === 0
               ? '0 users'
-              : `Showing ${Math.min((page - 1) * PER_PAGE + 1, filtered.length)}–${Math.min(
-                  page * PER_PAGE,
-                  filtered.length,
-                )} of ${filtered.length} users`}
-          </p>
-          <div className="flex gap-2">
+              : `Page ${page} of ${totalPages} · ${filtered.length} users`}
+          </span>
+
+          <div className="flex items-center gap-1">
             <button
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-40 hover:bg-[var(--surface-2)]"
+              aria-label="Previous page"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--canvas)] hover:text-[var(--graphite)] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Previous
+              <Icon name="chevronL" size={16} />
             </button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              <button
+                key={p}
+                aria-current={p === page ? 'page' : undefined}
+                onClick={() => setPage(p)}
+                className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
+                  p === page
+                    ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+
             <button
-              disabled={page === totalPages || rows.length === 0}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-40 hover:bg-[var(--surface-2)]"
+              aria-label="Next page"
+              disabled={page >= totalPages || rows.length === 0}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--canvas)] hover:text-[var(--graphite)] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              <Icon name="chevronR" size={16} />
             </button>
           </div>
-        </div>
+        </nav>
       </section>
 
       {/* ── Side Drawer ──────────────────────────────────────────────────── */}
@@ -576,7 +655,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
 
       {/* ── Toast Notification Announcement ─────────────────────────────── */}
       {toast && (
-        <div className="anim-toast fixed bottom-6 right-6 z-50 flex items-start gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-lg">
+        <div className="w-[min(380px,calc(100vw-2rem))] flex items-start gap-3 anim-toast fixed bottom-6 right-6 z-50  rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-lg">
           <div className="mt-0.5">
             {toast.tone === 'success' && (
               <span className="text-[var(--leaf)]">
@@ -594,7 +673,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               </span>
             )}
           </div>
-          <div>
+          <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold text-[var(--graphite)]">
               {toast.title}
             </p>
