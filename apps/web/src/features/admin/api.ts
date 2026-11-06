@@ -1,0 +1,258 @@
+import { PlatformRole, UserStatus } from '@evalune/contracts'
+
+// ─── Domain Types (aligned with openapi.yaml & contracts) ─────────────────────
+
+export interface AdminUser {
+  id: string
+  name: string
+  email: string
+  role: PlatformRole | 'Admin' | 'Teacher' | 'Student'
+  orgs: string
+  provider: 'Email' | 'Google' | '42'
+  lastSeenAt: string
+  status: UserStatus | 'Active' | 'Suspended' | 'Pending verification'
+  suspendedAt?: string | null
+  suspendReason?: string | null
+  createdAt?: string
+}
+
+export interface AdminOrganization {
+  id: string
+  name: string
+  owner: string
+  members: number
+  exams: number
+  status: 'Active' | 'Suspended' | 'Pending'
+  created: string
+}
+
+export interface AdminAuditEvent {
+  id: string
+  timestamp: string
+  actor: string
+  action: string
+  target: string
+  detail: string
+}
+
+export interface AdminDashboardStats {
+  totalUsers: string
+  activeUsers: string
+  teachersCount: string
+  studentsCount: string
+  organizationsCount: string
+  openExamsCount: string
+  attemptsToday: string
+  alertsToday: string
+  completionRate: string
+  suspendedAccounts: string
+}
+
+export interface UserFilterParams {
+  search?: string
+  role?: string
+  status?: string
+  provider?: string
+  page?: number
+  pageSize?: number
+}
+
+// ─── Mutable Mock Store ───────────────────────────────────────────────────────
+
+export let usersStore: AdminUser[] = [
+  { id: 'u1', name: 'Dr. Amara Okafor', email: 'a.okafor@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Google', lastSeenAt: '2 min ago', status: 'Active' },
+  { id: 'u2', name: 'Jonas Lindqvist', email: 'j.lindqvist@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Email', lastSeenAt: '1 h ago', status: 'Active' },
+  { id: 'u3', name: 'Léa Moreau', email: 'lea.moreau@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '4 s ago', status: 'Active' },
+  { id: 'u4', name: 'Marta Ferreira', email: 'm.ferreira@lisbon-polytechnic.pt', role: 'Teacher', orgs: 'Lisbon Polytechnic, Northfield University', provider: 'Google', lastSeenAt: 'Yesterday', status: 'Active' },
+  { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '12 s ago', status: 'Active' },
+  { id: 'u6', name: 'Priya Raman', email: 'priya.raman@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', lastSeenAt: 'Now', status: 'Active' },
+  { id: 'u7', name: 'Henrik Bauer', email: 'h.bauer@rheinschule.de', role: 'Teacher', orgs: 'Rheinschule Köln', provider: '42', lastSeenAt: '9 days ago', status: 'Suspended' },
+  { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '48 s ago', status: 'Active' },
+  { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', lastSeenAt: '3 days ago', status: 'Pending verification' },
+  { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '6 min ago', status: 'Active' },
+  { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', lastSeenAt: '5 h ago', status: 'Active' },
+  { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '2 s ago', status: 'Active' },
+  { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', lastSeenAt: '15 min ago', status: 'Active' },
+  { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '30 s ago', status: 'Active' },
+  { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', lastSeenAt: '2 days ago', status: 'Active' },
+  { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '8 min ago', status: 'Active' },
+  { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', lastSeenAt: '12 days ago', status: 'Suspended' },
+  { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '1 min ago', status: 'Active' },
+  { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', lastSeenAt: 'Now', status: 'Active' },
+  { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', lastSeenAt: 'Yesterday', status: 'Pending verification' },
+  { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '5 s ago', status: 'Active' },
+  { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', lastSeenAt: '4 h ago', status: 'Active' },
+  { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '3 min ago', status: 'Suspended' },
+  { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', lastSeenAt: '6 days ago', status: 'Active' },
+  { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '45 s ago', status: 'Pending verification' },
+  { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', lastSeenAt: '20 min ago', status: 'Active' },
+  { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', lastSeenAt: '1 day ago', status: 'Suspended' },
+  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '10 s ago', status: 'Active' }
+]
+
+let organizationsStore: AdminOrganization[] = [
+  { id: 'northfield', name: 'Northfield University — Life Sciences', owner: 'Dr. Amara Okafor', members: 14, exams: 86, status: 'Active', created: 'Feb 2025' },
+  { id: 'lisbon', name: 'Lisbon Polytechnic', owner: 'Marta Ferreira', members: 9, exams: 41, status: 'Active', created: 'Sep 2025' },
+  { id: 'rhein', name: 'Rheinschule Köln', owner: 'Henrik Bauer', members: 4, exams: 12, status: 'Suspended', created: 'Jan 2026' },
+  { id: 'kyoto', name: 'Kyoto Institute of Arts', owner: 'Aiko Tanaka', members: 2, exams: 0, status: 'Pending', created: 'Sep 2026' },
+  { id: 'madrid', name: 'Universidad de Madrid Norte', owner: 'Rafael Domínguez', members: 22, exams: 133, status: 'Active', created: 'Nov 2024' },
+]
+
+let auditEventsStore: AdminAuditEvent[] = [
+  { id: 'AUD-20931', timestamp: '1 Oct 2026 · 09:42', actor: 'Priya Raman', action: 'Changed role', target: 'Marta Ferreira', detail: 'Student → Teacher' },
+  { id: 'AUD-20930', timestamp: '1 Oct 2026 · 09:10', actor: 'Priya Raman', action: 'Suspended user', target: 'Henrik Bauer', detail: 'Reason: Repeated policy violation reports' },
+  { id: 'AUD-20927', timestamp: '30 Sep 2026 · 17:55', actor: 'Daniel Okoro', action: 'Deleted organization', target: 'Test Org Staging', detail: 'Confirmed by typed name' },
+  { id: 'AUD-20921', timestamp: '30 Sep 2026 · 11:02', actor: 'Priya Raman', action: 'Reactivated user', target: 'Clara Bianchi', detail: 'Appeal accepted' },
+  { id: 'AUD-20914', timestamp: '29 Sep 2026 · 15:30', actor: 'Daniel Okoro', action: 'Edited user', target: 'Rafael Domínguez', detail: 'Email updated' },
+]
+
+// ─── API Functions (US-11) ────────────────────────────────────────────────────
+
+/** GET /admin/dashboard */
+export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
+  const suspended = usersStore.filter((u) => u.status === 'Suspended').length
+  return {
+    totalUsers: '18,204',
+    activeUsers: '6,210',
+    teachersCount: '1,184',
+    studentsCount: '16,998',
+    organizationsCount: '312',
+    openExamsCount: '227',
+    attemptsToday: '3,941',
+    alertsToday: '168',
+    completionRate: '96.4%',
+    suspendedAccounts: String(suspended),
+  }
+}
+
+/** GET /admin/users */
+export async function getAdminUsers(params?: UserFilterParams): Promise<{ users: AdminUser[]; total: number }> {
+  let result = [...usersStore]
+
+  if (params?.search) {
+    const q = params.search.toLowerCase()
+    result = result.filter((u) => (u.name + u.email).toLowerCase().includes(q))
+  }
+  if (params?.role && !params.role.startsWith('All')) {
+    result = result.filter((u) => u.role.toLowerCase() === params.role!.toLowerCase())
+  }
+  if (params?.status && !params.status.startsWith('All')) {
+    result = result.filter((u) => u.status.toLowerCase() === params.status!.toLowerCase())
+  }
+  if (params?.provider && !params.provider.startsWith('All')) {
+    result = result.filter((u) => u.provider.toLowerCase() === params.provider!.toLowerCase())
+  }
+
+  return { users: result, total: result.length }
+}
+
+/** GET /admin/users/:userId */
+export async function getAdminUser(userId: string): Promise<AdminUser | null> {
+  const user = usersStore.find((u) => u.id === userId)
+  return user ? { ...user } : null
+}
+
+/** PATCH /admin/users/:userId */
+export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name' | 'email'>>): Promise<AdminUser> {
+  const index = usersStore.findIndex((u) => u.id === userId)
+  if (index === -1) throw new Error('User not found')
+
+  usersStore[index] = { ...usersStore[index], ...patch }
+  return { ...usersStore[index] }
+}
+
+/** PATCH /admin/users/:userId/role */
+export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser> {
+  const index = usersStore.findIndex((u) => u.id === userId)
+  if (index === -1) throw new Error('User not found')
+
+  const previousRole = usersStore[index].role
+  usersStore[index] = { ...usersStore[index], role: newRole }
+
+  // Append to audit trail
+  auditEventsStore.unshift({
+    id: `AUD-${Date.now().toString().slice(-5)}`,
+    timestamp: 'Just now',
+    actor: 'Priya Raman',
+    action: 'Changed role',
+    target: usersStore[index].name,
+    detail: `${previousRole} → ${newRole}`,
+  })
+
+  return { ...usersStore[index] }
+}
+
+/** POST /admin/users/:userId/suspend */
+export async function suspendUser(userId: string, reason: string): Promise<AdminUser> {
+  const index = usersStore.findIndex((u) => u.id === userId)
+  if (index === -1) throw new Error('User not found')
+
+  usersStore[index] = {
+    ...usersStore[index],
+    status: 'Suspended',
+    suspendReason: reason,
+    suspendedAt: new Date().toISOString(),
+  }
+
+  auditEventsStore.unshift({
+    id: `AUD-${Date.now().toString().slice(-5)}`,
+    timestamp: 'Just now',
+    actor: 'Priya Raman',
+    action: 'Suspended user',
+    target: usersStore[index].name,
+    detail: `Reason: ${reason}`,
+  })
+
+  return { ...usersStore[index] }
+}
+
+/** POST /admin/users/:userId/restore */
+export async function restoreUser(userId: string): Promise<AdminUser> {
+  const index = usersStore.findIndex((u) => u.id === userId)
+  if (index === -1) throw new Error('User not found')
+
+  usersStore[index] = {
+    ...usersStore[index],
+    status: 'Active',
+    suspendReason: null,
+    suspendedAt: null,
+  }
+
+  auditEventsStore.unshift({
+    id: `AUD-${Date.now().toString().slice(-5)}`,
+    timestamp: 'Just now',
+    actor: 'Priya Raman',
+    action: 'Reactivated user',
+    target: usersStore[index].name,
+    detail: 'Account restored by administrator',
+  })
+
+  return { ...usersStore[index] }
+}
+
+/** DELETE /admin/users/:userId */
+export async function deleteUser(userId: string): Promise<void> {
+  const user = usersStore.find((u) => u.id === userId)
+  if (!user) throw new Error('User not found')
+
+  usersStore = usersStore.filter((u) => u.id !== userId)
+
+  auditEventsStore.unshift({
+    id: `AUD-${Date.now().toString().slice(-5)}`,
+    timestamp: 'Just now',
+    actor: 'Priya Raman',
+    action: 'Deleted user',
+    target: user.name,
+    detail: 'Account anonymized and deleted',
+  })
+}
+
+/** GET /admin/organizations */
+export async function getAdminOrganizations(): Promise<AdminOrganization[]> {
+  return [...organizationsStore]
+}
+
+/** GET /admin/audit-events */
+export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]> {
+  return [...auditEventsStore]
+}

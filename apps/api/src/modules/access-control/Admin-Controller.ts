@@ -15,7 +15,7 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 
 @UseGuards(RolesGuard)
 @Controller('admin')
-@Roles('ADMIN')
+@Roles('admin')
 export class AdminController
 {
 

@@ -1,6 +1,6 @@
-export type PlatformRole = 'ADMIN' | 'TEACHER' | 'STUDENT'
+export type PlatformRole = 'admin' | 'teacher' | 'student'
 
-export type MembershipRole = 'OWNER' | 'MEMBER'
+export type MembershipRole = 'owner' | 'member'
 
 // Member 1 need to attach the authenticated user to request.user matching this interface
 export interface AuthenticatedUser

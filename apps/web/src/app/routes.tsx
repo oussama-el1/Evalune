@@ -11,6 +11,12 @@ import {
   ServerErrorPage,
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
+import { AdminUsersList } from '../features/admin/AdminUsersList'
+import { AdminUserDetail } from '../features/admin/AdminUserDetail'
+
+
+
+
 
 /*
  * Every URL of the app, as data. Routes are nested: a parent with an `element` and no `path` is a
@@ -44,4 +50,12 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  {
+    path : 'admin/users' ,
+    element : <AdminUsersList />
+  },
+  {
+    path : "admin/users/:userId" ,
+    element : <AdminUserDetail />
+  }
 ]

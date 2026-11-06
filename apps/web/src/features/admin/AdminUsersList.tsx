@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyArt, Icon } from '../../foundations'
+import {
+  deleteUser,
+  getAdminUser,
+  restoreUser,
+  suspendUser,
+  updateUserRole,
+  usersStore as users ,
+  type AdminUser as User,
+} from './api'
+import { useNavigate } from 'react-router'
+import { Avatar } from '@/components/Avatar'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface User {
-  id: string
-  name: string
-  email: string
-  role: 'Admin' | 'Teacher' | 'Student'
-  orgs: string
-  provider: 'Email' | 'Google' | '42'
-  last: string
-  status: 'Active' | 'Suspended' | 'Pending verification'
-}
+// interface User {
+//   id: string
+//   name: string
+//   email: string
+//   role: 'Admin' | 'Teacher' | 'Student'
+//   orgs: string
+//   provider: 'Email' | 'Google' | '42'
+//   last: string
+//   status: 'Active' | 'Suspended' | 'Pending verification'
+// }
 
 interface ToastMessage {
   id: number
@@ -21,78 +32,53 @@ interface ToastMessage {
 }
 
 // ─── Mock data (matches openapi.yaml schema & sample.ts) ─────────────────────
-const users: User[] = [
-  { id: 'u1', name: 'Dr. Amara Okafor', email: 'a.okafor@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Google', last: '2 min ago', status: 'Active' },
-  { id: 'u2', name: 'Jonas Lindqvist', email: 'j.lindqvist@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Email', last: '1 h ago', status: 'Active' },
-  { id: 'u3', name: 'Léa Moreau', email: 'lea.moreau@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '4 s ago', status: 'Active' },
-  { id: 'u4', name: 'Marta Ferreira', email: 'm.ferreira@lisbon-polytechnic.pt', role: 'Teacher', orgs: 'Lisbon Polytechnic, Northfield University', provider: 'Google', last: 'Yesterday', status: 'Active' },
-  { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '12 s ago', status: 'Active' },
-  { id: 'u6', name: 'Priya Raman', email: 'priya.raman@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: 'Now', status: 'Active' },
-  { id: 'u7', name: 'Henrik Bauer', email: 'h.bauer@rheinschule.de', role: 'Teacher', orgs: 'Rheinschule Köln', provider: '42', last: '9 days ago', status: 'Suspended' },
-  { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '48 s ago', status: 'Active' },
-  { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', last: '3 days ago', status: 'Pending verification' },
-  { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '6 min ago', status: 'Active' },
-  { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', last: '5 h ago', status: 'Active' },
-  { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '2 s ago', status: 'Active' },
-  { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', last: '15 min ago', status: 'Active' },
-  { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '30 s ago', status: 'Active' },
-  { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', last: '2 days ago', status: 'Active' },
-  { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '8 min ago', status: 'Active' },
-  { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', last: '12 days ago', status: 'Suspended' },
-  { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '1 min ago', status: 'Active' },
-  { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', last: 'Now', status: 'Active' },
-  { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', last: 'Yesterday', status: 'Pending verification' },
-  { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '5 s ago', status: 'Active' },
-  { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', last: '4 h ago', status: 'Active' },
-  { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '3 min ago', status: 'Suspended' },
-  { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', last: '6 days ago', status: 'Active' },
-  { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '45 s ago', status: 'Pending verification' },
-  { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: '20 min ago', status: 'Active' },
-  { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', last: '1 day ago', status: 'Suspended' },
-  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '10 s ago', status: 'Active' },
-]
+// const users: User[] = [
+  // { id: 'u1', name: 'Dr. Amara Okafor', email: 'a.okafor@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Google', last: '2 min ago', status: 'Active' },
+  // { id: 'u2', name: 'Jonas Lindqvist', email: 'j.lindqvist@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Email', last: '1 h ago', status: 'Active' },
+  // { id: 'u3', name: 'Léa Moreau', email: 'lea.moreau@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '4 s ago', status: 'Active' },
+  // { id: 'u4', name: 'Marta Ferreira', email: 'm.ferreira@lisbon-polytechnic.pt', role: 'Teacher', orgs: 'Lisbon Polytechnic, Northfield University', provider: 'Google', last: 'Yesterday', status: 'Active' },
+  // { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '12 s ago', status: 'Active' },
+  // { id: 'u6', name: 'Priya Raman', email: 'priya.raman@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: 'Now', status: 'Active' },
+  // { id: 'u7', name: 'Henrik Bauer', email: 'h.bauer@rheinschule.de', role: 'Teacher', orgs: 'Rheinschule Köln', provider: '42', last: '9 days ago', status: 'Suspended' },
+  // { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '48 s ago', status: 'Active' },
+  // { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', last: '3 days ago', status: 'Pending verification' },
+  // { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '6 min ago', status: 'Active' },
+  // { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', last: '5 h ago', status: 'Active' },
+  // { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '2 s ago', status: 'Active' },
+  // { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', last: '15 min ago', status: 'Active' },
+  // { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '30 s ago', status: 'Active' },
+  // { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', last: '2 days ago', status: 'Active' },
+  // { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '8 min ago', status: 'Active' },
+  // { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', last: '12 days ago', status: 'Suspended' },
+  // { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '1 min ago', status: 'Active' },
+  // { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', last: 'Now', status: 'Active' },
+  // { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', last: 'Yesterday', status: 'Pending verification' },
+  // { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '5 s ago', status: 'Active' },
+  // { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', last: '4 h ago', status: 'Active' },
+  // { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '3 min ago', status: 'Suspended' },
+  // { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', last: '6 days ago', status: 'Active' },
+  // { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '45 s ago', status: 'Pending verification' },
+  // { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: '20 min ago', status: 'Active' },
+  // { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', last: '1 day ago', status: 'Suspended' },
+  // { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '10 s ago', status: 'Active' },
+// ]
 
 const PER_PAGE = 8
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-/** Avatar: Displays user initials with brand-consistent background */
-function Avatar({ name, size = 22 }: { name: string; size?: number })
-{
-    let fullName : string | Array<string> = name.includes(' ') ? name.split(' ') : name;
-    let first , last;
-    if (fullName instanceof Array)
-        {
-          first = fullName[0].charAt(0);
-          last = fullName[1].charAt(0);
-          fullName = first + last;
-        }
-        else
-          fullName = fullName.charAt(0);
-
-  return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--evergreen-100)] font-medium text-[var(--evergreen)]"
-      style={{ width: size, height: size, fontSize: size * 0.42 }}
-    >
-      {
-        fullName
-      }
-    </span>
-  )
-}
 
 /**
  * StatusChip: Follows core design guideline: "Status = icon + text + colour, never colour alone"
  */
 export function StatusChip({ status }: { status: User['status'] }) {
-  const config = {
+  const config  = {
     Active: {
       bg: 'bg-[var(--leaf-100)]',
       text: 'text-[var(--leaf)]',
       iconName: 'check' as const,
     },
-    Suspended: {
+    Suspended : {
       bg: 'bg-[var(--oxide-100)]',
       text: 'text-[var(--oxide)]',
       iconName: 'lock' as const,
@@ -155,13 +141,15 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   const [providerFilter, setProviderFilter] = useState('All providers')
 
   // Table states
-  const [sort, setSort] = useState<{ key: 'name' | 'last'; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
+  const [sort, setSort] = useState<{ key: 'name' | 'lastSeenAt'; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
   const [selected, setSelected] = useState<string[]>([])
   const [page, setPage] = useState(1)
 
   // Drawer & feedback states
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+
+  const navigate = useNavigate();
 
 
   // Derived filtered rows
@@ -201,7 +189,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
     setToast({ id: Date.now(), tone, title, body })
   }
 
-  function toggleSort(key: 'name' | 'last') {
+  function toggleSort(key: 'name' | 'lastSeenAt') {
     setSort((prev) =>
       prev.key === key
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
@@ -423,11 +411,11 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                 {/* Last Active Column (Sortable) */}
                 <th className="px-4 py-3">
                   <button
-                    onClick={() => toggleSort('last')}
+                    onClick={() => toggleSort('lastSeenAt')}
                     className="inline-flex items-center gap-1 hover:text-[var(--graphite)]"
                   >
                     <span>Last active</span>
-                    {sort.key === 'last' ? (
+                    {sort.key === 'lastSeenAt' ? (
                       <Icon
                         name={sort.dir === 'asc' ? 'chevronU' : 'chevronD'}
                         size={12}
@@ -515,7 +503,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     <td className="px-4 py-3">{r.role}</td>
                     <td className="max-w-48 truncate px-4 py-3">{r.orgs}</td>
                     <td className="px-4 py-3">{r.provider}</td>
-                    <td className="px-4 py-3 text-[var(--muted)]">{r.last}</td>
+                    <td className="px-4 py-3 text-[var(--muted)]">{r.lastSeenAt}</td>
 
                     {/* Status Badge */}
                     <td className="px-4 py-3">
@@ -617,7 +605,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                   ['Role', drawerUser.role],
                   ['Provider', drawerUser.provider],
                   ['Status', drawerUser.status],
-                  ['Last active', drawerUser.last],
+                  ['Last active', drawerUser.lastSeenAt],
                   ['Organizations', drawerUser.orgs],
                 ] as const
               ).map(([label, value]) => (
@@ -642,7 +630,8 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     'info',
                     `Viewing profile: ${drawerUser.name}`,
                     'AdminUserDetail page route: /admin/users/' + drawerUser.id,
-                  )
+                  );
+                  navigate(`${drawerId}`)
                 }}
                 className="flex-1 rounded-[var(--radius)] bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white transition-opacity hover:opacity-90"
               >
