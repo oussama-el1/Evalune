@@ -1,0 +1,24 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { buttonClasses, cx, Icon, type ButtonSize, type ButtonVariant, type IconName } from '@evalune/ui'
+
+/**
+ * A link that looks like a button. It navigates, so it must be an <a> (a real link: middle-click,
+ * "open in new tab" and screen readers all work), not a <button> with an onClick.
+ * It lives in the web app, not in @evalune/ui, because it depends on the router.
+ */
+export function LinkButton({ to, variant, size, icon, children, className }: {
+  to: string
+  variant?: ButtonVariant
+  size?: ButtonSize
+  icon?: IconName
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <Link to={to} className={cx(buttonClasses({ variant, size }), className)}>
+      {icon && <Icon name={icon} size={16} />}
+      {children}
+    </Link>
+  )
+}

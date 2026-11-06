@@ -1,143 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-@import 'tailwindcss';
+@import "tailwindcss";
+@import "@evalune/ui/styles.css";
 
-:root {
-  --canvas: #F3F5F4;
-  --surface: #FFFFFF;
-  --surface-2: #F8FAF9;
-  --graphite: #171B1A;
-  --ink-2: #3A4240;
-  --muted: #5E6966;
-  --line: #D9DEDB;
-  --line-strong: #BCC4C0;
-  --evergreen: #123F36;
-  --evergreen-700: #1B5347;
-  --evergreen-100: #E3EEEA;
-  --evergreen-50: #F0F6F4;
-  --signal: #F2B705;
-  --signal-100: #FCF1CC;
-  --signal-ink: #6B5100;
-  --ocean: #315E72;
-  --ocean-100: #E2ECF1;
-  --leaf: #2F7258;
-  --leaf-100: #E1F0E9;
-  --oxide: #B54235;
-  --oxide-100: #F7E3E0;
-  --ring: #123F36;
-  --radius: 10px;
-}
+/* Tailwind only generates the classes it finds in scanned files. It skips node_modules, where the
+   workspace package is linked, so point it at the shared components' source explicitly. */
+@source "../../../../packages/ui/src";
 
-.dark {
-  --canvas: #101413;
-  --surface: #171C1B;
-  --surface-2: #1D2321;
-  --graphite: #EEF2F0;
-  --ink-2: #C9D1CE;
-  --muted: #9AA6A2;
-  --line: #2C3431;
-  --line-strong: #3E4845;
-  --evergreen: #7FC2AE;
-  --evergreen-100: #1E3530;
-  --evergreen-50: #18292500;
-  --ring: #7FC2AE;
-}
-
-@theme inline {
-  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-ink: var(--graphite);
-  --color-ink-2: var(--ink-2);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-ever: var(--evergreen);
-  --color-ever-700: var(--evergreen-700);
-  --color-ever-100: var(--evergreen-100);
-  --color-ever-50: var(--evergreen-50);
-  --color-signal: var(--signal);
-  --color-signal-100: var(--signal-100);
-  --color-signal-ink: var(--signal-ink);
-  --color-ocean: var(--ocean);
-  --color-ocean-100: var(--ocean-100);
-  --color-leaf: var(--leaf);
-  --color-leaf-100: var(--leaf-100);
-  --color-oxide: var(--oxide);
-  --color-oxide-100: var(--oxide-100);
-  --text-display: 36px;
-  --text-display--line-height: 42px;
-  --text-title: 30px;
-  --text-title--line-height: 38px;
-  --text-section: 22px;
-  --text-section--line-height: 30px;
-  --text-card: 17px;
-  --text-card--line-height: 25px;
-  --text-body: 15px;
-  --text-body--line-height: 23px;
-  --text-meta: 13px;
-  --text-meta--line-height: 18px;
-}
-
-@layer base {
-  html {
-    font-family: var(--font-sans);
-    background: var(--canvas);
-    color: var(--graphite);
-    -webkit-font-smoothing: antialiased;
-  }
-  body {
-    font-size: 15px;
-    line-height: 23px;
-  }
-  ::selection {
-    background: var(--evergreen-100);
-  }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-    border-radius: 6px;
-  }
-  .tnum {
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-@keyframes ev-fade { from { opacity: 0 } to { opacity: 1 } }
-@keyframes ev-pop { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: scale(1) } }
-@keyframes ev-slide { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes ev-toast { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes ev-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
-@keyframes ev-shimmer { 0% { background-position: -200px 0 } 100% { background-position: 200px 0 } }
-@keyframes ev-alert { 0% { background: var(--signal-100) } 100% { background: transparent } }
-@keyframes ev-draw { from { stroke-dashoffset: 24 } to { stroke-dashoffset: 0 } }
-
-.anim-fade { animation: ev-fade 180ms ease-out both }
-.anim-pop { animation: ev-pop 200ms ease-out both }
-.anim-slide { animation: ev-slide 200ms ease-out both }
-.anim-toast { animation: ev-toast 180ms ease-out both }
-.anim-pulse { animation: ev-pulse 1.6s ease-in-out infinite }
-.anim-alert { animation: ev-alert 1.8s ease-out both }
-.anim-draw { stroke-dasharray: 24; animation: ev-draw 220ms ease-out both }
-.skeleton {
-  background: linear-gradient(90deg, var(--line) 0, var(--surface-2) 100px, var(--line) 200px);
-  background-size: 400px 100%;
-  animation: ev-shimmer 1.2s linear infinite;
-  border-radius: 6px;
-}
-.scroll-quiet {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-.scroll-quiet:hover {
-  scrollbar-color: var(--line-strong) transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-  }
+/* Long-form text (legal pages, help). Tailwind's reset removes list bullets and margins;
+   this gives them back inside .legal-prose only. */
+@layer components {
+  .legal-prose p,
+  .legal-prose ul { margin-top: 12px; }
+  .legal-prose ul { list-style: disc; padding-left: 20px; }
+  .legal-prose li + li { margin-top: 6px; }
+  .legal-prose a { color: var(--evergreen); text-decoration: underline; text-underline-offset: 2px; }
+  .legal-prose strong { color: var(--graphite); font-weight: 600; }
 }

@@ -22,7 +22,7 @@ Member 4 reviews anything touching sockets, auth or Docker.
 
 | Member | Backend modules (`apps/api/src/modules/`) | Frontend features (`apps/web/src/features/`) | Other |
 | --- | --- | --- | --- |
-| Member 1 | `auth`, `users`, `organizations`, `invitations`, `notifications`, `files` | `auth`, `account`, `organizations`, `invitations`, `notifications`, `files` | `apps/api/prisma/` (with Member 2) |
+| Member 1 | `auth`, `users`, `organizations`, `invitations`, `notifications`, `files` | `auth`, `account`, `organizations`, `invitations`, `notifications`, `files`, `public` (welcome, legal, help and system pages) | `apps/api/prisma/` (with Member 2) |
 | Member 2 | `questions`, `exams`, `exam-sessions` | `question-editor`, `exam-settings`, `publishing`, `live-exam`, `live-monitor`, `search` | `apps/api/prisma/` (with Member 1) |
 | Member 3 | `import`, `grading`, `analytics`, `ai-client` | `import`, `ai-correction`, `results`, `analytics`, `exports` | `apps/ai/` |
 | Member 4 | `access-control`, `integrity`, `location` | `admin`, `secure-exam`, `location`, `integrity-reports`, `apps/web/src/app/` | `apps/api/src/common/`, `packages/`, `infra/`, `docker-compose.yml` |
