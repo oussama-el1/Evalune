@@ -163,11 +163,12 @@ export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminU
 
 /** PATCH /admin/users/:userId/role */
 export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser> {
+  
   const index = usersStore.findIndex((u) => u.id === userId)
   if (index === -1) throw new Error('User not found')
 
   const previousRole = usersStore[index].role
-  usersStore[index] = { ...usersStore[index], role: newRole }
+  usersStore[index].role =  newRole;
 
   // Append to audit trail
   auditEventsStore.unshift({
@@ -179,7 +180,7 @@ export async function updateUserRole(userId: string, newRole: AdminUser['role'])
     detail: `${previousRole} → ${newRole}`,
   })
 
-  return { ...usersStore[index] }
+  return usersStore[index];
 }
 
 /** POST /admin/users/:userId/suspend */

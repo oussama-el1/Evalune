@@ -15,8 +15,6 @@ import { NotFoundPage } from '../public/SystemPages';
 import { Icon } from '@/foundations';
 
 
-
-
 export function AdminUserDetail()
 {
     const { userId } = useParams<{ userId: string }>();
@@ -27,7 +25,55 @@ export function AdminUserDetail()
     const [error, setError] = useState<string | null>(null);
     const [pendingRole , setPendingRole] = useState<string>('')
     const [isModalOpen , setModalOpen] = useState<boolean>(false);
+    const [isSuspendModalOpen , setSuspendModal] = useState<boolean>(false);
+    const [SuspendComment , setSuspendComment] = useState<string>('');
 
+
+    async function handleConfirmRole(action : "accept" | 'cancel')
+    {
+      if (action === 'accept')
+        {
+          if (!userId)
+            return ;
+          const user_patch = await updateUserRole(userId, pendingRole as AdminUser['role']);
+          if (!user_patch)
+            {
+              setError("Something wrong !")
+              return;
+            }
+          setModalOpen(false);
+          setUser(user_patch);
+        }
+        else
+        {
+          if (user)
+            setPendingRole(user.role)
+          setModalOpen(false);
+        }
+
+    }
+
+    async function handleConfirmSuspend()
+    {
+      if (!user || !userId)
+          return;
+      let target;
+      if (user.status.toLowerCase() !== 'suspended')
+      {
+          target = await suspendUser(userId! , SuspendComment);
+      }
+      else
+      {
+          target = await restoreUser(userId!);
+      }
+      if (!target)
+      {
+        setError('Something went wrong during user suspension !');
+        return;
+      }
+      setUser(target);
+      setSuspendModal(false);
+    }
 
     useEffect(() =>
     {
@@ -68,7 +114,7 @@ export function AdminUserDetail()
       {/* Avatar & User Summary */}
       <div className="mt-4 flex items-center gap-3">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--evergreen-100)] text-[16px] font-bold text-[var(--evergreen)]">
-          {user.name.charAt(0)}
+          <Avatar name={user.name}></Avatar>
         </div>
         <div>
           <p className="font-semibold text-[var(--graphite)]">{user.name}</p>
@@ -86,7 +132,7 @@ export function AdminUserDetail()
           <div className='relative inline-flex'>
           <select
             value={pendingRole}
-            onChange={(e) => setPendingRole(e.target.value)}
+            onChange={(e) => {setPendingRole(e.target.value); {if (e.target.value != pendingRole ) setModalOpen(true)}}}
             className="appearance-none  h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-2.5 pr-8 text-[14px] font-medium text-[var(--graphite)] outline-none focus:border-[var(--evergreen)]"
           >
             <option value="Admin">Admin</option>
@@ -118,8 +164,106 @@ export function AdminUserDetail()
           <span className="text-[var(--muted)]">User ID</span>
           <span className="font-mono text-[12px] text-[var(--muted)]">{user.id}</span>
         </div>
+      </div> {/* ─── Suspend / Reactivate Action Button ─── */}
+      <div className="mt-6 border-t border-[var(--line)] pt-4">
+        <button
+          onClick={() => setSuspendModal(true)}
+          className="w-full rounded-lg border border-[var(--line-strong)] py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+        >
+          {user.status === 'Suspended' ? 'Reactivate account' : 'Suspend account'}
+        </button>
       </div>
     </div>
+    { isModalOpen && (
+          /* Dark full-screen backdrop overlay */
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            {/* White modal card */}
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
+          Change role to {pendingRole}?
+        </h3>
+        <p className="mt-2 text-[14px] text-[var(--muted)]">
+          {user.name} will become a {pendingRole}.{' '}
+          {pendingRole === 'Student' && 'Their organization memberships will be suspended.'}{' '}
+          The change applies on their next page load.
+        </p>
+        {/* Action Buttons */}
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            onClick={() => handleConfirmRole('cancel')}
+            className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => handleConfirmRole('accept')}
+            className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
+          >
+            Change role
+          </button>
+        </div>
+      </div>
+    </div>
+    )
+  }
+
+      {/* ─── Suspend / Reactivate Confirmation Modal ─── */}
+      {
+        isSuspendModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+
+            {/* Dynamic Title */}
+            <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
+              {user.status === 'Suspended' ? 'Reactivate account?' : 'Suspend account?'}
+            </h3>
+
+            {/* Description */}
+            <p className="mt-2 text-[14px] text-[var(--muted)]">
+              {user.status === 'Suspended'
+                ? 'They can sign in again immediately and access all platform features.'
+                : 'They will be signed out on their next request and cannot sign in. Exams they own stay available to co-owners.'}
+            </p>
+
+            {/* Reason Input Box (Only shown when suspending an active user) */}
+            {user.status !== 'Suspended' && (
+              <div className="mt-4">
+                <label className="block text-[13px] font-medium text-[var(--graphite)]">
+                  Reason for suspension
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Policy violation, security review"
+                  value={SuspendComment}
+                  onChange={({target}) => setSuspendComment(target.value)}
+                  className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-[14px] outline-none focus:border-[var(--evergreen)]"
+                />
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={(e) => setSuspendModal(false)}
+                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+              >
+                Cancel
+              </button>
+
+              <button
+                  onClick={() => handleConfirmSuspend()}
+                className={`rounded-lg px-4 py-2 text-[14px] font-medium text-white ${
+                  user.status === 'Suspended'
+                    ? 'bg-[var(--evergreen)] hover:opacity-90'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {user.status === 'Suspended' ? 'Reactivate' : 'Suspend'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
   </div>
 )
 }
