@@ -1,9 +1,10 @@
 // Owner: Member 1
 import { Module } from '@nestjs/common'
+import { PasswordService } from './password/password.service'
 
 @Module({
   controllers: [],
-  providers: [],
+  providers: [PasswordService],
   exports: [],
 })
 export class AuthModule {}

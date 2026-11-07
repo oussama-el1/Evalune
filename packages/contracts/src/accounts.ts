@@ -35,3 +35,8 @@ export interface CurrentUser {
   emailVerified: boolean
   createdAt: string
 }
+
+export const PasswordPolicy = {
+  minLength: 15,
+  maxLength: 128,
+} as const
