@@ -5,7 +5,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter'
 import { noStore } from './common/security/no-store.middleware'
 import { originCheck } from './common/security/origin-check.middleware'
 import { validationExceptionFactory } from './common/validation/validation-exception.factory'
-import { createSessionMiddleware } from './modules/auth/session.middleware'
+import { createSessionMiddleware } from './modules/auth/session/session.middleware'
 import { REDIS_CLIENT, RedisClient } from './redis/redis.constants'
 
 export function configureApp(app: NestExpressApplication): void {
