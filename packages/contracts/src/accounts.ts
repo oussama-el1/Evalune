@@ -24,3 +24,14 @@ export const OAuthProvider = {
   forty_two: 'forty_two',
 } as const
 export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]
+
+export interface CurrentUser {
+  id: string
+  email: string
+  name: string
+  avatarUrl: string | null
+  role: PlatformRole
+  onboarded: boolean
+  emailVerified: boolean
+  createdAt: string
+}
