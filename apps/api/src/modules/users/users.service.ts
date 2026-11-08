@@ -48,6 +48,15 @@ export class UsersService {
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash }, select: { id: true } })
   }
 
+  async replacePendingRegistration(userId: string, data: { name: string; passwordHash: string }): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data })
+    return count === 1
+  }
+
+  async markEmailVerified(userId: string): Promise<void> {
+    await this.prisma.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } })
+  }
+
   /** Signed-in user */
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
     const row = await this.prisma.user.findUnique({

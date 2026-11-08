@@ -3,14 +3,44 @@ import type { Request, Response } from 'express'
 import type { AuthSession, CurrentUser } from '@evalune/contracts'
 import { Public } from '../access-control/decorators/public.decorator'
 import { AuthService } from './auth.service'
+import { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
 import { LoginDto } from './dto/login.dto'
+import { RegisterDto } from './dto/register.dto'
+import { RegistrationService } from './registration.service'
 import { CurrentUser as SignedIn } from './session/current-user.decorator'
 import type { SessionUser } from './session/session.types'
 
 /** auth controler */
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly registration: RegistrationService,
+  ) {}
+
+  /** postAuthRegister: 202; 422 for invalid fields. */
+  @Public()
+  @Post('register')
+  @HttpCode(HttpStatus.ACCEPTED)
+  register(@Body() dto: RegisterDto): Promise<void> {
+    return this.registration.register(dto)
+  }
+
+  /** postAuthEmailVerificationConfirm: (200 + cookie), or 409. */
+  @Public()
+  @Post('email-verification/confirm')
+  @HttpCode(HttpStatus.OK)
+  confirmEmail(@Body() dto: ConfirmEmailDto, @Req() req: Request): Promise<CurrentUser> {
+    return this.registration.confirm(dto, req)
+  }
+
+  /** postAuthEmailVerificationRequest: always 202. */
+  @Public()
+  @Post('email-verification/request')
+  @HttpCode(HttpStatus.ACCEPTED)
+  resendVerification(@Body() dto: ResendVerificationDto): Promise<void> {
+    return this.registration.resend(dto)
+  }
 
   /** postAuthLogin: 200 + session cookie, 401, 403, 422, 429. */
   @Public()

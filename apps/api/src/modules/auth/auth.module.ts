@@ -5,15 +5,25 @@ import { OrganizationsModule } from '../organizations/organizations.module'
 import { UsersModule } from '../users/users.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { EmailSendLimitService } from './email-send-limit.service'
 import { LoginThrottleService } from './login-throttle.service'
 import { PasswordService } from './password/password.service'
+import { RegistrationService } from './registration.service'
 import { SessionService } from './session/session.service'
 import { AuthTokenService } from './tokens/auth-token.service'
 
 @Module({
   imports: [UsersModule, OrganizationsModule, NotificationsModule],
   controllers: [AuthController],
-  providers: [AuthService, PasswordService, SessionService, LoginThrottleService, AuthTokenService],
+  providers: [
+    AuthService,
+    RegistrationService,
+    PasswordService,
+    SessionService,
+    LoginThrottleService,
+    AuthTokenService,
+    EmailSendLimitService,
+  ],
   exports: [SessionService],
 })
 export class AuthModule {}

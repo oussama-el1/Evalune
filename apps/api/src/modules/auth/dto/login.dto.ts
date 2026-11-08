@@ -1,12 +1,9 @@
-import { Transform } from 'class-transformer'
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
 import type { LoginRequest } from '@evalune/contracts'
-import { normalizeEmail } from '../../users/email'
+import { IsEmailField } from './is-email-field.decorator'
 
 export class LoginDto implements LoginRequest {
-  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
-  @IsEmail({}, { message: 'Enter a valid email address.' })
-  @MaxLength(254)
+  @IsEmailField()
   email!: string
 
   @IsString({ message: 'Enter your password.' })

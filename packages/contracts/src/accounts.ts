@@ -54,3 +54,18 @@ export interface AuthSession {
   organizations: UserOrganization[]
   expiresAt: string
 }
+
+export interface RegisterRequest {
+  name: string
+  email: string
+  password: string
+  acceptTerms: true
+}
+
+export interface ConfirmEmailRequest {
+  token: string
+}
+
+export interface ResendVerificationRequest {
+  email: string
+}
