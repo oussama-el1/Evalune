@@ -7,7 +7,10 @@ info:
     by hand.
 
 
-    Status: route inventory only. Request and response schemas are added by the owner of each slice when
+    Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
+    the Auth routes for sign-up, email verification, sign-in, sign-out, session and onboarding (US-01,
+    US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
+    answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
@@ -60,19 +63,27 @@ paths:
       tags:
       - Auth
       operationId: postAuthRegister
-      summary: Create an email/password account and send verification email
-      description: 'Screens: AuthSignUp.'
+      summary: Create an email/password account and send the verification email
+      description: 'Screens: AuthSignUp. Always answers 202, whether the email is new, pending or already
+        verified, so the form never reveals which emails have an account (decisions.md A14). A new email
+        gets a verification link; a pending sign-up is replaced by the new name and password and gets a
+        new link (A16); the owner of a verified email gets "You already have an account". No session is
+        created here: the verification link signs the user in (A15).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-01
       - US-09
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '202':
+          description: Accepted. The email tells the user what happens next.
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /auth/login:
@@ -80,80 +91,110 @@ paths:
       tags:
       - Auth
       operationId: postAuthLogin
-      summary: Validate credentials and create session
-      description: 'Screens: AuthSignIn states.'
+      summary: Check email and password and start a session
+      description: 'Screens: AuthSignIn states. A wrong password, an unknown email and an account without
+        a password get the same 401, in the same time (A17). The 403 answers come only after a correct
+        password. Five failures on one email pause that email for 15 minutes (A18).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
-        '409':
-          $ref: '#/components/responses/Conflict'
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: The `evalune.sid` session cookie (HttpOnly, SameSite=Lax, Secure in production).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          description: '`INVALID_CREDENTIALS`: wrong email or password.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: '`ACCOUNT_SUSPENDED` or `EMAIL_NOT_VERIFIED` (only after a correct password).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/logout:
     post:
       tags:
       - Auth
       operationId: postAuthLogout
-      summary: Revoke current session and clear cookie
+      summary: End the current session and clear the cookie
       description: 'Screens: SharedProfile, AuthSignedOut.'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Signed out. The session is deleted and the cookie cleared.
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /auth/session:
     get:
       tags:
       - Auth
       operationId: getAuthSession
-      summary: Return current user, role, organizations and session expiry
-      description: 'Screens: All protected shells.'
+      summary: Return the current user, their organizations and when the session ends
+      description: 'Screens: All protected shells. `expiresAt` is the earlier of the idle end (8 hours
+        after this request, or 30 days with "remember me") and the absolute end (24 hours after sign-in,
+        or 30 days) (A19).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /auth/email-verification/request:
     post:
       tags:
       - Auth
       operationId: postAuthEmailVerificationRequest
-      summary: Resend verification email
-      description: 'Screens: AuthSignUpSuccess.'
+      summary: Resend the verification link
+      description: 'Screens: AuthSignUpSuccess, AuthSignIn (after EMAIL_NOT_VERIFIED). Public, and always
+        202: only an account waiting for verification gets an email, so the answer reveals nothing. At
+        most 5 sign-up emails per address per hour (A22).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-01
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '202':
+          description: Accepted.
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /auth/email-verification/confirm:
@@ -161,18 +202,44 @@ paths:
       tags:
       - Auth
       operationId: postAuthEmailVerificationConfirm
-      summary: Consume verification token
-      description: 'Screens: AuthVerifyEmail.'
+      summary: Use the verification link to verify the email and sign in
+      description: 'Screens: AuthVerifyEmail. The web page reads the token from the link''s `#token=` part
+        (never sent to a server) and posts it here. Each token works once (A4, A16).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-01
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Email verified and signed in.
+          headers:
+            Set-Cookie:
+              description: The `evalune.sid` session cookie (HttpOnly, SameSite=Lax, Secure in production).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '403':
+          description: '`ACCOUNT_SUSPENDED`: the email is verified, but no session is started.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`TOKEN_INVALID`: the link is unknown, already used, expired or replaced by a newer one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /auth/password/forgot:
@@ -281,19 +348,36 @@ paths:
       tags:
       - Auth
       operationId: postAuthOnboarding
-      summary: Save teacher/student choice and organization intent
-      description: 'Screens: AuthOAuthCallback pick-role state.'
+      summary: Choose teacher or student once, after the first sign-up
+      description: 'Screens: AuthOAuthCallback pick-role state (also shown after email sign-up). Every new
+        account is a student with `onboarded: false` until this call (A3, A21). Teachers then set up or
+        join an organization (US-05).'
       x-owner: Member 1
       x-module: auth
+      x-user-stories:
+      - US-01
+      - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The role is saved; `onboarded` is now true.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ALREADY_ONBOARDED`: the role was already chosen.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /users/me:
@@ -4075,8 +4159,9 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: session
-      description: Secure, HTTP-only session cookie. The cookie name is final once Auth is implemented.
+      name: evalune.sid
+      description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
+        email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -4133,6 +4218,8 @@ components:
       properties:
         code:
           type: string
+          description: Stable machine-readable code, e.g. `VALIDATION_FAILED`, `SESSION_EXPIRED`. The full
+            list is `ErrorCode` in packages/contracts/src/errors.ts.
         message:
           type: string
     ValidationError:
@@ -4454,6 +4541,121 @@ components:
         createdAt:
           type: string
           format: date-time
+    UserOrganization:
+      type: object
+      description: One organization of the signed-in user, with their role in it.
+      required:
+      - id
+      - name
+      - role
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/MembershipRole'
+    AuthSession:
+      type: object
+      required:
+      - user
+      - organizations
+      - expiresAt
+      properties:
+        user:
+          $ref: '#/components/schemas/CurrentUser'
+        organizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserOrganization'
+        expiresAt:
+          type: string
+          format: date-time
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - password
+      - acceptTerms
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed.
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Trimmed and lower-cased (A5).
+        password:
+          type: string
+          minLength: 15
+          maxLength: 128
+          description: 15 to 128 characters (counted as characters, not bytes), any characters, not a
+            commonly used password (A12).
+        acceptTerms:
+          type: boolean
+          const: true
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: No policy check at sign-in.
+        rememberMe:
+          type: boolean
+          default: false
+          description: Keep the session 30 days instead of 24 hours (A19).
+    ConfirmEmailRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The value after `#token=` in the verification link.
+    ResendVerificationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    OnboardingRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - role
+      properties:
+        role:
+          type: string
+          enum:
+          - teacher
+          - student
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional; lets an OAuth user fix the name the provider gave.
     AdminUser:
       description: A user as the admin sees it (US-11).
       allOf:
@@ -5790,7 +5992,8 @@ components:
     PendingSchema:
       description: Success. Response schema to be defined when this slice is implemented.
     Unauthenticated:
-      description: No valid session.
+      description: 'No valid session: `UNAUTHENTICATED` (no cookie), `SESSION_EXPIRED` (a cookie without a
+        live session) or `SESSION_REVOKED` (the user was suspended or deleted).'
       content:
         application/json:
           schema:
@@ -5819,3 +6022,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ValidationError'
+    TooManyRequests:
+      description: Too many attempts. Try again after the number of seconds in Retry-After.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
