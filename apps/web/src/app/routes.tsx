@@ -13,6 +13,7 @@ import {
 import { WelcomePage } from '@/features/public/WelcomePage'
 import { AdminUsersList } from '../features/admin/AdminUsersList'
 import { AdminUserDetail } from '../features/admin/AdminUserDetail'
+import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 
 
 
@@ -57,5 +58,9 @@ export const routes: RouteObject[] = [
   {
     path : "admin/users/:userId" ,
     element : <AdminUserDetail />
+  },
+  {
+    path : "admin/audit" ,
+    element : <AdminAuditActivity />
   }
 ]

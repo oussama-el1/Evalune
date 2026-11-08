@@ -129,7 +129,7 @@ export function AdminUserDetail()
 
   return (
     /* 1. Page Background Wrapper */
-    <div className="min-h-screen bg-[var(--surface-sunken)] p-8">
+    <div className="min-h-screen bg-[var(--canvas)] p-8">
       {/* 2. Full-Width Header */}
       <header className="mb-6">
         <nav aria-label="user_page_info" className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
@@ -329,14 +329,20 @@ export function AdminUserDetail()
               </div>
             </div>
             {/* Suspend / Reactivate Action Button */}
-            <div className="mt-6 border-t border-[var(--line)] pt-4">
-              <button
-                onClick={() => setSuspendModal(true)}
-                className="w-full rounded-lg border border-[var(--line-strong)] py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
-              >
-                {user.status === 'Suspended' ? 'Reactivate account' : 'Suspend account'}
-              </button>
-            </div>
+            <div className="mt-6 border-t border-[var(--line)] pt-4 space-y-2">
+                <button
+                  onClick={() => setSuspendModal(true)}
+                  className="w-full rounded-lg border border-[var(--line-strong)] py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)] transition-colors"
+                >
+                  {user.status === 'Suspended' ? 'Reactivate account' : 'Suspend account'}
+                </button>
+                <button
+                  onClick={() => navigate('/admin/audit')}
+                  className="w-full rounded-lg py-2 text-[14px] font-medium text-[var(--evergreen)] hover:text-[var(--evergreen)] hover:bg-[var(--leaf-200)] transition-colors"
+                >
+                  View audit entries
+                </button>
+              </div>
           </div>
         </div>
       </div>
@@ -355,7 +361,7 @@ export function AdminUserDetail()
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => handleConfirmRole('cancel')}
-                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)] transition-colors"
               >
                 Cancel
               </button>
@@ -405,7 +411,7 @@ export function AdminUserDetail()
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => setSuspendModal(false)}
-                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)]"
               >
                 Cancel
               </button>
@@ -452,7 +458,7 @@ export function AdminUserDetail()
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => {setDeleteModal(false); setDeleteConfirmInput(undefined)}}
-                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-sunken)]"
+                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)]"
               >
                 Cancel
               </button>

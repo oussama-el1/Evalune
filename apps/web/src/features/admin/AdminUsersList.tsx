@@ -88,6 +88,16 @@ export function StatusChip({ status }: { status: User['status'] }) {
       text: 'text-[var(--signal-ink)]',
       iconName: 'clock' as const,
     },
+    active: {
+      bg: 'bg-[var(--leaf-100)]',
+      text: 'text-[var(--leaf)]',
+      iconName: 'check' as const,
+    },
+    suspended : {
+      bg: 'bg-[var(--oxide-100)]',
+      text: 'text-[var(--oxide)]',
+      iconName: 'lock' as const,
+    },
   };
   const input = config[status];
 
@@ -219,6 +229,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
 
   return (
     <main className="min-h-screen bg-[var(--canvas)] p-8 font-[var(--font-sans)]">
+      
       {/* ── Page Header ──────────────────────────────────────────────────── */}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
