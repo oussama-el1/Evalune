@@ -15,7 +15,6 @@ export class PasswordService implements OnModuleInit {
   private readonly logger = new Logger(PasswordService.name)
   private dummyHash = ''
 
-  /** A hash of a random password nobody knows, made once at startup, for verifyDummy. */
   async onModuleInit(): Promise<void> {
     this.dummyHash = await this.hash(randomBytes(32).toString('base64url'))
   }
@@ -28,21 +27,15 @@ export class PasswordService implements OnModuleInit {
     try {
       return await argon2.verify(hash, normalizePassword(password))
     } catch {
-      // A hash that isn't a valid argon2 string: nobody can sign in with it. Worth knowing about.
       this.logger.warn('A stored password hash could not be read.')
       return false
     }
   }
 
-  /**
-   * Login with an unknown email (or an OAuth-only account) still spends the time of a real check,
-   * so the response time doesn't tell an attacker whether the account exists.
-   */
   async verifyDummy(password: string): Promise<void> {
     await this.verify(this.dummyHash, password)
   }
 
-  /** True when the hash was made with older, weaker settings: rehash it after a successful login. */
   needsRehash(hash: string): boolean {
     return argon2.needsRehash(hash, HASH_OPTIONS)
   }

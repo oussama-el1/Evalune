@@ -1,6 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common'
 import type { Response } from 'express'
-import type { ErrorBody } from '../errors/app-error'
+import { AppError, type ErrorBody } from '../errors/app-error'
 
 /** Maps HTTP status codes to error codes. */
 const CODE_OVERRIDES: Partial<Record<number, string>> = {
@@ -26,6 +26,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>()
     const { status, body } = this.toErrorResponse(exception)
     if (status >= 500) this.logger.error(exception instanceof Error ? exception.stack : exception)
+    if (exception instanceof AppError && exception.headers) response.set(exception.headers)
     response.status(status).json(body)
   }
 

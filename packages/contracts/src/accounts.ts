@@ -1,5 +1,7 @@
 // Accounts and users (Member 1). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+import type { UserOrganization } from './organizations'
+
 export const PlatformRole = {
   admin: 'admin',
   teacher: 'teacher',
@@ -40,3 +42,15 @@ export const PasswordPolicy = {
   minLength: 15,
   maxLength: 128,
 } as const
+
+export interface LoginRequest {
+  email: string
+  password: string
+  rememberMe?: boolean
+}
+
+export interface AuthSession {
+  user: CurrentUser
+  organizations: UserOrganization[]
+  expiresAt: string
+}

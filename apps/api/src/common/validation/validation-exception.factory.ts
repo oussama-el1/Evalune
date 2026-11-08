@@ -22,6 +22,6 @@ export function validationExceptionFactory(errors: ValidationError[]): AppError 
     HttpStatus.UNPROCESSABLE_ENTITY,
     'VALIDATION_FAILED',
     'Some fields are invalid.',
-    toFieldErrors(errors),
+    { fieldErrors: toFieldErrors(errors) },
   )
 }
