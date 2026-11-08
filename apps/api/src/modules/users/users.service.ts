@@ -57,6 +57,19 @@ export class UsersService {
     await this.prisma.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } })
   }
 
+  async completeOnboarding(userId: string, choice: { role: 'teacher' | 'student'; name?: string }): Promise<CurrentUser> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: choice.role, onboardedAt: new Date(), ...(choice.name !== undefined && { name: choice.name }) },
+    })
+    if (count === 0) {
+      throw new AppError(HttpStatus.CONFLICT, 'ALREADY_ONBOARDED', 'You have already chosen your role.')
+    }
+    const user = await this.getCurrentUser(userId)
+    if (!user) throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'This account no longer exists.')
+    return user
+  }
+
   /** Signed-in user */
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
     const row = await this.prisma.user.findUnique({

@@ -5,6 +5,7 @@ import { AppError } from '../../common/errors/app-error'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import type { LoginDto } from './dto/login.dto'
+import type { OnboardingDto } from './dto/onboarding.dto'
 import { LoginThrottleService } from './login-throttle.service'
 import { PasswordService } from './password/password.service'
 import { SessionService } from './session/session.service'
@@ -58,6 +59,10 @@ export class AuthService {
 
     await this.sessions.start(req, candidate.id, { rememberMe: dto.rememberMe ?? false })
     return this.requireCurrentUser(candidate.id)
+  }
+
+  onboard(userId: string, dto: OnboardingDto): Promise<CurrentUser> {
+    return this.users.completeOnboarding(userId, { role: dto.role, name: dto.name })
   }
 
   async logout(req: Request, res: Response): Promise<void> {

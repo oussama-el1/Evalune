@@ -69,3 +69,8 @@ export interface ConfirmEmailRequest {
 export interface ResendVerificationRequest {
   email: string
 }
+
+export interface OnboardingRequest {
+  role: Exclude<PlatformRole, 'admin'>
+  name?: string
+}

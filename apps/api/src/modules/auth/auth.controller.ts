@@ -5,6 +5,7 @@ import { Public } from '../access-control/decorators/public.decorator'
 import { AuthService } from './auth.service'
 import { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
 import { LoginDto } from './dto/login.dto'
+import { OnboardingDto } from './dto/onboarding.dto'
 import { RegisterDto } from './dto/register.dto'
 import { RegistrationService } from './registration.service'
 import { CurrentUser as SignedIn } from './session/current-user.decorator'
@@ -55,6 +56,13 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     return this.auth.logout(req, res)
+  }
+
+  /** postAuthOnboarding: 200, 409 ALREADY_ONBOARDED, 422. */
+  @Post('onboarding')
+  @HttpCode(HttpStatus.OK)
+  onboarding(@SignedIn() user: SessionUser, @Body() dto: OnboardingDto): Promise<CurrentUser> {
+    return this.auth.onboard(user.userId, dto)
   }
 
   /** getAuthSession: the signed-in user, their organizations and when the session ends. */
