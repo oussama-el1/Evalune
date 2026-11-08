@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
+import type { ErrorCode } from '@evalune/contracts'
 
 export interface ErrorBody {
   code: string
@@ -14,7 +15,7 @@ export class AppError extends HttpException {
 
   constructor(
     status: HttpStatus,
-    code: string,
+    code: ErrorCode,
     message: string,
     extras: { fieldErrors?: Record<string, string[]>; headers?: Record<string, string> } = {},
   ) {
