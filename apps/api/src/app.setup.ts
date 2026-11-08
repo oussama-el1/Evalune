@@ -22,6 +22,7 @@ export function configureApp(app: NestExpressApplication): void {
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
+      stopAtFirstError: true,
       transform: true,
       exceptionFactory: validationExceptionFactory,
     }),

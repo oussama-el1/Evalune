@@ -6,9 +6,9 @@ export class LoginDto implements LoginRequest {
   @IsEmailField()
   email!: string
 
-  @IsString({ message: 'Enter your password.' })
+  @MaxLength(256, { message: 'Use 256 characters at most.' })
   @IsNotEmpty({ message: 'Enter your password.' })
-  @MaxLength(256)
+  @IsString({ message: 'Enter your password.' })
   password!: string
 
   @IsOptional()
