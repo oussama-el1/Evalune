@@ -13,7 +13,8 @@ export interface AdminUser {
   status: UserStatus | 'Active' | 'Suspended' | 'Pending verification'
   suspendedAt?: string | null
   suspendReason?: string | null
-  createdAt?: string
+  createdAt?: string,
+  activity ?: Array<Record<string, string>>
 }
 
 export interface AdminOrganization {
@@ -60,16 +61,117 @@ export interface UserFilterParams {
 // ─── Mutable Mock Store ───────────────────────────────────────────────────────
 
 export let usersStore: AdminUser[] = [
-  { id: 'u1', name: 'Dr. Amara Okafor', email: 'a.okafor@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Google', lastSeenAt: '2 min ago', status: 'Active' },
-  { id: 'u2', name: 'Jonas Lindqvist', email: 'j.lindqvist@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Email', lastSeenAt: '1 h ago', status: 'Active' },
-  { id: 'u3', name: 'Léa Moreau', email: 'lea.moreau@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '4 s ago', status: 'Active' },
-  { id: 'u4', name: 'Marta Ferreira', email: 'm.ferreira@lisbon-polytechnic.pt', role: 'Teacher', orgs: 'Lisbon Polytechnic, Northfield University', provider: 'Google', lastSeenAt: 'Yesterday', status: 'Active' },
+  {
+    id: 'u1',
+    name: 'Dr. Amara Okafor',
+    email: 'a.okafor@northfield.edu',
+    role: 'Teacher',
+    orgs: 'Northfield University',
+    provider: 'Google',
+    lastSeenAt: '2 min ago',
+    status: 'Active',
+    activity: [
+      { timestamp: '09:41', text: 'Published “Human Anatomy Practical I”' },
+      { timestamp: 'Yesterday', text: 'Invited 38 students to Cell Biology Midterm' },
+      { timestamp: '28 Sep', text: 'Added 12 questions to question bank' },
+      { timestamp: '22 Sep', text: 'Signed in with Google' },
+    ],
+  },
+  {
+    id: 'u2',
+    name: 'Jonas Lindqvist',
+    email: 'j.lindqvist@northfield.edu',
+    role: 'Teacher',
+    orgs: 'Northfield University',
+    provider: 'Email',
+    lastSeenAt: '1 h ago',
+    status: 'Active',
+    activity: [
+      { timestamp: '1 h ago', text: 'Signed in with Email' },
+      { timestamp: '3 days ago', text: 'Exported grade report for BIO 240' },
+      { timestamp: '18 Sep', text: 'Published results for Biochemistry Unit 2' },
+    ],
+  },
+  {
+    id: 'u3',
+    name: 'Léa Moreau',
+    email: 'lea.moreau@student.northfield.edu',
+    role: 'Student',
+    orgs: '—',
+    provider: '42',
+    lastSeenAt: '4 s ago',
+    status: 'Active',
+    activity: [
+      { timestamp: '4 s ago', text: 'Signed in with 42' },
+      { timestamp: '10 min ago', text: 'Submitted Organic Chemistry Lab Practical' },
+      { timestamp: 'Yesterday', text: 'Completed Secure Exam lobby check' },
+    ],
+  },
+  {
+    id: 'u4',
+    name: 'Marta Ferreira',
+    email: 'm.ferreira@lisbon-polytechnic.pt',
+    role: 'Teacher',
+    orgs: 'Lisbon Polytechnic, Northfield University',
+    provider: 'Google',
+    lastSeenAt: 'Yesterday',
+    status: 'Active',
+    activity: [
+      { timestamp: 'Yesterday', text: 'Signed in with Google' },
+      { timestamp: '22 Sep', text: 'Joined Northfield University as Member' },
+      { timestamp: '15 Sep', text: 'Created new exam draft' },
+    ],
+  },
   { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '12 s ago', status: 'Active' },
-  { id: 'u6', name: 'Priya Raman', email: 'priya.raman@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', lastSeenAt: 'Now', status: 'Active' },
-  { id: 'u7', name: 'Henrik Bauer', email: 'h.bauer@rheinschule.de', role: 'Teacher', orgs: 'Rheinschule Köln', provider: '42', lastSeenAt: '9 days ago', status: 'Suspended' },
+  {
+    id: 'u6',
+    name: 'Priya Raman',
+    email: 'priya.raman@evalune.com',
+    role: 'Admin',
+    orgs: '—',
+    provider: 'Email',
+    lastSeenAt: 'Now',
+    status: 'Active',
+    activity: [
+      { timestamp: 'Now', text: 'Logged in to Platform Administration' },
+      { timestamp: '10 min ago', text: 'Audited security events' },
+      { timestamp: 'Yesterday', text: 'Changed user role for Marta Ferreira' },
+    ],
+  },
+  {
+    id: 'u7',
+    name: 'Henrik Bauer',
+    email: 'h.bauer@rheinschule.de',
+    role: 'Teacher',
+    orgs: 'Rheinschule Köln',
+    provider: '42',
+    lastSeenAt: '9 days ago',
+    status: 'Suspended',
+    suspendReason: 'Repeated policy violations',
+    activity: [
+      { timestamp: '9 days ago', text: 'Account suspended by administrator (Repeated policy violations)' },
+      { timestamp: '10 days ago', text: 'Multiple suspicious login attempts flagged' },
+      { timestamp: '12 days ago', text: 'Signed in with 42' },
+    ],
+  },
   { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '48 s ago', status: 'Active' },
   { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', lastSeenAt: '3 days ago', status: 'Pending verification' },
-  { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '6 min ago', status: 'Active' },
+  {
+    id: 'u10',
+    name: 'Hana Sato',
+    email: 'hana.sato@student.northfield.edu',
+    role: 'Student',
+    orgs: '—',
+    provider: '42',
+    lastSeenAt: '6 min ago',
+    status: 'Active',
+    activity: [
+      { timestamp: '09:41', text: 'Signed in with 42' },
+      { timestamp: 'Yesterday', text: 'Submitted Genetics Quiz 3' },
+      { timestamp: '28 Sep', text: 'Joined exam from invitation link' },
+      { timestamp: '22 Sep', text: 'Completed lobby system check' },
+    ],
+  },
   { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', lastSeenAt: '5 h ago', status: 'Active' },
   { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '2 s ago', status: 'Active' },
   { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', lastSeenAt: '15 min ago', status: 'Active' },
@@ -87,7 +189,7 @@ export let usersStore: AdminUser[] = [
   { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '45 s ago', status: 'Pending verification' },
   { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', lastSeenAt: '20 min ago', status: 'Active' },
   { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', lastSeenAt: '1 day ago', status: 'Suspended' },
-  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '10 s ago', status: 'Active' }
+  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '10 s ago', status: 'Active' },
 ]
 
 let organizationsStore: AdminOrganization[] = [
@@ -163,7 +265,7 @@ export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminU
 
 /** PATCH /admin/users/:userId/role */
 export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser> {
-  
+
   const index = usersStore.findIndex((u) => u.id === userId)
   if (index === -1) throw new Error('User not found')
 
