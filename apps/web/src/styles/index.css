@@ -1,1 +1,17 @@
 @import "tailwindcss";
+@import "@evalune/ui/styles.css";
+
+/* Tailwind only generates the classes it finds in scanned files. It skips node_modules, where the
+   workspace package is linked, so point it at the shared components' source explicitly. */
+@source "../../../../packages/ui/src";
+
+/* Long-form text (legal pages, help). Tailwind's reset removes list bullets and margins;
+   this gives them back inside .legal-prose only. */
+@layer components {
+  .legal-prose p,
+  .legal-prose ul { margin-top: 12px; }
+  .legal-prose ul { list-style: disc; padding-left: 20px; }
+  .legal-prose li + li { margin-top: 6px; }
+  .legal-prose a { color: var(--evergreen); text-decoration: underline; text-underline-offset: 2px; }
+  .legal-prose strong { color: var(--graphite); font-weight: 600; }
+}
