@@ -2,10 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { AuthSession } from '@evalune/contracts'
 import { api, ApiError } from './api'
 
+export type SignedOutReason = 'never' | 'expired' | 'signed-out'
+
 /** What the app knows about the visitor. */
 export type SessionState =
   | { status: 'loading' }
-  | { status: 'signed-out'; expired: boolean }
+  | { status: 'signed-out'; reason: SignedOutReason }
   | { status: 'signed-in'; session: AuthSession }
   | { status: 'unavailable'; error: ApiError }
 
@@ -32,7 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
     }
-    setState({ status: 'signed-out', expired: false })
+    setState({ status: 'signed-out', reason: 'signed-out' })
   }, [])
 
   useEffect(() => {
@@ -55,7 +57,8 @@ async function loadSession(): Promise<SessionState> {
     return { status: 'signed-in', session: await api<AuthSession>('/auth/session') }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      return { status: 'signed-out', expired: error.code === 'SESSION_EXPIRED' }
+      const reason: SignedOutReason = error.code === 'SESSION_EXPIRED' ? 'expired' : error.code === 'SESSION_REVOKED' ? 'signed-out' : 'never'
+      return { status: 'signed-out', reason }
     }
     if (error instanceof ApiError) return { status: 'unavailable', error }
     throw error

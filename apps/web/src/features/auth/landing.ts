@@ -1,4 +1,5 @@
 import type { CurrentUser } from '@evalune/contracts'
+import type { SignedOutReason } from '@/lib/session'
 
 /** Each role's home page. Teacher and student: Member 2; admin: Member 4. */
 const ROLE_HOME: Record<CurrentUser['role'], string> = {
@@ -27,4 +28,15 @@ export function landingPath(user: CurrentUser, next?: string | null): string {
  */
 export function isSafeNext(next: string): boolean {
   return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+}
+
+/**
+ * Where a page that needs a session sends someone who has none. Every guard uses it, and Sign out
+ * navigates to the same place, so the page guard and the button never race to different pages.
+ * `from` (the page they wanted) comes back as `?next=` after signing in again.
+ */
+export function signedOutPath(reason: SignedOutReason, from: string): string {
+  if (reason === 'signed-out') return '/signed-out'
+  const next = `?next=${encodeURIComponent(from)}`
+  return reason === 'expired' ? `/session-expired${next}` : `/sign-in${next}`
 }

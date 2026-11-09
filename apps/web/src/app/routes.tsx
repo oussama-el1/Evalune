@@ -5,6 +5,7 @@ import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
 import { SignInPage } from '@/features/auth/SignInPage'
 import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
@@ -56,6 +57,8 @@ export const routes: RouteObject[] = [
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
+          { path: 'signed-out', element: <SignedOutPage /> },
+          { path: 'session-expired', element: <SessionExpiredPage /> },
           // PLACEHOLDERS until we create Dashboard
           { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
           { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },

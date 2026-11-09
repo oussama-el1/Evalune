@@ -2,6 +2,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import { Button } from '@evalune/ui'
 import { StatusPage } from '@/features/public/StatusPage'
 import { useSession } from '@/lib/session'
+import { signedOutPath } from './landing'
 
 /**
  * PLACEHOLDER, to be replaced by the real pages: /teacher, /teacher/onboarding and /student (Member 2), /admin
@@ -14,7 +15,10 @@ export function DashboardPlaceholder({ title, owner }: { title: string; owner: s
   const location = useLocation()
 
   if (state.status === 'loading') return null
-  if (state.status !== 'signed-in') return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname)}`} replace />
+  if (state.status !== 'signed-in') {
+    const reason = state.status === 'signed-out' ? state.reason : 'never'
+    return <Navigate to={signedOutPath(reason, location.pathname)} replace />
+  }
 
   const { user } = state.session
   return (
@@ -27,7 +31,7 @@ export function DashboardPlaceholder({ title, owner }: { title: string; owner: s
           variant="primary"
           onClick={async () => {
             await signOut()
-            navigate('/sign-in', { replace: true })
+            navigate('/signed-out', { replace: true })
           }}
         >
           Sign out

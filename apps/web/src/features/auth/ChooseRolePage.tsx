@@ -5,7 +5,7 @@ import { Button, cx, Field, Icon, Input, Notice, Spinner } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
-import { landingPath } from './landing'
+import { landingPath, signedOutPath } from './landing'
 
 type Role = 'teacher' | 'student'
 
@@ -25,7 +25,9 @@ export function ChooseRolePage() {
   const [leaving, setLeaving] = useState(false)
 
   if (state.status === 'loading') return <Spinner />
-  if (state.status !== 'signed-in') return <Navigate to="/sign-in?next=%2Fwelcome%2Frole" replace />
+  if (state.status !== 'signed-in') {
+    return <Navigate to={signedOutPath(state.status === 'signed-out' ? state.reason : 'never', '/welcome/role')} replace />
+  }
   const { user } = state.session
   if (user.onboarded && !leaving) return <Navigate to={landingPath(user, next)} replace />
   return <RoleForm user={user} next={next} onSaved={() => setLeaving(true)} />
