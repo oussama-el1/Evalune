@@ -4,11 +4,11 @@ import { StatusPage } from '@/features/public/StatusPage'
 import { useSession } from '@/lib/session'
 
 /**
- * PLACEHOLDER, to be replaced by the real dashboards: /teacher and /student (Member 2), /admin
+ * PLACEHOLDER, to be replaced by the real pages: /teacher, /teacher/onboarding and /student (Member 2), /admin
  * (Member 4). It exists so sign-in has somewhere to land and the redirects can be tried end to end.
  * Owners: point your route in app/routes.tsx at your page and delete this file when nobody uses it.
  */
-export function DashboardPlaceholder({ area, owner }: { area: string; owner: string }) {
+export function DashboardPlaceholder({ title, owner }: { title: string; owner: string }) {
   const { state, signOut } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
@@ -20,7 +20,7 @@ export function DashboardPlaceholder({ area, owner }: { area: string; owner: str
   return (
     <StatusPage
       icon="home"
-      title={`${area} dashboard`}
+      title={title}
       body={`Signed in as ${user.name} (${user.role}). This page is a placeholder until ${owner} builds the real one.`}
       actions={
         <Button

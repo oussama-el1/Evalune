@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { PublicLayout } from '@/components/PublicLayout'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
@@ -51,13 +52,15 @@ export const routes: RouteObject[] = [
               { path: 'sign-up', element: <SignUpPage /> },
               { path: 'forgot-password', element: <ForgotPasswordPage /> },
               { path: 'reset-password', element: <ResetPasswordPage /> },
+              { path: 'welcome/role', element: <ChooseRolePage /> },
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           // PLACEHOLDERS until we create Dashboard
-          { path: 'teacher', element: <DashboardPlaceholder area="Teacher" owner="Member 2" /> },
-          { path: 'student', element: <DashboardPlaceholder area="Student" owner="Member 2" /> },
-          { path: 'admin', element: <DashboardPlaceholder area="Admin" owner="Member 4" /> },
+          { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
+          { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
+          { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+          { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
