@@ -8,8 +8,8 @@ info:
 
 
     Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
-    the Auth routes for sign-up, email verification, sign-in, sign-out, session and onboarding (US-01,
-    US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
+    the Auth routes for sign-up, email verification, sign-in, sign-out, session, onboarding and password
+    reset (US-01, US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
     answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
@@ -247,18 +247,25 @@ paths:
       tags:
       - Auth
       operationId: postAuthPasswordForgot
-      summary: Send reset link without revealing account existence
-      description: 'Screens: AuthForgotPassword.'
+      summary: Send a password-reset link without revealing whether the account exists
+      description: 'Screens: AuthForgotPassword. Always answers 202. An account with a password gets a
+        reset link (1 hour, after `#token=`); an account that signs in with Google or 42 gets an email
+        saying it has no password; an unknown email gets nothing. Counts toward the 5 emails per address
+        per hour (decisions.md A22, A24).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '202':
+          description: Accepted. The email tells the user what happens next.
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /auth/password/reset:
@@ -266,18 +273,31 @@ paths:
       tags:
       - Auth
       operationId: postAuthPasswordReset
-      summary: Consume reset token and set new password
-      description: 'Screens: AuthResetPassword.'
+      summary: Use the reset link to set a new password
+      description: 'Screens: AuthResetPassword. The new password follows the policy (A12) and is checked
+        before the link is used. A reset signs out every session, clears the sign-in pause for that email,
+        marks the email verified and sends a "password changed" email. It does not sign in: the user signs
+        in with the new password (A24).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Password changed; every session was signed out.
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`TOKEN_INVALID`: the link is unknown, already used, expired or replaced by a newer one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /auth/oauth/{provider}/start:
@@ -4640,6 +4660,32 @@ components:
           type: string
           format: email
           maxLength: 254
+    ForgotPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      - password
+      properties:
+        token:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The value after `#token=` in the reset link.
+        password:
+          type: string
+          minLength: 15
+          maxLength: 128
+          description: Same policy as sign-up (A12).
     OnboardingRequest:
       type: object
       additionalProperties: false

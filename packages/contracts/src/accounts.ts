@@ -74,3 +74,14 @@ export interface OnboardingRequest {
   role: Exclude<PlatformRole, 'admin'>
   name?: string
 }
+
+/** `POST /auth/password/forgot` body. Always answered 202. */
+export interface ForgotPasswordRequest {
+  email: string
+}
+
+/** `POST /auth/password/reset` body: the token from the link's `#token=` part and the new password. */
+export interface ResetPasswordRequest {
+  token: string
+  password: string
+}

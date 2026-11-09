@@ -6,6 +6,8 @@ import { AuthService } from './auth.service'
 import { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
 import { LoginDto } from './dto/login.dto'
 import { OnboardingDto } from './dto/onboarding.dto'
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto'
+import { PasswordResetService } from './password-reset.service'
 import { RegisterDto } from './dto/register.dto'
 import { RegistrationService } from './registration.service'
 import { CurrentUser as SignedIn } from './session/current-user.decorator'
@@ -17,7 +19,24 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly registration: RegistrationService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
+
+  /** postAuthPasswordForgot: 202, 422 for invalid email */
+  @Public()
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.ACCEPTED)
+  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    return this.passwordReset.forgot(dto)
+  }
+
+  /** postAuthPasswordReset: 204 (every session signed out, sign in again), 409 TOKEN_INVALID, 422. */
+  @Public()
+  @Post('password/reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    return this.passwordReset.reset(dto)
+  }
 
   /** postAuthRegister: 202; 422 for invalid fields. */
   @Public()

@@ -1,5 +1,4 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import type { Request } from 'express'
 import type { CurrentUser } from '@evalune/contracts'
 import { AppError, type ErrorBody } from '../../common/errors/app-error'
@@ -7,6 +6,8 @@ import { MailService } from '../notifications/mail/mail.service'
 import { UsersService } from '../users/users.service'
 import type { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
 import type { RegisterDto } from './dto/register.dto'
+import { AppLinksService } from './app-links.service'
+import { runInBackground } from './background'
 import { EmailSendLimitService } from './email-send-limit.service'
 import { alreadyRegisteredEmail, verificationEmail } from './emails/auth-emails'
 import { PasswordService } from './password/password.service'
@@ -19,7 +20,6 @@ const invalidLink = () =>
 @Injectable()
 export class RegistrationService {
   private readonly logger = new Logger(RegistrationService.name)
-  private readonly appUrl: string
 
   constructor(
     private readonly users: UsersService,
@@ -28,18 +28,16 @@ export class RegistrationService {
     private readonly sessions: SessionService,
     private readonly mail: MailService,
     private readonly sendLimit: EmailSendLimitService,
-    config: ConfigService,
-  ) {
-    this.appUrl = config.getOrThrow<string>('APP_URL')
-  }
+    private readonly links: AppLinksService,
+  ) {}
 
   async register(dto: RegisterDto): Promise<void> {
     const passwordHash = await this.passwords.hash(dto.password)
-    this.inBackground('register', () => this.processRegistration(dto, passwordHash))
+    runInBackground(this.logger, 'register', () => this.processRegistration(dto, passwordHash))
   }
 
   async resend(dto: ResendVerificationDto): Promise<void> {
-    this.inBackground('resend', async () => {
+    runInBackground(this.logger, 'resend', async () => {
       const user = await this.users.findForLogin(dto.email)
       if (user && !user.emailVerified && !user.deleted) await this.sendVerification(user.id, dto.email)
     })
@@ -78,7 +76,7 @@ export class RegistrationService {
 
     if (existing.emailVerified) {
       if (await this.sendLimit.allow(dto.email)) {
-        await this.mail.send(alreadyRegisteredEmail(dto.email, this.url('/sign-in'), this.url('/forgot-password')))
+        await this.mail.send(alreadyRegisteredEmail(dto.email, this.links.url('/sign-in'), this.links.url('/forgot-password')))
       }
       return
     }
@@ -92,18 +90,7 @@ export class RegistrationService {
   private async sendVerification(userId: string, email: string): Promise<void> {
     if (!(await this.sendLimit.allow(email))) return
     const token = await this.tokens.issue(userId, 'email_verification')
-    await this.mail.send(verificationEmail(email, `${this.url('/verify-email')}#token=${token}`))
-  }
-
-  private url(path: string): string {
-    return new URL(path, this.appUrl).toString()
-  }
-
-  private inBackground(what: string, work: () => Promise<void>): void {
-    void work().catch((error: unknown) => {
-      const { code, message } = (error ?? {}) as { code?: string; message?: string }
-      this.logger.error(`Background ${what} failed: ${[code, message].filter(Boolean).join(' ') || 'unknown error'}`)
-    })
+    await this.mail.send(verificationEmail(email, this.links.withToken('/verify-email', token)))
   }
 }
 
