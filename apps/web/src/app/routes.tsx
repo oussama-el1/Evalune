@@ -4,6 +4,7 @@ import { AuthLayout } from '@/features/auth/AuthLayout'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { SignInPage } from '@/features/auth/SignInPage'
 import { SignUpPage } from '@/features/auth/SignUpPage'
+import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
 import { SystemStatusPage } from '@/features/public/SystemStatusPage'
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
               { path: 'sign-up', element: <SignUpPage /> },
             ],
           },
+          { path: 'verify-email', element: <VerifyEmailPage /> },
           // PLACEHOLDERS until we create Dashboard
           { path: 'teacher', element: <DashboardPlaceholder area="Teacher" owner="Member 2" /> },
           { path: 'student', element: <DashboardPlaceholder area="Student" owner="Member 2" /> },
