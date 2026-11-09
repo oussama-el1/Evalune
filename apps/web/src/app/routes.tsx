@@ -4,6 +4,7 @@ import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { RequireSession } from '@/features/auth/RequireSession'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
 import { SignInPage } from '@/features/auth/SignInPage'
@@ -53,17 +54,27 @@ export const routes: RouteObject[] = [
               { path: 'sign-up', element: <SignUpPage /> },
               { path: 'forgot-password', element: <ForgotPasswordPage /> },
               { path: 'reset-password', element: <ResetPasswordPage /> },
-              { path: 'welcome/role', element: <ChooseRolePage /> },
+              {
+                element: <RequireSession allowNotOnboarded />,
+                children: [
+                  { path: 'welcome/role', element: <ChooseRolePage /> }
+                ]
+              },
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
-          // PLACEHOLDERS until we create Dashboard
-          { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
-          { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
-          { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
-          { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
+          {
+            element: <RequireSession />,
+            children: [
+              // PLACEHOLDERS until we create Dashboard
+              { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
+              { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
+              { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+              { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
+            ],
+          },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

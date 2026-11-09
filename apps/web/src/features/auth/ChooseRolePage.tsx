@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import type { CurrentUser } from '@evalune/contracts'
-import { Button, cx, Field, Icon, Input, Notice, Spinner } from '@evalune/ui'
+import { Button, cx, Field, Icon, Input, Notice } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
-import { landingPath, signedOutPath } from './landing'
+import { landingPath } from './landing'
 
 type Role = 'teacher' | 'student'
 
@@ -24,10 +24,7 @@ export function ChooseRolePage() {
   const next = params.get('next')
   const [leaving, setLeaving] = useState(false)
 
-  if (state.status === 'loading') return <Spinner />
-  if (state.status !== 'signed-in') {
-    return <Navigate to={signedOutPath(state.status === 'signed-out' ? state.reason : 'never', '/welcome/role')} replace />
-  }
+  if (state.status !== 'signed-in') return null
   const { user } = state.session
   if (user.onboarded && !leaving) return <Navigate to={landingPath(user, next)} replace />
   return <RoleForm user={user} next={next} onSaved={() => setLeaving(true)} />

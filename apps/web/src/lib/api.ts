@@ -17,6 +17,16 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+const SESSION_ENDED_CODES: ApiErrorCode[] = ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'SESSION_REVOKED']
+let sessionEndedListener: ((code: ApiErrorCode) => void) | null = null
+
+export function onSessionEnded(listener: (code: ApiErrorCode) => void): () => void {
+  sessionEndedListener = listener
+  return () => {
+    if (sessionEndedListener === listener) sessionEndedListener = null
+  }
+}
+
 export async function api<T = void>(path: string, { method = 'GET', body }: { method?: Method; body?: unknown } = {}): Promise<T> {
   let response: Response
   try {
@@ -33,9 +43,13 @@ export async function api<T = void>(path: string, { method = 'GET', body }: { me
   const data = await readJson(response)
   if (!response.ok) {
     const error = (data ?? {}) as Partial<ApiErrorBody>
+    const code = error.code ?? 'INTERNAL_ERROR'
+    if (response.status === 401 && SESSION_ENDED_CODES.includes(code) && path !== '/auth/session' && path !== '/auth/logout') {
+      sessionEndedListener?.(code)
+    }
     throw new ApiError(
       response.status,
-      error.code ?? 'INTERNAL_ERROR',
+      code,
       error.message ?? 'Something went wrong on our side. Try again in a moment.',
       error.fieldErrors,
       Number(response.headers.get('Retry-After')) || undefined,

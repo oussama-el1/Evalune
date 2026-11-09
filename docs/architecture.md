@@ -389,6 +389,12 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   (`403 ORIGIN_NOT_ALLOWED`), which is our CSRF protection (B3). `APP_URL` must be the exact address
   users open.
 - In `apps/api`, import from `@evalune/contracts` with `import type` only (B6).
+- **Web app:** `useSession()` (`apps/web/src/lib/session.tsx`) gives every page the signed-in user, or
+  why nobody is signed in. Put a page that needs a signed-in user with a chosen role under the
+  `RequireSession` layout route in `apps/web/src/app/routes.tsx`: visitors go to sign-in, an expired
+  session to "Your session expired", a user without a role to the role step, each coming back to the
+  page afterwards. Call the API with `api()` (`apps/web/src/lib/api.ts`): a 401 from any call ends the
+  session in the app, and the guard redirects. Role checks per page belong to the role guards (Member 4).
 - OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.

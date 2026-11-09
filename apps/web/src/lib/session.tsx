@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AuthSession } from '@evalune/contracts'
-import { api, ApiError } from './api'
+import { api, ApiError, onSessionEnded, type ApiErrorCode } from './api'
 
 export type SignedOutReason = 'never' | 'expired' | 'signed-out'
 
@@ -41,6 +41,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
+  // A session can also end while a page is open (idle 8 h, revoked): any API call's 401 says so.
+  useEffect(() => onSessionEnded((code) => setState({ status: 'signed-out', reason: reasonFor(code) })), [])
+
   const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
@@ -57,10 +60,15 @@ async function loadSession(): Promise<SessionState> {
     return { status: 'signed-in', session: await api<AuthSession>('/auth/session') }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      const reason: SignedOutReason = error.code === 'SESSION_EXPIRED' ? 'expired' : error.code === 'SESSION_REVOKED' ? 'signed-out' : 'never'
-      return { status: 'signed-out', reason }
+      return { status: 'signed-out', reason: reasonFor(error.code) }
     }
     if (error instanceof ApiError) return { status: 'unavailable', error }
     throw error
   }
+}
+
+function reasonFor(code: ApiErrorCode): SignedOutReason {
+  if (code === 'SESSION_EXPIRED') return 'expired'
+  if (code === 'SESSION_REVOKED') return 'signed-out'
+  return 'never'
 }
