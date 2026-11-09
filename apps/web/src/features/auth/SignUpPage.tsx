@@ -1,24 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
-import { PasswordPolicy } from '@evalune/contracts'
-import { Button, Checkbox, cx, Field, Icon, Input, Notice, PasswordInput } from '@evalune/ui'
+import { Button, Checkbox, Field, Icon, Input, Notice, PasswordInput } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
 import { landingPath } from './landing'
 import { OAuthButtons, OrDivider } from './OAuthButtons'
+import { isTooCommon, PASSWORD_LENGTH_MESSAGE, PasswordChecklist, passwordLengthOk } from './PasswordChecklist'
 
 type FieldName = 'name' | 'email' | 'password' | 'acceptTerms'
 type FieldErrors = Partial<Record<FieldName, string[]>>
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/
 const RESEND_COOLDOWN_SECONDS = 60
-
-const passwordLength = (password: string) => [...password.normalize('NFKC')].length
-const lengthOk = (password: string) => {
-  const length = passwordLength(password)
-  return length >= PasswordPolicy.minLength && length <= PasswordPolicy.maxLength
-}
 
 export function SignUpPage() {
   const { state } = useSession()
@@ -47,7 +41,7 @@ export function SignUpPage() {
     if (!name.trim()) found.name = ['Enter your full name.']
     else if (name.trim().length > 100) found.name = ['Use 100 characters at most.']
     if (!EMAIL_PATTERN.test(email.trim())) found.email = ['Enter a valid email address.']
-    if (!lengthOk(password)) found.password = [`Use between ${PasswordPolicy.minLength} and ${PasswordPolicy.maxLength} characters.`]
+    if (!passwordLengthOk(password)) found.password = [PASSWORD_LENGTH_MESSAGE]
     if (!acceptTerms) found.acceptTerms = ['Accept the Terms of Service to continue.']
     setErrors(found)
     if (Object.keys(found).length > 0) {
@@ -74,8 +68,7 @@ export function SignUpPage() {
     }
   }
 
-  const tooCommon = errors.password?.some((message) => message.includes('too common')) ?? false
-
+  
   return (
     <>
       <title>Create your account · Evalune</title>
@@ -101,12 +94,7 @@ export function SignUpPage() {
         </Field>
         <Field label="Password" error={errors.password}>
           <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <ul className="mt-1 grid gap-1">
-            <Rule status={lengthOk(password) ? 'met' : 'unmet'}>
-              {PasswordPolicy.minLength} to {PasswordPolicy.maxLength} characters
-            </Rule>
-            <Rule status={tooCommon ? 'failed' : 'unknown'}>Not a commonly used password</Rule>
-          </ul>
+          <PasswordChecklist password={password} tooCommon={isTooCommon(errors.password)} />
         </Field>
         <Checkbox
           checked={acceptTerms}
@@ -128,26 +116,6 @@ export function SignUpPage() {
         <Link to="/sign-in" className="font-medium text-ever hover:underline">Sign in</Link>
       </p>
     </>
-  )
-}
-
-type RuleStatus = 'met' | 'unmet' | 'failed' | 'unknown'
-
-const RULE_LOOK: Record<RuleStatus, { color: string; icon: 'check' | 'x' | 'info'; spoken: string }> = {
-  met: { color: 'text-leaf', icon: 'check', spoken: 'met' },
-  unmet: { color: 'text-muted', icon: 'x', spoken: 'not met yet' },
-  failed: { color: 'text-oxide', icon: 'x', spoken: 'not met' },
-  unknown: { color: 'text-muted', icon: 'info', spoken: 'checked when you submit' },
-}
-
-function Rule({ status, children }: { status: RuleStatus; children: ReactNode }) {
-  const look = RULE_LOOK[status]
-  return (
-    <li className={cx('flex items-center gap-1.5 text-meta', look.color)}>
-      <Icon name={look.icon} size={13} />
-      {children}
-      <span className="sr-only">, {look.spoken}</span>
-    </li>
   )
 }
 
