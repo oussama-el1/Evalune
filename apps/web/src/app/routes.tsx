@@ -1,5 +1,8 @@
 import type { RouteObject } from 'react-router'
 import { PublicLayout } from '@/components/PublicLayout'
+import { AuthLayout } from '@/features/auth/AuthLayout'
+import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
+import { SignInPage } from '@/features/auth/SignInPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
 import { SystemStatusPage } from '@/features/public/SystemStatusPage'
@@ -37,8 +40,16 @@ export const routes: RouteObject[] = [
           { path: '404', element: <NotFoundPage /> },
           { path: '500', element: <ServerErrorPage /> },
           { path: 'maintenance', element: <MaintenancePage /> },
-          // Matches any URL no other route matched. Keep it last in the list for readability;
-          // the router ranks `*` lowest anyway.
+          {
+            element: <AuthLayout />,
+            children: [
+              { path: 'sign-in', element: <SignInPage /> },
+            ],
+          },
+          // PLACEHOLDERS until we create Dashboard
+          { path: 'teacher', element: <DashboardPlaceholder area="Teacher" owner="Member 2" /> },
+          { path: 'student', element: <DashboardPlaceholder area="Student" owner="Member 2" /> },
+          { path: 'admin', element: <DashboardPlaceholder area="Admin" owner="Member 4" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

@@ -1,0 +1,38 @@
+import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Button } from '@evalune/ui'
+import { StatusPage } from '@/features/public/StatusPage'
+import { useSession } from '@/lib/session'
+
+/**
+ * PLACEHOLDER, to be replaced by the real dashboards: /teacher and /student (Member 2), /admin
+ * (Member 4). It exists so sign-in has somewhere to land and the redirects can be tried end to end.
+ * Owners: point your route in app/routes.tsx at your page and delete this file when nobody uses it.
+ */
+export function DashboardPlaceholder({ area, owner }: { area: string; owner: string }) {
+  const { state, signOut } = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  if (state.status === 'loading') return null
+  if (state.status !== 'signed-in') return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname)}`} replace />
+
+  const { user } = state.session
+  return (
+    <StatusPage
+      icon="home"
+      title={`${area} dashboard`}
+      body={`Signed in as ${user.name} (${user.role}). This page is a placeholder until ${owner} builds the real one.`}
+      actions={
+        <Button
+          variant="primary"
+          onClick={async () => {
+            await signOut()
+            navigate('/sign-in', { replace: true })
+          }}
+        >
+          Sign out
+        </Button>
+      }
+    />
+  )
+}

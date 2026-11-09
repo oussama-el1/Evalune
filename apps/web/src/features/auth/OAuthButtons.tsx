@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 export function OAuthButtons({ verb = 'Continue' }: { verb?: 'Continue' | 'Sign up' }) {
   const noteId = useId()
@@ -17,6 +17,16 @@ export function OAuthButtons({ verb = 'Continue' }: { verb?: 'Continue' | 'Sign 
       <p id={noteId} className="text-center text-meta text-muted">
         Google and 42 sign-in are coming soon. Use your email for now.
       </p>
+    </div>
+  )
+}
+
+export function OrDivider({ children = 'or with email' }: { children?: ReactNode }) {
+  return (
+    <div className="my-6 flex items-center gap-3 text-meta text-muted">
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+      {children}
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
     </div>
   )
 }
