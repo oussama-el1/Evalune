@@ -3,6 +3,7 @@ import { PublicLayout } from '@/components/PublicLayout'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { SignInPage } from '@/features/auth/SignInPage'
+import { SignUpPage } from '@/features/auth/SignUpPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
 import { SystemStatusPage } from '@/features/public/SystemStatusPage'
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
             element: <AuthLayout />,
             children: [
               { path: 'sign-in', element: <SignInPage /> },
+              { path: 'sign-up', element: <SignUpPage /> },
             ],
           },
           // PLACEHOLDERS until we create Dashboard
