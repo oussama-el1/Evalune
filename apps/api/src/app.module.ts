@@ -19,11 +19,12 @@ import { IntegrityModule } from './modules/integrity/integrity.module'
 import { LocationModule } from './modules/location/location.module'
 import { AuthGuard } from './common/guards/auth.guard'
 import { APP_GUARD } from '@nestjs/core';
+import { AuditModule } from './modules/access-control/audit.module'
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    PrismaModule,
+    PrismaModule, AuditModule ,
     // Member 1
     AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2

@@ -90,6 +90,7 @@ export const routes: RouteObject[] = [
   {
     path: 'admin',
     element: <AdminLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         index: true,

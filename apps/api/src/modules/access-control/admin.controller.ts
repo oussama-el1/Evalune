@@ -38,32 +38,32 @@ export class AdminController
     }
 
     @Patch('users/:userId')
-    async PatchUserById(@Param('userId') userID : string)
+    async patchUserById(@Param('userId') userID : string)
     {
 
     }
 
 
     @Delete('users/:userId')
-    async DeleteById(@Param('userId') userID : string)
+    async deleteById(@Param('userId') userID : string)
     {
 
     }
 
 
     @Patch('users/:userId/role')
-    async PatchUserRoleById(@Param('userId') userID : string)
+    async patchUserRoleById(@Param('userId') userID : string)
     {
 
     }
 
     @Post('users/:userId/suspend')
-    async PostUserSuspend(@Param('userId') userID : string)
+    async postUserSuspend(@Param('userId') userID : string)
     {
 
     }
     @Post('users/:userId/restore')
-    async  PostUserRestore(@Param('userId') userID : string)
+    async  postUserRestore(@Param('userId') userID : string)
     {
 
     }

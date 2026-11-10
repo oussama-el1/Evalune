@@ -5,11 +5,14 @@ import { OrganizationRolesGuard } from '../../common/guards/organization-roles.g
 import { WsRolesGuard } from '../../common/guards/ws-roles.guard';
 import { WsOrganizationRolesGuard } from '../../common/guards/ws-organization-roles.guard';
 import { WsAuthGuard } from '../../common/guards/ws-auth.guard';
-import { AdminController } from './Admin-Controller';
+import { AdminController } from './admin.controller';
+import { ConfigModule } from '@nestjs/config';
+import { AuditModule } from './audit.module';
 
 @Module({
-  controllers: [],
-  providers: [AdminController,  RolesGuard , OrganizationRolesGuard , WsRolesGuard , WsOrganizationRolesGuard , WsAuthGuard],
+  imports : [AuditModule],
+  controllers: [AdminController],
+  providers: [RolesGuard , OrganizationRolesGuard , WsRolesGuard , WsOrganizationRolesGuard , WsAuthGuard],
   exports: [RolesGuard , OrganizationRolesGuard , WsOrganizationRolesGuard , WsRolesGuard , WsAuthGuard],
 })
 export class AccessControlModule {}
