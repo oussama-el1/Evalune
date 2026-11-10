@@ -5,10 +5,11 @@ import { OrganizationRolesGuard } from '../../common/guards/organization-roles.g
 import { WsRolesGuard } from '../../common/guards/ws-roles.guard';
 import { WsOrganizationRolesGuard } from '../../common/guards/ws-organization-roles.guard';
 import { WsAuthGuard } from '../../common/guards/ws-auth.guard';
+import { AdminController } from './Admin-Controller';
 
 @Module({
   controllers: [],
-  providers: [RolesGuard , OrganizationRolesGuard , WsRolesGuard , WsOrganizationRolesGuard , WsAuthGuard],
+  providers: [AdminController,  RolesGuard , OrganizationRolesGuard , WsRolesGuard , WsOrganizationRolesGuard , WsAuthGuard],
   exports: [RolesGuard , OrganizationRolesGuard , WsOrganizationRolesGuard , WsRolesGuard , WsAuthGuard],
 })
 export class AccessControlModule {}

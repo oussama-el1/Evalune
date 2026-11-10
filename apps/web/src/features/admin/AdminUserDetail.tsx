@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router';
 import { Avatar } from '@/components/Avatar';
 
@@ -10,9 +10,23 @@ import {
   updateUserRole,
   type AdminUser,
 } from './api'
-import { L } from 'node_modules/vitest/dist/chunks/plugin.d.LRFSN46m';
+import { StatusChip } from './AdminUsersList'
 import { NotFoundPage } from '../public/SystemPages';
 import { Icon } from '@/foundations';
+
+function formatSuspensionDate(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(parsed) + ' UTC'
+}
 
 
 export function AdminUserDetail()
@@ -23,108 +37,222 @@ export function AdminUserDetail()
     const [user, setUser] = useState<AdminUser | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const [pendingRole , setPendingRole] = useState<string>('')
     const [isModalOpen , setModalOpen] = useState<boolean>(false);
     const [isSuspendModalOpen , setSuspendModal] = useState<boolean>(false);
-    const [suspendComment , setSuspendComment] = useState<string | undefined >(undefined);
+    const [suspendComment , setSuspendComment] = useState<string>('');
     const [suspendBtnstate , setsuspendBtn] = useState<boolean>(true);
     const [isDeleteModalOpen , setDeleteModal] = useState<boolean>(false);
-    const [deleteConfirmInput , setDeleteConfirmInput] = useState<string | undefined>(undefined)
+    const [deleteConfirmInput , setDeleteConfirmInput] = useState<string>('')
     const [isActionModelopen , setActionModal] = useState<boolean>(false);
+    const actionsMenuRef = useRef<HTMLDivElement>(null);
 
     async function handleConfirmRole(action : "accept" | 'cancel')
     {
-      if (action === 'accept')
-        {
-          if (!userId)
-            return ;
-          const user_patch = await updateUserRole(userId, pendingRole as AdminUser['role']);
-          if (!user_patch)
-            {
-              setError("Something wrong !")
-              return;
-            }
-          setModalOpen(false);
-          setUser(user_patch);
-        }
-        else
-        {
-          if (user)
-            setPendingRole(user.role)
-          setModalOpen(false);
-        }
+      if (action !== 'accept')
+      {
+        if (user)
+          setPendingRole(user.role);
+        setActionError(null);
+        setModalOpen(false);
+        return;
+      }
 
+      if (!userId)
+      {
+        setActionError('Missing user ID.');
+        setModalOpen(false);
+        return;
+      }
+
+      try
+      {
+        setActionError(null);
+        const user_patch = await updateUserRole(userId, pendingRole as AdminUser['role']);
+        setUser(user_patch);
+        setPendingRole(user_patch.role);
+        setModalOpen(false);
+      }
+      catch (err)
+      {
+        if (user)
+          setPendingRole(user.role);
+        setModalOpen(false);
+        setActionError(err instanceof Error ? err.message : 'Unable to update user role.');
+        return;
+      }
     }
 
     async function handleConfirmSuspend()
     {
       if (!user || !userId)
-          return;
-      let target;
-      if (user.status.toLowerCase() !== 'suspended')
       {
-          target = await suspendUser(userId! , suspendComment!);
-          setSuspendComment(undefined);
-          setsuspendBtn(true);
-      }
-      else
-      {
-          target = await restoreUser(userId!);
-      }
-      if (!target)
-      {
-        setError('Something went wrong during user suspension !');
+        setActionError('User details are unavailable.');
+        setSuspendModal(false);
         return;
       }
-      setUser(target);
-      setSuspendModal(false);
+
+      try
+      {
+        setActionError(null);
+        const isSuspended = user.status.toLowerCase() === 'suspended';
+        const target = isSuspended
+          ? await restoreUser(userId)
+          : await suspendUser(userId, suspendComment.trim());
+
+        setUser(target);
+        setSuspendComment('');
+        setsuspendBtn(true);
+        setSuspendModal(false);
+      }
+      catch (err)
+      {
+        setSuspendModal(false);
+        setActionError(err instanceof Error ? err.message : 'Something went wrong during account update.');
+        return;
+      }
     }
+
     async function handleConfirmDelete() {
-      if (!userId || !user )
-         {
-            setError("Something went wrong !")
-            return;
-         }
-         if (!deleteConfirmInput || deleteConfirmInput !== user.email)
-            {
-              setDeleteConfirmInput(undefined);
-              setError("Please confirm the delete process !");
-              return;
-            }
-          await deleteUser(userId);
-          setUser(user);
-          setDeleteModal(false);
-          setDeleteConfirmInput(undefined);
-          navigate('/admin/users');
+      if (!userId || !user)
+      {
+        setActionError('Something went wrong!');
+        setDeleteModal(false);
+        return;
+      }
+      if (!deleteConfirmInput || deleteConfirmInput !== user.email)
+      {
+        setDeleteConfirmInput('');
+        setActionError('Please type the exact user email to confirm deletion.');
+        return;
+      }
+
+      try
+      {
+        setActionError(null);
+        await deleteUser(userId);
+        setDeleteModal(false);
+        setDeleteConfirmInput('');
+        navigate('/admin/users');
+      }
+      catch (err)
+      {
+        setDeleteModal(false);
+        setDeleteConfirmInput('');
+        setActionError(err instanceof Error ? err.message : 'Unable to delete user.');
+        return;
+      }
     }
+
+    useEffect(() => {
+      if (!isActionModelopen) return;
+
+      function handleClickOutside(e: MouseEvent) {
+        if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+          setActionModal(false);
+        }
+      }
+
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }, [isActionModelopen]);
+
+    useEffect(() => {
+      if (!isActionModelopen && !isModalOpen && !isSuspendModalOpen && !isDeleteModalOpen) {
+        return;
+      }
+
+      function handleKeyDown(e: KeyboardEvent) {
+        if (e.key !== 'Escape') return;
+        if (isActionModelopen) {
+          setActionModal(false);
+        }
+        if (isModalOpen) {
+          if (user) setPendingRole(user.role);
+          setActionError(null);
+          setModalOpen(false);
+        }
+        if (isSuspendModalOpen) {
+          setSuspendModal(false);
+          setSuspendComment('');
+          setsuspendBtn(true);
+        }
+        if (isDeleteModalOpen) {
+          setDeleteModal(false);
+          setDeleteConfirmInput('');
+        }
+      }
+
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }, [isActionModelopen, isModalOpen, isSuspendModalOpen, isDeleteModalOpen, user]);
+
     useEffect(() =>
     {
-      const fetchuser  = async () =>
+      let cancelled = false;
+
+      const fetchuser = async () =>
       {
-        if (!userId) return
-        const data = await getAdminUser(userId);
-        if (!data)
+        if (!userId)
         {
-          setError("User not found");
+          setError('User not found');
+          setIsLoading(false);
+          return;
         }
-        if (data)
+
+        try
         {
+          setIsLoading(true);
+          setError(null);
+          const data = await getAdminUser(userId);
+          if (cancelled) return;
+          if (!data)
+          {
+            setError('User not found');
+            return;
+          }
           setUser(data);
           setPendingRole(data.role);
         }
-        setIsLoading(false);
-        return data;
-      }
+        catch (err)
+        {
+          if (!cancelled)
+          {
+            setError(err instanceof Error ? err.message : 'Unable to load user details.');
+          }
+        }
+        finally
+        {
+          if (!cancelled)
+          {
+            setIsLoading(false);
+          }
+        }
+      };
+
       fetchuser();
 
+      return () => {
+        cancelled = true;
+      };
     }, [userId])
 
-
     if (isLoading)
-      return <div>Loading user details...</div>
+    {
+      return (
+        <div className="min-h-screen bg-[var(--canvas)] p-8 text-[14px] text-[var(--muted)]">
+          Loading user details...
+        </div>
+      );
+    }
 
-  if (error || !user)
-    return <div>User not found!</div>
+    if (error || !user)
+      return <NotFoundPage />;
 
 
   return (
@@ -146,11 +274,14 @@ export function AdminUserDetail()
             </h1>
             <p className="mt-1 text-[14px] text-[var(--muted)]">{user.email}</p>
           </div>
-          <div className="relative inline-flex">
+          <div ref={actionsMenuRef} className="relative inline-flex">
   {/* The Trigger Button */}
   <button
+    type="button"
+    aria-haspopup="menu"
+    aria-expanded={isActionModelopen}
     onClick={() => setActionModal((prev) => !prev)}
-    className="flex h-10 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-white px-3.5 text-[14px] font-medium text-[var(--graphite)] shadow-sm hover:bg-[var(--surface-sunken)]"
+    className="flex h-10 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-white px-3.5 text-[14px] font-medium text-[var(--graphite)] shadow-sm hover:bg-[var(--surface-2)]"
   >
     Actions
     <Icon name="chevronD" size={14} className="text-[var(--muted)]" />
@@ -200,6 +331,26 @@ export function AdminUserDetail()
           </p>
         </div>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-[var(--oxide)]/30 bg-[var(--oxide-100)]/60 px-4 py-3 text-[14px] text-[var(--graphite)]"
+        >
+          <span className="flex items-center gap-2.5">
+            <Icon name="alert" className="text-[var(--oxide)]" size={16} />
+            <span>{actionError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="rounded p-1 text-[var(--muted)] hover:text-[var(--graphite)]"
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      )}
       {/* 4. Two-Column Grid */}
 
     <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
@@ -212,13 +363,13 @@ export function AdminUserDetail()
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Memberships</h2>
           </div>
           {/* Panel Body */}
-      {user.orgs === '—' ? (
-        /* For Students: informative note */
+      {(user.memberships ? user.memberships.length === 0 : user.orgs === '—') ? (
         <div className="p-5 text-[14px] text-[var(--muted)]">
-          Students are not organization members. They join exams by invitation.
+          {user.role === 'Student'
+            ? 'Students are not organization members. They join exams by invitation.'
+            : 'No organization memberships.'}
         </div>
       ) : (
-        /* For Teachers: table of universities/orgs */
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[14px]">
             <thead>
@@ -230,18 +381,36 @@ export function AdminUserDetail()
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
-              {user.orgs.split(', ').map((org, i) => (
-                <tr key={org} className="hover:bg-[var(--surface-2)]">
-                  <td className="px-5 py-3 font-medium text-[var(--graphite)]">
-                    <Link to="/admin/organizations" className="hover:text-[var(--evergreen)] hover:underline">
-                      {org}
-                    </Link>
-                  </td>
-                  <td className="px-5 py-3 text-[var(--muted)]">{i === 0 ? 'Owner' : 'Member'}</td>
-                  <td className="px-5 py-3 font-mono text-[var(--graphite)]">{i === 0 ? 8 : 3}</td> {/* =====> dont forget to modify these static values according to the api.*/ }
-                  <td className="px-5 py-3 text-[var(--muted)]">Jan 2026</td>
-                </tr>
-              ))}
+              {user.memberships && user.memberships.length > 0
+                ? user.memberships.map((membership) => (
+                    <tr key={membership.organizationId} className="hover:bg-[var(--surface-2)]">
+                      <td className="px-5 py-3 font-medium text-[var(--graphite)]">
+                        <Link
+                          to={`/admin/organizations/${membership.organizationId}`}
+                          className="hover:text-[var(--evergreen)] hover:underline"
+                        >
+                          {membership.organizationName}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3 text-[var(--muted)]">{membership.role}</td>
+                      <td className="px-5 py-3 font-mono text-[var(--graphite)]">
+                        {membership.examsCount}
+                      </td>
+                      <td className="px-5 py-3 text-[var(--muted)]">{membership.since}</td>
+                    </tr>
+                  ))
+                : user.orgs.split(', ').map((org) => (
+                    <tr key={org} className="hover:bg-[var(--surface-2)]">
+                      <td className="px-5 py-3 font-medium text-[var(--graphite)]">
+                        <Link to="/admin/organizations" className="hover:text-[var(--evergreen)] hover:underline">
+                          {org}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3 text-[var(--muted)]">—</td>
+                      <td className="px-5 py-3 font-mono text-[var(--graphite)]">—</td>
+                      <td className="px-5 py-3 text-[var(--muted)]">—</td>
+                    </tr>
+                  ))}
             </tbody>
           </table>
         </div>
@@ -254,20 +423,20 @@ export function AdminUserDetail()
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Recent activity</h2>
           </div>
           {/* Activity Events List */}
-          <ul className="divide-y divide-[var(--line)] text-[14px]">
-            {(user.activity && user.activity.length > 0
-              ? user.activity
-              : [
-                  { timestamp: user.lastSeenAt, text: `Signed in with ${user.provider}` },
-                  { timestamp: 'Recently', text: 'Active on platform' },
-                ]
-            ).map((item, idx) => (
-              <li key={idx} className="flex items-center gap-6 px-5 py-3.5 hover:bg-[var(--surface-2)]">
-                <span className="w-24 font-mono text-[12px] text-[var(--muted)]">{item.timestamp}</span>
-                <span className="text-[var(--graphite)]">{item.text}</span>
-              </li>
-            ))}
-          </ul>
+          {user.activity && user.activity.length > 0 ? (
+            <ul className="divide-y divide-[var(--line)] text-[14px]">
+              {user.activity.map((item, idx) => (
+                <li key={idx} className="flex items-center gap-6 px-5 py-3.5 hover:bg-[var(--surface-2)]">
+                  <span className="w-24 font-mono text-[12px] text-[var(--muted)]">{item.timestamp}</span>
+                  <span className="text-[var(--graphite)]">{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-5 text-[14px] text-[var(--muted)]">
+              No recent activity recorded.
+            </p>
+          )}
         </div>
         </div>
              {/* RIGHT COLUMN: Holds the Account Card */}
@@ -296,7 +465,7 @@ export function AdminUserDetail()
                     value={pendingRole}
                     onChange={(e) => {
                       setPendingRole(e.target.value)
-                      if (e.target.value !== pendingRole) setModalOpen(true)
+                      if (e.target.value !== user.role) setModalOpen(true)
                     }}
                     className="appearance-none h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-2.5 pr-8 text-[14px] font-medium text-[var(--graphite)] outline-none focus:border-[var(--evergreen)]"
                   >
@@ -312,23 +481,31 @@ export function AdminUserDetail()
               {/* Status Badge Row */}
               <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
                 <span className="text-[var(--muted)]">Status</span>
-                <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${
-                    user.status === 'Active'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-rose-50 text-rose-700'
-                  }`}
-                >
-                  {user.status}
-                </span>
+                <StatusChip status={user.status} />
               </div>
+              {user.status.toLowerCase() === 'suspended' && user.suspendReason && (
+                <div className="flex items-start justify-between gap-4 border-t border-[var(--line)] pt-3">
+                  <span className="shrink-0 text-[var(--muted)]">Reason</span>
+                  <span className="text-right text-[13px] font-medium text-[var(--oxide)]">
+                    {user.suspendReason}
+                  </span>
+                </div>
+              )}
+              {user.status.toLowerCase() === 'suspended' && user.suspendedAt && (
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--line)] pt-3">
+                  <span className="shrink-0 text-[var(--muted)]">Suspended</span>
+                  <span className="text-right font-mono text-[12px] text-[var(--muted)] tnum">
+                    {formatSuspensionDate(user.suspendedAt)}
+                  </span>
+                </div>
+              )}
               {/* User ID Row */}
               <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
                 <span className="text-[var(--muted)]">User ID</span>
                 <span className="font-mono text-[12px] text-[var(--muted)]">{user.id}</span>
               </div>
             </div>
-            {/* Suspend / Reactivate Action Button */}
+            {/* Suspend / Reactivate Action Button & View audit Button  */}
             <div className="mt-6 border-t border-[var(--line)] pt-4 space-y-2">
                 <button
                   onClick={() => setSuspendModal(true)}
@@ -337,7 +514,7 @@ export function AdminUserDetail()
                   {user.status === 'Suspended' ? 'Reactivate account' : 'Suspend account'}
                 </button>
                 <button
-                  onClick={() => navigate('/admin/audit')}
+                  onClick={() => navigate(`/admin/audit?q=${encodeURIComponent(user.name)}`)}
                   className="w-full rounded-lg py-2 text-[14px] font-medium text-[var(--evergreen)] hover:text-[var(--evergreen)] hover:bg-[var(--leaf-200)] transition-colors"
                 >
                   View audit entries
@@ -348,8 +525,14 @@ export function AdminUserDetail()
       </div>
       {/* 5. Role Confirmation Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => handleConfirmRole('cancel')}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
               Change role to {pendingRole}?
             </h3>
@@ -377,8 +560,18 @@ export function AdminUserDetail()
       )}
       {/* 6. Suspend / Reactivate Confirmation Modal */}
       {isSuspendModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => {
+            setSuspendModal(false)
+            setSuspendComment('')
+            setsuspendBtn(true)
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3
               className={`text-[18px] font-semibold ${
                 user.status === 'Suspended' ? 'text-[var(--leaf)]' : 'text-[var(--oxide)]'
@@ -402,7 +595,7 @@ export function AdminUserDetail()
                   value={suspendComment}
                   onChange={({ target }) => {
                     setSuspendComment(target.value)
-                    target.value.length > 3 ? setsuspendBtn(false) : setsuspendBtn(true)
+                    target.value.trim().length > 3 ? setsuspendBtn(false) : setsuspendBtn(true)
                   }}
                   className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-[14px] outline-none focus:border-[var(--evergreen)]"
                 />
@@ -410,7 +603,11 @@ export function AdminUserDetail()
             )}
             <div className="mt-6 flex justify-end gap-3">
               <button
-                onClick={() => setSuspendModal(false)}
+                onClick={() => {
+                  setSuspendModal(false)
+                  setSuspendComment('')
+                  setsuspendBtn(true)
+                }}
                 className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)]"
               >
                 Cancel
@@ -431,8 +628,17 @@ export function AdminUserDetail()
         </div>
       )}
       {isDeleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => {
+            setDeleteModal(false)
+            setDeleteConfirmInput('')
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
 
             {/* Danger Title */}
             <h3 className="text-[18px] font-semibold text-[var(--oxide)]">
@@ -457,7 +663,7 @@ export function AdminUserDetail()
             {/* Action Buttons */}
             <div className="mt-6 flex justify-end gap-3">
               <button
-                onClick={() => {setDeleteModal(false); setDeleteConfirmInput(undefined)}}
+                onClick={() => {setDeleteModal(false); setDeleteConfirmInput('')}}
                 className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)]"
               >
                 Cancel
@@ -472,8 +678,7 @@ export function AdminUserDetail()
             </div>
           </div>
         </div>
-      )
-      }
+      )}
     </div>
   )
 }

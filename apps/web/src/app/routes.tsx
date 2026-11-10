@@ -11,9 +11,45 @@ import {
   ServerErrorPage,
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
-import { AdminUsersList } from '../features/admin/AdminUsersList'
+import { AdminLayout } from '@/components/AdminLayout'
+import { AdminDashboard } from '../features/admin/AdminDashboard'
+import { AdminUsersList, AdminUsersListEmpty, AdminUsersListLoading } from '../features/admin/AdminUsersList'
 import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
+import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
+
+/** Temporary placeholder inside AdminLayout for upcoming nav sections */
+function AdminSectionPlaceholder({
+  section,
+  title,
+  description,
+}: {
+  section: string
+  title: string
+  description: string
+}) {
+  return (
+    <main className="min-h-screen bg-[var(--canvas)] p-8">
+      <header className="mb-6">
+        <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+          {section}
+        </p>
+        <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
+          {title}
+        </h1>
+        <p className="mt-1.5 text-[15px] text-[var(--muted)]">{description}</p>
+      </header>
+      <div className="rounded-xl border border-[var(--line-strong)] bg-white p-8 text-center shadow-sm">
+        <p className="text-[15px] font-semibold text-[var(--graphite)]">
+          {title} screen not built yet
+        </p>
+        <p className="mt-1 text-[14px] text-[var(--muted)]">
+          Temporary route kept inside the Admin shell until this section is implemented.
+        </p>
+      </div>
+    </main>
+  )
+}
 
 
 
@@ -52,15 +88,76 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    path : 'admin/users' ,
-    element : <AdminUsersList />
+    path: 'admin',
+    element: <AdminLayout />,
+    children: [
+      {
+        index: true,
+        element: <AdminDashboard />
+      },
+      {
+        path: 'statistics',
+        element: (
+          <AdminSectionPlaceholder
+            section="Overview"
+            title="Statistics"
+            description="Platform-wide analytics and completion trends."
+          />
+        ),
+      },
+      { path: 'users', element: <AdminUsersList /> },
+      { path: 'users/state/loading', element: <AdminUsersListLoading /> },
+      { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
+      { path: 'users/:userId', element: <AdminUserDetail /> },
+      { path: 'organizations', element: <AdminOrganizationsList /> },
+      { path: 'organizations/:orgId', element: (
+          <AdminSectionPlaceholder
+            section="oragnizations Id"
+            title="oragnizations Id"
+            description="By oragnizations Id"
+          />
+        ), }, // not found for now
+      {
+        path: 'exams',
+        element: (
+          <AdminSectionPlaceholder
+            section="Operations"
+            title="Exams"
+            description="All platform exams across organizations."
+          />
+        ),
+      },
+      {
+        path: 'sessions',
+        element: (
+          <AdminSectionPlaceholder
+            section="Operations"
+            title="Active sessions"
+            description="Currently running exam attempts across the platform."
+          />
+        ),
+      },
+      {
+        path: 'integrity',
+        element: (
+          <AdminSectionPlaceholder
+            section="Operations"
+            title="Integrity"
+            description="Escalated integrity alerts awaiting review."
+          />
+        ),
+      },
+      { path: 'audit', element: <AdminAuditActivity /> },
+      {
+        path: 'settings',
+        element: (
+          <AdminSectionPlaceholder
+            section="Governance"
+            title="Settings"
+            description="Platform governance and security defaults."
+          />
+        ),
+      },
+    ],
   },
-  {
-    path : "admin/users/:userId" ,
-    element : <AdminUserDetail />
-  },
-  {
-    path : "admin/audit" ,
-    element : <AdminAuditActivity />
-  }
 ]

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Chip } from '@evalune/ui'
 import { EmptyArt, Icon } from '../../foundations'
 import {
   deleteUser,
@@ -6,23 +7,12 @@ import {
   restoreUser,
   suspendUser,
   updateUserRole,
-  usersStore as users ,
+  getAdminUsers,
   type AdminUser as User,
 } from './api'
 import { useNavigate } from 'react-router'
 import { Avatar } from '@/components/Avatar'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-// interface User {
-//   id: string
-//   name: string
-//   email: string
-//   role: 'Admin' | 'Teacher' | 'Student'
-//   orgs: string
-//   provider: 'Email' | 'Google' | '42'
-//   last: string
-//   status: 'Active' | 'Suspended' | 'Pending verification'
-// }
 
 interface ToastMessage {
   id: number
@@ -30,82 +20,24 @@ interface ToastMessage {
   title: string
   body?: string
 }
-
-// ─── Mock data (matches openapi.yaml schema & sample.ts) ─────────────────────
-// const users: User[] = [
-  // { id: 'u1', name: 'Dr. Amara Okafor', email: 'a.okafor@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Google', last: '2 min ago', status: 'Active' },
-  // { id: 'u2', name: 'Jonas Lindqvist', email: 'j.lindqvist@northfield.edu', role: 'Teacher', orgs: 'Northfield University', provider: 'Email', last: '1 h ago', status: 'Active' },
-  // { id: 'u3', name: 'Léa Moreau', email: 'lea.moreau@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '4 s ago', status: 'Active' },
-  // { id: 'u4', name: 'Marta Ferreira', email: 'm.ferreira@lisbon-polytechnic.pt', role: 'Teacher', orgs: 'Lisbon Polytechnic, Northfield University', provider: 'Google', last: 'Yesterday', status: 'Active' },
-  // { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '12 s ago', status: 'Active' },
-  // { id: 'u6', name: 'Priya Raman', email: 'priya.raman@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: 'Now', status: 'Active' },
-  // { id: 'u7', name: 'Henrik Bauer', email: 'h.bauer@rheinschule.de', role: 'Teacher', orgs: 'Rheinschule Köln', provider: '42', last: '9 days ago', status: 'Suspended' },
-  // { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '48 s ago', status: 'Active' },
-  // { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', last: '3 days ago', status: 'Pending verification' },
-  // { id: 'u10', name: 'Hana Sato', email: 'hana.sato@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '6 min ago', status: 'Active' },
-  // { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', last: '5 h ago', status: 'Active' },
-  // { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '2 s ago', status: 'Active' },
-  // { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', last: '15 min ago', status: 'Active' },
-  // { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '30 s ago', status: 'Active' },
-  // { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', last: '2 days ago', status: 'Active' },
-  // { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '8 min ago', status: 'Active' },
-  // { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', last: '12 days ago', status: 'Suspended' },
-  // { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '1 min ago', status: 'Active' },
-  // { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', last: 'Now', status: 'Active' },
-  // { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', last: 'Yesterday', status: 'Pending verification' },
-  // { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '5 s ago', status: 'Active' },
-  // { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', last: '4 h ago', status: 'Active' },
-  // { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', last: '3 min ago', status: 'Suspended' },
-  // { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', last: '6 days ago', status: 'Active' },
-  // { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', last: '45 s ago', status: 'Pending verification' },
-  // { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', last: '20 min ago', status: 'Active' },
-  // { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', last: '1 day ago', status: 'Suspended' },
-  // { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', last: '10 s ago', status: 'Active' },
-// ]
-
 const PER_PAGE = 8
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
 
+// StatusChip: Follows core design guideline: "Status = icon + text + colour, never colour alone"
 
-/**
- * StatusChip: Follows core design guideline: "Status = icon + text + colour, never colour alone"
- */
 export function StatusChip({ status }: { status: User['status'] }) {
-  const config  = {
-    Active: {
-      bg: 'bg-[var(--leaf-100)]',
-      text: 'text-[var(--leaf)]',
-      iconName: 'check' as const,
-    },
-    Suspended : {
-      bg: 'bg-[var(--oxide-100)]',
-      text: 'text-[var(--oxide)]',
-      iconName: 'lock' as const,
-    },
-    'Pending verification': {
-      bg: 'bg-[var(--signal-100)]',
-      text: 'text-[var(--signal-ink)]',
-      iconName: 'clock' as const,
-    },
-    active: {
-      bg: 'bg-[var(--leaf-100)]',
-      text: 'text-[var(--leaf)]',
-      iconName: 'check' as const,
-    },
-    suspended : {
-      bg: 'bg-[var(--oxide-100)]',
-      text: 'text-[var(--oxide)]',
-      iconName: 'lock' as const,
-    },
-  };
-  const input = config[status];
+  const normalized = status.toLowerCase()
+  const config =
+    normalized === 'active'
+      ? { tone: 'success' as const, iconName: 'check' as const }
+      : normalized === 'suspended'
+        ? { tone: 'error' as const, iconName: 'lock' as const }
+        : { tone: 'warning' as const, iconName: 'clock' as const }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${input.bg} ${input.text}`}>
-      <Icon name={input.iconName} size={12} />
+    <Chip tone={config.tone} icon={config.iconName}>
       {status}
-    </span>
+    </Chip>
   )
 }
 
@@ -118,27 +50,43 @@ function IndeterminateCheckbox({
   checked: boolean
   indeterminate?: boolean
   onChange: (checked: boolean) => void
-})
-{
-  const ref = useRef<HTMLInputElement>(null)
-
-  // useEffect(() => { // run after the render has been commited
-  //   if (ref.current) {
-  //     ref.current.indeterminate = !!indeterminate
-  //   }
-  // }, [indeterminate])
-
+}) {
   return (
-    <input
-      ref={(content) => { // React run  the ref after commiting
-        if (content)
-            content.indeterminate = !!indeterminate; // send the flag to the browser
-      }}
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => onChange(e.target.checked)}
-      className="h-4 w-4 rounded border-[var(--line-strong)] text-[var(--evergreen)] accent-[var(--evergreen)] focus:ring-[var(--ring)]"
-    />
+    <label className="inline-flex items-center gap-2.5 text-[14px] cursor-pointer select-none">
+      <span className="relative inline-flex">
+        <input
+          ref={(content) => {
+            // React runs the ref after committing
+            if (content) content.indeterminate = !!indeterminate
+          }}
+          type="checkbox"
+          checked={checked}
+          aria-label="Select"
+          onChange={(e) => onChange(e.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          className={`h-[18px] w-[18px] rounded-[4px] border transition-colors duration-150 flex items-center justify-center peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--evergreen)] peer-focus-visible:ring-offset-2 ${
+            checked || indeterminate
+              ? 'bg-[var(--evergreen)] border-[var(--evergreen)] text-white'
+              : 'border-[var(--line-strong)] bg-[var(--surface)]'
+          }`}
+        >
+          {checked && (
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path
+                d="M2.5 6.2L5 8.5l4.5-5"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                fill="none"
+                strokeLinecap="square"
+              />
+            </svg>
+          )}
+          {!checked && indeterminate && <span className="h-0.5 w-2 bg-white" />}
+        </span>
+      </span>
+    </label>
   )
 }
 
@@ -149,6 +97,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   const [roleFilter, setRoleFilter] = useState('All roles')
   const [statusFilter, setStatusFilter] = useState('All statuses')
   const [providerFilter, setProviderFilter] = useState('All providers')
+  const [users , setUsers] = useState<User[] | []>([])
 
   // Table states
   const [sort, setSort] = useState<{ key: 'name' | 'lastSeenAt'; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
@@ -158,8 +107,51 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   // Drawer & feedback states
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   const navigate = useNavigate();
+
+  useEffect(() =>
+  {
+      let cancelled = false;
+
+      async function getUsers()
+      {
+        try
+        {
+          setIsLoading(true);
+          setError(null);
+          const data = await getAdminUsers();
+          if (cancelled) return;
+          if (!data)
+          {
+              return;
+          }
+          setUsers(data);
+        }
+        catch (err)
+        {
+          if (!cancelled)
+          {
+            setError(err instanceof Error ? err.message : 'Unable to load users.');
+          }
+        }
+        finally
+        {
+          if (!cancelled)
+          {
+            setIsLoading(false);
+          }
+        }
+      }
+      getUsers();
+
+      return () => {
+        cancelled = true;
+      };
+  },  [])
+
 
 
   // Derived filtered rows
@@ -177,7 +169,8 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         const diff = a[sort.key].localeCompare(b[sort.key])
         return sort.dir === 'asc' ? diff : -diff
       })
-  }, [query, roleFilter, statusFilter, providerFilter, sort, state])
+  }, [users, query, roleFilter, statusFilter, providerFilter, sort, state])
+
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
   const rows = state === 'empty' ? [] : filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE)
@@ -214,6 +207,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   }
 
   function toggleAll() {
+    if (state === 'loading' || isLoading) return
     setSelected((prev) =>
       prev.length === rows.length ? [] : rows.map((r) => r.id),
     )
@@ -227,20 +221,25 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
     setPage(1)
   }
 
+  const showLoading = state === 'loading' || (state !== 'empty' && isLoading)
+  const totalUsersCount = state === 'empty' ? 0 : users.length
+
   return (
-    <main className="min-h-screen bg-[var(--canvas)] p-8 font-[var(--font-sans)]">
-      
+    <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+
       {/* ── Page Header ──────────────────────────────────────────────────── */}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+        <div className="min-w-0">
+          <p className="mb-1 text-[13px] leading-[18px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
             Directory
           </p>
           <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
             Users
           </h1>
-          <p className="mt-1.5 text-[14px] text-[var(--muted)]">
-            18,204 accounts across all organizations.
+          <p className="mt-1.5 max-w-2xl text-[15px] leading-[23px] text-[var(--muted)]">
+            {showLoading && totalUsersCount === 0
+              ? 'Loading accounts across all organizations...'
+              : `${totalUsersCount.toLocaleString()} ${totalUsersCount === 1 ? 'account' : 'accounts'} across all organizations.`}
           </p>
         </div>
 
@@ -259,87 +258,106 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         </button>
       </header>
 
+      {error && (
+        <div
+          role="alert"
+          className="mb-6 flex items-center gap-3 rounded-lg border border-[var(--oxide)]/30 bg-[var(--oxide-100)]/60 px-4 py-3 text-[14px] text-[var(--graphite)]"
+        >
+          <Icon name="alert" className="text-[var(--oxide)]" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {/* ── Users Panel ──────────────────────────────────────────────────── */}
-      <section className="overflow-hidden rounded-[var(--radius)] border border-[var(--line)] bg-[var(--surface)] shadow-sm">
+      <section className="overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--surface)]">
         {/* ── Toolbar ──────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] p-3">
           {/* Search box with Icon */}
-          <div className="relative">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[var(--muted)]">
-              <Icon name="search" size={15} />
-            </span>
+          <span className="relative inline-flex w-full sm:w-72">
+            <Icon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+            />
             <input
-              type="text"
+              type="search"
+              aria-label="Search name or email"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
                 setPage(1)
               }}
               placeholder="Search name or email"
-              className="h-10 w-72 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-9 pr-3 text-[14px] outline-none placeholder:text-[var(--muted)] focus:border-[var(--evergreen)] focus:ring-1 focus:ring-[var(--evergreen)]"
+              className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-9 pr-3 text-[14px] text-[var(--graphite)] transition-colors duration-150 placeholder:text-[var(--muted)]/80 focus:outline-none focus:border-[var(--evergreen)] focus:ring-2 focus:ring-[var(--evergreen)]/15"
             />
-          </div>
+          </span>
 
           {/* Filter Dropdowns */}
-          <div className='relative inline-flex'>
-          <select
-            aria-label="Role"
-            value={roleFilter}
-            onChange={(e) => {
-              setRoleFilter(e.target.value)
-              setPage(1)
-            }}
-            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
-          >
-            <option>All roles</option>
-            <option>Admin</option>
-            <option>Teacher</option>
-            <option>Student</option>
-          </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
-          <Icon name="chevronD" size={14} />
+          <span className="relative inline-flex">
+            <select
+              aria-label="Role"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value)
+                setPage(1)
+              }}
+              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-9 text-[14px] text-[var(--graphite)] transition-colors duration-150 focus:outline-none focus:border-[var(--evergreen)] focus:ring-2 focus:ring-[var(--evergreen)]/15"
+            >
+              <option>All roles</option>
+              <option>Admin</option>
+              <option>Teacher</option>
+              <option>Student</option>
+            </select>
+            <Icon
+              name="chevronD"
+              size={16}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+            />
           </span>
-          </div>
 
-          <div className='relative inline-flex'>
-          <select
-            aria-label="Status"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value)
-              setPage(1)
-            }}
-            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
-          >
-            <option>All statuses</option>
-            <option>Active</option>
-            <option>Suspended</option>
-            <option>Pending verification</option>
-          </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
-          <Icon name="chevronD" size={14} />
+          <span className="relative inline-flex">
+            <select
+              aria-label="Status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                setPage(1)
+              }}
+              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-9 text-[14px] text-[var(--graphite)] transition-colors duration-150 focus:outline-none focus:border-[var(--evergreen)] focus:ring-2 focus:ring-[var(--evergreen)]/15"
+            >
+              <option>All statuses</option>
+              <option>Active</option>
+              <option>Suspended</option>
+              <option>Pending verification</option>
+            </select>
+            <Icon
+              name="chevronD"
+              size={16}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+            />
           </span>
-          </div>
 
-          <div className='relative inline-flex'>
-          <select
-            aria-label="Provider"
-            value={providerFilter}
-            onChange={(e) => {
-              setProviderFilter(e.target.value)
-              setPage(1)
-            }}
-            className="appearance-none h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-8 text-[14px] outline-none focus:border-[var(--evergreen)]"
-          >
-            <option>All providers</option>
-            <option>Email</option>
-            <option>Google</option>
-            <option>42</option>
-          </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
-          <Icon name="chevronD" size={14} />
+          <span className="relative inline-flex">
+            <select
+              aria-label="Provider"
+              value={providerFilter}
+              onChange={(e) => {
+                setProviderFilter(e.target.value)
+                setPage(1)
+              }}
+              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-9 text-[14px] text-[var(--graphite)] transition-colors duration-150 focus:outline-none focus:border-[var(--evergreen)] focus:ring-2 focus:ring-[var(--evergreen)]/15"
+            >
+              <option>All providers</option>
+              <option>Email</option>
+              <option>Google</option>
+              <option>42</option>
+            </select>
+            <Icon
+              name="chevronD"
+              size={16}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+            />
           </span>
-          </div>
 
 
 
@@ -383,21 +401,25 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         </div>
 
         {/* ── Data Table ───────────────────────────────────────────────── */}
-        <div className="max-h-[560px] overflow-auto">
-          <table className="w-full text-left text-[14px]">
-            <thead className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--surface-2)] text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">
+        <div className="max-h-[560px] overflow-auto scroll-quiet">
+          <table className="w-full border-collapse text-left">
+            <thead>
               <tr>
                 {/* Checkbox All column with Indeterminate dash */}
-                <th className="w-10 px-4 py-3">
+                <th scope="col" className="sticky top-0 z-10 h-10 w-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">
                   <IndeterminateCheckbox
-                    checked={rows.length > 0 && selected.length === rows.length}
-                    indeterminate={selected.length > 0 && selected.length < rows.length}
+                    checked={!showLoading && rows.length > 0 && selected.length === rows.length}
+                    indeterminate={!showLoading && selected.length > 0 && selected.length < rows.length}
                     onChange={toggleAll}
                   />
                 </th>
 
                 {/* User Column (Sortable) */}
-                <th className="px-4 py-3">
+                <th
+                  scope="col"
+                  aria-sort={sort.key === 'name' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap"
+                >
                   <button
                     onClick={() => toggleSort('name')}
                     className="inline-flex items-center gap-1 hover:text-[var(--graphite)]"
@@ -410,17 +432,21 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                         className="text-[var(--graphite)]"
                       />
                     ) : (
-                      <Icon name="chevronD" size={12} className="opacity-30" />
+                      <Icon name="chevronD" size={12} className="opacity-40" />
                     )}
                   </button>
                 </th>
 
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Organizations</th>
-                <th className="px-4 py-3">Provider</th>
+                <th scope="col" className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">Role</th>
+                <th scope="col" className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">Organizations</th>
+                <th scope="col" className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">Provider</th>
 
                 {/* Last Active Column (Sortable) */}
-                <th className="px-4 py-3">
+                <th
+                  scope="col"
+                  aria-sort={sort.key === 'lastSeenAt' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap"
+                >
                   <button
                     onClick={() => toggleSort('lastSeenAt')}
                     className="inline-flex items-center gap-1 hover:text-[var(--graphite)]"
@@ -433,24 +459,27 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                         className="text-[var(--graphite)]"
                       />
                     ) : (
-                      <Icon name="chevronD" size={12} className="opacity-30" />
+                      <Icon name="chevronD" size={12} className="opacity-40" />
                     )}
                   </button>
                 </th>
 
-                <th className="px-4 py-3">Status</th>
-                <th className="w-10 px-4 py-3" />
+                <th scope="col" className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap">Status</th>
+                <th scope="col" className="sticky top-0 z-10 h-10 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] whitespace-nowrap" />
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-[var(--line)]">
+            <tbody>
               {/* ── State 1: Skeleton Loading ─────────────────────────── */}
-              {state === 'loading' ? (
+              {showLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
                     {Array.from({ length: 8 }).map((_, j) => (
-                      <td key={j} className="px-4 py-3.5">
-                        <div className="skeleton h-3.5 w-full max-w-28" />
+                      <td
+                        key={j}
+                        className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap"
+                      >
+                        <div className="skeleton h-3.5 w-full max-w-32" />
                       </td>
                     ))}
                   </tr>
@@ -458,11 +487,11 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               ) : rows.length === 0 ? (
                 /* ── State 2: Empty State with Vector Art ─────────────── */
                 <tr>
-                  <td colSpan={8} className="px-6 py-16 text-center">
+                  <td colSpan={8} className="px-6 py-14 text-center">
                     <div className="mx-auto flex w-fit justify-center">
                       <EmptyArt variant="search" />
                     </div>
-                    <p className="mt-4 text-[17px] font-semibold text-[var(--graphite)]">
+                    <p className="mt-4 text-[17px] leading-[25px] font-semibold text-[var(--graphite)]">
                       No users match these filters
                     </p>
                     <p className="mt-1 text-[14px] text-[var(--muted)]">
@@ -470,7 +499,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     </p>
                     <button
                       onClick={clearFilters}
-                      className="mt-5 rounded-[var(--radius)] bg-[var(--graphite)] px-4 py-2 text-[14px] font-medium text-white transition-opacity hover:opacity-90"
+                      className="mt-5 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] transition-colors hover:bg-[var(--surface-2)]"
                     >
                       Clear filters
                     </button>
@@ -487,7 +516,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     }`}
                   >
                     {/* Row Checkbox */}
-                    <td className="px-4 py-3">
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                       <span onClick={(e) => e.stopPropagation()}>
                         <IndeterminateCheckbox
                           checked={selected.includes(r.id)}
@@ -497,32 +526,32 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     </td>
 
                     {/* User Identity */}
-                    <td className="px-4 py-3">
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                       <span className="flex items-center gap-3">
                         <Avatar name={r.name} size={28} />
-                        <span>
-                          <span className="block font-medium text-[var(--graphite)]">
+                        <span className="leading-tight">
+                          <span className="block font-medium text-[var(--graphite)] leading-[20px]">
                             {r.name}
                           </span>
-                          <span className="block text-[13px] text-[var(--muted)]">
+                          <span className="block text-[13px] leading-[18px] text-[var(--muted)]">
                             {r.email}
                           </span>
                         </span>
                       </span>
                     </td>
 
-                    <td className="px-4 py-3">{r.role}</td>
-                    <td className="max-w-48 truncate px-4 py-3">{r.orgs}</td>
-                    <td className="px-4 py-3">{r.provider}</td>
-                    <td className="px-4 py-3 text-[var(--muted)]">{r.lastSeenAt}</td>
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">{r.role}</td>
+                    <td className="h-12 max-w-48 truncate border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">{r.orgs}</td>
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">{r.provider}</td>
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">{r.lastSeenAt}</td>
 
                     {/* Status Badge */}
-                    <td className="px-4 py-3">
+                    <td className="h-12 border-b border-[var(--line)] px-4 whitespace-nowrap">
                       <StatusChip status={r.status} />
                     </td>
 
                     {/* Row Chevron */}
-                    <td className="px-4 py-3 text-[var(--muted)]">
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[var(--muted)] whitespace-nowrap">
                       <Icon name="chevronR" size={16} />
                     </td>
                   </tr>
@@ -538,9 +567,11 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
           className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
         >
           <span className="tnum">
-            {filtered.length === 0
-              ? '0 users'
-              : `Page ${page} of ${totalPages} · ${filtered.length} users`}
+            {showLoading && filtered.length === 0
+              ? 'Loading users...'
+              : filtered.length === 0
+                ? '0 users'
+                : `Page ${page} of ${totalPages} · ${filtered.length} users`}
           </span>
 
           <div className="flex items-center gap-1">

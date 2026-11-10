@@ -2,12 +2,21 @@ import { PlatformRole, UserStatus } from '@evalune/contracts'
 
 // ─── Domain Types (aligned with openapi.yaml & contracts) ─────────────────────
 
+export interface AdminUserMembership {
+  organizationId: string
+  organizationName: string
+  role: 'Owner' | 'Member'
+  examsCount: number
+  since: string
+}
+
 export interface AdminUser {
   id: string
   name: string
   email: string
   role: PlatformRole | 'Admin' | 'Teacher' | 'Student'
   orgs: string
+  memberships?: AdminUserMembership[]
   provider: 'Email' | 'Google' | '42'
   lastSeenAt: string
   status: UserStatus | 'Active' | 'Suspended' | 'Pending verification'
@@ -36,17 +45,42 @@ export interface AdminAuditEvent {
   detail: string
 }
 
+export type DashboardTimeRange = '7 days' | '30 days' | '6 months'
+
+export interface DashboardGrowthData {
+  subtitle: string
+  labels: string[]
+  students: number[]
+  teachers: number[]
+}
+
+export interface DashboardAlertPoint {
+  k: string
+  v: number
+  tone?: string
+}
+
 export interface AdminDashboardStats {
   totalUsers: string
+  totalUsersDelta: string
   activeUsers: string
+  activeUsersDelta: string
   teachersCount: string
   studentsCount: string
   organizationsCount: string
+  organizationsDelta: string
   openExamsCount: string
   attemptsToday: string
+  attemptsLiveLabel: string
   alertsToday: string
+  alertsEscalatedLabel: string
   completionRate: string
+  autosaveLatency: string
   suspendedAccounts: string
+  suspendedDelta: string
+  uptimePct: string
+  growth: DashboardGrowthData
+  alertsByType: DashboardAlertPoint[]
 }
 
 export interface UserFilterParams {
@@ -67,6 +101,15 @@ export let usersStore: AdminUser[] = [
     email: 'a.okafor@northfield.edu',
     role: 'Teacher',
     orgs: 'Northfield University',
+    memberships: [
+      {
+        organizationId: 'northfield',
+        organizationName: 'Northfield University',
+        role: 'Owner',
+        examsCount: 14,
+        since: 'Feb 2025',
+      },
+    ],
     provider: 'Google',
     lastSeenAt: '2 min ago',
     status: 'Active',
@@ -83,6 +126,15 @@ export let usersStore: AdminUser[] = [
     email: 'j.lindqvist@northfield.edu',
     role: 'Teacher',
     orgs: 'Northfield University',
+    memberships: [
+      {
+        organizationId: 'northfield',
+        organizationName: 'Northfield University',
+        role: 'Member',
+        examsCount: 6,
+        since: 'Apr 2025',
+      },
+    ],
     provider: 'Email',
     lastSeenAt: '1 h ago',
     status: 'Active',
@@ -98,6 +150,7 @@ export let usersStore: AdminUser[] = [
     email: 'lea.moreau@student.northfield.edu',
     role: 'Student',
     orgs: '—',
+    memberships: [],
     provider: '42',
     lastSeenAt: '4 s ago',
     status: 'Active',
@@ -113,6 +166,22 @@ export let usersStore: AdminUser[] = [
     email: 'm.ferreira@lisbon-polytechnic.pt',
     role: 'Teacher',
     orgs: 'Lisbon Polytechnic, Northfield University',
+    memberships: [
+      {
+        organizationId: 'lisbon',
+        organizationName: 'Lisbon Polytechnic',
+        role: 'Owner',
+        examsCount: 8,
+        since: 'Sep 2025',
+      },
+      {
+        organizationId: 'northfield',
+        organizationName: 'Northfield University',
+        role: 'Member',
+        examsCount: 3,
+        since: 'Jan 2026',
+      },
+    ],
     provider: 'Google',
     lastSeenAt: 'Yesterday',
     status: 'Active',
@@ -122,13 +191,14 @@ export let usersStore: AdminUser[] = [
       { timestamp: '15 Sep', text: 'Created new exam draft' },
     ],
   },
-  { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '12 s ago', status: 'Active' },
+  { id: 'u5', name: 'Tomás Rivera', email: 't.rivera@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Email', lastSeenAt: '12 s ago', status: 'Active', activity: [{ timestamp: '12 s ago', text: 'Signed in with Email' }] },
   {
     id: 'u6',
     name: 'Priya Raman',
     email: 'priya.raman@evalune.com',
     role: 'Admin',
     orgs: '—',
+    memberships: [],
     provider: 'Email',
     lastSeenAt: 'Now',
     status: 'Active',
@@ -144,9 +214,19 @@ export let usersStore: AdminUser[] = [
     email: 'h.bauer@rheinschule.de',
     role: 'Teacher',
     orgs: 'Rheinschule Köln',
+    memberships: [
+      {
+        organizationId: 'rhein',
+        organizationName: 'Rheinschule Köln',
+        role: 'Owner',
+        examsCount: 4,
+        since: 'Jan 2026',
+      },
+    ],
     provider: '42',
     lastSeenAt: '9 days ago',
     status: 'Suspended',
+    suspendedAt: '2026-09-22T09:10:00.000Z',
     suspendReason: 'Repeated policy violations',
     activity: [
       { timestamp: '9 days ago', text: 'Account suspended by administrator (Repeated policy violations)' },
@@ -154,14 +234,15 @@ export let usersStore: AdminUser[] = [
       { timestamp: '12 days ago', text: 'Signed in with 42' },
     ],
   },
-  { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '48 s ago', status: 'Active' },
-  { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', provider: 'Email', lastSeenAt: '3 days ago', status: 'Pending verification' },
+  { id: 'u8', name: 'Kwame Mensah', email: 'k.mensah@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Google', lastSeenAt: '48 s ago', status: 'Active', activity: [{ timestamp: '48 s ago', text: 'Signed in with Google' }] },
+  { id: 'u9', name: 'Aiko Tanaka', email: 'aiko.t@kyoto-ia.jp', role: 'Teacher', orgs: 'Kyoto Institute of Arts', memberships: [{ organizationId: 'kyoto', organizationName: 'Kyoto Institute of Arts', role: 'Owner', examsCount: 0, since: 'Sep 2026' }], provider: 'Email', lastSeenAt: '3 days ago', status: 'Pending verification', activity: [{ timestamp: '3 days ago', text: 'Requested organization verification' }] },
   {
     id: 'u10',
     name: 'Hana Sato',
     email: 'hana.sato@student.northfield.edu',
     role: 'Student',
     orgs: '—',
+    memberships: [],
     provider: '42',
     lastSeenAt: '6 min ago',
     status: 'Active',
@@ -172,24 +253,24 @@ export let usersStore: AdminUser[] = [
       { timestamp: '22 Sep', text: 'Completed lobby system check' },
     ],
   },
-  { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', provider: 'Google', lastSeenAt: '5 h ago', status: 'Active' },
-  { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '2 s ago', status: 'Active' },
-  { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', provider: 'Google', lastSeenAt: '15 min ago', status: 'Active' },
-  { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '30 s ago', status: 'Active' },
-  { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', provider: 'Email', lastSeenAt: '2 days ago', status: 'Active' },
-  { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '8 min ago', status: 'Active' },
-  { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', provider: '42', lastSeenAt: '12 days ago', status: 'Suspended' },
-  { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '1 min ago', status: 'Active' },
-  { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', provider: 'Google', lastSeenAt: 'Now', status: 'Active' },
-  { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', provider: 'Email', lastSeenAt: 'Yesterday', status: 'Pending verification' },
-  { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '5 s ago', status: 'Active' },
-  { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', provider: 'Google', lastSeenAt: '4 h ago', status: 'Active' },
-  { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Email', lastSeenAt: '3 min ago', status: 'Suspended' },
-  { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', provider: 'Google', lastSeenAt: '6 days ago', status: 'Active' },
-  { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', provider: '42', lastSeenAt: '45 s ago', status: 'Pending verification' },
-  { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', provider: 'Email', lastSeenAt: '20 min ago', status: 'Active' },
-  { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', provider: '42', lastSeenAt: '1 day ago', status: 'Suspended' },
-  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', provider: 'Google', lastSeenAt: '10 s ago', status: 'Active' },
+  { id: 'u11', name: 'Rafael Domínguez', email: 'r.dominguez@unimad.es', role: 'Teacher', orgs: 'Universidad de Madrid Norte', memberships: [{ organizationId: 'madrid', organizationName: 'Universidad de Madrid Norte', role: 'Owner', examsCount: 22, since: 'Nov 2024' }], provider: 'Google', lastSeenAt: '5 h ago', status: 'Active', activity: [{ timestamp: '5 h ago', text: 'Signed in with Google' }, { timestamp: 'Yesterday', text: 'Published Linear Algebra Midterm' }] },
+  { id: 'u12', name: 'Ingrid Halvorsen', email: 'ingrid.h@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Email', lastSeenAt: '2 s ago', status: 'Active', activity: [{ timestamp: '2 s ago', text: 'Signed in with Email' }] },
+  { id: 'u13', name: 'Sofia Andersson', email: 'sofia.andersson@stockholm.edu', role: 'Teacher', orgs: 'Stockholm University', memberships: [{ organizationId: 'stockholm', organizationName: 'Stockholm University', role: 'Owner', examsCount: 9, since: 'Mar 2025' }], provider: 'Google', lastSeenAt: '15 min ago', status: 'Active', activity: [{ timestamp: '15 min ago', text: 'Signed in with Google' }] },
+  { id: 'u14', name: 'Adam Benali', email: 'adam.benali@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: '42', lastSeenAt: '30 s ago', status: 'Active', activity: [{ timestamp: '30 s ago', text: 'Signed in with 42' }] },
+  { id: 'u15', name: 'Emily Carter', email: 'e.carter@oxford-institute.uk', role: 'Teacher', orgs: 'Oxford Institute', memberships: [{ organizationId: 'oxford', organizationName: 'Oxford Institute', role: 'Owner', examsCount: 11, since: 'Jan 2025' }], provider: 'Email', lastSeenAt: '2 days ago', status: 'Active', activity: [{ timestamp: '2 days ago', text: 'Signed in with Email' }] },
+  { id: 'u16', name: 'Youssef El Amrani', email: 'y.elamrani@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Google', lastSeenAt: '8 min ago', status: 'Active', activity: [{ timestamp: '8 min ago', text: 'Signed in with Google' }] },
+  { id: 'u17', name: 'Lucas Schneider', email: 'lucas.schneider@berlin-tech.de', role: 'Teacher', orgs: 'Berlin Technical Institute', memberships: [{ organizationId: 'berlin', organizationName: 'Berlin Technical Institute', role: 'Owner', examsCount: 5, since: 'May 2025' }], provider: '42', lastSeenAt: '12 days ago', status: 'Suspended', suspendedAt: '2026-09-19T14:20:00.000Z', suspendReason: 'Unauthorized exam session sharing', activity: [{ timestamp: '12 days ago', text: 'Account suspended by administrator' }] },
+  { id: 'u18', name: 'Mei Chen', email: 'mei.chen@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Email', lastSeenAt: '1 min ago', status: 'Active', activity: [{ timestamp: '1 min ago', text: 'Signed in with Email' }] },
+  { id: 'u19', name: 'Oliver Williams', email: 'oliver.w@evalune.com', role: 'Admin', orgs: '—', memberships: [], provider: 'Google', lastSeenAt: 'Now', status: 'Active', activity: [{ timestamp: 'Now', text: 'Signed in with Google' }] },
+  { id: 'u20', name: 'Nadia Rahmani', email: 'nadia.rahmani@casablanca.edu.ma', role: 'Teacher', orgs: 'Casablanca University', memberships: [{ organizationId: 'casablanca', organizationName: 'Casablanca University', role: 'Owner', examsCount: 2, since: 'Aug 2026' }], provider: 'Email', lastSeenAt: 'Yesterday', status: 'Pending verification', activity: [{ timestamp: 'Yesterday', text: 'Submitted organization verification documents' }] },
+  { id: 'u21', name: 'Ethan Brooks', email: 'ethan.brooks@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: '42', lastSeenAt: '5 s ago', status: 'Active', activity: [{ timestamp: '5 s ago', text: 'Signed in with 42' }] },
+  { id: 'u22', name: 'Isabella Rossi', email: 'i.rossi@milano-academy.it', role: 'Teacher', orgs: 'Milano Academy', memberships: [{ organizationId: 'milano', organizationName: 'Milano Academy', role: 'Owner', examsCount: 7, since: 'Nov 2025' }], provider: 'Google', lastSeenAt: '4 h ago', status: 'Active', activity: [{ timestamp: '4 h ago', text: 'Signed in with Google' }] },
+  { id: 'u23', name: 'Omar Haddad', email: 'omar.haddad@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Email', lastSeenAt: '3 min ago', status: 'Suspended', suspendedAt: '2026-10-01T08:05:00.000Z', suspendReason: 'Repeated proctoring circumvention attempts', activity: [{ timestamp: '3 min ago', text: 'Account suspended by administrator' }] },
+  { id: 'u24', name: 'Chloe Martin', email: 'chloe.martin@paris-campus.fr', role: 'Teacher', orgs: 'Paris Campus', memberships: [{ organizationId: 'paris', organizationName: 'Paris Campus', role: 'Owner', examsCount: 15, since: 'Oct 2024' }], provider: 'Google', lastSeenAt: '6 days ago', status: 'Active', activity: [{ timestamp: '6 days ago', text: 'Signed in with Google' }] },
+  { id: 'u25', name: 'Daniel Kim', email: 'daniel.kim@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: '42', lastSeenAt: '45 s ago', status: 'Pending verification', activity: [{ timestamp: '45 s ago', text: 'Awaiting email verification' }] },
+  { id: 'u26', name: 'Fatima Zahra', email: 'fatima.zahra@evalune.com', role: 'Admin', orgs: '—', memberships: [], provider: 'Email', lastSeenAt: '20 min ago', status: 'Active', activity: [{ timestamp: '20 min ago', text: 'Signed in with Email' }] },
+  { id: 'u27', name: 'Noah Fischer', email: 'noah.fischer@munich.edu', role: 'Teacher', orgs: 'Munich University', memberships: [{ organizationId: 'munich', organizationName: 'Munich University', role: 'Owner', examsCount: 3, since: 'Jun 2026' }], provider: '42', lastSeenAt: '1 day ago', status: 'Suspended', suspendedAt: '2026-09-29T16:40:00.000Z', suspendReason: 'Suspended pending security review', activity: [{ timestamp: '1 day ago', text: 'Account suspended by administrator' }] },
+  { id: 'u28', name: 'Aya Nakamura', email: 'aya.nakamura@student.northfield.edu', role: 'Student', orgs: '—', memberships: [], provider: 'Google', lastSeenAt: '10 s ago', status: 'Active', activity: [{ timestamp: '10 s ago', text: 'Signed in with Google' }] },
 ]
 
 let organizationsStore: AdminOrganization[] = [
@@ -208,27 +289,115 @@ let auditEventsStore: AdminAuditEvent[] = [
   { id: 'AUD-20914', timestamp: '29 Sep 2026 · 15:30', actor: 'Daniel Okoro', action: 'Edited user', target: 'Rafael Domínguez', detail: 'Email updated' },
 ]
 
+let nextAuditId = 20932
+
 // ─── API Functions (US-11) ────────────────────────────────────────────────────
 
-/** GET /admin/dashboard */
-export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
-  const suspended = usersStore.filter((u) => u.status === 'Suspended').length
-  return {
+const DEFAULT_ALERTS_BY_TYPE: DashboardAlertPoint[] = [
+  { k: 'FS', v: 52 },
+  { k: 'TAB', v: 41 },
+  { k: 'BLUR', v: 27 },
+  { k: 'COPY', v: 19 },
+  { k: 'DISC', v: 16 },
+  { k: 'AREA', v: 7, tone: 'var(--oxide)' },
+  { k: 'SIM', v: 6, tone: 'var(--signal)' },
+]
+
+const DASHBOARD_METRICS_BY_RANGE: Record<
+  DashboardTimeRange,
+  Omit<AdminDashboardStats, 'suspendedAccounts'>
+> = {
+  '7 days': {
     totalUsers: '18,204',
-    activeUsers: '6,210',
+    totalUsersDelta: '+96 this period',
+    activeUsers: '1,863',
+    activeUsersDelta: '+2.4%',
     teachersCount: '1,184',
     studentsCount: '16,998',
     organizationsCount: '312',
+    organizationsDelta: '+2',
     openExamsCount: '227',
     attemptsToday: '3,941',
+    attemptsLiveLabel: '412 live now',
     alertsToday: '168',
+    alertsEscalatedLabel: '7 escalated',
+    completionRate: '96.8%',
+    autosaveLatency: '176 ms',
+    suspendedDelta: '+1',
+    uptimePct: '99.98',
+    growth: {
+      subtitle: 'Daily active accounts',
+      labels: ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'],
+      students: [4120, 4380, 2950, 2610, 4890, 5410, 5100],
+      teachers: [410, 435, 210, 185, 520, 580, 560],
+    },
+    alertsByType: DEFAULT_ALERTS_BY_TYPE,
+  },
+  '30 days': {
+    totalUsers: '18,204',
+    totalUsersDelta: '+412 this period',
+    activeUsers: '6,210',
+    activeUsersDelta: '+6.1%',
+    teachersCount: '1,184',
+    studentsCount: '16,998',
+    organizationsCount: '312',
+    organizationsDelta: '+9',
+    openExamsCount: '227',
+    attemptsToday: '3,941',
+    attemptsLiveLabel: '412 live now',
+    alertsToday: '168',
+    alertsEscalatedLabel: '7 escalated',
     completionRate: '96.4%',
+    autosaveLatency: '182 ms',
+    suspendedDelta: '+2',
+    uptimePct: '99.98',
+    growth: {
+      subtitle: 'Monthly active accounts',
+      labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'],
+      students: [9800, 10400, 8900, 7600, 12800, 16998],
+      teachers: [720, 790, 760, 700, 980, 1184],
+    },
+    alertsByType: DEFAULT_ALERTS_BY_TYPE,
+  },
+  '6 months': {
+    totalUsers: '18,204',
+    totalUsersDelta: '+3,840 this period',
+    activeUsers: '9,936',
+    activeUsersDelta: '+18.4%',
+    teachersCount: '1,184',
+    studentsCount: '16,998',
+    organizationsCount: '312',
+    organizationsDelta: '+61',
+    openExamsCount: '227',
+    attemptsToday: '3,941',
+    attemptsLiveLabel: '412 live now',
+    alertsToday: '168',
+    alertsEscalatedLabel: '7 escalated',
+    completionRate: '95.9%',
+    autosaveLatency: '189 ms',
+    suspendedDelta: '+5',
+    uptimePct: '99.98',
+    growth: {
+      subtitle: 'Monthly active accounts',
+      labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'],
+      students: [11200, 12400, 10600, 9100, 14800, 16998],
+      teachers: [720, 790, 760, 700, 980, 1184],
+    },
+    alertsByType: DEFAULT_ALERTS_BY_TYPE,
+  },
+}
+
+/** GET /admin/dashboard?range= */
+export async function getAdminDashboardStats( range: DashboardTimeRange = '30 days' ): Promise<AdminDashboardStats> {
+  const suspended = usersStore.filter((u) => u.status === 'Suspended').length
+  return {
+    ...DASHBOARD_METRICS_BY_RANGE[range],
     suspendedAccounts: String(suspended),
   }
 }
 
 /** GET /admin/users */
-export async function getAdminUsers(params?: UserFilterParams): Promise<{ users: AdminUser[]; total: number }> {
+export async function getAdminUsers(params?: UserFilterParams): Promise<AdminUser[]> {
   let result = [...usersStore]
 
   if (params?.search) {
@@ -245,7 +414,7 @@ export async function getAdminUsers(params?: UserFilterParams): Promise<{ users:
     result = result.filter((u) => u.provider.toLowerCase() === params.provider!.toLowerCase())
   }
 
-  return { users: result, total: result.length }
+  return result;
 }
 
 /** GET /admin/users/:userId */
@@ -259,30 +428,59 @@ export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminU
   const index = usersStore.findIndex((u) => u.id === userId)
   if (index === -1) throw new Error('User not found')
 
-  usersStore[index] = { ...usersStore[index], ...patch }
+  const previous = usersStore[index]
+  const nextName = patch.name !== undefined ? patch.name.trim() : previous.name
+  const nextEmail = patch.email !== undefined ? patch.email.trim() : previous.email
+  const changes: string[] = []
+  if (nextName !== previous.name) changes.push('Name updated')
+  if (nextEmail !== previous.email) changes.push('Email updated')
+
+  usersStore[index] = { ...previous, name: nextName, email: nextEmail }
+
+  if (changes.length > 0) {
+    auditEventsStore.unshift({
+      id: `AUD-${nextAuditId++}`,
+      timestamp: 'Just now',
+      actor: 'Priya Raman',
+      action: 'Edited user',
+      target: usersStore[index].name,
+      detail: changes.join(', '),
+    })
+  }
+
   return { ...usersStore[index] }
 }
 
 /** PATCH /admin/users/:userId/role */
 export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser> {
-
   const index = usersStore.findIndex((u) => u.id === userId)
   if (index === -1) throw new Error('User not found')
 
   const previousRole = usersStore[index].role
-  usersStore[index].role =  newRole;
+  const hadMemberships =
+    Boolean(usersStore[index].memberships?.length) || usersStore[index].orgs !== '—'
+  const isStudent = newRole.toLowerCase() === 'student'
+
+  usersStore[index] = {
+    ...usersStore[index],
+    role: newRole,
+    ...(isStudent ? { orgs: '—', memberships: [] } : {}),
+  }
 
   // Append to audit trail
   auditEventsStore.unshift({
-    id: `AUD-${Date.now().toString().slice(-5)}`,
+    id: `AUD-${nextAuditId++}`,
     timestamp: 'Just now',
     actor: 'Priya Raman',
     action: 'Changed role',
     target: usersStore[index].name,
-    detail: `${previousRole} → ${newRole}`,
+    detail:
+      isStudent && hadMemberships
+        ? `${previousRole} → ${newRole} (memberships suspended)`
+        : `${previousRole} → ${newRole}`,
   })
 
-  return usersStore[index];
+  return { ...usersStore[index] }
 }
 
 /** POST /admin/users/:userId/suspend */
@@ -298,7 +496,7 @@ export async function suspendUser(userId: string, reason: string): Promise<Admin
   }
 
   auditEventsStore.unshift({
-    id: `AUD-${Date.now().toString().slice(-5)}`,
+    id: `AUD-${nextAuditId++}`,
     timestamp: 'Just now',
     actor: 'Priya Raman',
     action: 'Suspended user',
@@ -322,7 +520,7 @@ export async function restoreUser(userId: string): Promise<AdminUser> {
   }
 
   auditEventsStore.unshift({
-    id: `AUD-${Date.now().toString().slice(-5)}`,
+    id: `AUD-${nextAuditId++}`,
     timestamp: 'Just now',
     actor: 'Priya Raman',
     action: 'Reactivated user',
@@ -341,7 +539,7 @@ export async function deleteUser(userId: string): Promise<void> {
   usersStore = usersStore.filter((u) => u.id !== userId)
 
   auditEventsStore.unshift({
-    id: `AUD-${Date.now().toString().slice(-5)}`,
+    id: `AUD-${nextAuditId++}`,
     timestamp: 'Just now',
     actor: 'Priya Raman',
     action: 'Deleted user',
