@@ -1,4 +1,5 @@
 import { createBrowserRouter, RouterProvider } from 'react-router'
+import { SessionProvider } from '@/lib/session'
 import { routes } from './routes'
 import { AdminUsersList } from '@/features/admin/AdminUsersList'
 import { AdminDashboard } from '../features/admin/AdminDashboard'
@@ -8,5 +9,9 @@ import { AdminDashboard } from '../features/admin/AdminDashboard'
 const router = createBrowserRouter(routes)
 
 export function App() {
-  return <RouterProvider router={router} />
+  return (
+    <SessionProvider>
+      <RouterProvider router={router} />
+    </SessionProvider>
+  )
 }

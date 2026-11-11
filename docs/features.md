@@ -67,7 +67,8 @@ Stories: US-07 to US-10. Owner: Member 1.
 - Open link: anyone with the link can join after signing up. The teacher can require approval before the student can start.
 - A student without an account signs up from the link; the email is pre-filled.
 - A user must verify their email before joining an exam or accepting an organization invitation.
-  Invite-only exams trust the email address, so it has to be proven. Signing in works before that.
+  Invite-only exams trust the email address, so it has to be proven. Signing in with a password also
+  needs a verified email: the link in the verification email signs the user in (decisions.md A15).
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 

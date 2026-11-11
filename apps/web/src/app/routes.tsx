@@ -1,5 +1,15 @@
 import type { RouteObject } from 'react-router'
 import { PublicLayout } from '@/components/PublicLayout'
+import { AuthLayout } from '@/features/auth/AuthLayout'
+import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
+import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { RequireSession } from '@/features/auth/RequireSession'
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
+import { SignInPage } from '@/features/auth/SignInPage'
+import { SignUpPage } from '@/features/auth/SignUpPage'
+import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
 import { SystemStatusPage } from '@/features/public/SystemStatusPage'
@@ -80,8 +90,34 @@ export const routes: RouteObject[] = [
           { path: '404', element: <NotFoundPage /> },
           { path: '500', element: <ServerErrorPage /> },
           { path: 'maintenance', element: <MaintenancePage /> },
-          // Matches any URL no other route matched. Keep it last in the list for readability;
-          // the router ranks `*` lowest anyway.
+          {
+            element: <AuthLayout />,
+            children: [
+              { path: 'sign-in', element: <SignInPage /> },
+              { path: 'sign-up', element: <SignUpPage /> },
+              { path: 'forgot-password', element: <ForgotPasswordPage /> },
+              { path: 'reset-password', element: <ResetPasswordPage /> },
+              {
+                element: <RequireSession allowNotOnboarded />,
+                children: [
+                  { path: 'welcome/role', element: <ChooseRolePage /> }
+                ]
+              },
+            ],
+          },
+          { path: 'verify-email', element: <VerifyEmailPage /> },
+          { path: 'signed-out', element: <SignedOutPage /> },
+          { path: 'session-expired', element: <SessionExpiredPage /> },
+          {
+            element: <RequireSession />,
+            children: [
+              // PLACEHOLDERS until we create Dashboard
+              { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
+              { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
+              { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+              { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
+            ],
+          },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

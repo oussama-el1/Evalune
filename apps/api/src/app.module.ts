@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { PrismaModule } from './prisma/prisma.module'
+import { RedisModule } from './redis/redis.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { UsersModule } from './modules/users/users.module'
 import { OrganizationsModule } from './modules/organizations/organizations.module'
@@ -24,7 +25,10 @@ import { AuditModule } from './modules/access-control/audit.module'
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    PrismaModule, AuditModule ,
+    PrismaModule,
+    RedisModule,
+    AuditModule,
+
     // Member 1
     AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
