@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common'
 
 import { Reflector } from '@nestjs/core'
-import { PlatformRole, AuthenticatedUser } from '../interfaces/authenticated-user.interface';
+import { PlatformRole, AuthenticatedUser } from '../../../common/interfaces/authenticated-user.interface';
 import { ROLE_KEYS } from '../decorators/roles.decorators';
 import { Socket } from 'socket.io';
 import { WsException } from '@nestjs/websockets';
@@ -16,12 +16,11 @@ import { WsException } from '@nestjs/websockets';
 export class WsRolesGuard implements CanActivate {
     constructor(private reflector: Reflector) { }
 
-    canActivate(context: ExecutionContext): boolean
-    { // <> generics concepts :
+    canActivate(context: ExecutionContext): boolean { // <> generics concepts :
 
         const client = context.switchToWs().getClient<Socket>();
 
-        const user : AuthenticatedUser = client.data.user;
+        const user: AuthenticatedUser = client.data.auth;
 
         if (!user) // checking the user first in case the roles guard run before the auth
             throw new WsException('Authentication required');

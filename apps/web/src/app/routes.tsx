@@ -27,6 +27,7 @@ import { AdminUsersList, AdminUsersListEmpty, AdminUsersListLoading } from '../f
 import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
+import { RequireRole } from './RequireRole'
 
 /** Temporary placeholder inside AdminLayout for upcoming nav sections */
 function AdminSectionPlaceholder({
@@ -115,7 +116,6 @@ export const routes: RouteObject[] = [
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
-              { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
             ],
           },
           { path: '*', element: <NotFoundPage /> },
@@ -123,78 +123,91 @@ export const routes: RouteObject[] = [
       },
     ],
   },
-  {
-    path: 'admin',
-    element: <AdminLayout />,
-    errorElement: <RouteErrorPage />,
-    children: [
-      {
-        index: true,
-        element: <AdminDashboard />
-      },
-      {
-        path: 'statistics',
-        element: (
-          <AdminSectionPlaceholder
-            section="Overview"
-            title="Statistics"
-            description="Platform-wide analytics and completion trends."
-          />
-        ),
-      },
-      { path: 'users', element: <AdminUsersList /> },
-      { path: 'users/state/loading', element: <AdminUsersListLoading /> },
-      { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
-      { path: 'users/:userId', element: <AdminUserDetail /> },
-      { path: 'organizations', element: <AdminOrganizationsList /> },
-      { path: 'organizations/:orgId', element: (
-          <AdminSectionPlaceholder
-            section="oragnizations Id"
-            title="oragnizations Id"
-            description="By oragnizations Id"
-          />
-        ), }, // not found for now
-      {
-        path: 'exams',
-        element: (
-          <AdminSectionPlaceholder
-            section="Operations"
-            title="Exams"
-            description="All platform exams across organizations."
-          />
-        ),
-      },
-      {
-        path: 'sessions',
-        element: (
-          <AdminSectionPlaceholder
-            section="Operations"
-            title="Active sessions"
-            description="Currently running exam attempts across the platform."
-          />
-        ),
-      },
-      {
-        path: 'integrity',
-        element: (
-          <AdminSectionPlaceholder
-            section="Operations"
-            title="Integrity"
-            description="Escalated integrity alerts awaiting review."
-          />
-        ),
-      },
-      { path: 'audit', element: <AdminAuditActivity /> },
-      {
-        path: 'settings',
-        element: (
-          <AdminSectionPlaceholder
-            section="Governance"
-            title="Settings"
-            description="Platform governance and security defaults."
-          />
-        ),
-      },
-    ],
-  },
+   {
+      element : <RequireSession /> ,
+      errorElement : <RouteErrorPage />,
+      children : [
+        {
+          element : <RequireRole role = 'admin' />,
+          children : [
+              {
+                  path : 'admin' ,
+                  element : <AdminLayout />,
+                  children :
+                  [
+                    {
+                      index : true ,
+                      element : <AdminDashboard/>
+                    },
+                    {
+                      path: 'statistics',
+                      element: (
+                        <AdminSectionPlaceholder
+                          section="Overview"
+                          title="Statistics"
+                          description="Platform-wide analytics and completion trends."
+                        />
+                      ),
+                    },
+                    { path: 'users', element: <AdminUsersList /> },
+                    { path: 'users/state/loading', element: <AdminUsersListLoading /> },
+                    { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
+                    { path: 'users/:userId', element: <AdminUserDetail /> },
+                    { path: 'organizations', element: <AdminOrganizationsList /> },
+                    { path: 'organizations/:orgId', element: (
+                        <AdminSectionPlaceholder
+                          section="oragnizations Id"
+                          title="oragnizations Id"
+                          description="By oragnizations Id"
+                        />
+                      ), }, // not found for now
+                    {
+                      path: 'exams',
+                      element: (
+                        <AdminSectionPlaceholder
+                          section="Operations"
+                          title="Exams"
+                          description="All platform exams across organizations."
+                        />
+                      ),
+                    },
+                    {
+                      path: 'sessions',
+                      element: (
+                        <AdminSectionPlaceholder
+                          section="Operations"
+                          title="Active sessions"
+                          description="Currently running exam attempts across the platform."
+                        />
+                      ),
+                    },
+                    {
+                      path: 'integrity',
+                      element: (
+                        <AdminSectionPlaceholder
+                          section="Operations"
+                          title="Integrity"
+                          description="Escalated integrity alerts awaiting review."
+                        />
+                      ),
+                    },
+                    { path: 'audit', element: <AdminAuditActivity /> },
+                    {
+                      path: 'settings',
+                      element: (
+                        <AdminSectionPlaceholder
+                          section="Governance"
+                          title="Settings"
+                          description="Platform governance and security defaults."
+                        />
+                      ),
+                    },
+                  ]
+                  }
+          ]
+
+        }
+
+      ],
+  }
 ]

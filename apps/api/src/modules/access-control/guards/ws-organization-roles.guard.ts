@@ -1,10 +1,13 @@
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Socket } from "socket.io";
-import { AuthenticatedUser } from "../interfaces/authenticated-user.interface";
+
 import { WsException } from "@nestjs/websockets";
-import { MembershipRole } from "../interfaces/authenticated-user.interface";
+import { AuthenticatedUser, MembershipRole } from "../../../common/interfaces/authenticated-user.interface";
 import { ORGANIZATION_ROLES_KEY } from "../decorators/organization-roles.decorator";
+import { AuthContext } from "../auth-context";
+import { UsersService } from "../../users/users.service";
+import { OrganizationsService } from "../../organizations/organizations.service";
 
 
 
@@ -16,12 +19,12 @@ import { ORGANIZATION_ROLES_KEY } from "../decorators/organization-roles.decorat
 @Injectable()
 export class WsOrganizationRolesGuard implements CanActivate
 {
-    constructor(private reflector : Reflector){}
+    constructor(private reflector : Reflector , private organservice:OrganizationsService){}
 
-    canActivate(context : ExecutionContext) : boolean
+    async canActivate(context : ExecutionContext) : Promise<boolean>
     {
         const client = context.switchToWs().getClient<Socket>();
-        const user : AuthenticatedUser = client.data.user;
+        const user : AuthContext = client.data.auth;
 
         if (!user)
             throw new WsException('Authentication required');
@@ -30,9 +33,11 @@ export class WsOrganizationRolesGuard implements CanActivate
         if (!targeted_organ)
             throw new WsException('Organization ID is required');
 
-        const membership = user.memberships.find((m) => m.organizationId === targeted_organ);
-        if (!membership)
-            throw new WsException('You are not a member of this organization');
+         const organization = await this.organservice.listForUser(user.userId);
+
+                const membership = organization.find((memb) => memb.id === targeted_organ)
+                if (!membership)
+                    throw new WsException('You are not a member of this organization');
 
         const required_roles = this.reflector.getAllAndOverride<MembershipRole[]>(ORGANIZATION_ROLES_KEY , [context.getHandler() , context.getClass()]);
         if (!required_roles)

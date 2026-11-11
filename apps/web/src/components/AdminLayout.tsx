@@ -12,6 +12,7 @@ import {
   type AdminOrganization,
   type AdminUser,
 } from '@/features/admin/api'
+import { useSession } from '@/lib/session'
 
 function parseLeadingCount(text?: string): number | undefined {
   if (!text) return undefined
@@ -405,7 +406,25 @@ export function AdminLayout() {
   const [hasLoadedShellData, setHasLoadedShellData] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
+  const { state, signOut } = useSession()
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutFailed, setSignOutFailed] = useState(false)
 
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutFailed(false)
+    try {
+      await signOut()
+      setMobileOpen(false)
+      setAccountMenuOpen(false)
+      navigate('/signed-out', { replace: true })
+    } catch {
+      setSignOutFailed(true)
+    } finally {
+      setSigningOut(false)
+    }
+  }
   const toggleCompact = (next: boolean) => {
     try {
       localStorage.setItem('ev-compact', next ? '1' : '0')
@@ -530,6 +549,8 @@ export function AdminLayout() {
     { label: 'Settings', to: '/admin/settings', icon: 'settings' },
   ]
 
+  if (state.status !== 'signed-in') return null
+  const { user } = state.session
   const renderSidebarBody = (isCompact: boolean, isMobileDrawer = false) => (
     <div className="flex h-full flex-col">
       {/* Brand Header */}
@@ -629,11 +650,11 @@ export function AdminLayout() {
             isCompact ? 'justify-center' : 'px-2'
           }`}
         >
-          <Avatar name="Priya Raman" size={32} />
+          <Avatar name={user.name} size={32} />
           {!isCompact && (
             <div className="flex-1 min-w-0 leading-tight">
               <p className="truncate text-[13px] font-semibold text-[var(--graphite)]">
-                Priya Raman
+                {user.name}
               </p>
               <p className="truncate text-[12px] text-[var(--muted)]">
                 Platform admin
@@ -641,14 +662,16 @@ export function AdminLayout() {
             </div>
           )}
           {!isCompact && (
-            <Link
-              to="/"
-              aria-label="Sign out"
-              title="Sign out"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--oxide-100)]/60 hover:text-[var(--oxide)]"
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              aria-label={signOutFailed ? "Couldn't sign out. Retry" : 'Sign out'}
+              title={signOutFailed ? "Couldn't sign out. Retry" : signingOut ? 'Signing out...' : 'Sign out'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--oxide-100)]/60 hover:text-[var(--oxide)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon name="logout" size={18} />
-            </Link>
+            </button>
           )}
         </div>
 
@@ -732,10 +755,10 @@ export function AdminLayout() {
               onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="inline-flex h-10 items-center gap-2 rounded-lg pl-1 pr-2 hover:bg-[var(--canvas)]"
             >
-              <Avatar name="Priya Raman" size={30} />
+              <Avatar name={user.name} size={30} />
               <span className="hidden lg:block text-left leading-tight">
                 <span className="block text-[13px] font-medium text-[var(--graphite)]">
-                  Priya Raman
+                  {user.name}
                 </span>
                 <span className="block text-[12px] text-[var(--muted)]">
                   Admin
@@ -776,14 +799,13 @@ export function AdminLayout() {
                   <div className="my-1 border-t border-[var(--line)]" />
                   <button
                     type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false)
-                      navigate('/')
-                    }}
-                    className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[14px] text-[var(--oxide)] hover:bg-[var(--oxide-100)]/50"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                    aria-live="polite"
+                    className="flex min-h-9 w-full items-center gap-2.5 px-3 py-1.5 text-left text-[14px] text-[var(--oxide)] hover:bg-[var(--oxide-100)]/50 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Icon name="logout" size={15} />
-                    Sign out
+                    {signingOut ? 'Signing out...' : signOutFailed ? "Couldn't sign out. Retry" : 'Sign out'}
                   </button>
                 </div>
               </>

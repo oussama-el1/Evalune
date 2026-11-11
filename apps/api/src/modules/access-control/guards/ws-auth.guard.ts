@@ -22,7 +22,7 @@ export class WsAuthGuard implements CanActivate {
 
     const client = context.switchToWs().getClient<Socket>();
 
-    if (!client.data.user)
+    if (!client.data.auth)
     throw new WsException('Authentication required');
 
     return true;

@@ -18,9 +18,10 @@ import { AiClientModule } from './modules/ai-client/ai-client.module'
 import { AccessControlModule } from './modules/access-control/access-control.module'
 import { IntegrityModule } from './modules/integrity/integrity.module'
 import { LocationModule } from './modules/location/location.module'
-import { AuthGuard } from './common/guards/auth.guard'
+
 import { APP_GUARD } from '@nestjs/core';
 import { AuditModule } from './modules/access-control/audit.module'
+import { AuthGuard } from './modules/access-control/guards/auth.guard'
 
 @Module({
   imports: [

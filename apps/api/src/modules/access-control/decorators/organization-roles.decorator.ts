@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common'
-import { MembershipRole } from '../../generated/prisma/enums'
+import { MembershipRole } from '../../../common/interfaces/authenticated-user.interface'
 
 
 export const  ORGANIZATION_ROLES_KEY = 'organization_roles'
