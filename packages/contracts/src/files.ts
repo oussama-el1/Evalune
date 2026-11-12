@@ -18,3 +18,17 @@ export const UploadRules = {
   import_file: { extensions: ['docx', 'csv'], maxBytes: 10_485_760 /* 10 MB */ },
 } as const satisfies Record<UploadPurpose, { extensions: readonly string[]; maxBytes: number }>
 
+export const AVATAR_MIN_PIXELS = 256
+
+export interface UploadFileRequest {
+  purpose: UploadPurpose
+}
+
+export interface FileInfo {
+  id: string
+  purpose: FilePurpose
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+  createdAt: string
+}
