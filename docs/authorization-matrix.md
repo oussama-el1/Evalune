@@ -35,13 +35,20 @@ and every module applies them to its HTTP routes and socket events.
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
 | Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
 | The request body fails validation | `422` |
+| Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
+
+Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
+`packages/contracts/src/errors.ts`. A `POST`, `PUT`, `PATCH` or `DELETE` sent from another site
+answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is marked `@Public()`.
 
 ## Accounts and profile (US-01 to US-04, US-41 to US-43)
 
 | Action | Visitor | Student | Teacher | Admin |
 | --- | --- | --- | --- | --- |
 | Sign up, log in, forgot or reset password, OAuth (Google, 42) | Yes | n/a | n/a | n/a |
+| Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
 | Log out, read own session | No | Yes | Yes | Yes |
+| Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile and avatar | No | Own | Own | Own |
 | Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
 | Read and mark own notifications | No | Own | Own | Own |

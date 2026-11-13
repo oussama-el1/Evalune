@@ -137,13 +137,17 @@ How to use it:
 | `revokeAllForUser(userId)` | number revoked | users (suspend, anonymize) | A1, A7 |
 
 `auth` also exports the `@CurrentUser()` decorator and the `SessionUser` type (`{ userId }`) that
-Member 4's guards read.
+Member 4's guards read. Inside `auth`, `SessionService.start(req, userId, { rememberMe })` and
+`end(req, res)` sign in and out; `AuthTokenService` issues and consumes email-verification and
+password-reset tokens.
 
 **`users`**: `UsersService`
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
+| `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
+| `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
@@ -177,6 +181,10 @@ links stop working), `attempt.started` (set `startedAt`, I2).
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | nothing | every module | US-41; the socket push `notification:new` happens after the commit |
+
+`notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
+an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
+queue, only its inside changes (decisions.md B7).
 
 **`files`**: `FilesService`
 
@@ -260,7 +268,7 @@ Results come back as jobs finish; the AI service contract is in [api/ai-service.
 
 | Export | Used by | For |
 | --- | --- | --- |
-| `AuthGuard`, `@Roles(...)`, `OrganizationMemberGuard`, `ExamOwnerGuard`, `AttemptOwnerGuard`, `QuestionOwnerGuard`, and their Socket.IO versions | every controller and gateway | The [authorization matrix](authorization-matrix.md) |
+| `AuthGuard` (global, see [Authentication and sessions](#authentication-and-sessions)), `@Public()`, `@Roles(...)`, `OrganizationMemberGuard`, `ExamOwnerGuard`, `AttemptOwnerGuard`, `QuestionOwnerGuard`, and their Socket.IO versions | every controller and gateway | The [authorization matrix](authorization-matrix.md) |
 | `AuditService.record(tx, { actorId, action, targetType, targetId, organizationId?, details?, ip? })` | every module, on every create, update and delete (S8) | `GET /admin/audit-events`, grading history (G3) |
 
 The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsService.getMembership`,
@@ -364,6 +372,29 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
 ## Authentication and sessions
 
 - Browser authentication uses a secure, HTTP-only session cookie. Tokens are never stored in `localStorage`.
+- The cookie is `evalune.sid` (`HttpOnly`, `SameSite=Lax`, `Secure` in production). It holds only a
+  signed random id; the session (`{ userId, absoluteExpiresAt }`) lives in Redis under `sess:<id>`,
+  and `user-sessions:<userId>` lists a user's sessions (decisions.md A1, A2). A session ends after
+  8 hours without a request or 24 hours after sign-in (30 days with "remember me") (A19).
+- **Every HTTP route requires a session by default.** A global `AuthGuard` checks it and the user's
+  status on each request. To open a route to visitors, mark it `@Public()`
+  (`modules/access-control/decorators/public.decorator`). To know who is calling, use
+  `@CurrentUser() user: SessionUser`; role and ownership guards read `req.auth`
+  (`{ userId, role, status, emailVerified, onboarded, deleted }`) instead of querying the user again
+  (decisions.md B2).
+- Errors: throw `new AppError(status, code, message)` (`common/errors/app-error`) with a code from
+  `ErrorCode` in `packages/contracts/src/errors.ts`; the global filter answers `{ code, message }`.
+  DTO validation failures answer `422 VALIDATION_FAILED` with `fieldErrors` (B1).
+- A GET never changes data: `POST`, `PUT`, `PATCH` and `DELETE` from another origin are refused
+  (`403 ORIGIN_NOT_ALLOWED`), which is our CSRF protection (B3). `APP_URL` must be the exact address
+  users open.
+- In `apps/api`, import from `@evalune/contracts` with `import type` only (B6).
+- **Web app:** `useSession()` (`apps/web/src/lib/session.tsx`) gives every page the signed-in user, or
+  why nobody is signed in. Put a page that needs a signed-in user with a chosen role under the
+  `RequireSession` layout route in `apps/web/src/app/routes.tsx`: visitors go to sign-in, an expired
+  session to "Your session expired", a user without a role to the role step, each coming back to the
+  page afterwards. Call the API with `api()` (`apps/web/src/lib/api.ts`): a 401 from any call ends the
+  session in the app, and the guard redirects. Role checks per page belong to the role guards (Member 4).
 - OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.

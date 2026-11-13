@@ -1,5 +1,7 @@
 // Accounts and users (Member 1). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+import type { UserOrganization } from './organizations'
+
 export const PlatformRole = {
   admin: 'admin',
   teacher: 'teacher',
@@ -24,3 +26,62 @@ export const OAuthProvider = {
   forty_two: 'forty_two',
 } as const
 export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]
+
+export interface CurrentUser {
+  id: string
+  email: string
+  name: string
+  avatarUrl: string | null
+  role: PlatformRole
+  onboarded: boolean
+  emailVerified: boolean
+  createdAt: string
+}
+
+export const PasswordPolicy = {
+  minLength: 15,
+  maxLength: 128,
+} as const
+
+export interface LoginRequest {
+  email: string
+  password: string
+  rememberMe?: boolean
+}
+
+export interface AuthSession {
+  user: CurrentUser
+  organizations: UserOrganization[]
+  expiresAt: string
+}
+
+export interface RegisterRequest {
+  name: string
+  email: string
+  password: string
+  acceptTerms: true
+}
+
+export interface ConfirmEmailRequest {
+  token: string
+}
+
+export interface ResendVerificationRequest {
+  email: string
+}
+
+export interface OnboardingRequest {
+  role: Exclude<PlatformRole, 'admin'>
+  name?: string
+}
+
+/** `POST /auth/password/forgot` body. Always answered 202. */
+export interface ForgotPasswordRequest {
+  email: string
+}
+
+/** `POST /auth/password/reset` body: the token from the link's `#token=` part and the new password. */
+export interface ResetPasswordRequest {
+  token: string
+  password: string
+}

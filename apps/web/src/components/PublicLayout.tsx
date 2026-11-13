@@ -1,5 +1,6 @@
 import { Link, Outlet, ScrollRestoration } from 'react-router'
 import { EvaluneLogo, EvaluneMark } from '@evalune/ui'
+import { HeaderAccount } from '@/features/auth/HeaderAccount'
 
 /* The frame around every public page (welcome, legal, help, system pages), from
    reference/figma-make/src/components/shells.tsx. Owner of app shells: Member 4. */
@@ -27,12 +28,8 @@ export function PublicHeader() {
           <Link to="/privacy" className="hidden h-10 items-center px-3 text-[14px] text-ink-2 hover:text-ink sm:inline-flex">
             Privacy
           </Link>
-          <Link to="/sign-in" className="inline-flex h-11 items-center px-3 text-[14px] font-medium text-ink hover:text-ever">
-            Sign in
-          </Link>
-          <Link to="/sign-up" className="inline-flex h-10 items-center rounded-lg bg-ever px-4 text-[14px] font-medium text-white hover:bg-ever-700">
-            Create account
-          </Link>
+          {/* Sign in / Create account, or the signed-in user and Sign out (Member 1, auth). */}
+          <HeaderAccount />
         </nav>
       </div>
     </header>

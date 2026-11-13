@@ -19,3 +19,9 @@ export const OrganizationInvitationStatus = {
   expired: 'expired',
 } as const
 export type OrganizationInvitationStatus = (typeof OrganizationInvitationStatus)[keyof typeof OrganizationInvitationStatus]
+
+export interface UserOrganization {
+  id: string
+  name: string
+  role: MembershipRole
+}

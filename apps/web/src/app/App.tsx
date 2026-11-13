@@ -1,4 +1,5 @@
 import { createBrowserRouter, RouterProvider } from 'react-router'
+import { SessionProvider } from '@/lib/session'
 import { routes } from './routes'
 
 // Created once, outside the component, so it is not rebuilt on every render.
@@ -6,5 +7,9 @@ import { routes } from './routes'
 const router = createBrowserRouter(routes)
 
 export function App() {
-  return <RouterProvider router={router} />
+  return (
+    <SessionProvider>
+      <RouterProvider router={router} />
+    </SessionProvider>
+  )
 }
