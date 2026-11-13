@@ -1,13 +1,31 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { createHash } from 'node:crypto'
+import type { ReadStream } from 'node:fs'
 import type { FileInfo, UploadPurpose } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import { isForeignKeyViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
 import { FileInspector } from './file-inspector.service'
+import { FileLinks } from './file-links.service'
 import { canUpload, extensionOf, isAllowedExtension, UploadRules } from './file-rules'
 import { FileStorage } from './file-storage.service'
 import { fileInfoSelect, toFileInfo } from './files.mapper'
+
+export interface UsableFile {
+  id: string
+  mimeType: string
+  sizeBytes: number
+  originalName: string
+}
+
+export interface FileContent {
+  stream: ReadStream
+  mimeType: string
+  sizeBytes: number
+  originalName: string
+  cacheSeconds: number
+}
 
 const PURPOSE_LABEL: Record<UploadPurpose, string> = {
   avatar: 'an avatar',
@@ -17,13 +35,15 @@ const PURPOSE_LABEL: Record<UploadPurpose, string> = {
 
 @Injectable()
 export class FilesService {
+  private readonly logger = new Logger(FilesService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorage,
     private readonly inspector: FileInspector,
+    private readonly links: FileLinks,
   ) {}
 
-  /** postFiles: check who, size, name, content; then disk first, row second (decision F-f). */
   async upload(auth: AuthContext, purpose: UploadPurpose, file: Express.Multer.File): Promise<FileInfo> {
     if (!canUpload(auth.role, purpose)) {
       throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', `Your account can't upload ${PURPOSE_LABEL[purpose]}.`)
@@ -60,12 +80,84 @@ export class FilesService {
         },
         select: fileInfoSelect,
       })
-      return toFileInfo(row)
+      return toFileInfo(row, this.links.url(row.id))
     } catch (error) {
       await this.storage.remove(storageKey)
       throw error
     }
   }
+
+  async getInfo(userId: string, fileId: string): Promise<FileInfo> {
+    const row = await this.prisma.file.findFirst({ where: { id: fileId, ownerId: userId }, select: fileInfoSelect })
+    if (!row) throw fileNotFound()
+    return toFileInfo(row, this.links.url(row.id))
+  }
+
+  async delete(userId: string, fileId: string): Promise<void> {
+    const file = await this.prisma.file.findFirst({ where: { id: fileId, ownerId: userId }, select: { storageKey: true } })
+    if (!file) throw fileNotFound()
+    try {
+      await this.prisma.file.delete({ where: { id: fileId } })
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new AppError(HttpStatus.CONFLICT, 'FILE_IN_USE', 'This file is still used. Remove it where it is used first.')
+      }
+      throw error
+    }
+    await this.storage.remove(file.storageKey)
+  }
+
+  async content(fileId: string, exp: string | undefined, sig: string | undefined): Promise<FileContent> {
+    const cacheSeconds = this.links.verify(fileId, exp, sig)
+    if (cacheSeconds === null) {
+      throw new AppError(HttpStatus.FORBIDDEN, 'FILE_LINK_INVALID', 'This file link has expired. Reload the page to get a new one.')
+    }
+    const file = await this.prisma.file.findUnique({
+      where: { id: fileId },
+      select: { storageKey: true, mimeType: true, sizeBytes: true, originalName: true },
+    })
+    if (!file) throw fileNotFound()
+    const { storageKey, ...rest } = file
+    return { stream: await this.openBytes(fileId, storageKey), cacheSeconds, ...rest }
+  }
+
+  async assertUsable(fileId: string, userId: string, purpose: UploadPurpose): Promise<UsableFile> {
+    const file = await this.prisma.file.findFirst({
+      where: { id: fileId, ownerId: userId },
+      select: { id: true, purpose: true, mimeType: true, sizeBytes: true, originalName: true },
+    })
+    if (!file) throw unusable('Upload the file first.')
+    if (file.purpose !== purpose) throw unusable(`This file wasn't uploaded as ${PURPOSE_LABEL[purpose]}.`)
+    const { purpose: _purpose, ...usable } = file
+    return usable
+  }
+
+  getDownloadUrl(fileId: string): string {
+    return this.links.url(fileId)
+  }
+
+  async openStream(fileId: string): Promise<ReadStream> {
+    const file = await this.prisma.file.findUnique({ where: { id: fileId }, select: { storageKey: true } })
+    if (!file) throw fileNotFound()
+    return this.openBytes(fileId, file.storageKey)
+  }
+
+  private async openBytes(fileId: string, storageKey: string): Promise<ReadStream> {
+    try {
+      return await this.storage.openStream(storageKey)
+    } catch (error) {
+      this.logger.error(`File ${fileId} has a row but its bytes can't be opened`, error instanceof Error ? error.stack : error)
+      throw fileNotFound()
+    }
+  }
+}
+
+function unusable(message: string): AppError {
+  return new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message, { fieldErrors: { fileId: [message] } })
+}
+
+function fileNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'File not found.')
 }
 
 function megabytes(bytes: number): string {

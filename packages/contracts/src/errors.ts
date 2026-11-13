@@ -35,5 +35,7 @@ export const ErrorCode = {
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it
   FILE_UNREADABLE: 'FILE_UNREADABLE', // 422: damaged image, too many pixels, or a CSV that isn't UTF-8 text
   IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL', // 422: avatar under 256 px on its shorter side
+  FILE_IN_USE: 'FILE_IN_USE', // 409: delete refused, something still uses the file (an avatar, a question…)
+  FILE_LINK_INVALID: 'FILE_LINK_INVALID', // 403: file link expired or changed; ask the page for a new one
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

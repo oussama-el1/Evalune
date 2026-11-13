@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { createReadStream, type ReadStream } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -41,8 +42,10 @@ export class FileStorage implements OnModuleInit {
     }
   }
 
-  openStream(key: string): ReadStream {
-    return createReadStream(this.pathOf(key))
+  async openStream(key: string): Promise<ReadStream> {
+    const stream = createReadStream(this.pathOf(key))
+    await once(stream, 'open')
+    return stream
   }
 
   async remove(key: string): Promise<void> {

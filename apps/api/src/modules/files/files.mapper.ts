@@ -12,6 +12,6 @@ export const fileInfoSelect = {
 
 type FileInfoRow = Prisma.FileGetPayload<{ select: typeof fileInfoSelect }>
 
-export function toFileInfo(row: FileInfoRow): FileInfo {
-  return { ...row, createdAt: row.createdAt.toISOString() }
+export function toFileInfo(row: FileInfoRow, url: string): FileInfo {
+  return { ...row, createdAt: row.createdAt.toISOString(), url }
 }

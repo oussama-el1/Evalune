@@ -31,4 +31,5 @@ export interface FileInfo {
   mimeType: string
   sizeBytes: number
   createdAt: string
+  url: string
 }
