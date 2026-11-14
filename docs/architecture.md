@@ -98,8 +98,8 @@ One NestJS app split into modules. Each module owns its tables and routes.
   ownership, exam access, attempt ownership). Nobody re-implements authorization inside a controller.
   See [authorization-matrix.md](authorization-matrix.md).
 - Notifications go through Member 1's `notify(tx, ...)`, called inside the same transaction that
-  changes the related data; the live push happens after the commit
-  ([decisions.md](decisions.md) N3).
+  changes the related data; it returns `send()`, and the caller runs it after the commit for the
+  live push ([decisions.md](decisions.md) N3, N4).
 - Admin controllers (Member 4) call the owning domain service (for example Member 1's organization
   service); they do not duplicate domain logic.
 
@@ -180,7 +180,25 @@ links stop working), `attempt.started` (set `startedAt`, I2).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | nothing | every module | US-41; the socket push `notification:new` happens after the commit |
+| `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | `send()`: call it after your transaction commits | every module | US-41 (decision N4). The rows are written with `tx`, so they exist only if your change commits; `send()` pushes `notification:new` to each user's open tabs. With `tx = null` it writes and pushes at once. `targetUrl` must be a path inside the app |
+
+```ts
+let send: SendAfterCommit = () => {}
+await this.prisma.$transaction(async (tx) => {
+  await tx.membership.create({ data: { … } })                        // your change
+  send = await this.notifications.notify(tx, {
+    userIds: [userId], category: 'update', type: 'organization.member_added',
+    title: 'You were added to Northfield', body: '…', targetUrl: '/teacher',
+  })
+})
+send()                                                                // after the commit only
+```
+
+`notifications` also exports `RealtimeService`, the handle on the open sockets (decision N6):
+`disconnectSession(sessionId)` and `disconnectUser(userId)`. `SessionService` calls them whenever a
+session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gateway itself
+(`notifications/realtime/realtime.gateway.ts`) authenticates each socket with the same rules as the
+`AuthGuard` and puts it in the rooms `user:<id>` and `session:<sid>`.
 
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
 an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
@@ -190,10 +208,10 @@ queue, only its inside changes (decisions.md B7).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
-| `openStream(fileId)` | readable stream | import (send to the AI service), analytics | Read the bytes |
-| `getDownloadUrl(fileId, userId)` | short-lived URL | questions, grading, analytics | Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 |
+| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
+| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | import (send to the AI service), analytics | Read the bytes |
+| `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
 
 ### Member 2 modules
 
