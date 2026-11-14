@@ -3,7 +3,7 @@ import type { MarkAllReadResult, NotificationFilter, NotificationItem, Notificat
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
-import { LiveNotifications } from './live-notifications.service'
+import { RealtimeService } from './realtime.service'
 import { notificationSelect, toNotificationItem } from './notifications.mapper'
 import type { NotifyInput, SendAfterCommit } from './notifications.types'
 
@@ -17,7 +17,7 @@ const BODY_MAX = 2000
 export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly live: LiveNotifications,
+    private readonly realtime: RealtimeService,
   ) {}
 
   // ---- For other modules ----
@@ -39,7 +39,7 @@ export class NotificationsService {
       select: notificationSelect,
     })
     const deliveries = rows.map((row) => ({ userId: row.userId, item: toNotificationItem(row) }))
-    const send = (): void => this.live.push(deliveries)
+    const send = (): void => this.realtime.push(deliveries)
     if (!tx) send()
     return tx ? send : () => {}
   }
@@ -56,7 +56,7 @@ export class NotificationsService {
         }),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1, // one extra row tells us whether there is a next page
+      take: limit + 1,
       select: notificationSelect,
     })
     const page = rows.slice(0, limit)

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { Request, Response } from 'express'
 import { REDIS_CLIENT, RedisClient } from '../../../redis/redis.constants'
+import { RealtimeService } from '../../notifications/realtime.service'
 import {
   REMEMBER_ME_MS,
   SESSION_ABSOLUTE_MS,
@@ -21,6 +22,7 @@ export class SessionService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: RedisClient,
     config: ConfigService,
+    private readonly realtime: RealtimeService,
   ) {
     this.production = isProduction(config)
   }
@@ -28,7 +30,9 @@ export class SessionService {
   /** Sign-in: a NEW session*/
   async start(req: Request, userId: string, { rememberMe }: { rememberMe: boolean }): Promise<void> {
     await this.forgetInUserSet(req) // someone else was signed in on this browser
+    const previousSessionId = req.sessionID
     await regenerate(req) // old id destroyed in Redis, new random id
+    this.realtime.disconnectSession(previousSessionId) // old session's sockets too
     req.session.userId = userId
     req.session.absoluteExpiresAt = Date.now() + (rememberMe ? REMEMBER_ME_MS : SESSION_ABSOLUTE_MS)
     if (rememberMe) req.session.cookie.maxAge = REMEMBER_ME_MS
@@ -56,13 +60,16 @@ export class SessionService {
   /** Sign-out: Delete session */
   async end(req: Request, res: Response): Promise<void> {
     await this.forgetInUserSet(req)
+    const sessionId = req.sessionID
     await destroy(req)
+    this.realtime.disconnectSession(sessionId)
     res.clearCookie(SESSION_COOKIE, sessionCookieOptions(this.production))
   }
 
   /** Sign the user out everywhere */
   async revokeAllForUser(userId: string): Promise<number> {
     const key = userSessionsKey(userId)
+    this.realtime.disconnectUser(userId) // every tab and device, even if no session is left
     const sessionIds = await this.redis.sMembers(key)
     if (sessionIds.length === 0) return 0
     const [deleted] = await this.redis
