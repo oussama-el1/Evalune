@@ -1,6 +1,7 @@
 import { ScrollRestoration } from 'react-router'
 import type { AuthSession } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
+import { Toaster } from '@/components/toast/Toaster'
 import { landingPath } from '@/features/auth/landing'
 import { useSession } from '@/lib/session'
 import { adminNav, teacherNav } from './navigation'
@@ -40,6 +41,7 @@ export function AppLayout() {
     <>
       <SkipLink />
       {frame}
+      <Toaster />
       <ScrollRestoration />
     </>
   )

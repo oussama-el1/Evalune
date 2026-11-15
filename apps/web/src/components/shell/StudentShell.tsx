@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
-import { cx, EvaluneLogo, Icon, Notice } from '@evalune/ui'
+import { cx, EvaluneLogo, Icon } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
 import { BellLink } from './BellLink'
@@ -56,13 +56,6 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
           </ul>
         </nav>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-          {signOut.failed && (
-            <div className="mb-4">
-              <Notice tone="error" title="You're still signed in" action={<button type="button" onClick={signOut.dismiss} className="text-meta font-medium text-ink underline">Dismiss</button>}>
-                We couldn't reach Evalune to sign you out. Check your connection and try again.
-              </Notice>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>

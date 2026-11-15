@@ -2,6 +2,7 @@ import { Link, Outlet, ScrollRestoration } from 'react-router'
 import { EvaluneLogo, EvaluneMark } from '@evalune/ui'
 import { HeaderAccount } from '@/features/auth/HeaderAccount'
 import { SkipLink } from './SkipLink'
+import { Toaster } from './toast/Toaster'
 
 /* The frame around every public page (welcome, legal, help, system pages), from
    reference/figma-make/src/components/shells.tsx. Owner of app shells: Member 4. */
@@ -60,6 +61,7 @@ export function PublicLayout() {
         <Outlet />
       </main>
       <PublicFooter />
+      <Toaster />
       <ScrollRestoration />
     </div>
   )

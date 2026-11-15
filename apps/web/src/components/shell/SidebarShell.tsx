@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Outlet } from 'react-router'
-import { Avatar, cx, EvaluneLogo, EvaluneMark, Icon, IconButton, Notice, Tooltip } from '@evalune/ui'
+import { Avatar, cx, EvaluneLogo, EvaluneMark, Icon, IconButton, Tooltip } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
 import { BellLink } from './BellLink'
@@ -158,13 +158,6 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
           <AccountMenu user={user} roleLabel={roleLabel} signOut={signOut} />
         </header>
         <main id="main" tabIndex={-1} className="w-full max-w-[1440px] flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
-          {signOut.failed && (
-            <div className="mb-4">
-              <Notice tone="error" title="You're still signed in" action={<button type="button" onClick={signOut.dismiss} className="text-meta font-medium text-ink underline">Dismiss</button>}>
-                We couldn't reach Evalune to sign you out. Check your connection and try again.
-              </Notice>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>
