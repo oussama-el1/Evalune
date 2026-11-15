@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AuthSession } from '@evalune/contracts'
+import type { AuthSession, CurrentUser } from '@evalune/contracts'
 import { api, ApiError, onSessionEnded, type ApiErrorCode } from './api'
 
 export type SignedOutReason = 'never' | 'expired' | 'signed-out'
@@ -14,6 +14,7 @@ export type SessionState =
 interface SessionContextValue {
   state: SessionState
   refresh: () => Promise<SessionState>
+  updateUser: (user: CurrentUser) => void
   signOut: () => Promise<void>
 }
 
@@ -26,6 +27,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const next = await loadSession()
     setState(next)
     return next
+  }, [])
+
+  const updateUser = useCallback((user: CurrentUser) => {
+    setState((current) =>
+      current.status === 'signed-in' && current.session.user.id === user.id
+        ? { ...current, session: { ...current.session, user } }
+        : current,
+    )
   }, [])
 
   const signOut = useCallback(async () => {
@@ -44,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A session can also end while a page is open (idle 8 h, revoked): any API call's 401 says so.
   useEffect(() => onSessionEnded((code) => setState({ status: 'signed-out', reason: reasonFor(code) })), [])
 
-  const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut])
+  const value = useMemo(() => ({ state, refresh, updateUser, signOut }), [state, refresh, updateUser, signOut])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

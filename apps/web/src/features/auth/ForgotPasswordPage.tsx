@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Button, Field, Input, Notice } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { authApi } from './auth-api'
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/
 
+function emailFrom(state: unknown): string {
+  return typeof state === 'object' && state !== null && 'email' in state && typeof state.email === 'string' ? state.email : ''
+}
+
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState('')
+  const location = useLocation()
+  const [email, setEmail] = useState(() => emailFrom(location.state))
   const [error, setError] = useState<string | undefined>()
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
