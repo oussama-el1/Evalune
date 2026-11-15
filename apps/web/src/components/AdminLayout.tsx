@@ -559,7 +559,7 @@ export function AdminLayout() {
           isCompact ? 'justify-center' : 'justify-between pl-4 pr-2'
         }`}
       >
-        <Link to="/" aria-label="Evalune">
+        <Link to="/admin" aria-label="Evalune">
           {isCompact ? <EvaluneMark size={26} /> : <EvaluneLogo size={24} />}
         </Link>
         {!isCompact && !isMobileDrawer && (

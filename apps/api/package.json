@@ -11,7 +11,9 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma generate && prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "prisma:passwords": "tsx prisma/set-passwords.ts",
+    "prisma:demo": "tsx prisma/seed-demo-data.ts"
   },
   "dependencies": {
     "@evalune/contracts": "workspace:*",

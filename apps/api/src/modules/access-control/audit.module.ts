@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { AuditService } from "./audit.service";
+import { PrismaService } from "../../prisma/prisma.service";
 
 
 
@@ -7,7 +8,7 @@ import { AuditService } from "./audit.service";
 
 @Global()
 @Module({
-    
+
   controllers: [],
   providers: [AuditService],
   exports: [AuditService],

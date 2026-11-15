@@ -5,11 +5,11 @@ import {
 } from '@nestjs/common'
 
 import { Reflector } from '@nestjs/core'
-import { PlatformRole, AuthenticatedUser } from '../../../common/interfaces/authenticated-user.interface';
+import type  { PlatformRole} from '@evalune/contracts'
 import { ROLE_KEYS } from '../decorators/roles.decorators';
 import { Socket } from 'socket.io';
 import { WsException } from '@nestjs/websockets';
-
+import { AuthContext } from '../auth-context';
 
 // method-level @Roles() overrides class-level @Roles().
 @Injectable()
@@ -20,7 +20,7 @@ export class WsRolesGuard implements CanActivate {
 
         const client = context.switchToWs().getClient<Socket>();
 
-        const user: AuthenticatedUser = client.data.auth;
+        const user: AuthContext | undefined = client.data.auth;
 
         if (!user) // checking the user first in case the roles guard run before the auth
             throw new WsException('Authentication required');

@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common'
-import { PlatformRole } from '../../../common/interfaces/authenticated-user.interface'
+import type { PlatformRole} from '@evalune/contracts'
 
 export const ROLE_KEYS = 'roles'
 

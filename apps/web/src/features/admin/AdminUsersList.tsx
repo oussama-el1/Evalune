@@ -9,8 +9,10 @@ import {
   updateUserRole,
   getAdminUsers,
   type AdminUser as User,
+  AdminUsersPage,
+  getAdminUsersPage,
 } from './api'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Avatar } from '@/components/Avatar'
 
 
@@ -93,14 +95,16 @@ function IndeterminateCheckbox({
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   // Filter states
-  const [query, setQuery] = useState('')
+  const [urlParams] = useSearchParams()
+  const q = urlParams.get('q') || ''
+  const [query, setQuery] = useState(q)
   const [roleFilter, setRoleFilter] = useState('All roles')
   const [statusFilter, setStatusFilter] = useState('All statuses')
   const [providerFilter, setProviderFilter] = useState('All providers')
   const [users , setUsers] = useState<User[] | []>([])
 
   // Table states
-  const [sort, setSort] = useState<{ key: 'name' | 'lastSeenAt'; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
+  const [sort, setSort] = useState<{ key: 'name' | 'lastSeenAt' , dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
   const [selected, setSelected] = useState<string[]>([])
   const [page, setPage] = useState(1)
 
@@ -110,25 +114,52 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+   const [meta, setMeta] = useState<AdminUsersPage['meta']>({
+    page: 1,
+    pageSize: PER_PAGE,
+    total: 0,
+    pageCount: 1,
+  })
+
+  // 300ms debounce on search input to prevent firing requests on every keystroke
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+
+  useEffect(() => {
+    const handler = setTimeout(() => setDebouncedQuery(query), 300)
+    return () => clearTimeout(handler);
+  }, [query])
+
   const navigate = useNavigate();
 
   useEffect(() =>
   {
       let cancelled = false;
 
-      async function getUsers()
+      async function FetchUsers()
       {
         try
         {
           setIsLoading(true);
           setError(null);
-          const data = await getAdminUsers();
+          const data = await getAdminUsersPage(
+            {
+              page,
+              pageSize : PER_PAGE,
+              search : debouncedQuery.trim() || undefined ,
+              role : roleFilter ,
+              status : statusFilter,
+              provider : providerFilter,
+              sortBy : sort.key,
+              sortDir : sort.dir,
+            }
+          )
           if (cancelled) return;
           if (!data)
           {
               return;
           }
-          setUsers(data);
+          setUsers(data.items);
+          setMeta(data.meta)
         }
         catch (err)
         {
@@ -145,40 +176,24 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
           }
         }
       }
-      getUsers();
+        FetchUsers();
 
       return () => {
         cancelled = true;
       };
-  },  [])
+  },  [page, debouncedQuery, roleFilter , statusFilter , providerFilter , sort])
 
 
 
-  // Derived filtered rows
-  const filtered = useMemo(() => {
-    if (state === 'empty') return []
-    return users
-      .filter(
-        (u) =>
-          (roleFilter === 'All roles' || u.role === roleFilter) &&
-          (statusFilter === 'All statuses' || u.status === statusFilter) &&
-          (providerFilter === 'All providers' || u.provider === providerFilter) &&
-          `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase()),
-      )
-      .sort((a, b) => {
-        const diff = a[sort.key].localeCompare(b[sort.key])
-        return sort.dir === 'asc' ? diff : -diff
-      })
-  }, [users, query, roleFilter, statusFilter, providerFilter, sort, state])
 
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
-  const rows = state === 'empty' ? [] : filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+  const totalPages = Math.max(1, Math.ceil(meta.total / PER_PAGE))
+
+  const rows = state === 'empty' ? [] : users
   const drawerUser = users.find((u) => u.id === drawerId) ?? null
 
   const activeFilterCount =
-    [roleFilter, statusFilter, providerFilter].filter((v) => !v.startsWith('All')).length +
-    (query ? 1 : 0)
+    [roleFilter, statusFilter, providerFilter].filter((v) => !v.startsWith('All')).length + (query ? 1 : 0)
 
   // Auto-dismiss toasts
   useEffect(() => {
@@ -222,7 +237,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
   }
 
   const showLoading = state === 'loading' || (state !== 'empty' && isLoading)
-  const totalUsersCount = state === 'empty' ? 0 : users.length
+  const totalUsersCount = state === 'empty' ? 0 : meta.total
 
   return (
     <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
@@ -567,11 +582,11 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
           className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
         >
           <span className="tnum">
-            {showLoading && filtered.length === 0
+            {showLoading && totalUsersCount === 0
               ? 'Loading users...'
-              : filtered.length === 0
+              : totalUsersCount === 0
                 ? '0 users'
-                : `Page ${page} of ${totalPages} · ${filtered.length} users`}
+                : `Page ${page} of ${totalPages} · ${totalUsersCount} users`}
           </span>
 
           <div className="flex items-center gap-1">

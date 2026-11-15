@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Chip } from '@evalune/ui'
-import { getAdminOrganizations, type AdminOrganization } from './api'
+import { AdminOrganizationsPage, getAdminOrganizationsPage, type AdminOrganization } from './api'
 import { EmptyArt, Icon } from '@/foundations'
 import { useNavigate } from 'react-router'
 
@@ -38,9 +38,29 @@ export function AdminOrganizationsList() {
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
-  const [page, setPage] = useState(1)
   const [error, setError] = useState<string>('')
+  const [page, setPage] = useState(1)
+  const [meta, setMeta] = useState<AdminOrganizationsPage['meta']>({
+      page: 1,
+      pageSize: PER_PAGE,
+      total: 0,
+      pageCount: 1,
+    })
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+
   const navigate = useNavigate();
+
+  useEffect(() =>
+  {
+    const handler = setTimeout(() =>
+    {
+      setDebouncedQuery(searchQuery)
+    }, 300)
+
+    return () => clearTimeout(handler);
+  }, [searchQuery])
+
+
 
   useEffect(() => {
     let cancelled = false
@@ -49,13 +69,21 @@ export function AdminOrganizationsList() {
       try {
         setIsLoading(true)
         setError('')
-        const data = await getAdminOrganizations()
+        const data = await getAdminOrganizationsPage(
+          {
+            page ,
+            pageSize : PER_PAGE,
+            search : debouncedQuery.trim() || undefined,
+            status : statusFilter
+          }
+        )
         if (cancelled) return
         if (!data) {
           setError('No organizations found.')
           return
         }
-        setOrganizations(data)
+        setOrganizations(data.items)
+        setMeta(data.meta)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load organizations.')
@@ -72,25 +100,14 @@ export function AdminOrganizationsList() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [page, debouncedQuery, statusFilter])
 
-  const filtered = useMemo(() => {
-    return (organizations || []).filter((og) => { // the (organizations || []) in case the array is null or undefined
-      const matchStatus =
-        statusFilter === 'All statuses' || og.status === statusFilter
 
-      const search = searchQuery.toLowerCase().trim()
-      const matchSearch =
-        !search ||
-        og.name.toLowerCase().includes(search) ||
-        og.owner.toLowerCase().includes(search);
+  const totalPages = Math.max(1, meta.pageCount)
 
-      return matchStatus && matchSearch
-    })
-  }, [searchQuery, statusFilter, organizations])
+  const rows = organizations;
+  const totalOrgsCount = meta.total
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
-  const rows = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE)
 
   return (
     <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
@@ -105,7 +122,7 @@ export function AdminOrganizationsList() {
         <p className="mt-1.5 text-[15px] leading-[23px] text-[var(--muted)]">
           {isLoading && organizations.length === 0
             ? 'Loading organizations...'
-            : `${organizations.length} ${organizations.length === 1 ? 'organization' : 'organizations'} · ${filtered.length} shown`}
+            : `${totalOrgsCount} ${totalOrgsCount === 1 ? 'organization' : 'organizations'}`}
         </p>
       </header>
 
@@ -156,7 +173,6 @@ export function AdminOrganizationsList() {
               <option>All statuses</option>
               <option>Active</option>
               <option>Suspended</option>
-              <option>Pending</option>
             </select>
             <Icon
               name="chevronD"
@@ -237,7 +253,7 @@ export function AdminOrganizationsList() {
           </table>
 
           {/* Empty State */}
-          {filtered.length === 0 && !isLoading && (
+          {rows.length === 0 && !isLoading && (
             <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
               <EmptyArt variant="search" />
               <h3 className="mt-4 text-[17px] leading-[25px] font-semibold text-[var(--graphite)]">
@@ -256,11 +272,11 @@ export function AdminOrganizationsList() {
           className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
         >
           <span className="tnum">
-            {isLoading && filtered.length === 0
+            {isLoading && rows.length === 0
               ? 'Loading organizations...'
-              : filtered.length === 0
+              : rows.length === 0
                 ? '0 organizations'
-                : `Page ${page} of ${totalPages} · ${filtered.length} ${filtered.length === 1 ? 'organization' : 'organizations'}`}
+                : `Page ${page} of ${totalPages} · ${totalOrgsCount} ${totalOrgsCount === 1 ? 'organization' : 'organizations'}`}
           </span>
 
           <div className="flex items-center gap-1">

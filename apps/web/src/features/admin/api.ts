@@ -1,5 +1,13 @@
 import { PlatformRole, UserStatus } from '@evalune/contracts'
-
+import { api } from '@/lib/api'
+import type {
+  AdminDashboardRange,
+  AdminDashboardResponse,
+  AdminDeleteUserResponse,
+  AdminOrganizationsPageResponse,
+  AdminUserDetailResponse,
+  AdminUsersPageResponse,
+} from '@evalune/contracts'
 // ─── Domain Types (aligned with openapi.yaml & contracts) ─────────────────────
 
 export interface AdminUserMembership {
@@ -35,6 +43,15 @@ export interface AdminOrganization {
   status: 'Active' | 'Suspended' | 'Pending'
   created: string
 }
+export interface AdminOrganizationsPage {
+  items: AdminOrganization[]
+  meta: {
+    page: number
+    pageSize: number
+    total: number
+    pageCount: number
+  }
+}
 
 export interface AdminAuditEvent {
   id: string
@@ -44,6 +61,28 @@ export interface AdminAuditEvent {
   target: string
   detail: string
 }
+ interface RawAuditEventsResponse
+ {
+    items : Array<{ id: string ,
+                    actorId: string | null,
+                    action: string,
+                    targetType: string,
+                    targetId: string | null ,
+                    organizationId: string | null,
+                    details: Record<string, unknown> | null,
+                    ip: string | null,
+                    createdAt: string}>,
+    meta :
+    {
+      page: number; pageSize: number; total: number; pageCount: number
+    }
+ }
+
+export interface AuditEventFilterParams { q?: string; action?: string; page?: number; pageSize?: number }
+
+export interface AuditEventsPageMeta { page: number; pageSize: number; total: number; pageCount: number }
+
+export interface AuditEventsPage { items: AdminAuditEvent[]; meta: AuditEventsPageMeta }
 
 export type DashboardTimeRange = '7 days' | '30 days' | '6 months'
 
@@ -88,8 +127,30 @@ export interface UserFilterParams {
   role?: string
   status?: string
   provider?: string
+  sortBy?: 'name' | 'lastSeenAt'
+  sortDir?: 'asc' | 'desc'
   page?: number
   pageSize?: number
+}
+
+export interface AdminUsersPage {
+  items: AdminUser[]
+  meta: {
+    page: number
+    pageSize: number
+    total: number
+    pageCount: number
+  }
+}
+
+export interface AdminUsersPage {
+  items: AdminUser[]
+  meta: {
+    page: number
+    pageSize: number
+    total: number
+    pageCount: number
+  }
 }
 
 // ─── Mutable Mock Store ───────────────────────────────────────────────────────
@@ -387,173 +448,240 @@ const DASHBOARD_METRICS_BY_RANGE: Record<
   },
 }
 
-/** GET /admin/dashboard?range= */
-export async function getAdminDashboardStats( range: DashboardTimeRange = '30 days' ): Promise<AdminDashboardStats> {
-  const suspended = usersStore.filter((u) => u.status === 'Suspended').length
+function mapAdminUserDetail(u: AdminUserDetailResponse): AdminUser {
   return {
-    ...DASHBOARD_METRICS_BY_RANGE[range],
-    suspendedAccounts: String(suspended),
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    orgs: u.memberships.map((m) => m.organizationName).join(', ') || '—',
+    memberships: u.memberships.map((m) => ({
+      organizationId: m.organizationId,
+      organizationName: m.organizationName,
+      role: m.role === 'owner' ? 'Owner' : 'Member',
+      examsCount: m.examsCount,
+      since: new Date(m.since).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+    })),
+    provider: u.provider === 'forty_two' ? '42' : u.provider === 'google' ? 'Google' : 'Email',
+    lastSeenAt: u.lastSeenAt
+      ? new Date(u.lastSeenAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+      : 'Never',
+    status: u.status,
+    suspendedAt: u.suspendedAt,
+    suspendReason: u.suspendReason,
+    createdAt: u.createdAt,
+    activity: u.activity,
   }
+}
+
+const toRange : Record< DashboardTimeRange , AdminDashboardRange > = {
+  '7 days': '7d',
+  '30 days': '30d',
+  '6 months': '6m',
+}
+
+/** GET /admin/dashboard?range= */
+export async function getAdminDashboardStats( range: DashboardTimeRange = '30 days' ): Promise<AdminDashboardStats>
+{
+   const actual_range = toRange[range] ?? '30d'
+
+  return  await api<AdminDashboardResponse>(`/admin/dashboard?range=${actual_range}`)
+
 }
 
 /** GET /admin/users */
+export async function getAdminUsersPage(params?: UserFilterParams): Promise<AdminUsersPage>
+{
+  const search = new URLSearchParams();
+  if (params?.page) search.set('page', String(params.page))
+  if (params?.pageSize) search.set('pageSize', String(params.pageSize))
+  if (params?.search)
+      search.set('q', params.search);
+  if (params?.role && !params.role.startsWith('All'))
+      search.set('role', params.role.toLowerCase())
+  if (params?.status && !params.status.startsWith('All'))
+    {
+       if (params.status.toLowerCase().startsWith('pending'))
+            search.set('emailVerified', 'false')
+        else
+          search.set('status', params.status.toLowerCase())
+    }
+
+  if (params?.provider && !params.provider.startsWith('All'))
+    search.set('provider' , params.provider === '42' ? 'forty_two' : params.provider.toLowerCase())
+  if (params?.sortBy)
+      search.set('sortBy', params.sortBy)
+  if (params?.sortDir)
+      search.set('sortDir', params.sortDir)
+
+  const query = search.toString();
+
+  const res = await api<AdminUsersPageResponse>(query ? `/admin/users?${query}` : '/admin/users')
+   const items = res.items.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    orgs: u.orgs,
+    provider: u.provider === 'forty_two' ? '42' as const : u.provider === 'google' ? 'Google' as const : 'Email' as const,
+    lastSeenAt: u.lastSeenAt ? new Date(u.lastSeenAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Never',
+    status: u.status,
+    createdAt: u.createdAt,
+  }))
+
+  return {items , meta : res.meta}
+}
+
 export async function getAdminUsers(params?: UserFilterParams): Promise<AdminUser[]> {
-  let result = [...usersStore]
-
-  if (params?.search) {
-    const q = params.search.toLowerCase()
-    result = result.filter((u) => (u.name + u.email).toLowerCase().includes(q))
-  }
-  if (params?.role && !params.role.startsWith('All')) {
-    result = result.filter((u) => u.role.toLowerCase() === params.role!.toLowerCase())
-  }
-  if (params?.status && !params.status.startsWith('All')) {
-    result = result.filter((u) => u.status.toLowerCase() === params.status!.toLowerCase())
-  }
-  if (params?.provider && !params.provider.startsWith('All')) {
-    result = result.filter((u) => u.provider.toLowerCase() === params.provider!.toLowerCase())
-  }
-
-  return result;
+  const page = await getAdminUsersPage(params)
+  return page.items
 }
 
 /** GET /admin/users/:userId */
-export async function getAdminUser(userId: string): Promise<AdminUser | null> {
-  const user = usersStore.find((u) => u.id === userId)
-  return user ? { ...user } : null
+export async function getAdminUser(userId: string): Promise<AdminUser | null>
+{
+    try {
+    const u = await api<AdminUserDetailResponse>(`/admin/users/${userId}`)
+    return mapAdminUserDetail(u)
+  } catch (err) {
+    return null
+  }
 }
 
 /** PATCH /admin/users/:userId */
-export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name' | 'email'>>): Promise<AdminUser> {
-  const index = usersStore.findIndex((u) => u.id === userId)
-  if (index === -1) throw new Error('User not found')
-
-  const previous = usersStore[index]
-  const nextName = patch.name !== undefined ? patch.name.trim() : previous.name
-  const nextEmail = patch.email !== undefined ? patch.email.trim() : previous.email
-  const changes: string[] = []
-  if (nextName !== previous.name) changes.push('Name updated')
-  if (nextEmail !== previous.email) changes.push('Email updated')
-
-  usersStore[index] = { ...previous, name: nextName, email: nextEmail }
-
-  if (changes.length > 0) {
-    auditEventsStore.unshift({
-      id: `AUD-${nextAuditId++}`,
-      timestamp: 'Just now',
-      actor: 'Priya Raman',
-      action: 'Edited user',
-      target: usersStore[index].name,
-      detail: changes.join(', '),
-    })
-  }
-
-  return { ...usersStore[index] }
+export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name' | 'email'>>): Promise<AdminUser>
+{
+  const updated = await api<AdminUserDetailResponse>(`/admin/users/${userId}`,
+    {
+      method : 'PATCH',
+      body : patch
+    }
+  )
+  return mapAdminUserDetail(updated);
 }
 
 /** PATCH /admin/users/:userId/role */
-export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser> {
-  const index = usersStore.findIndex((u) => u.id === userId)
-  if (index === -1) throw new Error('User not found')
+export async function updateUserRole(userId: string, newRole: AdminUser['role']): Promise<AdminUser>
+{
+    const res = await api<AdminUserDetailResponse>(`/admin/users/${userId}/role` ,
+      {
+        method : 'PATCH',
+        body :{ role : newRole.toLowerCase()}
+      }
+    )
 
-  const previousRole = usersStore[index].role
-  const hadMemberships =
-    Boolean(usersStore[index].memberships?.length) || usersStore[index].orgs !== '—'
-  const isStudent = newRole.toLowerCase() === 'student'
-
-  usersStore[index] = {
-    ...usersStore[index],
-    role: newRole,
-    ...(isStudent ? { orgs: '—', memberships: [] } : {}),
-  }
-
-  // Append to audit trail
-  auditEventsStore.unshift({
-    id: `AUD-${nextAuditId++}`,
-    timestamp: 'Just now',
-    actor: 'Priya Raman',
-    action: 'Changed role',
-    target: usersStore[index].name,
-    detail:
-      isStudent && hadMemberships
-        ? `${previousRole} → ${newRole} (memberships suspended)`
-        : `${previousRole} → ${newRole}`,
-  })
-
-  return { ...usersStore[index] }
+    return mapAdminUserDetail(res)
 }
 
+
 /** POST /admin/users/:userId/suspend */
-export async function suspendUser(userId: string, reason: string): Promise<AdminUser> {
-  const index = usersStore.findIndex((u) => u.id === userId)
-  if (index === -1) throw new Error('User not found')
-
-  usersStore[index] = {
-    ...usersStore[index],
-    status: 'Suspended',
-    suspendReason: reason,
-    suspendedAt: new Date().toISOString(),
-  }
-
-  auditEventsStore.unshift({
-    id: `AUD-${nextAuditId++}`,
-    timestamp: 'Just now',
-    actor: 'Priya Raman',
-    action: 'Suspended user',
-    target: usersStore[index].name,
-    detail: `Reason: ${reason}`,
+export async function suspendUser(userId: string, reason: string): Promise<AdminUser>
+{
+  const updated = await api<AdminUserDetailResponse>(`/admin/users/${userId}/suspend`, {
+    method: 'POST',
+    body: { reason },
   })
-
-  return { ...usersStore[index] }
+  return mapAdminUserDetail(updated)
 }
 
 /** POST /admin/users/:userId/restore */
-export async function restoreUser(userId: string): Promise<AdminUser> {
-  const index = usersStore.findIndex((u) => u.id === userId)
-  if (index === -1) throw new Error('User not found')
-
-  usersStore[index] = {
-    ...usersStore[index],
-    status: 'Active',
-    suspendReason: null,
-    suspendedAt: null,
-  }
-
-  auditEventsStore.unshift({
-    id: `AUD-${nextAuditId++}`,
-    timestamp: 'Just now',
-    actor: 'Priya Raman',
-    action: 'Reactivated user',
-    target: usersStore[index].name,
-    detail: 'Account restored by administrator',
+export async function restoreUser(userId: string): Promise<AdminUser>
+{
+  const updated = await api<AdminUserDetailResponse>(`/admin/users/${userId}/restore`, {
+    method: 'POST',
   })
-
-  return { ...usersStore[index] }
+  return mapAdminUserDetail(updated)
 }
 
 /** DELETE /admin/users/:userId */
-export async function deleteUser(userId: string): Promise<void> {
-  const user = usersStore.find((u) => u.id === userId)
-  if (!user) throw new Error('User not found')
-
-  usersStore = usersStore.filter((u) => u.id !== userId)
-
-  auditEventsStore.unshift({
-    id: `AUD-${nextAuditId++}`,
-    timestamp: 'Just now',
-    actor: 'Priya Raman',
-    action: 'Deleted user',
-    target: user.name,
-    detail: 'Account anonymized and deleted',
+export async function deleteUser(userId: string): Promise<void>
+{
+   await api<AdminDeleteUserResponse>(`/admin/users/${userId}`, {
+    method: 'DELETE',
   })
 }
 
 /** GET /admin/organizations */
-export async function getAdminOrganizations(): Promise<AdminOrganization[]> {
-  return [...organizationsStore]
+export interface OrganizationFilterParams {
+  search?: string
+  status?: string
+  page?: number
+  pageSize?: number
+}
+
+export async function getAdminOrganizationsPage(params?: OrganizationFilterParams): Promise<AdminOrganizationsPage>
+{
+      const search = new URLSearchParams()
+
+      search.set('pageSize', String(params?.pageSize ?? 100))
+      if (params?.page) search.set('page', String(params.page))
+      if (params?.search) search.set('q', params.search)
+       if (params?.status && !params.status.startsWith('All'))
+        {
+          const s = params.status.toLowerCase()
+          if (s === 'active' || s === 'suspended')
+              search.set('status', s)
+         }
+    const query = search.toString()
+    const res = await api<AdminOrganizationsPageResponse>(query ? `/admin/organizations?${query}` : '/admin/organizations')
+
+    const items =  res.items.map((org) => ({
+    id: org.id,
+    name: org.name,
+    owner: org.owner,
+    members: org.members,
+    exams: org.exams ,
+    status : org.status === 'active' ? 'Active' as const : org.status === 'suspended' ? 'Suspended' as const : 'Pending' as const,
+    created : new Date (org.createdAt).toLocaleDateString('en-GB', {month : 'short' , year: 'numeric'}),
+   }))
+
+   return {items , meta : res.meta}
+
+}
+
+export async function getAdminAuditEventsPage(params ?: AuditEventFilterParams) : Promise<AuditEventsPage>
+{
+    const search = new URLSearchParams()
+
+    const q = params?.q?.trim()
+    if (q) search.set('q', q)
+    if (params?.action) search.set('action', params.action)
+    if (params?.page !== undefined) search.set('page', String(params.page))
+    if (params?.pageSize !== undefined) search.set('pageSize', String(params.pageSize))
+
+    const full_query_params  = search.toString();
+
+    const res = await api<RawAuditEventsResponse>(
+      full_query_params ? `/admin/audit-events?${full_query_params}` : '/admin/audit-events'
+    );
+
+    const items = res.items.map((row) => (
+    {
+       id: row.id,
+      timestamp: row.createdAt,
+      actor: row.actorId ?? 'System',
+      action: row.action,
+      target: row.targetId ?? row.targetType,
+      detail: row.details ? JSON.stringify(row.details) : '—',
+    }
+  ) )
+
+  return { items , meta : res.meta};
+}
+
+/** GET /admin/organizations (convenience helper for simple lists) */
+export async function getAdminOrganizations(
+  params?: OrganizationFilterParams,
+): Promise<AdminOrganization[]> {
+  const page = await getAdminOrganizationsPage(params)
+  return page.items
 }
 
 /** GET /admin/audit-events */
-export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]> {
-  return [...auditEventsStore]
+export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]>
+{
+    const res = await getAdminAuditEventsPage();
+
+    return res.items;
+
 }

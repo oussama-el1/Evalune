@@ -1,6 +1,6 @@
 import { SetMetadata } from '@nestjs/common'
-import { MembershipRole } from '../../../common/interfaces/authenticated-user.interface'
 
+import type {MembershipRole } from '@evalune/contracts'
 
 export const  ORGANIZATION_ROLES_KEY = 'organization_roles'
 

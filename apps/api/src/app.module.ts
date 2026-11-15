@@ -25,7 +25,10 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['apps/api/.env', '.env'],
+    }),
     PrismaModule,
     RedisModule,
     AuditModule,

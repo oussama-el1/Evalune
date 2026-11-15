@@ -1,16 +1,17 @@
 import { Link, useSearchParams } from 'react-router'
-import { getAdminAuditEvents, type AdminAuditEvent } from './api'
-import { useEffect, useState, useMemo } from 'react'
+import { getAdminAuditEventsPage, type AdminAuditEvent } from './api'
+import { useEffect, useState} from 'react'
 import { EmptyArt, Icon } from '@/foundations'
 
 export function AdminAuditActivity() {
-  const [events, setEvents] = useState<AdminAuditEvent[] | undefined>([])
+  const [events, setEvents] = useState<AdminAuditEvent[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
-  const [actionFilter, setActionFilter] = useState<string>('All actions')
+  const [actionFilter, setActionFilter] = useState<string>('')
   const [queryParams] = useSearchParams()
   const urlQuery = queryParams.get('q') || ''
   const [searchQuery, setSearchQuery] = useState<string>(urlQuery)
+
 
   useEffect(() => {
     setSearchQuery(urlQuery)
@@ -23,13 +24,16 @@ export function AdminAuditActivity() {
       try {
         setIsLoading(true)
         setError(null)
-        const data = await getAdminAuditEvents()
+        const data = await getAdminAuditEventsPage({
+          q : searchQuery,
+          action : actionFilter || undefined ,
+        })
         if (cancelled) return
         if (!data) {
-          setEvents(undefined)
+          setEvents([])
           return
         }
-        setEvents(data)
+        setEvents(data.items)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load audit activity.')
@@ -45,25 +49,7 @@ export function AdminAuditActivity() {
     return () => {
       cancelled = true
     }
-  }, [])
-
-  const filtred = useMemo(() => {
-    return (events || []).filter((item) => {
-      const matchAction =
-        actionFilter === 'All actions' || actionFilter === item.action
-
-      const query = searchQuery.toLowerCase()
-      const matchQuery =
-        !query ||
-        item.action.toLowerCase().includes(query) ||
-        item.actor.toLowerCase().includes(query) ||
-        item.detail.toLowerCase().includes(query) ||
-        item.id.toLowerCase().includes(query) ||
-        item.target.toLowerCase().includes(query) ||
-        item.timestamp.toLowerCase().includes(query)
-      return matchAction && matchQuery
-    })
-  }, [events, searchQuery, actionFilter])
+  }, [searchQuery, actionFilter])
 
   return (
     <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
@@ -116,7 +102,7 @@ export function AdminAuditActivity() {
               type="search"
               placeholder="Search actor, target, or ID"
               value={searchQuery}
-              onChange={({ target }) => setSearchQuery(target.value)}
+              onChange={({ target }) =>{ setSearchQuery(target.value)}}
               className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-9 pr-3 text-[14px] text-[var(--graphite)] placeholder:text-[var(--muted)] outline-none focus:border-[var(--evergreen)]"
             />
           </div>
@@ -125,16 +111,19 @@ export function AdminAuditActivity() {
             <select
               aria-label="Action"
               value={actionFilter}
-              onChange={({ target }) => setActionFilter(target.value)}
+              onChange={({ target }) => {setActionFilter(target.value)}}
               className="h-10 appearance-none rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-3 pr-9 text-[14px] text-[var(--graphite)] outline-none focus:border-[var(--evergreen)] cursor-pointer"
             >
-              <option>All actions</option>
-              <option>Changed role</option>
-              <option>Suspended user</option>
-              <option>Reactivated user</option>
-              <option>Deleted user</option>
-              <option>Deleted organization</option>
-              <option>Edited user</option>
+              <option value={""}>All actions</option>
+              <option value="user.role_changed"> Changed role</option>
+              <option value="user.suspended">Suspended user</option>
+              <option value="user.restored" >Reactivated user</option>
+              <option value="user.deleted" >Deleted user</option>
+              <option value="organization.deleted" >Deleted organization</option>
+              <option value="user.edited">Edited user</option>
+              <option value="organization.created">Created Organization</option>
+              <option value="exam.cancelled">Canceled Exam</option>
+              <option value="exam.published">Published Exam</option>
             </select>
             <Icon
               name="chevronD"
@@ -180,7 +169,7 @@ export function AdminAuditActivity() {
                   </tr>
                 ))
               ) : (
-                filtred.map((item) => (
+                    events.map((item) => (
                   <tr
                     key={item.id}
                     className="hover:bg-[var(--surface-2)] transition-colors"
@@ -209,7 +198,7 @@ export function AdminAuditActivity() {
             </tbody>
           </table>
           {/* Empty State */}
-          {filtred.length === 0 && !isLoading && (
+          {events.length === 0 && !isLoading && (
             <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
               <EmptyArt variant="search" />
               <h3 className="mt-4 text-[17px] leading-[25px] font-semibold text-[var(--graphite)]">

@@ -3,10 +3,9 @@ import { Reflector } from "@nestjs/core";
 import { Socket } from "socket.io";
 
 import { WsException } from "@nestjs/websockets";
-import { AuthenticatedUser, MembershipRole } from "../../../common/interfaces/authenticated-user.interface";
+import { MembershipRole } from "@evalune/contracts";
 import { ORGANIZATION_ROLES_KEY } from "../decorators/organization-roles.decorator";
 import { AuthContext } from "../auth-context";
-import { UsersService } from "../../users/users.service";
 import { OrganizationsService } from "../../organizations/organizations.service";
 
 
@@ -37,7 +36,7 @@ export class WsOrganizationRolesGuard implements CanActivate
 
                 const membership = organization.find((memb) => memb.id === targeted_organ)
                 if (!membership)
-                    throw new WsException('You are not a member of this organization');
+                    throw new WsException('Organization not found.');
 
         const required_roles = this.reflector.getAllAndOverride<MembershipRole[]>(ORGANIZATION_ROLES_KEY , [context.getHandler() , context.getClass()]);
         if (!required_roles)

@@ -7,6 +7,7 @@ import {
   getAdminUser,
   restoreUser,
   suspendUser,
+  updateAdminUser,
   updateUserRole,
   type AdminUser,
 } from './api'
@@ -45,6 +46,9 @@ export function AdminUserDetail()
     const [suspendBtnstate , setsuspendBtn] = useState<boolean>(true);
     const [isDeleteModalOpen , setDeleteModal] = useState<boolean>(false);
     const [deleteConfirmInput , setDeleteConfirmInput] = useState<string>('')
+    const [isEditModalOpen, setEditModalOpen] = useState<boolean>(false);
+    const [editName, setEditName] = useState<string>('');
+    const [isEditing, setIsEditing] = useState<boolean>(false);
     const [isActionModelopen , setActionModal] = useState<boolean>(false);
     const actionsMenuRef = useRef<HTMLDivElement>(null);
 
@@ -61,6 +65,7 @@ export function AdminUserDetail()
 
       if (!userId)
       {
+        setPendingRole('')
         setActionError('Missing user ID.');
         setModalOpen(false);
         return;
@@ -111,6 +116,26 @@ export function AdminUserDetail()
         setSuspendModal(false);
         setActionError(err instanceof Error ? err.message : 'Something went wrong during account update.');
         return;
+      }
+    }
+
+    async function handleConfirmEdit() {
+      if (!userId || !user) return;
+      const trimmed = editName.trim();
+      if (!trimmed) {
+        setActionError('Display name cannot be empty.');
+        return;
+      }
+      try {
+        setIsEditing(true);
+        setActionError(null);
+        const updated = await updateAdminUser(userId, { name: trimmed });
+        setUser(updated);
+        setEditModalOpen(false);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Unable to update user profile.');
+      } finally {
+        setIsEditing(false);
       }
     }
 
@@ -254,6 +279,7 @@ export function AdminUserDetail()
     if (error || !user)
       return <NotFoundPage />;
 
+    const isSuspended = user?.status?.toLowerCase() === 'suspended'
 
   return (
     /* 1. Page Background Wrapper */
@@ -292,6 +318,18 @@ export function AdminUserDetail()
       role="menu"
       className="absolute top-full right-0 mt-1 z-50 min-w-48 rounded-lg border border-[var(--line)] bg-white py-1 shadow-lg"
     >
+      {/* 0. Edit Profile Option */}
+      <button
+        onClick={() => {
+          setActionModal(false)
+          setEditName(user.name)
+          setEditModalOpen(true)
+        }}
+        className="flex w-full items-center gap-2.5 px-3 h-9 text-[14px] text-left text-[var(--graphite)] hover:bg-[var(--surface-2)]"
+      >
+        <Icon name="edit" size={16} className="text-[var(--muted)]" />
+        Edit profile
+      </button>
       {/* 1. Suspend / Reactivate Option */}
       <button
         onClick={() => {
@@ -301,7 +339,7 @@ export function AdminUserDetail()
         className="flex w-full items-center gap-2.5 px-3 h-9 text-[14px] text-left text-[var(--graphite)] hover:bg-[var(--surface-2)]"
       >
         <Icon name="lock" size={16} className="text-[var(--muted)]" />
-        {user.status === 'Suspended' ? 'Reactivate' : 'Suspend'}
+        {isSuspended ? 'Reactivate' : 'Suspend'}
       </button>
       {/* 2. Delete User Option (Danger Red) */}
       <button
@@ -365,7 +403,7 @@ export function AdminUserDetail()
           {/* Panel Body */}
       {(user.memberships ? user.memberships.length === 0 : user.orgs === '—') ? (
         <div className="p-5 text-[14px] text-[var(--muted)]">
-          {user.role === 'Student'
+          {user.role === 'student'
             ? 'Students are not organization members. They join exams by invitation.'
             : 'No organization memberships.'}
         </div>
@@ -449,7 +487,20 @@ export function AdminUserDetail()
                 <Avatar name={user.name} size={28}/>
               </div>
               <div>
-                <p className="font-semibold text-[var(--graphite)]">{user.name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold text-[var(--graphite)]">{user.name}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditName(user.name)
+                      setEditModalOpen(true)
+                    }}
+                    title="Edit display name"
+                    className="rounded p-0.5 text-[var(--muted)] hover:text-[var(--graphite)] hover:bg-[var(--surface-2)] transition-colors"
+                  >
+                    <Icon name="edit" size={14} />
+                  </button>
+                </div>
                 <p className="text-[12px] text-[var(--muted)]">
                   via {user.provider} · last active {user.lastSeenAt}
                 </p>
@@ -469,9 +520,9 @@ export function AdminUserDetail()
                     }}
                     className="appearance-none h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-2.5 pr-8 text-[14px] font-medium text-[var(--graphite)] outline-none focus:border-[var(--evergreen)]"
                   >
-                    <option value="Admin">Admin</option>
-                    <option value="Teacher">Teacher</option>
-                    <option value="Student">Student</option>
+                    <option value="admin">Admin</option>
+                    <option value="teacher">Teacher</option>
+                    <option value="student">Student</option>
                   </select>
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
                     <Icon name="chevronD" size={14} />
@@ -511,7 +562,7 @@ export function AdminUserDetail()
                   onClick={() => setSuspendModal(true)}
                   className="w-full rounded-lg border border-[var(--line-strong)] py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)] transition-colors"
                 >
-                  {user.status === 'Suspended' ? 'Reactivate account' : 'Suspend account'}
+                  {isSuspended ? 'Reactivate account' : 'Suspend account'}
                 </button>
                 <button
                   onClick={() => navigate(`/admin/audit?q=${encodeURIComponent(user.name)}`)}
@@ -523,6 +574,61 @@ export function AdminUserDetail()
           </div>
         </div>
       </div>
+      {/* 4.5 Edit Profile Modal */}
+      {isEditModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setEditModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
+              Edit user profile
+            </h3>
+            <p className="mt-1 text-[14px] text-[var(--muted)]">
+              Update the display name for <strong className="text-[var(--graphite)]">{user.email}</strong>.
+            </p>
+            <div className="mt-4">
+              <label className="block text-[13px] font-medium text-[var(--graphite)]">
+                Display name
+              </label>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleConfirmEdit();
+                  }
+                }}
+                className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-[14px] outline-none focus:border-[var(--evergreen)]"
+                placeholder="Full name"
+                autoFocus
+              />
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                className="rounded-lg border border-[var(--line-strong)] px-4 py-2 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--canvas)] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isEditing || !editName.trim()}
+                onClick={() => void handleConfirmEdit()}
+                className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 transition-colors"
+              >
+                {isEditing ? 'Saving...' : 'Save changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 5. Role Confirmation Modal */}
       {isModalOpen && (
         <div
@@ -534,11 +640,11 @@ export function AdminUserDetail()
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
-              Change role to {pendingRole}?
+              Change role to {pendingRole.toUpperCase()}?
             </h3>
             <p className="mt-2 text-[14px] text-[var(--muted)]">
               {user.name} will become a {pendingRole}.{' '}
-              {pendingRole === 'Student' && 'Their organization memberships will be suspended.'}{' '}
+              {pendingRole.toLowerCase() === 'student' && 'Their organization memberships will be suspended.'}{' '}
               The change applies on their next page load.
             </p>
             <div className="mt-6 flex justify-end gap-3">
@@ -549,7 +655,7 @@ export function AdminUserDetail()
                 Cancel
               </button>
               <button
-                onClick={() => handleConfirmRole('accept')}
+                onClick={() => {handleConfirmRole('accept')}}
                 className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
               >
                 Change role
@@ -574,17 +680,17 @@ export function AdminUserDetail()
           >
             <h3
               className={`text-[18px] font-semibold ${
-                user.status === 'Suspended' ? 'text-[var(--leaf)]' : 'text-[var(--oxide)]'
+               isSuspended ? 'text-[var(--leaf)]' : 'text-[var(--oxide)]'
               }`}
             >
-              {user.status === 'Suspended' ? 'Reactivate account?' : 'Suspend account?'}
+              {isSuspended ? 'Reactivate account?' : 'Suspend account?'}
             </h3>
             <p className="mt-2 text-[14px] text-[var(--muted)]">
-              {user.status === 'Suspended'
+              {isSuspended
                 ? 'They can sign in again immediately and access all platform features.'
                 : 'They will be signed out on their next request and cannot sign in. Exams they own stay available to co-owners.'}
             </p>
-            {user.status !== 'Suspended' && (
+            {!isSuspended && (
               <div className="mt-4">
                 <label className="block text-[13px] font-medium text-[var(--graphite)]">
                   Reason for suspension
@@ -613,15 +719,15 @@ export function AdminUserDetail()
                 Cancel
               </button>
               <button
-                disabled={user.status === 'Suspended' ? false : suspendBtnstate}
+                disabled={isSuspended ? false : suspendBtnstate}
                 onClick={() => handleConfirmSuspend()}
                 className={`rounded-lg px-4 py-2 text-[14px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-                  user.status === 'Suspended'
+                    isSuspended
                     ? 'bg-[var(--evergreen)] hover:opacity-90'
                     : 'bg-[var(--oxide)] hover:bg-[var(--oxide)]'
                 }`}
               >
-                {user.status === 'Suspended' ? 'Reactivate' : 'Suspend'}
+                {isSuspended ? 'Reactivate' : 'Suspend'}
               </button>
             </div>
           </div>
