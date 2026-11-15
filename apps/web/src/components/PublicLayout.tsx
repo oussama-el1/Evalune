@@ -1,21 +1,10 @@
 import { Link, Outlet, ScrollRestoration } from 'react-router'
 import { EvaluneLogo, EvaluneMark } from '@evalune/ui'
 import { HeaderAccount } from '@/features/auth/HeaderAccount'
+import { SkipLink } from './SkipLink'
 
 /* The frame around every public page (welcome, legal, help, system pages), from
    reference/figma-make/src/components/shells.tsx. Owner of app shells: Member 4. */
-
-/** First focusable element: lets keyboard users jump past the header straight to the content. */
-function SkipLink() {
-  return (
-    <a
-      href="#main"
-      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-[14px] focus:font-medium focus:text-ink focus:shadow"
-    >
-      Skip to main content
-    </a>
-  )
-}
 
 export function PublicHeader() {
   return (

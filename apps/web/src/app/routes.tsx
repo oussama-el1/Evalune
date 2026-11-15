@@ -1,5 +1,8 @@
 import type { RouteObject } from 'react-router'
 import { PublicLayout } from '@/components/PublicLayout'
+import { AppLayout } from '@/components/shell/AppLayout'
+import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
+import { comingSoonRoutes } from '@/components/shell/navigation'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
@@ -22,20 +25,14 @@ import {
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
 
-/*
- * Every URL of the app, as data. Routes are nested: a parent with an `element` and no `path` is a
- * layout route, and its children render inside its <Outlet />.
- * Owner of the router: Member 4. Pages come from src/features/<feature>/.
- */
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help']
+
 export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,
-    // Last resort, if the layout itself fails: the error page without header and footer.
     errorElement: <RouteErrorPage />,
     children: [
       {
-        // A pathless route that only catches errors: a failing page is replaced by the error page,
-        // but the header and footer around it stay.
         errorElement: <RouteErrorPage />,
         children: [
           { index: true, element: <WelcomePage /> },
@@ -65,17 +62,34 @@ export const routes: RouteObject[] = [
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+  {
+    element: <RequireSession />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        element: <AppLayout />,
+        children: [
           {
-            element: <RequireSession />,
+            errorElement: <RouteErrorPage />,
             children: [
-              // PLACEHOLDERS until we create Dashboard
+              // Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
+              // Comming Soon
+              ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) =>
+                (
+                  { path, element: <ComingSoonPage title={title} owner={owner} />, }
+                )
+              ),
             ],
           },
-          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],
