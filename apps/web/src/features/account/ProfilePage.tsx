@@ -7,6 +7,7 @@ import { FortyTwoMark, GoogleMark } from '@/features/auth/OAuthButtons'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { accountApi } from './account-api'
+import { AvatarUploader } from './AvatarUploader'
 
 const ROLE_LABEL: Record<PlatformRole, string> = { admin: 'Admin', teacher: 'Teacher', student: 'Student' }
 
@@ -94,21 +95,24 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
           </Button>
         }
       />
-      <div className="max-w-3xl space-y-6">
-        <Panel title="Personal details">
-          <form id={formId} ref={formRef} onSubmit={onSubmit} noValidate className="grid gap-5 sm:grid-cols-2">
-            <Field label="Full name" error={error}>
-              <Input autoComplete="name" value={name} onChange={(e) => onNameChange(e.target.value)} />
-            </Field>
-            <Field label="Email" hint="The address you sign in with. It can't be changed.">
-              <Input type="email" value={user.email} readOnly />
-            </Field>
-            <Field label="Role" hint="Only a platform admin can change roles.">
-              <Input value={ROLE_LABEL[user.role]} readOnly />
-            </Field>
-          </form>
-        </Panel>
-        <SignInMethods email={user.email} />
+      <div className="grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          <Panel title="Personal details">
+            <form id={formId} ref={formRef} onSubmit={onSubmit} noValidate className="grid gap-5 sm:grid-cols-2">
+              <Field label="Full name" error={error}>
+                <Input autoComplete="name" value={name} onChange={(e) => onNameChange(e.target.value)} />
+              </Field>
+              <Field label="Email" hint="The address you sign in with. It can't be changed.">
+                <Input type="email" value={user.email} readOnly />
+              </Field>
+              <Field label="Role" hint="Only a platform admin can change roles.">
+                <Input value={ROLE_LABEL[user.role]} readOnly />
+              </Field>
+            </form>
+          </Panel>
+          <SignInMethods email={user.email} />
+        </div>
+        <AvatarUploader user={user} onSaved={onSaved} />
       </div>
     </>
   )
