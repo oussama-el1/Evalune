@@ -16,6 +16,7 @@ interface NotificationsValue {
   status: LiveStatus
   unreadCount: number | null
   refreshUnread: () => Promise<void>
+  changeUnread: (delta: number) => void
   subscribe: (listener: (event: LiveEvent) => void) => () => void
 }
 
@@ -35,6 +36,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       setUnreadCount((await notificationsApi.unreadCount()).count)
     } catch {
     }
+  }, [])
+
+  const changeUnread = useCallback((delta: number) => {
+    setUnreadCount((count) => (count === null ? count : Math.max(0, count + delta)))
   }, [])
 
   const subscribe = useCallback((listener: (event: LiveEvent) => void) => {
@@ -79,7 +84,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh, refreshUnread, toast])
 
-  const value = useMemo(() => ({ status, unreadCount, refreshUnread, subscribe }), [status, unreadCount, refreshUnread, subscribe])
+  const value = useMemo(
+    () => ({ status, unreadCount, refreshUnread, changeUnread, subscribe }),
+    [status, unreadCount, refreshUnread, changeUnread, subscribe],
+  )
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
 }
 

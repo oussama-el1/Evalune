@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router'
 import { cx, EvaluneLogo, Icon } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
-import { BellLink } from './BellLink'
+import { Bell } from '@/features/notifications/Bell'
 import { NavItemLink } from './NavItemLink'
 import { NavSheet } from './NavSheet'
 import { studentBottomBar, studentNav, utilityNav } from './navigation'
@@ -31,7 +31,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
           <span aria-hidden="true" className="hidden h-5 w-px bg-line sm:block" />
           <span className="hidden text-meta text-muted sm:block">Student</span>
           <div className="flex-1" />
-          <BellLink />
+          <Bell />
           <AccountMenu user={user} roleLabel="Student" signOut={signOut} />
         </div>
       </header>
