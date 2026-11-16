@@ -419,6 +419,7 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   uploads one file with progress, retry and delete, then you send only its id (check it with
   `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
   notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
+  Pictures and examples of all of them: [ui-components.md](ui-components.md).
 - OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
