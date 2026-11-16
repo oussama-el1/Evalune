@@ -2,7 +2,9 @@ import { Link, useSearchParams } from 'react-router'
 import { getAdminAuditEventsPage, type AdminAuditEvent } from './api'
 import { useEffect, useState} from 'react'
 import { EmptyArt, Icon } from '@/foundations'
+import { formatAuditTime } from '@evalune/contracts'
 
+const PER_PAGE = 10
 export function AdminAuditActivity() {
   const [events, setEvents] = useState<AdminAuditEvent[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(false)
@@ -11,6 +13,13 @@ export function AdminAuditActivity() {
   const [queryParams] = useSearchParams()
   const urlQuery = queryParams.get('q') || ''
   const [searchQuery, setSearchQuery] = useState<string>(urlQuery)
+  const [page , setPage] = useState(1);
+  const [meta, setMeta] = useState({
+            page: 1,
+            pageSize: PER_PAGE,
+            total: 0,
+            pageCount: 1,
+          })
 
 
   useEffect(() => {
@@ -25,8 +34,10 @@ export function AdminAuditActivity() {
         setIsLoading(true)
         setError(null)
         const data = await getAdminAuditEventsPage({
-          q : searchQuery,
+          q : searchQuery.trim() || undefined,
           action : actionFilter || undefined ,
+          page,
+          pageSize : PER_PAGE
         })
         if (cancelled) return
         if (!data) {
@@ -34,6 +45,7 @@ export function AdminAuditActivity() {
           return
         }
         setEvents(data.items)
+        setMeta(data.meta)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load audit activity.')
@@ -49,33 +61,20 @@ export function AdminAuditActivity() {
     return () => {
       cancelled = true
     }
-  }, [searchQuery, actionFilter])
+  }, [searchQuery, actionFilter , page])
 
   return (
     <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
       {/* Header with Breadcrumb Navigation */}
-      <header className="mb-6">
-        <nav className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
-          <Link
-            to="/admin/users"
-            className="hover:text-[var(--graphite)] hover:underline"
-          >
-            Users
-          </Link>
-          <Icon name="chevronR" size={12} />
-          <span className="font-medium text-[var(--graphite)]">
-            Audit activity
-          </span>
-        </nav>
-        <p className="mb-1 text-[13px] leading-[18px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-          Governance
-        </p>
-        <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
-          Audit activity
-        </h1>
-        <p className="mt-1.5 text-[15px] leading-[23px] text-[var(--muted)] max-w-2xl">
-          Every admin edit, role change, suspension, and deletion. Entries
-          cannot be edited.
+        <header className="mb-6">
+            <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+              Governance
+            </p>
+            <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
+              Audit activity
+            </h1>
+            <p className="mt-1.5 text-[15px] leading-[23px] text-[var(--muted)] max-w-2xl">
+              Every admin edit, role change, suspension, and deletion. Entries cannot be edited.
         </p>
       </header>
       {error && (
@@ -102,7 +101,7 @@ export function AdminAuditActivity() {
               type="search"
               placeholder="Search actor, target, or ID"
               value={searchQuery}
-              onChange={({ target }) =>{ setSearchQuery(target.value)}}
+              onChange={({ target }) =>{ setSearchQuery(target.value); setPage(1)}}
               className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-9 pr-3 text-[14px] text-[var(--graphite)] placeholder:text-[var(--muted)] outline-none focus:border-[var(--evergreen)]"
             />
           </div>
@@ -111,19 +110,16 @@ export function AdminAuditActivity() {
             <select
               aria-label="Action"
               value={actionFilter}
-              onChange={({ target }) => {setActionFilter(target.value)}}
+              onChange={({ target }) => {setActionFilter(target.value) ; setPage(1)}}
               className="h-10 appearance-none rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] pl-3 pr-9 text-[14px] text-[var(--graphite)] outline-none focus:border-[var(--evergreen)] cursor-pointer"
             >
-              <option value={""}>All actions</option>
-              <option value="user.role_changed"> Changed role</option>
+              <option value="">All actions</option>
+              <option value="user.role_changed">Changed role</option>
               <option value="user.suspended">Suspended user</option>
-              <option value="user.restored" >Reactivated user</option>
-              <option value="user.deleted" >Deleted user</option>
-              <option value="organization.deleted" >Deleted organization</option>
-              <option value="user.edited">Edited user</option>
-              <option value="organization.created">Created Organization</option>
-              <option value="exam.cancelled">Canceled Exam</option>
-              <option value="exam.published">Published Exam</option>
+              <option value="user.restored">Reactivated user</option>
+              <option value="user.deleted">Deleted user</option>
+              <option value="user.updated">Edited user</option>
+              <option value="organization.deleted">Deleted organization</option>
             </select>
             <Icon
               name="chevronD"
@@ -178,10 +174,10 @@ export function AdminAuditActivity() {
                       {item.timestamp}
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 font-mono tnum text-[13px] text-[var(--ink-2)] whitespace-nowrap">
-                      {item.id}
+                        {item.id}
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
-                      {item.actor}
+                        {item.actorN ?? item.actor}
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] whitespace-nowrap">
                       <span className="font-medium text-[var(--graphite)]">{item.action}</span>
@@ -189,7 +185,7 @@ export function AdminAuditActivity() {
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                       {item.target}
                     </td>
-                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--muted)] whitespace-nowrap">
+                    <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--muted)]">
                       {item.detail}
                     </td>
                   </tr>
@@ -197,6 +193,54 @@ export function AdminAuditActivity() {
               )}
             </tbody>
           </table>
+          <nav
+            aria-label="Pagination"
+            className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
+          >
+            <span className="tnum">
+              {isLoading && meta.total === 0
+                ? 'Loading audit events...'
+                : meta.total === 0
+                  ? '0 entries'
+                  : `Page ${page} of ${meta.pageCount} · ${meta.total} entries`}
+            </span>
+            <div className="flex items-center gap-1">
+              {/* Previous Page Button */}
+              <button
+                aria-label="Previous page"
+                disabled={page <= 1 || isLoading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--canvas)] hover:text-[var(--graphite)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Icon name="chevronL" size={16} />
+              </button>
+              {/* Numeric Page Buttons */}
+              {Array.from({ length: meta.pageCount }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  aria-current={p === page ? 'page' : undefined}
+                  onClick={() => setPage(p)}
+                  className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
+                    p === page
+                      ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              {/* Next Page Button */}
+              <button
+                aria-label="Next page"
+                disabled={page >= meta.pageCount || events.length === 0 || isLoading}
+                onClick={() => setPage((p) => Math.min(meta.pageCount, p + 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--canvas)] hover:text-[var(--graphite)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Icon name="chevronR" size={16} />
+              </button>
+            </div>
+          </nav>
+
           {/* Empty State */}
           {events.length === 0 && !isLoading && (
             <div className="flex flex-col items-center justify-center py-14 px-6 text-center">

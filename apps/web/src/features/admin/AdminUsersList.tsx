@@ -2,17 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Chip } from '@evalune/ui'
 import { EmptyArt, Icon } from '../../foundations'
 import {
-  deleteUser,
-  getAdminUser,
-  restoreUser,
-  suspendUser,
-  updateUserRole,
-  getAdminUsers,
   type AdminUser as User,
   AdminUsersPage,
   getAdminUsersPage,
 } from './api'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Avatar } from '@/components/Avatar'
 
 
@@ -120,16 +114,26 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
     total: 0,
     pageCount: 1,
   })
-
   // 300ms debounce on search input to prevent firing requests on every keystroke
   const [debouncedQuery, setDebouncedQuery] = useState('')
+
+  const navigate = useNavigate();
+  const location = useLocation()
+
+  useEffect(() =>
+  {
+    if (location.state?.toast)
+    {
+      setToast(location.state.toast);
+       window.history.replaceState({}, document.title) // Clear so it doesn't re-trigger on refresh without it Every single time you press F5, the toast pops up over and over like a ghost!
+    }
+  }, [location.state])
 
   useEffect(() => {
     const handler = setTimeout(() => setDebouncedQuery(query), 300)
     return () => clearTimeout(handler);
   }, [query])
 
-  const navigate = useNavigate();
 
   useEffect(() =>
   {
@@ -183,6 +187,11 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
       };
   },  [page, debouncedQuery, roleFilter , statusFilter , providerFilter , sort])
 
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 3500)
+    return () => clearTimeout(timer)
+  }, [toast])
 
 
 
@@ -194,13 +203,6 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
 
   const activeFilterCount =
     [roleFilter, statusFilter, providerFilter].filter((v) => !v.startsWith('All')).length + (query ? 1 : 0)
-
-  // Auto-dismiss toasts
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 3500)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   function showToast(tone: 'success' | 'warning' | 'info', title: string, body?: string)
   {
@@ -683,7 +685,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               </button>
               <button
                 onClick={() => {
-                  showToast(
+                  showToast(// prob not working
                     'info',
                     `Viewing profile: ${drawerUser.name}`,
                     'AdminUserDetail page route: /admin/users/' + drawerUser.id,

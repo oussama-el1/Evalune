@@ -3,7 +3,7 @@ import { useSession } from '@/lib/session'
 import { Navigate, Outlet } from 'react-router';
 
 
-export function RequireRole({role } : {role:PlatformRole})
+export function RequireRole({ role } : {role:PlatformRole})
 {
     const session = useSession();
 

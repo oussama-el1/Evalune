@@ -35,6 +35,7 @@ import { SessionUser } from '../auth/session/session.types'
 import { SessionService } from '../auth/session/session.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { AdminDashboardService } from './admin-dashboard.service'
+import { AdminService } from './admin.services'
 
 
 
@@ -44,7 +45,7 @@ import { AdminDashboardService } from './admin-dashboard.service'
 @Roles('admin')
 export class AdminController {
 
-  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly organizationsService: OrganizationsService , private readonly dashboardService : AdminDashboardService) {}
+  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly organizationsService: OrganizationsService , private readonly dashboardService : AdminDashboardService , private readonly adminService : AdminService) {}
 
   @Get('dashboard')
   async getDashboard(@Query() query : QueryAdminDashboardDto) : Promise<AdminDashboardResponse>
@@ -62,12 +63,9 @@ export class AdminController {
   @Get('users/:userId')
   async getUserById(@Param('userId', ParseUuidPipe) userId: string) : Promise<AdminUserDetailResponse>
   {
-    const user = await this.usersservice.adminGet(userId)
-    const audit = await this.auditservice.list({ targetId: userId, page: 1, pageSize: 5 })
+    const user = await this.adminService.getUserById(userId);
 
-    return { ...user ,
-            activity: audit.items.map((a) => ({ timestamp: a.createdAt, text: a.action })),
-     }
+      return user
 
   }
 
@@ -104,12 +102,12 @@ export class AdminController {
 
 
   @Patch('users/:userId/role')
-  async patchUserRoleById(@Param('userId' , ParseUuidPipe) userId: string , @Body() dto : ChangeUserRoleDto , @CurrentUser() admin : SessionUser) : Promise<AdminUserDetailResponse>
+  async patchUserRoleById(@Param('userId' , ParseUuidPipe) userId: string , @Body() dto : ChangeUserRoleDto , @CurrentUser() user : SessionUser) : Promise<AdminUserDetailResponse>
   {
       const updated = await this.usersservice.setRole(userId, dto.role)
 
       await this.auditservice.record(null, {
-      actorId: admin.userId,
+      actorId: user.userId,
       action: 'user.role_changed',
       targetType: 'user',
       targetId: userId,

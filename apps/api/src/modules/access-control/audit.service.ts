@@ -26,7 +26,23 @@ export class AuditService
     async record(tx: Prisma.TransactionClient | null | undefined, input: RecordAuditEventInput)
     {
         const client = tx ? tx : this.prisma;
-        
+        let  details ;
+
+        if (input.targetType.toLowerCase() === 'user')
+        {
+            const [actor , target] = await Promise.all([
+                client.user.findUnique({
+                    where : {id : input.actorId ?? undefined} ,
+                    select : { name : true , role : true}
+                }),
+                client.user.findUnique({
+                    where : {id : input.targetId ?? undefined} ,
+                    select : { name : true , role : true}
+                })
+            ])
+            details = {...(input.details as any), "actorName" : actor?.name , "targetName" : target?.name , "targetRole" : target?.role }
+        }
+
         return await client.auditEvent.create(
             {
                 data : {
@@ -35,7 +51,7 @@ export class AuditService
                     targetType :  input.targetType ,
                     organizationId : input.organizationId ,
                     targetId : input.targetId,
-                    details : input.details,
+                    details : details ? details : input.details,
                     ip : input.ip
 
                 },
@@ -86,7 +102,7 @@ export class AuditService
             ]
         }
 
-        const [rows , total ] = await Promise.all(
+        const [rows , total] = await Promise.all(
             [
                 this.prisma.auditEvent.findMany(
                     {
@@ -94,6 +110,10 @@ export class AuditService
                        orderBy : {createdAt : 'desc'},
                        skip,
                        take,
+                       include :
+                       {
+                            actor : { select : { name : true} }
+                       }
                     }
                 ),
                 this.prisma.auditEvent.count({where}),
@@ -101,6 +121,7 @@ export class AuditService
 
         const items = rows.map((it) => (
             {
+                actorN : it.actor?.name,
                 id: it.id,
                 actorId: it.actorId,
                 action: it.action,

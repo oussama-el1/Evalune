@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router';
 import { Avatar } from '@/components/Avatar';
 
 import {
+  ACTIONS_LABELS,
   deleteUser,
   getAdminUser,
   restoreUser,
@@ -14,6 +15,8 @@ import {
 import { StatusChip } from './AdminUsersList'
 import { NotFoundPage } from '../public/SystemPages';
 import { Icon } from '@/foundations';
+import { formatAuditTime } from '@evalune/contracts';
+import { title } from 'process';
 
 function formatSuspensionDate(value: string): string {
   const parsed = new Date(value)
@@ -27,6 +30,13 @@ function formatSuspensionDate(value: string): string {
     hourCycle: 'h23',
     timeZone: 'UTC',
   }).format(parsed) + ' UTC'
+}
+
+interface ToastMessage
+{
+  tone: 'success' | 'warning' | 'info'
+  title: string
+  body?: string
 }
 
 
@@ -51,6 +61,7 @@ export function AdminUserDetail()
     const [isEditing, setIsEditing] = useState<boolean>(false);
     const [isActionModelopen , setActionModal] = useState<boolean>(false);
     const actionsMenuRef = useRef<HTMLDivElement>(null);
+    const [toast, setToast] = useState<ToastMessage | null>(null)
 
     async function handleConfirmRole(action : "accept" | 'cancel')
     {
@@ -78,6 +89,11 @@ export function AdminUserDetail()
         setUser(user_patch);
         setPendingRole(user_patch.role);
         setModalOpen(false);
+        setToast({
+            tone: 'success',
+            title: 'Role changed',
+            body: `${user_patch.name} is now a ${user_patch.role}.`,
+          })
       }
       catch (err)
       {
@@ -110,6 +126,18 @@ export function AdminUserDetail()
         setSuspendComment('');
         setsuspendBtn(true);
         setSuspendModal(false);
+        isSuspended ?
+        setToast({
+              tone: 'success',
+              title: 'Account reactivated',
+              body: `${target.name} can sign in again immediately.`,
+            })
+            : setToast({
+              tone: 'warning',
+              title: 'Account suspended',
+              body: `${target.name} has been suspended.`,
+            })
+
       }
       catch (err)
       {
@@ -132,6 +160,11 @@ export function AdminUserDetail()
         const updated = await updateAdminUser(userId, { name: trimmed });
         setUser(updated);
         setEditModalOpen(false);
+        setToast({
+            tone: 'success',
+            title: 'Profile updated',
+            body: `Updated name to ${updated.name}.`,
+          })
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Unable to update user profile.');
       } finally {
@@ -159,7 +192,7 @@ export function AdminUserDetail()
         await deleteUser(userId);
         setDeleteModal(false);
         setDeleteConfirmInput('');
-        navigate('/admin/users');
+        navigate('/admin/users', {replace : true , state : { toast : { tone : 'succes' , title : 'User deleted' , body : `${user.name}'s account was deleted.` } } }  ,); // replace the deleted user link with /admin/user  < -
       }
       catch (err)
       {
@@ -169,6 +202,13 @@ export function AdminUserDetail()
         return;
       }
     }
+
+    useEffect(() => {
+        if (!toast)
+            return
+        const timer = setTimeout(() => setToast(null), 4000)
+        return () => clearTimeout(timer)
+}, [toast])
 
     useEffect(() => {
       if (!isActionModelopen) return;
@@ -217,6 +257,7 @@ export function AdminUserDetail()
       };
     }, [isActionModelopen, isModalOpen, isSuspendModalOpen, isDeleteModalOpen, user]);
 
+  // fetch user
     useEffect(() =>
     {
       let cancelled = false;
@@ -401,13 +442,15 @@ export function AdminUserDetail()
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Memberships</h2>
           </div>
           {/* Panel Body */}
+
       {(user.memberships ? user.memberships.length === 0 : user.orgs === '—') ? (
         <div className="p-5 text-[14px] text-[var(--muted)]">
-          {user.role === 'student'
+          {user.role.toLowerCase() === 'student'
             ? 'Students are not organization members. They join exams by invitation.'
             : 'No organization memberships.'}
         </div>
-      ) : (
+      ) : user.role.toLowerCase() === 'student' ? <div className="p-5 text-[14px] text-[var(--muted)]"> 'Students are not organization members. They join exams by invitation.' </div> :
+      (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[14px]">
             <thead>
@@ -419,7 +462,8 @@ export function AdminUserDetail()
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
-              {user.memberships && user.memberships.length > 0
+              {user.role.toLowerCase() != 'student' &&
+              (user.memberships && user.memberships.length > 0
                 ? user.memberships.map((membership) => (
                     <tr key={membership.organizationId} className="hover:bg-[var(--surface-2)]">
                       <td className="px-5 py-3 font-medium text-[var(--graphite)]">
@@ -448,7 +492,7 @@ export function AdminUserDetail()
                       <td className="px-5 py-3 font-mono text-[var(--graphite)]">—</td>
                       <td className="px-5 py-3 text-[var(--muted)]">—</td>
                     </tr>
-                  ))}
+                  )))}
             </tbody>
           </table>
         </div>
@@ -465,8 +509,8 @@ export function AdminUserDetail()
             <ul className="divide-y divide-[var(--line)] text-[14px]">
               {user.activity.map((item, idx) => (
                 <li key={idx} className="flex items-center gap-6 px-5 py-3.5 hover:bg-[var(--surface-2)]">
-                  <span className="w-24 font-mono text-[12px] text-[var(--muted)]">{item.timestamp}</span>
-                  <span className="text-[var(--graphite)]">{item.text}</span>
+                  <span className="shrink-0 font-mono text-[12px] text-[var(--muted)] whitespace-nowrap">{formatAuditTime(item.timestamp)}</span>
+                  <span className="text-[var(--graphite)]">{ACTIONS_LABELS[item.text] ?? item.text}</span>
                 </li>
               ))}
             </ul>
@@ -785,6 +829,23 @@ export function AdminUserDetail()
           </div>
         </div>
       )}
+      {/* ── Toast Notification Announcement ─────────────────────────────── */}
+          {toast && (
+            <div className="w-[min(380px,calc(100vw-2rem))] flex items-start gap-3 fixed bottom-6 right-6 z-50 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
+              <div className="mt-0.5">
+                {toast.tone === 'success' && <span className="text-[var(--leaf)]"><Icon name="check" size={18} /></span>}
+                {toast.tone === 'warning' && <span className="text-[var(--signal-ink)]"><Icon name="alert" size={18} /></span>}
+                {toast.tone === 'info' && <span className="text-[var(--ocean)]"><Icon name="info" size={18} /></span>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[14px] font-semibold text-[var(--graphite)]">{toast.title}</p>
+                {toast.body && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{toast.body}</p>}
+              </div>
+              <button type="button" onClick={() => setToast(null)} className="ml-2 text-[var(--muted)] hover:text-[var(--graphite)]">
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          )}
     </div>
   )
 }

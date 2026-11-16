@@ -126,3 +126,19 @@ export interface AdminOrganizationsPageResponse {
   items: AdminOrganizationSummary[]
   meta: PageMeta
 }
+
+
+export function formatAuditTime(iso: string): string {
+  const d = new Date(iso)
+  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })
+  return `${date} · ${time}`
+}
+
+export function formatAuditDetail(details : Record<string, unknown> | null)
+{
+  const { actorName, targetName, targetRole, ...rest } = details || {}
+
+  return Object.entries(rest).map(([k , v]) => `${k}: ${v}`).join(', ') || '-'
+
+}

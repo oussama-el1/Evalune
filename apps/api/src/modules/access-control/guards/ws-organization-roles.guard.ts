@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { Socket } from "socket.io";
 
 import { WsException } from "@nestjs/websockets";
-import { MembershipRole } from "@evalune/contracts";
+import type { MembershipRole } from "@evalune/contracts";
 import { ORGANIZATION_ROLES_KEY } from "../decorators/organization-roles.decorator";
 import { AuthContext } from "../auth-context";
 import { OrganizationsService } from "../../organizations/organizations.service";
