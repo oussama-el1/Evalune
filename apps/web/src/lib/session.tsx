@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AuthSession, CurrentUser } from '@evalune/contracts'
 import { api, ApiError, onSessionEnded, type ApiErrorCode } from './api'
 
@@ -22,10 +22,11 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' })
+  const signingOut = useRef(false)
 
   const refresh = useCallback(async () => {
     const next = await loadSession()
-    setState(next)
+    if (!signingOut.current) setState((current) => (current.status === 'signed-out' && next.status === 'signed-out' ? current : next))
     return next
   }, [])
 
@@ -38,12 +39,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    signingOut.current = true
     try {
-      await api('/auth/logout', { method: 'POST' })
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) throw error
+      try {
+        await api('/auth/logout', { method: 'POST' })
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401)) throw error
+      }
+      setState({ status: 'signed-out', reason: 'signed-out' })
+    } finally {
+      signingOut.current = false
     }
-    setState({ status: 'signed-out', reason: 'signed-out' })
   }, [])
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import type { AuthSession } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
 import { Toaster } from '@/components/toast/Toaster'
 import { landingPath } from '@/features/auth/landing'
+import { NotificationsProvider } from '@/features/notifications/NotificationsProvider'
 import { useSession } from '@/lib/session'
 import { adminNav, teacherNav } from './navigation'
 import { SidebarShell } from './SidebarShell'
@@ -40,7 +41,7 @@ export function AppLayout() {
   return (
     <>
       <SkipLink />
-      {frame}
+      <NotificationsProvider>{frame}</NotificationsProvider>
       <Toaster />
       <ScrollRestoration />
     </>
