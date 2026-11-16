@@ -70,6 +70,15 @@ export function acceptFor(purpose: UploadPurpose): string {
   return UploadRules[purpose].extensions.map((extension) => `.${extension}`).join(',')
 }
 
+const TYPE_NAMES: Record<string, string> = { png: 'PNG', jpg: 'JPG', jpeg: 'JPG', webp: 'WebP', docx: 'DOCX', csv: 'CSV' }
+
+export function describeRules(purpose: UploadPurpose): string {
+  const { extensions, maxBytes } = UploadRules[purpose]
+  const names = [...new Set(extensions.map((extension) => TYPE_NAMES[extension] ?? extension.toUpperCase()))]
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]
+  return `${list}, up to ${formatBytes(maxBytes)}`
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes >= 1_048_576) return `${trim(bytes / 1_048_576)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`

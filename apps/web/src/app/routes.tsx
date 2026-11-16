@@ -84,6 +84,11 @@ export const routes: RouteObject[] = [
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
               { path: 'profile', element: <ProfilePage /> },
+              // Development only: `import.meta.env.DEV` is false in a production build, so this whole
+              // entry (and the page's code, loaded with import()) is left out of it.
+              ...(import.meta.env.DEV
+                ? [{ path: 'dev/uploads', lazy: async () => ({ Component: (await import('@/features/dev/DevUploadsPage')).DevUploadsPage }) }]
+                : []),
               // Comming Soon
               ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) =>
                 (
