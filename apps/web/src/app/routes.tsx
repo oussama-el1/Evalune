@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
@@ -26,7 +27,7 @@ import {
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications']
 
 export const routes: RouteObject[] = [
   {
@@ -84,6 +85,7 @@ export const routes: RouteObject[] = [
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
               { path: 'profile', element: <ProfilePage /> },
+              { path: 'notifications', element: <NotificationsPage /> },
               // Comming Soon
               ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) =>
                 (

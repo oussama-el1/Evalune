@@ -10,7 +10,7 @@ export type LiveStatus = 'connecting' | 'live' | 'offline'
 
 export type LiveEvent =
   | { type: 'new'; item: NotificationItem } // a new notification
-  | { type: 'connected' } // (re)connected
+  | { type: 'reconnected' }
 
 interface NotificationsValue {
   status: LiveStatus
@@ -52,11 +52,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const emit = (event: LiveEvent) => listeners.current.forEach((listener) => listener(event))
     const socket = connectRealtime()
+    let connectedBefore = false
 
     socket.on('connect', () => {
       setStatus('live')
       void refreshUnread()
-      emit({ type: 'connected' })
+      if (connectedBefore) emit({ type: 'reconnected' })
+      connectedBefore = true
     })
     socket.on('notification:new', (item) => {
       if (!item.read) setUnreadCount((count) => (count ?? 0) + 1)

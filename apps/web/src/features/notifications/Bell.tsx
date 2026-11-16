@@ -41,7 +41,7 @@ export function Bell() {
   useEffect(() => {
     if (!open) return
     return subscribe((event) => {
-      if (event.type === 'connected') return void load()
+      if (event.type === 'reconnected') return void load()
       setItems((list) => (list ? [event.item, ...list.filter((item) => item.id !== event.item.id)].slice(0, SHOWN) : list))
     })
   }, [open, subscribe, load])
