@@ -87,6 +87,17 @@ what each decision means for the build.
 | N5 | The center lists my notifications newest first in cursor pages of 20 (at most 50) on `(createdAt, id)`, with the tabs all, unread, alerts, updates. Marking one read is idempotent; "mark all read" only marks what existed when the user clicked | Notifications keep arriving: an offset would repeat or skip rows; a click must not hide one that arrived meanwhile
 | N6 | The live push is a Socket.IO gateway in `notifications`. A socket is accepted with the AuthGuard's rules (an exact `Origin` against cross-site WebSocket hijacking, a live session, an active user), reading the session on the handshake only; it joins `user:<id>` and `session:<sid>`. Clients send nothing (16 KB limit, 10 sockets per user). Sockets close on sign-out, on a new sign-in, on "sign out everywhere", and on a 5-minute re-check | OWASP WebSocket Security: validate the Origin, close connections when the session ends, limit sizes. Reading the session on every long-poll would keep a rolling session alive forever
 
+## Account and notification pages (Member 1)
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| W1 | **Proposed — confirm with Member 4.** The signed-in shells follow the design (sidebar for teachers and admins, top bar and bottom bar for students, compact sidebar, account menu, bell) **without** the parts that need data nobody serves yet: organization switcher, "Live now" card, item counts, Ctrl K search. The shells are Member 4's to own and extend | Showing made-up numbers would mislead users; the shell was needed for the profile and notification pages |
+| W2 | Every menu item of the design is shown. A page that isn't built yet opens a "coming soon" page naming its owner; the owner adds its path to `BUILT_PATHS` in `routes.tsx` and the placeholder disappears | The navigation is complete from day one and each member sees where their page goes |
+| W3 | The profile page: the name can be changed; the email and the role are shown read-only (A25). A "Sign-in methods" panel offers **Change password** through the reset email (`/forgot-password`, email filled in) and shows Google and 42 as not available yet. No list of sessions and no student ID | There is no signed-in password route, no sessions API, and no student ID in the data model |
+| W4 | `/notifications` is the notification center for every role, students included | One screen, the same rules for everyone |
+| W5 | Toasts: at most 3 at once, 5 seconds (8 for warnings and errors), paused while hovered or focused, announced to screen readers. Each live notification shows a toast in every open tab | Readable (WCAG 2.2.1) without piling up |
+| W6 | A change users make to their **own** profile (name, avatar) shows a toast only, no notification | They made the action themselves; a notification would tell them nothing new |
+
 ## Questions, exams and attempts (Member 2)
 
 | ID | Decision | Why |

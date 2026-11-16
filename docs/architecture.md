@@ -413,6 +413,12 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   session to "Your session expired", a user without a role to the role step, each coming back to the
   page afterwards. Call the API with `api()` (`apps/web/src/lib/api.ts`): a 401 from any call ends the
   session in the app, and the guard redirects. Role checks per page belong to the role guards (Member 4).
+- **Shared web pieces** (US-03, US-41, US-42): signed-in pages render inside the shells in
+  `apps/web/src/components/shell/` (add your route and its path in `BUILT_PATHS` to replace its
+  "coming soon" page, W2); `useToast()` shows a message; `<FileUploadField purpose=… onChange=…>`
+  uploads one file with progress, retry and delete, then you send only its id (check it with
+  `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
+  notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
 - OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
