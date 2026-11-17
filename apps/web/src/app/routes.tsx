@@ -181,16 +181,6 @@ export const routes: RouteObject[] = [
                         ),
                       },
                       { path: 'audit', element: <AdminAuditActivity /> },
-                      {
-                        path: 'settings',
-                        element: (
-                          <AdminSectionPlaceholder
-                            section="Governance"
-                            title="Settings"
-                            description="Platform governance and security defaults."
-                          />
-                        ),
-                      },
                     ],
                   },
                 ],
