@@ -38,6 +38,14 @@ export interface CurrentUser {
   createdAt: string
 }
 
+export interface UpdateProfileRequest {
+  name: string
+}
+
+export interface SetAvatarRequest {
+  fileId: string
+}
+
 export const PasswordPolicy = {
   minLength: 15,
   maxLength: 128,

@@ -23,6 +23,7 @@ The first time, read the documents in this order. Each one builds on the ones be
 | 9 | [api/socket-events.md](api/socket-events.md) | Socket.IO events and connection rules | You work on the live exam, the monitor or notifications |
 | 10 | [api/ai-service.md](api/ai-service.md) | Routes and rules of the internal AI service | You work on import, grading or similarity |
 | 11 | [design-handoff.md](design-handoff.md) | How to turn the prototype into production pages | You build a page |
+| 11b | [ui-components.md](ui-components.md) | The shared blocks and helpers (toasts, uploads, dialogs, menus, live notifications), with pictures and code | You build a page |
 
 `api/openapi.yaml` is long. Read its `info` and `tags` sections, then search `x-owner: Member N`
 for your own routes.

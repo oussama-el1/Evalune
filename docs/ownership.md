@@ -54,7 +54,7 @@ Backend
 - [ ] Users module: profile, avatar, contacts, online status
 - [ ] Organizations module: organizations, memberships, Owner/Member
 - [ ] Invitations module: link codes, email invitations through Redis jobs and SMTP, join, approve, revoke, expiry
-- [ ] Notifications module: `notify(user, message)` used by every member; save and push live
+- [ ] Notifications module: `notify(tx, …)` used by every member (returns `send()` for after the commit); save and push live
 - [ ] Files module: type and size checks, storage, access control, delete
 - [ ] Prisma schema co-owner (with Member 2): data model design, review every table change
 

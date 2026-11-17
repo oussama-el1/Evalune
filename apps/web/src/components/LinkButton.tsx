@@ -7,8 +7,9 @@ import { buttonClasses, cx, Icon, type ButtonSize, type ButtonVariant, type Icon
  * "open in new tab" and screen readers all work), not a <button> with an onClick.
  * It lives in the web app, not in @evalune/ui, because it depends on the router.
  */
-export function LinkButton({ to, variant, size, icon, children, className }: {
+export function LinkButton({ to, state, variant, size, icon, children, className }: {
   to: string
+  state?: unknown
   variant?: ButtonVariant
   size?: ButtonSize
   icon?: IconName
@@ -16,7 +17,7 @@ export function LinkButton({ to, variant, size, icon, children, className }: {
   className?: string
 }) {
   return (
-    <Link to={to} className={cx(buttonClasses({ variant, size }), className)}>
+    <Link to={to} state={state} className={cx(buttonClasses({ variant, size }), className)}>
       {icon && <Icon name={icon} size={16} />}
       {children}
     </Link>
