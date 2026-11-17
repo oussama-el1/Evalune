@@ -55,7 +55,7 @@ export function Field({ label, hint, error, optional, children }: {
 }
 
 const inputClasses =
-  'h-10 w-full rounded-lg border bg-surface px-3 text-[14px] text-ink placeholder:text-muted/80 transition-colors duration-150 focus:outline-none focus:border-ever focus:ring-2 focus:ring-ever/15 disabled:bg-canvas disabled:text-muted'
+  'h-10 w-full rounded-lg border bg-surface px-3 text-[14px] text-ink placeholder:text-muted/80 transition-colors duration-150 focus:outline-none focus:border-ever focus:ring-2 focus:ring-ever/15 disabled:bg-canvas disabled:text-muted read-only:bg-canvas read-only:text-ink-2'
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }
 
