@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AuthSession } from '@evalune/contracts'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { AuthSession, CurrentUser } from '@evalune/contracts'
 import { api, ApiError, onSessionEnded, type ApiErrorCode } from './api'
 
 export type SignedOutReason = 'never' | 'expired' | 'signed-out'
@@ -14,6 +14,7 @@ export type SessionState =
 interface SessionContextValue {
   state: SessionState
   refresh: () => Promise<SessionState>
+  updateUser: (user: CurrentUser) => void
   signOut: () => Promise<void>
 }
 
@@ -21,20 +22,34 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' })
+  const signingOut = useRef(false)
 
   const refresh = useCallback(async () => {
     const next = await loadSession()
-    setState(next)
+    if (!signingOut.current) setState((current) => (current.status === 'signed-out' && next.status === 'signed-out' ? current : next))
     return next
   }, [])
 
+  const updateUser = useCallback((user: CurrentUser) => {
+    setState((current) =>
+      current.status === 'signed-in' && current.session.user.id === user.id
+        ? { ...current, session: { ...current.session, user } }
+        : current,
+    )
+  }, [])
+
   const signOut = useCallback(async () => {
+    signingOut.current = true
     try {
-      await api('/auth/logout', { method: 'POST' })
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) throw error
+      try {
+        await api('/auth/logout', { method: 'POST' })
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401)) throw error
+      }
+      setState({ status: 'signed-out', reason: 'signed-out' })
+    } finally {
+      signingOut.current = false
     }
-    setState({ status: 'signed-out', reason: 'signed-out' })
   }, [])
 
   useEffect(() => {
@@ -44,7 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A session can also end while a page is open (idle 8 h, revoked): any API call's 401 says so.
   useEffect(() => onSessionEnded((code) => setState({ status: 'signed-out', reason: reasonFor(code) })), [])
 
-  const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut])
+  const value = useMemo(() => ({ state, refresh, updateUser, signOut }), [state, refresh, updateUser, signOut])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

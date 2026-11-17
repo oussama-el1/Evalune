@@ -29,5 +29,13 @@ export const ErrorCode = {
   ALREADY_ONBOARDED: 'ALREADY_ONBOARDED', // 409: the role was already chosen
   EMAIL_TAKEN: 'EMAIL_TAKEN', // 409: thrown by UsersService.create; sign-up never shows it (F2)
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
+
+  // Files (Member 1)
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
+  FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it
+  FILE_UNREADABLE: 'FILE_UNREADABLE', // 422: damaged image, too many pixels, or a CSV that isn't UTF-8 text
+  IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL', // 422: avatar under 256 px on its shorter side
+  FILE_IN_USE: 'FILE_IN_USE', // 409: delete refused, something still uses the file (an avatar, a question…)
+  FILE_LINK_INVALID: 'FILE_LINK_INVALID', // 403: file link expired or changed; ask the page for a new one
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

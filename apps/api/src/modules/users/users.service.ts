@@ -1,21 +1,24 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
-import type { AdminUserDetailResponse, CurrentUser ,  AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
 import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
+import { FilesService } from '../files/files.service'
 import { normalizeEmail } from './email'
-import { currentUserSelect, toCurrentUser } from './users.mapper'
+import { currentUserSelect, toCurrentUser, type CurrentUserRow } from './users.mapper'
 import type { AccessProfile, LoginCandidate, NewUser } from './users.types'
 import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
 import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
 import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
 import { error } from 'console'
+import type { AdminUserDetailResponse, CurrentUser ,  AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+
 
 /** Service for users */
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService) {}
+  private readonly logger = new Logger(UsersService.name)
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
 
   /** New account */
   async create(data: NewUser): Promise<CurrentUser> {
@@ -24,7 +27,7 @@ export class UsersService {
         data: { ...data, email: normalizeEmail(data.email) },
         select: currentUserSelect,
       })
-      return toCurrentUser(row)
+      return this.toUser(row)
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new AppError(HttpStatus.CONFLICT, 'EMAIL_TAKEN', 'An account already uses this email.')
@@ -70,18 +73,45 @@ export class UsersService {
     if (count === 0) {
       throw new AppError(HttpStatus.CONFLICT, 'ALREADY_ONBOARDED', 'You have already chosen your role.')
     }
-    const user = await this.getCurrentUser(userId)
-    if (!user) throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'This account no longer exists.')
-    return user
+    return this.requireUser(userId)
   }
 
-  /** Signed-in user */
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
       select: currentUserSelect,
     })
-    return row ? toCurrentUser(row) : null
+    return row ? this.toUser(row) : null
+  }
+
+  async requireUser(userId: string): Promise<CurrentUser> {
+    const user = await this.getCurrentUser(userId)
+    if (!user) throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'This account no longer exists.')
+    return user
+  }
+
+  async updateProfile(userId: string, data: { name: string }): Promise<CurrentUser> {
+    await this.prisma.user.updateMany({ where: { id: userId, deletedAt: null }, data: { name: data.name } })
+    return this.requireUser(userId)
+  }
+
+  async setAvatar(userId: string, fileId: string): Promise<CurrentUser> {
+    await this.files.assertUsable(fileId, userId, 'avatar')
+    const previous = await this.avatarFileId(userId)
+    if (previous !== fileId) {
+      await this.prisma.user.updateMany({ where: { id: userId, deletedAt: null }, data: { avatarFileId: fileId } })
+      if (previous) await this.discardFile(userId, previous)
+    }
+    return this.requireUser(userId)
+  }
+
+  async removeAvatar(userId: string): Promise<CurrentUser> {
+    const previous = await this.avatarFileId(userId)
+    if (previous) {
+      await this.prisma.user.updateMany({ where: { id: userId, deletedAt: null }, data: { avatarFileId: null } })
+      await this.discardFile(userId, previous)
+    }
+    return this.requireUser(userId)
   }
 
   /** User by AuthGuard on every request. */
@@ -100,7 +130,28 @@ export class UsersService {
     }
   }
 
-  // added By delyassss
+   private toUser(row: CurrentUserRow): CurrentUser {
+    return toCurrentUser(row, row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null)
+  }
+
+  private async avatarFileId(userId: string): Promise<string | null> {
+    const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarFileId: true } })
+    return row?.avatarFileId ?? null
+  }
+
+  private async discardFile(userId: string, fileId: string): Promise<void> {
+    try {
+      await this.files.delete(userId, fileId)
+    } catch (error) {
+      this.logger.warn(`Old avatar ${fileId} of user ${userId} was not deleted: ${error instanceof Error ? error.message : error}`)
+    }
+  }
+
+
+
+
+
+
   async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
   {
     const where : Prisma.UserWhereInput = {}
@@ -347,4 +398,4 @@ export class UsersService {
     return { id : userId , deletedAt : now.toISOString() }
   }
 
-  }
+}

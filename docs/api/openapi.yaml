@@ -405,38 +405,54 @@ paths:
       tags:
       - Users
       operationId: getUsersMe
-      summary: Load profile
-      description: 'Screens: SharedProfile.'
+      summary: Load my profile
+      description: 'Screens: SharedProfile. The same `CurrentUser` as `GET /auth/session`, without the
+        organizations. `avatarUrl` is a signed link valid 10 to 20 minutes (F-e), or null.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`USER_NOT_FOUND`: the account was deleted while the session was alive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     patch:
       tags:
       - Users
       operationId: patchUsersMe
-      summary: Edit name and profile fields
-      description: 'Screens: SharedProfile.'
+      summary: Change my name
+      description: 'Screens: SharedProfile. Only the name can change here: the email and the role are
+        read-only (P-a). Any other field is refused with 422.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /users/me/avatar:
@@ -444,45 +460,56 @@ paths:
       tags:
       - Users
       operationId: putUsersMeAvatar
-      summary: Attach an uploaded avatar file ID
-      description: 'Screens: SharedProfile.'
+      summary: Use a file I uploaded as my avatar
+      description: 'Screens: SharedProfile. Upload the image first with `POST /files` (`purpose: avatar`),
+        then send its id here. The previous avatar file is deleted afterwards; if that fails the change
+        still stands (P-c).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       - US-42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAvatarRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile, `avatarUrl` pointing to the new avatar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED` on `fileId`: not a UUID, not my file, unknown ("Upload the file
+            first."), or not uploaded as an avatar.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
     delete:
       tags:
       - Users
       operationId: deleteUsersMeAvatar
-      summary: Remove avatar and restore default
-      description: 'Screens: SharedProfile.'
+      summary: Remove my avatar (the initials are shown instead)
+      description: 'Screens: SharedProfile. The avatar file is deleted. Calling it with no avatar is fine.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile, `avatarUrl` null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /users/search:
     get:
       tags:
@@ -1259,44 +1286,71 @@ paths:
       tags:
       - Notifications
       operationId: getNotifications
-      summary: Paginated notification centre
-      description: 'Screens: SharedNotifications, StudentNotifications.'
+      summary: My notification center, newest first
+      description: 'Screens: SharedNotifications, StudentNotifications. Cursor pages (N-b): pass
+        `nextCursor` back as `cursor`; it is opaque and stays correct when new notifications arrive.
+        Start again without a cursor when the filter changes.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
+      parameters:
+      - name: filter
+        in: query
+        schema:
+          $ref: '#/components/schemas/NotificationFilter'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /notifications/unread-count:
     get:
       tags:
       - Notifications
       operationId: getNotificationsUnreadCount
-      summary: Lightweight bell counter
-      description: 'Screens: Every authenticated shell.'
+      summary: The number on the bell
+      description: 'Screens: every authenticated shell. Call it on load and after the socket reconnects
+        (pushes sent while disconnected are not replayed).'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Unread notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCount'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /notifications/{notificationId}/read:
     patch:
       tags:
       - Notifications
       operationId: patchNotificationsByNotificationIdRead
       summary: Mark one notification read
-      description: 'Screens: Notification pages.'
+      description: 'Screens: notification pages. Idempotent: an already-read notification keeps its first
+        read time and answers 200.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
@@ -1310,118 +1364,204 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The notification, now read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationItem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`NOT_FOUND`: someone else''s, unknown, or a malformed id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /notifications/mark-all-read:
     post:
       tags:
       - Notifications
       operationId: postNotificationsMarkAllRead
-      summary: Mark all visible notifications read
-      description: 'Screens: Notification pages.'
+      summary: Mark all my unread notifications read
+      description: 'Screens: notification pages. Only notifications created before the request; one
+        arriving meanwhile stays unread.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: How many were marked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkAllReadResult'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /files:
     post:
       tags:
       - Files
       operationId: postFiles
-      summary: Multipart upload with `purpose`; validate MIME, extension and size
-      description: 'Screens: Avatar, question image, DOCX, CSV, PDF.'
+      summary: Upload a file for a purpose
+      description: 'Screens: profile (avatar), question editor (image), import (file). Students and admins
+        may upload an avatar only; teachers all three (F-a). Types and sizes: avatar and question image
+        png/jpg/jpeg/webp up to 2 MB / 5 MB, import file docx/csv up to 10 MB. The content must match the
+        extension (magic bytes; CSV must be UTF-8 text). Images are re-encoded to WebP without metadata
+        (avatar 512x512, at least 256 px; question image at most 2000 px) (F-b, F-c).'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadFileRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: Stored. `mimeType` and `sizeBytes` describe the stored bytes (WebP for images).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileInfo'
+        '400':
+          description: '`BAD_REQUEST`: malformed multipart, a file field not named `file`, or an extra
+            field.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`FORBIDDEN`: this role may not upload this purpose.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: '`FILE_TOO_LARGE`: over the purpose limit or over 10 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED` (no file, empty file, bad `purpose`), `FILE_TYPE_NOT_ALLOWED`
+            (extension, or content that does not match it), `FILE_UNREADABLE` (damaged image, over 40
+            megapixels, CSV not UTF-8) or `IMAGE_TOO_SMALL` (avatar under 256 px).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /files/{fileId}:
     get:
       tags:
       - Files
       operationId: getFilesByFileId
-      summary: Authorized metadata and short-lived download/preview URL
-      description: 'Screens: Upload components.'
+      summary: My file's details and a fresh signed link
+      description: 'Screens: upload components. Owner only: anyone else, an unknown or a malformed id
+        gets 404 so ids cannot be probed.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
       parameters:
-      - name: fileId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/FileId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileInfo'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
       tags:
       - Files
       operationId: deleteFilesByFileId
-      summary: Delete only when ownership and references allow it
-      description: 'Screens: Upload components.'
+      summary: Delete my file when nothing uses it
+      description: 'Screens: upload components. Every reference to a file is `onDelete: Restrict` (F2), so
+        PostgreSQL refuses while an avatar, a question or an import points to it.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
       parameters:
-      - name: fileId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/FileId'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Deleted (the row, then the bytes).
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`FILE_IN_USE`: something still uses the file.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /files/{fileId}/content:
+    get:
+      tags:
+      - Files
+      operationId: getFilesByFileIdContent
+      summary: The file's bytes, through a signed link
+      description: 'Used as `<img src>` or a download link; the URL comes from `FileInfo.url`, `avatarUrl`,
+        or another module''s response. No session needed: the HMAC signature is the permission (F-d, F-e).
+        The module that hands out the link decided who may see the file. Links are valid 10 to 20
+        minutes. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+        default-src ''none''; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control:
+        private, max-age=<seconds left>`; documents are sent as attachments.'
+      x-owner: Member 1
+      x-module: files
+      x-user-stories:
+      - US-42
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/FileId'
+      - name: exp
+        in: query
+        required: true
+        description: Expiry, unix seconds.
+        schema:
+          type: string
+          pattern: ^\d{1,12}$
+      - name: sig
+        in: query
+        required: true
+        description: base64url HMAC-SHA256 of `<fileId>.<exp>` with FILE_URL_SECRET.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The bytes, with the stored MIME type.
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: '`FILE_LINK_INVALID`: changed, expired, or valid for too long.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /organizations/{organizationId}/questions:
     get:
       tags:
@@ -4374,6 +4514,14 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      description: A malformed id answers the same 404 as an unknown one.
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -5579,8 +5727,38 @@ components:
           type: integer
         requiresApproval:
           type: boolean
-    Notification:
+    UpdateProfileRequest:
       type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed before the check.
+    SetAvatarRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - fileId
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: A file I uploaded with `purpose` avatar.
+    NotificationFilter:
+      type: string
+      enum:
+      - all
+      - unread
+      - alerts
+      - updates
+      description: The tabs of the center. `alerts` = category alert; `updates` = every other category.
+    NotificationItem:
+      type: object
+      description: One notification; also the payload of the `notification:new` socket event.
       required:
       - id
       - category
@@ -5589,7 +5767,7 @@ components:
       - body
       - payload
       - targetUrl
-      - readAt
+      - read
       - createdAt
       properties:
         id:
@@ -5599,10 +5777,13 @@ components:
           $ref: '#/components/schemas/NotificationCategory'
         type:
           type: string
+          description: The exact event, e.g. `organization.member_added` (N1).
         title:
           type: string
+          maxLength: 200
         body:
           type: string
+          maxLength: 2000
         payload:
           type:
           - object
@@ -5612,25 +5793,74 @@ components:
           type:
           - string
           - 'null'
-        readAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
+          description: A path inside the app (starts with `/`, never `//` or a scheme).
+        read:
+          type: boolean
         createdAt:
           type: string
           format: date-time
-    FileMetadata:
+    NotificationPage:
       type: object
-      description: Never contains the storage path.
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    UnreadCount:
+      type: object
+      required:
+      - count
+      properties:
+        count:
+          type: integer
+          minimum: 0
+    MarkAllReadResult:
+      type: object
+      required:
+      - marked
+      properties:
+        marked:
+          type: integer
+          minimum: 0
+    UploadPurpose:
+      type: string
+      enum:
+      - avatar
+      - question_image
+      - import_file
+      description: '`export` files are generated by the server only (G6).'
+    UploadFileRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - purpose
+      - file
+      properties:
+        purpose:
+          $ref: '#/components/schemas/UploadPurpose'
+        file:
+          type: string
+          format: binary
+          description: The file, in a field named `file` (at most 10 MB).
+    FileInfo:
+      type: object
+      description: A stored file. Never contains where it is on disk.
       required:
       - id
       - purpose
       - originalName
       - mimeType
       - sizeBytes
-      - url
       - createdAt
+      - url
       properties:
         id:
           type: string
@@ -5639,19 +5869,19 @@ components:
           $ref: '#/components/schemas/FilePurpose'
         originalName:
           type: string
+          description: The name the user chose, for display.
         mimeType:
           type: string
+          description: Of the stored bytes (images are re-encoded to `image/webp`).
         sizeBytes:
           type: integer
-        url:
-          type:
-          - string
-          - 'null'
-          format: uri
-          description: Short-lived download or preview URL.
         createdAt:
           type: string
           format: date-time
+        url:
+          type: string
+          description: Signed link to the bytes, `/api/v1/files/<id>/content?exp=…&sig=…`, valid 10 to 20
+            minutes.
     QuestionOption:
       type: object
       required:

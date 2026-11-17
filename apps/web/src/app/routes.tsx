@@ -1,5 +1,10 @@
 import type { RouteObject } from 'react-router'
 import { PublicLayout } from '@/components/PublicLayout'
+import { AppLayout } from '@/components/shell/AppLayout'
+import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
+import { comingSoonRoutes } from '@/components/shell/navigation'
+import { ProfilePage } from '@/features/account/ProfilePage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
@@ -21,7 +26,6 @@ import {
   ServerErrorPage,
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
-import { AdminLayout } from '@/components/AdminLayout'
 import { AdminDashboard } from '../features/admin/AdminDashboard'
 import { AdminUsersList, AdminUsersListEmpty, AdminUsersListLoading } from '../features/admin/AdminUsersList'
 import { AdminUserDetail } from '../features/admin/AdminUserDetail'
@@ -30,7 +34,7 @@ import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList
 import { RequireRole } from './RequireRole'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 
-/** Temporary placeholder inside AdminLayout for upcoming nav sections */
+/** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
   title,
@@ -41,7 +45,7 @@ function AdminSectionPlaceholder({
   description: string
 }) {
   return (
-    <main className="min-h-screen bg-[var(--canvas)] p-8">
+    <div className="p-8">
       <header className="mb-6">
         <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
           {section}
@@ -56,31 +60,21 @@ function AdminSectionPlaceholder({
           {title} screen not built yet
         </p>
         <p className="mt-1 text-[14px] text-[var(--muted)]">
-          Temporary route kept inside the Admin shell until this section is implemented.
+          Temporary route kept until this section is implemented.
         </p>
       </div>
-    </main>
+    </div>
   )
 }
 
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications']
 
-
-
-
-/*
- * Every URL of the app, as data. Routes are nested: a parent with an `element` and no `path` is a
- * layout route, and its children render inside its <Outlet />.
- * Owner of the router: Member 4. Pages come from src/features/<feature>/.
- */
 export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,
-    // Last resort, if the layout itself fails: the error page without header and footer.
     errorElement: <RouteErrorPage />,
     children: [
       {
-        // A pathless route that only catches errors: a failing page is replaced by the error page,
-        // but the header and footer around it stay.
         errorElement: <RouteErrorPage />,
         children: [
           { index: true, element: <WelcomePage /> },
@@ -101,22 +95,112 @@ export const routes: RouteObject[] = [
               { path: 'reset-password', element: <ResetPasswordPage /> },
               {
                 element: <RequireSession allowNotOnboarded />,
-                children: [
-                  { path: 'welcome/role', element: <ChooseRolePage /> }
-                ]
+                children: [{ path: 'welcome/role', element: <ChooseRolePage /> }],
               },
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+  {
+    element: <RequireSession />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        element: <AppLayout />,
+        children: [
           {
-            element: <RequireSession />,
+            errorElement: <RouteErrorPage />,
             children: [
-              // PLACEHOLDERS until we create Dashboard
+              // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+
+              // Teammate's Profile & Notifications
+              { path: 'profile', element: <ProfilePage /> },
+              { path: 'notifications', element: <NotificationsPage /> },
+
+              // Admin Routes (rendered directly into AppLayout)
+              {
+                element: <RequireRole role="admin" />,
+                children: [
+                  {
+                    path: 'admin',
+                    children: [
+                      { index: true, element: <AdminDashboard /> },
+                      {
+                        path: 'statistics',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Overview"
+                            title="Statistics"
+                            description="Platform-wide analytics and completion trends."
+                          />
+                        ),
+                      },
+                      { path: 'users', element: <AdminUsersList /> },
+                      { path: 'users/state/loading', element: <AdminUsersListLoading /> },
+                      { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
+                      { path: 'users/:userId', element: <AdminUserDetail /> },
+                      { path: 'organizations', element: <AdminOrganizationsList /> },
+                      { path: 'organizations/:orgId', element: <AdminOrganizationDetail /> },
+                      {
+                        path: 'exams',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Operations"
+                            title="Exams"
+                            description="All platform exams across organizations."
+                          />
+                        ),
+                      },
+                      {
+                        path: 'sessions',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Operations"
+                            title="Active sessions"
+                            description="Currently running exam attempts across the platform."
+                          />
+                        ),
+                      },
+                      {
+                        path: 'integrity',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Operations"
+                            title="Integrity"
+                            description="Escalated integrity alerts awaiting review."
+                          />
+                        ),
+                      },
+                      { path: 'audit', element: <AdminAuditActivity /> },
+                      {
+                        path: 'settings',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Governance"
+                            title="Settings"
+                            description="Platform governance and security defaults."
+                          />
+                        ),
+                      },
+                    ],
+                  },
+                ],
+              },
+
+              // Coming Soon
+              ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) => ({
+                path,
+                element: <ComingSoonPage title={title} owner={owner} />,
+              })),
             ],
           },
           { path: '*', element: <NotFoundPage /> },
@@ -124,85 +208,4 @@ export const routes: RouteObject[] = [
       },
     ],
   },
-   {
-      element : <RequireSession /> ,
-      errorElement : <RouteErrorPage />,
-      children : [
-        {
-          element : <RequireRole role = 'admin' />,
-          children : [
-              {
-                  path : 'admin' ,
-                  element : <AdminLayout />,
-                  children :
-                  [
-                    {
-                      index : true ,
-                      element : <AdminDashboard/>
-                    },
-                    {
-                      path: 'statistics',
-                      element: (
-                        <AdminSectionPlaceholder
-                          section="Overview"
-                          title="Statistics"
-                          description="Platform-wide analytics and completion trends."
-                        />
-                      ),
-                    },
-                    { path: 'users', element: <AdminUsersList /> },
-                    { path: 'users/state/loading', element: <AdminUsersListLoading /> },
-                    { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
-                    { path: 'users/:userId', element: <AdminUserDetail /> },
-                    { path: 'organizations', element: <AdminOrganizationsList /> },
-                    { path: 'organizations/:orgId', element: <AdminOrganizationDetail />}, // not found for now
-                    {
-                      path: 'exams',
-                      element: (
-                        <AdminSectionPlaceholder
-                          section="Operations"
-                          title="Exams"
-                          description="All platform exams across organizations."
-                        />
-                      ),
-                    },
-                    {
-                      path: 'sessions',
-                      element: (
-                        <AdminSectionPlaceholder
-                          section="Operations"
-                          title="Active sessions"
-                          description="Currently running exam attempts across the platform."
-                        />
-                      ),
-                    },
-                    {
-                      path: 'integrity',
-                      element: (
-                        <AdminSectionPlaceholder
-                          section="Operations"
-                          title="Integrity"
-                          description="Escalated integrity alerts awaiting review."
-                        />
-                      ),
-                    },
-                    { path: 'audit', element: <AdminAuditActivity /> },
-                    {
-                      path: 'settings',
-                      element: (
-                        <AdminSectionPlaceholder
-                          section="Governance"
-                          title="Settings"
-                          description="Platform governance and security defaults."
-                        />
-                      ),
-                    },
-                  ]
-                  }
-          ]
-
-        }
-
-      ],
-  }
 ]

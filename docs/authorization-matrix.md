@@ -49,11 +49,13 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
 | Log out, read own session | No | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
-| View or edit own profile and avatar | No | Own | Own | Own |
+| View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
 | Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
 | Read and mark own notifications | No | Own | Own | Own |
 | Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
-| Read or delete a file | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
+| Read a file's details or delete a file (someone else's answers 404) | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
+| Open a file's bytes through a signed link (`/files/{id}/content?exp&sig`, 10 to 20 minutes) | Anyone holding a valid link; the module that gives out the link decides who gets one (F5): own avatar, avatars of people you can see, the images of an exam you take or teach | same | same | same |
+| Open a live socket (`/socket.io`) and receive own `notification:new` | No | Own | Own | Own |
 | Read the Privacy Policy, Terms, status and help pages | Yes | Yes | Yes | Yes |
 
 ## Organizations (US-05, US-06)

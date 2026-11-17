@@ -7,12 +7,21 @@ or rename an event without telling the team and updating both places.
 
 ## Connection rules
 
-- Every connection authenticates with the session cookie. Connections without a valid session are
-  refused.
+- Every connection authenticates with the session cookie, with the same rules as the HTTP
+  `AuthGuard`: the `Origin` header, when present, must be exactly the app's origin (against
+  cross-site WebSocket hijacking), the session must be live and within its absolute limit, and the
+  user active. A refused socket gets `connect_error` with `message` = and `data.code` =
+  `ORIGIN_NOT_ALLOWED`, `UNAUTHENTICATED`, `SESSION_EXPIRED` or `SESSION_REVOKED`. The session is read
+  on the handshake only (decision N6); the helpers are in `notifications/realtime/socket-auth.ts`.
 - Before a socket joins a room, the server checks organization, exam and attempt access with
   Member 4's guards.
 - Rooms: one per attempt (for its student), one per exam (for the teachers allowed to monitor it),
-  and one per user (for notifications and presence).
+  one per user (`user:<userId>`, for notifications and presence) and one per browser session
+  (`session:<sessionId>`). Only the server joins rooms.
+- A socket is closed when its session ends: sign-out closes that session's sockets, a new sign-in
+  on the same browser closes the replaced session's, "sign out everywhere" (password reset,
+  suspension) closes all of the user's, and every 5 minutes open sockets are checked again. A user
+  keeps at most 10 sockets (the oldest is closed); a message over 16 KB closes the socket.
 - Only one live connection per attempt. A second tab or device is refused and raises `SECOND_SESSION`.
 - On reconnect, the client sends `exam:join` again and the server returns the current state of the
   attempt.
@@ -35,7 +44,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `attempt:locked` | Server to student | Reason and warnings remaining | Member 2 | US-28, US-33 |
 | `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
 | `time:changed` | Server to student | The new `endsAt` set by the server | Member 2 | US-26, US-33 |
-| `notification:new` | Server to user | New notification | Member 1 | US-41 |
+| `notification:new` | Server to user | A new notification: `NotificationItem` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` after the change commits. Not replayed after a reconnect: fetch `GET /notifications/unread-count` on every connect | Member 1 | US-41 |
 | `presence:update` | Server to users | A contact went online or offline | Member 1 | US-04 |
 
 Member 4 decides the outcome of integrity events and calls Member 2's lock, unlock and submit
