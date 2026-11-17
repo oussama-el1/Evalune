@@ -95,7 +95,7 @@ export class AdminController {
       action: 'user.deleted',
       targetType: 'user',
       targetId: userId,
-      details: {},
+      details: {'deletedAt' : deleted.deletedAt },
     })
     return deleted;
   }
@@ -130,7 +130,9 @@ export class AdminController {
           action: 'user.suspended',
           targetType: 'user',
           targetId: userId,
-          details :{ reason : dto.reason}
+          details :{ reason : dto.reason ,
+                     'current status' : updated.status
+          }
         }
       )
 
@@ -149,7 +151,7 @@ export class AdminController {
           action: 'user.restored',
           targetType: 'user',
           targetId: userId,
-          details: {},
+          details: {'current status' : updated.status},
   })
     return updated
   }
@@ -159,6 +161,12 @@ export class AdminController {
   async getOrganizations(@Query() query: QueryAdminOrganizationsDto,): Promise<AdminOrganizationsPageResponse>
   {
     return await this.organizationsService.adminListOrganization(query);
+  }
+
+  @Get('organizations/:organizationId')
+  async getOrganizationById(@Param('organizationId', ParseUuidPipe) orgId: string)
+  {
+    return await this.organizationsService.getAdminOrganizationDetail(orgId)
   }
 
   @Get('audit-events')

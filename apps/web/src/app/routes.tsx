@@ -28,6 +28,7 @@ import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
+import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 
 /** Temporary placeholder inside AdminLayout for upcoming nav sections */
 function AdminSectionPlaceholder({
@@ -154,13 +155,7 @@ export const routes: RouteObject[] = [
                     { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
                     { path: 'users/:userId', element: <AdminUserDetail /> },
                     { path: 'organizations', element: <AdminOrganizationsList /> },
-                    { path: 'organizations/:orgId', element: (
-                        <AdminSectionPlaceholder
-                          section="oragnizations Id"
-                          title="oragnizations Id"
-                          description="By oragnizations Id"
-                        />
-                      ), }, // not found for now
+                    { path: 'organizations/:orgId', element: <AdminOrganizationDetail />}, // not found for now
                     {
                       path: 'exams',
                       element: (

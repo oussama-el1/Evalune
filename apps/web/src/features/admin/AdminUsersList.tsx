@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Chip } from '@evalune/ui'
 import { EmptyArt, Icon } from '../../foundations'
 import {
@@ -8,6 +8,7 @@ import {
 } from './api'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Avatar } from '@/components/Avatar'
+import { getVisiblePages } from '@evalune/contracts'
 
 
 interface ToastMessage {
@@ -579,7 +580,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
         </div>
 
         {/* ── Pagination ───────────────────────────────────────────────── */}
-        <nav
+         <nav
           aria-label="Pagination"
           className="flex h-12 items-center justify-between gap-3 border-t border-[var(--line)] px-4 text-[13px] text-[var(--muted)]"
         >
@@ -601,20 +602,29 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               <Icon name="chevronL" size={16} />
             </button>
 
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <button
-                key={p}
-                aria-current={p === page ? 'page' : undefined}
-                onClick={() => setPage(p)}
-                className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
-                  p === page
-                    ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
-                    : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
+            { getVisiblePages(page, meta.pageCount).map((p, idx) => {
+              if (p === '...') {
+                return (
+                  <span key={`ellipsis-${idx}`} className="px-1 text-[var(--muted)]">
+                    …
+                  </span>
+                )
+              }
+              return (
+                <button
+                  key={p}
+                  aria-current={p === page ? 'page' : undefined}
+                  onClick={() => setPage(p)}
+                  className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
+                    p === page
+                      ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
+                  }`}
+                >
+                  {p}
+                </button>
+              )
+            })}
 
             <button
               aria-label="Next page"

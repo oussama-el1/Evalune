@@ -167,6 +167,37 @@ export interface AdminUsersPage {
 }
 
 
+export interface AdminOrganizationDetailMember {
+  id: string
+  name: string
+  email: string
+  role: 'Owner' | 'Member'
+}
+export interface AdminOrganizationDetailExam {
+  id: string
+  title: string
+  status: string
+  createdAt: string
+}
+export interface AdminOrganizationDetailData {
+  id: string
+  name: string
+  owner: string
+  ownerCreatedAt?: string
+  status: 'active' | 'suspended' | 'pending'
+  createdAt: string
+  suspendedAt: string | null
+  suspendReason: string | null
+  membersCount: number
+  examsCount: number
+  attempts30d: number
+  alerts30d: number
+  cancelledAttempts: number
+  members: AdminOrganizationDetailMember[]
+  recentExams: AdminOrganizationDetailExam[]
+  usage : Array<{k : string ,  v : number}>
+}
+
 
 // ─── API Functions (US-11) ────────────────────────────────────────────────────
 
@@ -410,4 +441,16 @@ export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]>
 
     return res.items;
 
+}
+
+
+/** GET /admin/organizations/:organizationId */
+export async function getAdminOrganizationDetail(
+  orgId: string,
+): Promise<AdminOrganizationDetailData | null> {
+  try {
+    return await api<AdminOrganizationDetailData>(`/admin/organizations/${orgId}`)
+  } catch {
+    return  null
+  }
 }

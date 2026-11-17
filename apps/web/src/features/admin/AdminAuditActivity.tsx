@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { getAdminAuditEventsPage, type AdminAuditEvent } from './api'
 import { useEffect, useState} from 'react'
 import { EmptyArt, Icon } from '@/foundations'
-import { formatAuditTime } from '@evalune/contracts'
+import { formatAuditTime, getVisiblePages } from '@evalune/contracts'
 
 const PER_PAGE = 10
 export function AdminAuditActivity() {
@@ -173,14 +173,14 @@ export function AdminAuditActivity() {
                     <td className="h-12 border-b border-[var(--line)] px-4 font-mono tnum text-[13px] text-[var(--ink-2)] whitespace-nowrap">
                       {item.timestamp}
                     </td>
-                    <td className="h-12 border-b border-[var(--line)] px-4 font-mono tnum text-[13px] text-[var(--ink-2)] whitespace-nowrap">
-                        {item.id}
+                    <td className="h-12 border-b border-[var(--line)] px-4 font-mono tnum text-[13px] text-[var(--evergreen)] whitespace-nowrap">
+                        <span title={item.id} className='cursor-help'>{`AUD-${item.id.length > 5 ? item.id.slice(0, 5) : item.id}…`}</span>
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                         {item.actorN ?? item.actor}
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] whitespace-nowrap">
-                      <span className="font-medium text-[var(--graphite)]">{item.action}</span>
+                      <span className="inline-flex items-center rounded-md bg-[var(--canvas)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-2)]">{item.action}</span>
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                       {item.target}
@@ -215,20 +215,29 @@ export function AdminAuditActivity() {
                 <Icon name="chevronL" size={16} />
               </button>
               {/* Numeric Page Buttons */}
-              {Array.from({ length: meta.pageCount }, (_, i) => i + 1).map((p) => (
-                <button
-                  key={p}
-                  aria-current={p === page ? 'page' : undefined}
-                  onClick={() => setPage(p)}
-                  className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
-                    p === page
-                      ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
-                      : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+              {getVisiblePages(page, meta.pageCount).map((p, idx) => {
+                  if (p === '...') {
+                    return (
+                      <span key={`ellipsis-${idx}`} className="px-1 text-[var(--muted)]">
+                        …
+                      </span>
+                    )
+                  }
+                  return (
+                    <button
+                      key={p}
+                      aria-current={p === page ? 'page' : undefined}
+                      onClick={() => setPage(p)}
+                      className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
+                        p === page
+                          ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
+                          : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  )
+                })}
               {/* Next Page Button */}
               <button
                 aria-label="Next page"

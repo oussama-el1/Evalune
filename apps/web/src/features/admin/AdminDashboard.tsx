@@ -634,8 +634,8 @@ export function AdminDashboard() {
                       {event.detail}
                     </span>
                   </span>
-                  <span className="font-mono text-[13px] leading-[18px] text-[var(--muted)]">
-                    {event.id}
+                  <span title={event.id} className="cursor-help font-mono text-[13px] leading-[18px] text-[var(--muted)]">
+                    {`AUD-${event.id.length > 5 ? event.id.slice(0, 5) : event.id}…`}
                   </span>
                 </li>
               ))}

@@ -3,6 +3,7 @@ import { Chip } from '@evalune/ui'
 import { AdminOrganizationsPage, getAdminOrganizationsPage, type AdminOrganization } from './api'
 import { EmptyArt, Icon } from '@/foundations'
 import { useNavigate } from 'react-router'
+import { getVisiblePages } from '@evalune/contracts'
 
 /** Status Chip component following Figma design tokens */
 function OrgStatusChip({ status }: { status: AdminOrganization['status'] }) {
@@ -290,21 +291,29 @@ export function AdminOrganizationsList() {
               <Icon name="chevronL" size={16} />
             </button>
 
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-current={p === page ? 'page' : undefined}
-                onClick={() => setPage(p)}
-                className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
-                  p === page
-                    ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
-                    : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
+            {getVisiblePages(page, totalPages).map((p, idx) => {
+                if (p === '...') {
+                  return (
+                    <span key={`ellipsis-${idx}`} className="px-1 text-[var(--muted)]">
+                      …
+                    </span>
+                  )
+                }
+                return (
+                  <button
+                    key={p}
+                    aria-current={p === page ? 'page' : undefined}
+                    onClick={() => setPage(p)}
+                    className={`h-8 min-w-8 rounded-md px-2 font-mono text-[13px] tnum transition-colors ${
+                      p === page
+                        ? 'bg-[var(--evergreen-100)] font-semibold text-[var(--evergreen)]'
+                        : 'text-[var(--ink-2)] hover:bg-[var(--canvas)]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                )
+              })}
 
             <button
               type="button"

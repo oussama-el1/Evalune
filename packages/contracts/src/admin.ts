@@ -142,3 +142,38 @@ export function formatAuditDetail(details : Record<string, unknown> | null)
   return Object.entries(rest).map(([k , v]) => `${k}: ${v}`).join(', ') || '-'
 
 }
+export function getVisiblePages(currentPage: number, totalPages: number): (number | '...')[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+  // Near the start: 1, 2, 3, 4, 5 ... 126
+  if (currentPage <= 4) {
+    return [1, 2, 3, 4, 5, '...', totalPages]
+  }
+  // Near the end: 1 ... 122, 123, 124, 125, 126
+  if (currentPage >= totalPages - 3) {
+    return [1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+  }
+  // In the middle: 1 ... 44, 45, 46 ... 126
+  return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages]
+}
+
+
+export interface AdminOrganizationDetailResponse {
+  id: string
+  name: string
+  owner: string
+  ownerCreatedAt: string | null
+  status: OrganizationStatus
+  createdAt: string
+  suspendedAt: string | null
+  suspendReason: string | null
+  membersCount: number
+  examsCount: number
+  attempts30d: number
+  alerts30d: number
+  cancelledAttempts: number
+  usage: Array<{ k: string; v: number }>
+  members: Array<{ id: string; name: string; email: string; role: 'Owner' | 'Member' }>
+  recentExams: Array<{ id: string; title: string; status: string; createdAt: string }>
+}
