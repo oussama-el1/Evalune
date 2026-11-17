@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Chip } from '@evalune/ui'
+import { Avatar, Chip } from '@evalune/ui'
 import { EmptyArt, Icon } from '../../foundations'
 import {
   type AdminUser as User,
@@ -7,7 +7,7 @@ import {
   getAdminUsersPage,
 } from './api'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { Avatar } from '@/components/Avatar'
+
 import { getVisiblePages } from '@evalune/contracts'
 
 

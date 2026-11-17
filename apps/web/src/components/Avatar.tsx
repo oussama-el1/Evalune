@@ -1,5 +1,5 @@
 /** Avatar: Displays user initials with brand-consistent background */
-export function Avatar({ name, size = 22 }: { name: string; size?: number })
+ function Avatar({ name, size = 22 }: { name: string; size?: number })
 {
     let fullName : string | Array<string> = name.includes(' ') ? name.split(' ') : name;
     let first , last;

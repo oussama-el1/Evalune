@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Icon, type IconName } from '@/foundations'
-import { Avatar } from '@/components/Avatar'
+
 import { NotFoundPage } from '../public/SystemPages'
 import {
   getAdminOrganizationDetail,
   type AdminOrganizationDetailData,
 } from './api'
+import { Avatar } from '@evalune/ui'
 
 /* ─── 1. Exam Status Chip (matching Figma tokens) ─────────────────────────── */
 

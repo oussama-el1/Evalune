@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router';
-import { Avatar } from '@/components/Avatar';
+
 
 import {
   ACTIONS_LABELS,
@@ -17,6 +17,7 @@ import { NotFoundPage } from '../public/SystemPages';
 import { Icon } from '@/foundations';
 import { formatAuditTime } from '@evalune/contracts';
 import { title } from 'process';
+import { Avatar } from '@evalune/ui';
 
 function formatSuspensionDate(value: string): string {
   const parsed = new Date(value)
