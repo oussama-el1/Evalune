@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
-import type { InviteTeachersResult, UserSummary } from '@evalune/contracts'
+import type { InviteTeachersResult, OrganizationInvitation, UserSummary } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -106,6 +106,24 @@ export class OrganizationInvitationsService {
     })
 
     sendNotifications()
+  }
+
+  /** Invitations still waiting. */
+  async listOpen(organizationId: string): Promise<OrganizationInvitation[]> {
+    const rows = await this.prisma.organizationInvitation.findMany({
+      where: { organizationId, status: 'pending' },
+      orderBy: { createdAt: 'desc' },
+      select: invitationSelect,
+    })
+    const inviterIds = [...new Set(rows.map((row) => row.invitedById).filter((id) => id !== null))]
+    const inviters = await this.users.getSummaries(inviterIds)
+    const inviterById = new Map(inviters.map((inviter) => [inviter.id, toUserSummary(inviter)]))
+
+    const now = new Date()
+    return rows.map((row) => {
+      const invitedBy = row.invitedById ? (inviterById.get(row.invitedById) ?? null) : null
+      return toOrganizationInvitation(row, invitedBy, now)
+    })
   }
 
   /** Creates the invitation row, or renews. */

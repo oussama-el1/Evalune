@@ -10,7 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import type { InviteTeachersResult, Organization } from '@evalune/contracts'
+import type { InviteTeachersResult, Organization, OrganizationMembers } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { OrganizationRoles } from '../access-control/decorators/organization-roles.decorator'
 import { Roles } from '../access-control/decorators/roles.decorators'
@@ -57,6 +57,17 @@ export class OrganizationsController {
   @UseGuards(OrganizationRolesGuard)
   getOne(@SignedIn() user: SessionUser, @Param('organizationId') organizationId: string): Promise<Organization> {
     return this.organizations.getMine(organizationId, user.userId)
+  }
+
+  /** getOrganizationsByOrganizationIdMembers: 200, 404. Members and the Owner. */
+  @Get(':organizationId/members')
+  @UseGuards(OrganizationRolesGuard)
+  async listMembers(@Param('organizationId') organizationId: string): Promise<OrganizationMembers> {
+    const [members, invitations] = await Promise.all([
+      this.organizations.listMembers(organizationId),
+      this.invitations.listOpen(organizationId),
+    ])
+    return { members, invitations }
   }
 
   /** post MemberInvitations: 200, 404, 409, 422. Owner only. */

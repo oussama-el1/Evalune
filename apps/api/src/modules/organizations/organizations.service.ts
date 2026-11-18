@@ -1,15 +1,25 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { MembershipRole, Organization, UserOrganization } from '@evalune/contracts'
+import type { MembershipRole, Organization, OrganizationMember, UserOrganization } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
-import { organizationSelect, toOrganization } from './organizations.mapper'
+import { UsersService } from '../users/users.service'
+import {
+  membershipSelect,
+  organizationSelect,
+  ownerFirstThenName,
+  toOrganization,
+  toOrganizationMember,
+} from './organizations.mapper'
 
 const notDeleted = { deletedAt: null }
 
 /** Service for organizations */
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly users: UsersService,
+  ) {}
 
   /** List organizations for a user */
   async listForUser(userId: string): Promise<UserOrganization[]> {
@@ -40,6 +50,23 @@ export class OrganizationsService {
     if (!membership) throw organizationNotFound()
 
     return toOrganization(membership.organization, membership.role)
+  }
+
+  /** `GET /organizations/{id}/members`: the teachers of the organization, the Owner first, then by name. */
+  async listMembers(organizationId: string): Promise<OrganizationMember[]> {
+    const memberships = await this.prisma.membership.findMany({
+      where: { organizationId },
+      select: membershipSelect,
+    })
+    const people = await this.users.getSummaries(memberships.map((membership) => membership.userId))
+    const personById = new Map(people.map((person) => [person.id, person]))
+
+    const members: OrganizationMember[] = []
+    for (const membership of memberships) {
+      const person = personById.get(membership.userId)
+      if (person) members.push(toOrganizationMember(membership, person))
+    }
+    return members.sort(ownerFirstThenName)
   }
 
   /** `POST /organizations`: creates the organization with me as its Owner. */
