@@ -11,7 +11,6 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type { InviteTeachersResult, Organization, OrganizationMembers } from '@evalune/contracts'
-import { AppError } from '../../common/errors/app-error'
 import { OrganizationRoles } from '../access-control/decorators/organization-roles.decorator'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { OrganizationRolesGuard } from '../access-control/guards/organization-roles.guard'
@@ -20,11 +19,12 @@ import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { CreateOrganizationDto } from './dto/create-organization.dto'
 import { InviteTeachersDto } from './dto/invite-teachers.dto'
+import { invitationNotFound } from './organization-errors'
 import { OrganizationInvitationsService } from './organization-invitations.service'
 import { OrganizationsService } from './organizations.service'
 
 const InvitationId = new ParseUUIDPipe({
-  exceptionFactory: () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Invitation not found.'),
+  exceptionFactory: invitationNotFound,
 })
 
 /**

@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import type { CurrentUser } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import type { Prisma } from '../../generated/prisma/client'
 import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
@@ -72,6 +73,13 @@ export class UsersService {
       throw new AppError(HttpStatus.CONFLICT, 'ALREADY_ONBOARDED', 'You have already chosen your role.')
     }
     return this.requireUser(userId)
+  }
+
+  async onboardAsTeacher(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: 'teacher', onboardedAt: new Date() },
+    })
   }
 
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {

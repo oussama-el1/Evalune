@@ -1,8 +1,8 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import type { MembershipRole, Organization, OrganizationMember, UserOrganization } from '@evalune/contracts'
-import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
 import { UsersService } from '../users/users.service'
+import { organizationNotFound, organizationSuspended } from './organization-errors'
 import {
   membershipSelect,
   organizationSelect,
@@ -90,9 +90,7 @@ export class OrganizationsService {
       select: { id: true, name: true, status: true },
     })
     if (!organization) throw organizationNotFound()
-    if (organization.status === 'suspended') {
-      throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended, so it cannot be changed.')
-    }
+    if (organization.status === 'suspended') throw organizationSuspended()
     return { id: organization.id, name: organization.name }
   }
 
@@ -111,8 +109,4 @@ export class OrganizationsService {
     })
     return activeCount === 1
   }
-}
-
-export function organizationNotFound(): AppError {
-  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
 }

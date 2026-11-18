@@ -148,6 +148,7 @@ password-reset tokens.
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
+| `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |

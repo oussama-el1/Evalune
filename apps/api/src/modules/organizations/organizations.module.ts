@@ -2,13 +2,14 @@
 import { Module } from '@nestjs/common'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { UsersModule } from '../users/users.module'
+import { OrganizationInvitationsController } from './organization-invitations.controller'
 import { OrganizationInvitationsService } from './organization-invitations.service'
 import { OrganizationsController } from './organizations.controller'
 import { OrganizationsService } from './organizations.service'
 
 @Module({
   imports: [UsersModule, NotificationsModule],
-  controllers: [OrganizationsController],
+  controllers: [OrganizationsController, OrganizationInvitationsController],
   providers: [OrganizationsService, OrganizationInvitationsService],
   exports: [OrganizationsService],
 })

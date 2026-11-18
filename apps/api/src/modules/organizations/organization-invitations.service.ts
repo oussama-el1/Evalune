@@ -1,8 +1,9 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common'
-import type { InviteTeachersResult, OrganizationInvitation, UserSummary } from '@evalune/contracts'
-import { AppError } from '../../common/errors/app-error'
+import { Injectable, Logger } from '@nestjs/common'
+import type { InviteTeachersResult, OrganizationInvitation, UserOrganization, UserSummary } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
+import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
+import type { AuthContext } from '../access-control/auth-context'
 import { runInBackground } from '../auth/background'
 import { AppLinksService } from '../notifications/mail/app-links.service'
 import { MailService } from '../notifications/mail/mail.service'
@@ -11,6 +12,14 @@ import { UsersService } from '../users/users.service'
 import type { UserSummaryWithEmail } from '../users/users.types'
 import { organizationInvitationEmail } from './emails/organization-invitation-email'
 import { hashInvitationToken, newInvitationToken } from './invitation-token'
+import {
+  accountNotFound,
+  alreadyMember,
+  emailNotVerified,
+  invitationExpired,
+  invitationNotFound,
+  teacherAccountRequired,
+} from './organization-errors'
 import { invitationSelect, toOrganizationInvitation, type InvitationRow } from './organization-invitations.mapper'
 import { INVITATION_LIFETIME_MS } from './organization-rules'
 import { OrganizationsService } from './organizations.service'
@@ -91,7 +100,7 @@ export class OrganizationInvitationsService {
         select: { email: true },
       })
       if (revoked.length === 0) {
-        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Invitation not found.')
+        throw invitationNotFound()
       }
 
       const account = await this.users.findByEmail(revoked[0].email)
@@ -106,6 +115,46 @@ export class OrganizationInvitationsService {
     })
 
     sendNotifications()
+  }
+
+  /**
+   * `POST /organization-invitations/accept`: joins the organization as a Member.
+   */
+  async accept(token: string, auth: AuthContext): Promise<UserOrganization> {
+    const invitation = await this.prisma.organizationInvitation.findUnique({
+      where: { tokenHash: hashInvitationToken(token) },
+      select: { id: true, organizationId: true, email: true, status: true, expiresAt: true },
+    })
+    const person = await this.requireSummary(auth.userId)
+
+    const isForMe = invitation !== null && invitation.email === person.email
+    if (!isForMe || invitation.status === 'revoked') throw invitationNotFound()
+    if (await this.isMember(invitation.organizationId, auth.userId)) throw alreadyMember()
+    if (invitation.status !== 'pending') throw invitationNotFound()
+    if (invitation.expiresAt.getTime() <= Date.now()) throw invitationExpired()
+    if (!auth.emailVerified) throw emailNotVerified()
+    if (auth.onboarded && auth.role !== 'teacher') throw teacherAccountRequired()
+
+    const organization = await this.organizations.requireWritable(invitation.organizationId)
+
+    const sendNotifications = await this.prisma.$transaction(async (tx) => {
+      await this.markAccepted(tx, invitation.id)
+      if (!auth.onboarded) await this.users.onboardAsTeacher(tx, auth.userId)
+      await this.createMembership(tx, organization.id, auth.userId)
+
+      return this.notifications.notify(tx, {
+        userIds: await this.ownerIds(tx, organization.id),
+        category: 'update',
+        type: 'organization.member_added',
+        title: `${person.name} joined ${organization.name}`,
+        body: 'They accepted your invitation and joined as a Member.',
+        payload: { organizationId: organization.id },
+        targetUrl: '/teacher/organization/members',
+      })
+    })
+
+    sendNotifications()
+    return { id: organization.id, name: organization.name, role: 'member' }
   }
 
   /** Invitations still waiting. */
@@ -148,6 +197,41 @@ export class OrganizationInvitationsService {
     })
   }
 
+  /**
+    Mark invitation as accepted
+   */
+  private async markAccepted(tx: Prisma.TransactionClient, invitationId: string): Promise<void> {
+    const now = new Date()
+    const { count } = await tx.organizationInvitation.updateMany({
+      where: { id: invitationId, status: 'pending', expiresAt: { gt: now } },
+      data: { status: 'accepted', acceptedAt: now },
+    })
+    if (count === 0) throw alreadyMember()
+  }
+
+  /** Create a membership */
+  private async createMembership(tx: Prisma.TransactionClient, organizationId: string, userId: string): Promise<void> {
+    try {
+      await tx.membership.create({ data: { organizationId, userId, role: 'member' } })
+    } catch (error) {
+      if (isUniqueViolation(error)) throw alreadyMember()
+      throw error
+    }
+  }
+
+  private async isMember(organizationId: string, userId: string): Promise<boolean> {
+    const count = await this.prisma.membership.count({ where: { organizationId, userId } })
+    return count > 0
+  }
+
+  private async ownerIds(tx: Prisma.TransactionClient, organizationId: string): Promise<string[]> {
+    const owners = await tx.membership.findMany({
+      where: { organizationId, role: 'owner' },
+      select: { userId: true },
+    })
+    return owners.map((owner) => owner.userId)
+  }
+
   /** Emails of the organization's current members. */
   private async memberEmails(organizationId: string): Promise<Set<string>> {
     const memberships = await this.prisma.membership.findMany({
@@ -167,7 +251,7 @@ export class OrganizationInvitationsService {
   /** get The User Summary for a sender */
   private async requireSummary(userId: string): Promise<UserSummaryWithEmail> {
     const [summary] = await this.users.getSummaries([userId])
-    if (!summary) throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'Account not found.')
+    if (!summary) throw accountNotFound()
     return summary
   }
 
