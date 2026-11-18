@@ -2,9 +2,16 @@ import { Injectable } from '@nestjs/common'
 import type { OrganizationMember } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
+import { ExamsService } from '../exams/exams.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { UsersService } from '../users/users.service'
-import { invalidTransferTarget, noLongerOwner } from './organization-errors'
+import {
+  invalidTransferTarget,
+  memberHasActiveExams,
+  membershipNotFound,
+  noLongerOwner,
+  ownerCannotBeRemoved,
+} from './organization-errors'
 import { membershipSelect, ownerFirstThenName, toOrganizationMember } from './organizations.mapper'
 import { OrganizationsService } from './organizations.service'
 
@@ -16,6 +23,7 @@ export class OrganizationMembersService {
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    private readonly exams: ExamsService,
   ) {}
 
   /** `GET /organizations/{id}/members`: the teachers of the organization, the Owner first, then by name. */
@@ -59,6 +67,38 @@ export class OrganizationMembersService {
         body: 'You can now invite and remove teachers, and change the organization settings.',
         payload: { organizationId },
         targetUrl: '/teacher/organization',
+      })
+    })
+
+    sendNotifications()
+  }
+
+  /** `DELETE /organizations/{id}/members/{membershipId}` */
+  async remove(organizationId: string, membershipId: string): Promise<void> {
+    const organization = await this.organizations.requireWritable(organizationId)
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, organizationId },
+      select: { userId: true, role: true },
+    })
+    if (!membership) throw membershipNotFound()
+    if (membership.role === 'owner') throw ownerCannotBeRemoved()
+
+    const activeExams = await this.exams.countActive({ organizationId, ownerId: membership.userId })
+    if (activeExams > 0) throw memberHasActiveExams()
+
+    const sendNotifications = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.membership.deleteMany({
+        where: { id: membershipId, organizationId, role: 'member' },
+      })
+      if (count === 0) throw membershipNotFound()
+
+      return this.notifications.notify(tx, {
+        userIds: [membership.userId],
+        category: 'update',
+        type: 'organization.member_removed',
+        title: `You were removed from ${organization.name}`,
+        body: 'You no longer have access to this organization. Your account is not affected.',
+        payload: { organizationId },
       })
     })
 

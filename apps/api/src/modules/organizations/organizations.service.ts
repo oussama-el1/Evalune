@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common'
 import type { MembershipRole, Organization, UserOrganization } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
-import { organizationNotFound, organizationSuspended } from './organization-errors'
+import { ExamsService } from '../exams/exams.service'
+import { NotificationsService } from '../notifications/notifications.service'
+import { organizationHasActiveExams, organizationNotFound, organizationSuspended } from './organization-errors'
 import { organizationSelect, toOrganization } from './organizations.mapper'
 
 const notDeleted = { deletedAt: null }
@@ -9,7 +12,11 @@ const notDeleted = { deletedAt: null }
 /** Service for organizations */
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exams: ExamsService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** List organizations for a user */
   async listForUser(userId: string): Promise<UserOrganization[]> {
@@ -21,7 +28,7 @@ export class OrganizationsService {
     return memberships.map(({ role, organization }) => ({ id: organization.id, name: organization.name, role }))
   }
 
-  /** `GET /organizations`: the organizations I belong to, sorted by name. */
+  /** `GET /organizations`: the organizations I belong to, sorted by name */
   async listMine(userId: string): Promise<Organization[]> {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, organization: notDeleted },
@@ -31,7 +38,7 @@ export class OrganizationsService {
     return memberships.map(({ role, organization }) => toOrganization(organization, role))
   }
 
-  /** `GET /organizations/{id}`: one organization I belong to, else 404. */
+  /** `GET /organizations/{id}`: one organization I belong to, else 404 */
   async getMine(organizationId: string, userId: string): Promise<Organization> {
     const membership = await this.prisma.membership.findFirst({
       where: { organizationId, userId, organization: notDeleted },
@@ -42,7 +49,7 @@ export class OrganizationsService {
     return toOrganization(membership.organization, membership.role)
   }
 
-  /** `POST /organizations`: creates the organization with me as its Owner. */
+  /** `POST /organizations`: creates the organization with me as its Owner */
   async create(userId: string, name: string): Promise<Organization> {
     const organization = await this.prisma.organization.create({
       data: {
@@ -54,9 +61,38 @@ export class OrganizationsService {
     return toOrganization(organization, 'owner')
   }
 
-  /**
-   * The organization if found, and not suspended.
-   */
+  /** `DELETE /organizations/{id}`: a soft delete */
+  async delete(organizationId: string, ownerId: string): Promise<void> {
+    const organization = await this.requireWritable(organizationId)
+
+    const activeExams = await this.exams.countActive({ organizationId })
+    if (activeExams > 0) throw organizationHasActiveExams()
+
+    const sendNotifications = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.organization.updateMany({
+        where: { id: organizationId, ...notDeleted },
+        data: { deletedAt: new Date() },
+      })
+      if (count === 0) throw organizationNotFound()
+
+      const otherMemberIds = await this.otherMemberIds(tx, organizationId, ownerId)
+      await tx.membership.deleteMany({ where: { organizationId } })
+      await tx.organizationInvitation.deleteMany({ where: { organizationId, status: 'pending' } })
+
+      return this.notifications.notify(tx, {
+        userIds: otherMemberIds,
+        category: 'update',
+        type: 'organization.deleted',
+        title: `${organization.name} was deleted`,
+        body: 'The Owner deleted this organization. Your account is not affected.',
+        payload: { organizationId },
+      })
+    })
+
+    sendNotifications()
+  }
+
+  /** The organization if found, and not suspended */
   async requireWritable(organizationId: string): Promise<{ id: string; name: string }> {
     const organization = await this.prisma.organization.findFirst({
       where: { id: organizationId, ...notDeleted },
@@ -81,5 +117,14 @@ export class OrganizationsService {
       where: { id: organizationId, status: 'active', ...notDeleted },
     })
     return activeCount === 1
+  }
+
+  /** Everyone in the organization except the Owner who acts */
+  private async otherMemberIds(tx: Prisma.TransactionClient, organizationId: string, ownerId: string): Promise<string[]> {
+    const memberships = await tx.membership.findMany({
+      where: { organizationId, userId: { not: ownerId } },
+      select: { userId: true },
+    })
+    return memberships.map((membership) => membership.userId)
   }
 }

@@ -37,3 +37,23 @@ export const invalidTransferTarget = (reason: string): AppError =>
   new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
     fieldErrors: { membershipId: [reason] },
   })
+
+export const membershipNotFound = (): AppError =>
+  new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Member not found.')
+
+export const ownerCannotBeRemoved = (): AppError =>
+  new AppError(HttpStatus.CONFLICT, 'OWNER_CANNOT_BE_REMOVED', 'The Owner cannot be removed. Transfer ownership first.')
+
+export const memberHasActiveExams = (): AppError =>
+  new AppError(
+    HttpStatus.CONFLICT,
+    'MEMBER_HAS_ACTIVE_EXAMS',
+    'This teacher has an exam that is published, open, closed or in review. Remove them when it is finished.',
+  )
+
+export const organizationHasActiveExams = (): AppError =>
+  new AppError(
+    HttpStatus.CONFLICT,
+    'ORGANIZATION_HAS_ACTIVE_EXAMS',
+    'An exam of this organization is published, open, closed or in review. Delete it when they are finished.',
+  )
