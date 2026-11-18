@@ -1,12 +1,31 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
-import type { Organization } from '@evalune/contracts'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
+import type { InviteTeachersResult, Organization } from '@evalune/contracts'
+import { AppError } from '../../common/errors/app-error'
+import { OrganizationRoles } from '../access-control/decorators/organization-roles.decorator'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { OrganizationRolesGuard } from '../access-control/guards/organization-roles.guard'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { CreateOrganizationDto } from './dto/create-organization.dto'
+import { InviteTeachersDto } from './dto/invite-teachers.dto'
+import { OrganizationInvitationsService } from './organization-invitations.service'
 import { OrganizationsService } from './organizations.service'
+
+const InvitationId = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Invitation not found.'),
+})
 
 /**
  * Organization routes. Teachers only.
@@ -16,7 +35,10 @@ import { OrganizationsService } from './organizations.service'
 @Roles('teacher')
 @UseGuards(RolesGuard)
 export class OrganizationsController {
-  constructor(private readonly organizations: OrganizationsService) {}
+  constructor(
+    private readonly organizations: OrganizationsService,
+    private readonly invitations: OrganizationInvitationsService,
+  ) {}
 
   /** getOrganizations: 200. */
   @Get()
@@ -35,5 +57,30 @@ export class OrganizationsController {
   @UseGuards(OrganizationRolesGuard)
   getOne(@SignedIn() user: SessionUser, @Param('organizationId') organizationId: string): Promise<Organization> {
     return this.organizations.getMine(organizationId, user.userId)
+  }
+
+  /** post MemberInvitations: 200, 404, 409, 422. Owner only. */
+  @Post(':organizationId/member-invitations')
+  @HttpCode(HttpStatus.OK)
+  @OrganizationRoles('owner')
+  @UseGuards(OrganizationRolesGuard)
+  invite(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: InviteTeachersDto,
+  ): Promise<InviteTeachersResult> {
+    return this.invitations.invite(organizationId, user.userId, dto.emails)
+  }
+
+  /** revoke MemberInvitations : 204, 404, 409. Owner only. */
+  @Delete(':organizationId/member-invitations/:invitationId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @OrganizationRoles('owner')
+  @UseGuards(OrganizationRolesGuard)
+  revoke(
+    @Param('organizationId') organizationId: string,
+    @Param('invitationId', InvitationId) invitationId: string,
+  ): Promise<void> {
+    return this.invitations.revoke(organizationId, invitationId)
   }
 }

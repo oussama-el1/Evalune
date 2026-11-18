@@ -8,3 +8,6 @@ export const OrganizationNamePolicy = { minLength: 3, maxLength: 100 } as const 
 
 /** Most addresses one invitation request may hold (O13). */
 export const MAX_INVITES_PER_REQUEST = 20 satisfies typeof ContractMaxInvites
+
+/** A teacher invitation link works for 7 days. */
+export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000

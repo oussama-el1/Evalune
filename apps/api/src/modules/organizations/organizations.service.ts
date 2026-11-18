@@ -54,6 +54,21 @@ export class OrganizationsService {
     return toOrganization(organization, 'owner')
   }
 
+  /**
+   * The organization if found, and not suspended.
+   */
+  async requireWritable(organizationId: string): Promise<{ id: string; name: string }> {
+    const organization = await this.prisma.organization.findFirst({
+      where: { id: organizationId, ...notDeleted },
+      select: { id: true, name: true, status: true },
+    })
+    if (!organization) throw organizationNotFound()
+    if (organization.status === 'suspended') {
+      throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended, so it cannot be changed.')
+    }
+    return { id: organization.id, name: organization.name }
+  }
+
   /** My role in an organization */
   async getMembership(organizationId: string, userId: string): Promise<{ role: MembershipRole } | null> {
     return this.prisma.membership.findFirst({
@@ -71,6 +86,6 @@ export class OrganizationsService {
   }
 }
 
-function organizationNotFound(): AppError {
+export function organizationNotFound(): AppError {
   return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
 }

@@ -5,8 +5,8 @@ import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
 import { normalizeEmail } from './email'
-import { currentUserSelect, toCurrentUser, type CurrentUserRow } from './users.mapper'
-import type { AccessProfile, LoginCandidate, NewUser } from './users.types'
+import { currentUserSelect, summarySelect, toCurrentUser, type CurrentUserRow, type SummaryRow } from './users.mapper'
+import type { AccessProfile, LoginCandidate, NewUser, UserSummaryWithEmail } from './users.types'
 
 /** Service for users */ 
 @Injectable()
@@ -112,7 +112,7 @@ export class UsersService {
     return this.requireUser(userId)
   }
 
-  /** User by AuthGuard on every request. */
+  /** Used by AuthGuard on every request. */
   async getAccessProfile(userId: string): Promise<AccessProfile | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -126,6 +126,31 @@ export class UsersService {
       onboarded: row.onboardedAt !== null,
       deleted: row.deletedAt !== null,
     }
+  }
+
+  /** Names, emails and avatars of the given users. */
+  async getSummaries(userIds: string[]): Promise<UserSummaryWithEmail[]> {
+    if (userIds.length === 0) return []
+
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: summarySelect,
+    })
+    return rows.map((row) => this.toSummary(row))
+  }
+
+  /** The account that uses this email */
+  async findByEmail(email: string): Promise<UserSummaryWithEmail | null> {
+    const row = await this.prisma.user.findFirst({
+      where: { email: normalizeEmail(email), deletedAt: null },
+      select: summarySelect,
+    })
+    return row ? this.toSummary(row) : null
+  }
+
+  private toSummary(row: SummaryRow): UserSummaryWithEmail {
+    const avatarUrl = row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null
+    return { id: row.id, name: row.name, email: row.email, avatarUrl }
   }
 
   private toUser(row: CurrentUserRow): CurrentUser {
