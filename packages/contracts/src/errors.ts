@@ -30,6 +30,15 @@ export const ErrorCode = {
   EMAIL_TAKEN: 'EMAIL_TAKEN', // 409: thrown by UsersService.create; sign-up never shows it (F2)
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
 
+  // Organizations (Member 1)
+  ORGANIZATION_SUSPENDED: 'ORGANIZATION_SUSPENDED', // 409: a suspended organization is read-only
+  ORGANIZATION_HAS_ACTIVE_EXAMS: 'ORGANIZATION_HAS_ACTIVE_EXAMS', // 409: delete refused, an exam is Published, Open, Closed or In review (O3)
+  MEMBER_HAS_ACTIVE_EXAMS: 'MEMBER_HAS_ACTIVE_EXAMS', // 409: remove refused, the member owns such an exam (O4)
+  OWNER_CANNOT_BE_REMOVED: 'OWNER_CANNOT_BE_REMOVED', // 409: transfer ownership first (O10)
+  TEACHER_ACCOUNT_REQUIRED: 'TEACHER_ACCOUNT_REQUIRED', // 403: a student or admin opened a teacher invitation (O9)
+  INVITATION_EXPIRED: 'INVITATION_EXPIRED', // 409: the 7 days are over; the Owner can send a new one (O2)
+  ALREADY_MEMBER: 'ALREADY_MEMBER', // 409: the invitation was already accepted, or I joined another way
+
   // Files (Member 1)
   FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it

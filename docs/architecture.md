@@ -161,7 +161,7 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
-| `isActive(organizationId)` | boolean | access-control, exams | Suspended or deleted organizations are read-only |
+| `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 
