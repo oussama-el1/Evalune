@@ -1,9 +1,12 @@
 import { formatAuditDetail, formatAuditTime, PlatformRole, UserStatus } from '@evalune/contracts'
 import { api } from '@/lib/api'
 import type {
+  AdminActiveSessionsResponse,
   AdminDashboardRange,
   AdminDashboardResponse,
   AdminDeleteUserResponse,
+  AdminExamsPageResponse,
+  AdminIntegrityCasesPageResponse,
   AdminOrganizationsPageResponse,
   AdminUserDetailResponse,
   AdminUsersPageResponse,
@@ -12,6 +15,20 @@ import type {
   SuspendOrganizationResponse,
 } from '@evalune/contracts'
 // ─── Domain Types (aligned with openapi.yaml & contracts) ─────────────────────
+
+export interface AdminIntegrityFilterParams {
+  status?: 'open' | 'resolved'
+  page?: number
+  pageSize?: number
+}
+
+export interface AdminExamsFilterParams {
+  q?: string
+  status?: string
+  type?: string
+  page?: number
+  pageSize?: number
+}
 
 export interface AdminUserMembership {
   organizationId: string
@@ -499,4 +516,44 @@ export async function deleteOrganization(
       method: 'DELETE',
     },
   )
+}
+
+
+/** GET /admin/exams */
+export async function getAdminExamsPage(params?: AdminExamsFilterParams,): Promise<AdminExamsPageResponse>
+{
+  const search = new URLSearchParams()
+  if (params?.page) search.set('page', String(params.page))
+  if (params?.pageSize) search.set('pageSize', String(params.pageSize))
+  if (params?.q) search.set('q', params.q)
+  if (params?.status) search.set('status', params.status)
+  if (params?.type) search.set('type', params.type)
+
+  const query = search.toString()
+  return await api<AdminExamsPageResponse>(
+    query ? `/admin/exams?${query}` : '/admin/exams',
+  )
+}
+
+
+/** GET /admin/sessions */
+export async function getAdminActiveSessions(): Promise<AdminActiveSessionsResponse> {
+  return await api<AdminActiveSessionsResponse>('/admin/sessions')
+}
+
+/** GET /admin/integrity-cases */
+export async function getAdminIntegrityCasesPage(params?: AdminIntegrityFilterParams,): Promise<AdminIntegrityCasesPageResponse> {
+
+  const search = new URLSearchParams()
+
+  if (params?.page) search.set('page', String(params.page))
+  if (params?.pageSize) search.set('pageSize', String(params.pageSize))
+  if (params?.status) search.set('status', params.status)
+
+  const query = search.toString()
+
+  return await api<AdminIntegrityCasesPageResponse>(
+    query ? `/admin/integrity-cases?${query}` : '/admin/integrity-cases',
+  )
+  
 }

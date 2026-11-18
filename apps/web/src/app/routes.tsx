@@ -33,6 +33,9 @@ import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
+import { AdminExamsList } from '@/features/admin/AdminExamsList'
+import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
+import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
@@ -150,36 +153,9 @@ export const routes: RouteObject[] = [
                       { path: 'users/:userId', element: <AdminUserDetail /> },
                       { path: 'organizations', element: <AdminOrganizationsList /> },
                       { path: 'organizations/:orgId', element: <AdminOrganizationDetail /> },
-                      {
-                        path: 'exams',
-                        element: (
-                          <AdminSectionPlaceholder
-                            section="Operations"
-                            title="Exams"
-                            description="All platform exams across organizations."
-                          />
-                        ),
-                      },
-                      {
-                        path: 'sessions',
-                        element: (
-                          <AdminSectionPlaceholder
-                            section="Operations"
-                            title="Active sessions"
-                            description="Currently running exam attempts across the platform."
-                          />
-                        ),
-                      },
-                      {
-                        path: 'integrity',
-                        element: (
-                          <AdminSectionPlaceholder
-                            section="Operations"
-                            title="Integrity"
-                            description="Escalated integrity alerts awaiting review."
-                          />
-                        ),
-                      },
+                      { path: 'exams', element: <AdminExamsList /> },
+                      { path: 'sessions', element: <AdminActiveSessions /> },
+                      { path: 'integrity', element: <AdminIntegrity /> },
                       { path: 'audit', element: <AdminAuditActivity /> },
                     ],
                   },

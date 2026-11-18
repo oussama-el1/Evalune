@@ -1,6 +1,7 @@
 import type { PlatformRole, UserStatus } from './accounts'
 import type { MembershipRole, OrganizationStatus } from './organizations'
-
+import type { ExamStatus, ExamType } from './exams'
+import type { IntegrityCaseSource, IntegrityCaseStatus } from './integrity'
 
 export interface PageMeta
 {
@@ -195,4 +196,46 @@ export interface RestoreOrganizationResponse {
 export interface DeleteOrganizationResponse {
   id: string
   deletedAt: string
+}
+
+export interface AdminExamSummary {
+  id: string
+  title: string
+  owner: string
+  type: ExamType
+  students: number
+  status: ExamStatus
+  createdAt: string
+}
+
+export interface AdminExamsPageResponse {
+  items: AdminExamSummary[]
+  meta: PageMeta
+}
+
+
+export interface AdminOrgActiveSessions { organizationId: string; organizationName: string; liveCount: number }
+
+export interface AdminActiveSessionsResponse
+{
+  liveAttempts: number
+  disconnected: number
+  locked: number
+  heartbeatP95Ms: number | null
+  byOrganization: AdminOrgActiveSessions[]
+}
+
+export interface AdminIntegrityCaseSummary {
+  id: string
+  organizationId: string
+  organizationName: string
+  examTitle: string
+  source: IntegrityCaseSource
+  status: IntegrityCaseStatus
+  detail: string
+  escalatedAt: string
+}
+export interface AdminIntegrityCasesPageResponse {
+  items: AdminIntegrityCaseSummary[]
+  meta: PageMeta
 }

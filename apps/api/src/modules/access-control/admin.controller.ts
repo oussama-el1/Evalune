@@ -12,8 +12,11 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type {
+  AdminActiveSessionsResponse,
   AdminDashboardResponse,
   AdminDeleteUserResponse,
+  AdminExamsPageResponse,
+  AdminIntegrityCasesPageResponse,
   AdminOrganizationsPageResponse,
   AdminUserDetailResponse,
   AdminUsersPageResponse,
@@ -38,6 +41,8 @@ import { AdminDashboardService } from './admin-dashboard.service'
 import { AdminService } from './admin.services'
 import { AdminOrganizationsService } from '../organizations/organizations-admin.service'
 import { suspendOrganizationDTO } from './dto/suspend-organization.dto'
+import { QueryAdminExamsDto } from './dto/query-admin-exams.dto'
+import { QueryAdminIntegrityCasesDto } from './dto/query-admin-integrity-cases.dto'
 
 
 
@@ -97,7 +102,7 @@ export class AdminController {
       action: 'user.deleted',
       targetType: 'user',
       targetId: userId,
-      details: {'deletedAt' : deleted.deletedAt },
+      details: {'deletedAt' : deleted.deletedAt.split('T')[0] },
     })
     return deleted;
   }
@@ -221,7 +226,7 @@ export class AdminController {
       action: 'organization.deleted',
       targetType: 'organization',
       targetId: orgId,
-      details: { targetName: deleted.name, deletedAt: deleted.deletedAt },
+      details: { targetName: deleted.name, deletedAt: deleted.deletedAt.split('T')[0] },
     })
   return { id: deleted.id, deletedAt: deleted.deletedAt }
   }
@@ -232,5 +237,23 @@ export class AdminController {
     return await this.auditservice.list(query);
 
   }
+
+  @Get('exams')
+  async getExams(@Query() query: QueryAdminExamsDto): Promise<AdminExamsPageResponse>
+  {
+    return await this.adminService.listAdminExams(query)
+  }
+
+@Get('sessions')
+ async getAdminActiveSessions() : Promise<AdminActiveSessionsResponse>
+ {
+    return await this.adminService.getAdminActiveSessions();
+ }
+
+@Get('integrity-cases')
+async getAdminIntegrityCases( @Query() query: QueryAdminIntegrityCasesDto ): Promise<AdminIntegrityCasesPageResponse>
+{
+  return await this.adminService.listAdminIntegrity(query)
+}
 
 }
