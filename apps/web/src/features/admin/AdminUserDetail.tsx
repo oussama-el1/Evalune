@@ -16,7 +16,6 @@ import { StatusChip } from './AdminUsersList'
 import { NotFoundPage } from '../public/SystemPages';
 import { Icon } from '@/foundations';
 import { formatAuditTime } from '@evalune/contracts';
-import { title } from 'process';
 import { Avatar } from '@evalune/ui';
 
 function formatSuspensionDate(value: string): string {
@@ -193,7 +192,7 @@ export function AdminUserDetail()
         await deleteUser(userId);
         setDeleteModal(false);
         setDeleteConfirmInput('');
-        navigate('/admin/users', {replace : true , state : { toast : { tone : 'succes' , title : 'User deleted' , body : `${user.name}'s account was deleted.` } } }  ,); // replace the deleted user link with /admin/user  < -
+        navigate('/admin/users', {replace : true , state : { toast : { tone : 'success' , title : 'User deleted' , body : `${user.name}'s account was deleted.` } } }  ,); // replace the deleted user link with /admin/user  < -
       }
       catch (err)
       {

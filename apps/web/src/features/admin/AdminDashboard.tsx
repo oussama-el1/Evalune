@@ -621,13 +621,13 @@ export function AdminDashboard() {
                     {event.timestamp}
                   </span>
                   <span className="min-w-0">
-                    <span className="font-medium text-[var(--graphite)]">
+                    <span className="font-medium text-[var(--evergreen)]">
                       {event.actor}
                     </span>{' '}
                     <span className="text-[var(--muted)]">
                       {event.action.toLowerCase()}
                     </span>{' '}
-                    <span className="font-medium text-[var(--graphite)]">
+                    <span className="font-medium text-[var(--evergreen)]">
                       {event.target}
                     </span>
                     <span className="block text-[13px] leading-[18px] text-[var(--muted)]">
@@ -635,7 +635,7 @@ export function AdminDashboard() {
                     </span>
                   </span>
                   <span title={event.id} className="cursor-help font-mono text-[13px] leading-[18px] text-[var(--muted)]">
-                    {`AUD-${event.id.length > 5 ? event.id.slice(0, 5) : event.id}…`}
+                    {`AUD-${event.id.length > 10 ? event.id.slice(0, 5) : event.id}…`}
                   </span>
                 </li>
               ))}

@@ -177,3 +177,22 @@ export interface AdminOrganizationDetailResponse {
   members: Array<{ id: string; name: string; email: string; role: 'Owner' | 'Member' }>
   recentExams: Array<{ id: string; title: string; status: string; createdAt: string }>
 }
+
+
+
+export interface SuspendOrganizationResponse {
+  id: string
+  name: string
+  status: 'suspended'
+  suspendReason: string | null
+  suspendedAt: string | null
+}
+export interface RestoreOrganizationResponse {
+  id: string
+  name: string
+  status: 'active'
+}
+export interface DeleteOrganizationResponse {
+  id: string
+  deletedAt: string
+}

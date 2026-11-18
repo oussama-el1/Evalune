@@ -4,7 +4,10 @@ import { Icon, type IconName } from '@/foundations'
 
 import { NotFoundPage } from '../public/SystemPages'
 import {
+  deleteOrganization,
   getAdminOrganizationDetail,
+  restoreOrganization,
+  suspendOrganization,
   type AdminOrganizationDetailData,
 } from './api'
 import { Avatar } from '@evalune/ui'
@@ -170,10 +173,14 @@ export function AdminOrganizationDetail() {
   const [error, setError] = useState<string | null>(null)
 
   // Modals state
-  const [modalType, setModalType] = useState<null | 'suspend' | 'delete'>(null)
+  const [modalType, setModalType] = useState<null | 'suspend' | 'delete' | 'reactivate'>(null)
   const [suspendComment, setSuspendComment] = useState('')
   const [deleteInput, setDeleteInput] = useState('')
   const [toast, setToast] = useState<{ tone: 'success' | 'warning' | 'info' | 'error'; title: string; body?: string } | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+
+
 
   // Auto dismiss toast after 4s
   useEffect(() => {
@@ -235,46 +242,90 @@ export function AdminOrganizationDetail() {
     : '—'
 
   // Handle Suspend Confirm
-  function handleConfirmSuspend() {
-    if (suspendComment.trim().length <= 3) return
+  async function handleConfirmSuspend() {
+    if (!org || suspendComment.trim().length <= 3) return
 
-    setOrg((prev) => (prev ? { ...prev, status: 'suspended' } : null))
-    setModalType(null)
-    setSuspendComment('')
-    setToast({
-      tone: 'success',
-      title: 'Organization suspended',
-      body: org?.name,
-    })
+    try
+    {
+          setActionError(null)
+          const updated = await suspendOrganization(org.id, suspendComment.trim())
+          if (!updated)
+          {
+            setActionError(null)
+            setSuspendComment('')
+            setModalType(null)
+            setToast({tone : 'error' , title : 'Something went wrong' , body : org.name})
+            return
+          }
+          setOrg((prev) => prev ? { ...prev , status : updated.status , suspendReason : updated.suspendReason , suspendedAt : updated.suspendedAt} : null)
+          setModalType(null)
+          setSuspendComment('')
+          setToast({
+            tone: 'success',
+            title: 'Organization suspended',
+            body: org?.name,
+          })
+
+    }
+    catch (err)
+    {
+      setModalType(null)
+      setActionError(err instanceof Error ? err.message : 'Unable to suspend organization.')
+    }
+
   }
 
   // Handle Reactivate Direct Action
-  function handleReactivate() {
-    setOrg((prev) => (prev ? { ...prev, status: 'active' } : null))
-    setToast({
-      tone: 'success',
-      title: 'Organization reactivated',
-      body: org?.name,
-    })
-  }
+  async function handleReactivate() {
+      if (!org) return
+      try {
+        setActionError(null)
+        const updated = await restoreOrganization(org.id)
+        setOrg((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: updated.status,
+                suspendedAt: null,
+                suspendReason: null,
+              }
+            : null,
+        )
+        setToast({
+          tone: 'success',
+          title: 'Organization reactivated',
+          body: org.name,
+        })
+        setModalType(null)
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Unable to reactivate organization.')
+      }
+}
 
   // Handle Delete Confirm
-  function handleConfirmDelete() {
-    if (deleteInput !== org?.name) return
-
-    setModalType(null)
-    setDeleteInput('')
-    navigate('/admin/organizations', {
-      replace: true,
-      state: {
-        toast: {
-          tone: 'success',
-          title: 'Organization scheduled for deletion',
-          body: `${org?.name} was scheduled for deletion.`,
+ async function handleConfirmDelete() {
+    if (!org || deleteInput !== org.name) return
+    try {
+      setActionError(null)
+      await deleteOrganization(org.id)
+      setModalType(null)
+      setDeleteInput('')
+      navigate('/admin/organizations', {
+        replace: true,
+        state: {
+          toast: {
+            tone: 'success',
+            title: 'Organization scheduled for deletion',
+            body: `${org.name} was scheduled for deletion.`,
+          },
         },
-      },
-    })
-  }
+      })
+    } catch (err) {
+      setModalType(null)
+      setDeleteInput('')
+      setActionError(err instanceof Error ? err.message : 'Unable to delete organization.')
+    }
+}
 
   return (
     <main className="w-full max-w-[1440px] px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
@@ -363,7 +414,7 @@ export function AdminOrganizationDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={isSuspended ? handleReactivate : () => setModalType('suspend')}
+              onClick={() => setModalType(isSuspended ? 'reactivate' : 'suspend')}
               className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-[14px] font-medium text-[var(--graphite)] transition-colors hover:bg-[var(--surface-2)]"
             >
               {isSuspended ? 'Reactivate' : 'Suspend'}
@@ -383,6 +434,24 @@ export function AdminOrganizationDetail() {
           </div>
         </div>
       </header>
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-6 flex items-center gap-3 rounded-lg border border-[var(--oxide)]/30 bg-[var(--oxide-100)]/60 px-4 py-3 text-[14px] text-[var(--graphite)]"
+        >
+          <Icon name="alert" className="text-[var(--oxide)]" />
+          <span>{actionError}</span>
+        </div>
+      )}
+        {error && (
+      <div
+        role="alert"
+        className="mb-6 flex items-center gap-3 rounded-lg border border-[var(--oxide)]/30 bg-[var(--oxide-100)]/60 px-4 py-3 text-[14px] text-[var(--graphite)]"
+      >
+        <Icon name="alert" className="text-[var(--oxide)]" />
+        <span>{error}</span>
+      </div>
+    )}
 
       {/* 2. 4-Card KPI Row */}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--line)] lg:grid-cols-4">
@@ -546,6 +615,61 @@ export function AdminOrganizationDetail() {
                 className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Suspend
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {modalType === 'reactivate' && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[var(--graphite)]/40 transition-opacity"
+            onClick={() => setModalType(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Reactivate organization?"
+            className="relative w-full max-w-lg rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 px-6 pt-5">
+              <h2 className="text-[18px] font-semibold text-[var(--graphite)]">
+                Reactivate organization?
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalType(null)}
+                aria-label="Close dialog"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)]"
+              >
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="px-6 py-4 text-[14px] text-[var(--ink-2)] space-y-3">
+              <p>
+                Members of <span className="font-medium text-[var(--graphite)]">{org.name}</span> will be
+                able to create and publish exams again immediately.
+              </p>
+              {org.suspendReason && (
+                <p className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-[13px] text-[var(--muted)]">
+                  Previous suspension reason: <span className="text-[var(--ink-2)]">{org.suspendReason}</span>
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[var(--line)] px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setModalType(null)}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-[14px] font-medium text-[var(--graphite)] hover:bg-[var(--surface-2)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleReactivate}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--evergreen)] bg-[var(--evergreen)] px-4 text-[14px] font-medium text-white hover:bg-[var(--evergreen-700)]"
+              >
+                Reactivate
               </button>
             </div>
           </div>

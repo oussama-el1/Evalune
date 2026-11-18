@@ -36,6 +36,8 @@ import { SessionService } from '../auth/session/session.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { AdminDashboardService } from './admin-dashboard.service'
 import { AdminService } from './admin.services'
+import { AdminOrganizationsService } from '../organizations/organizations-admin.service'
+import { suspendOrganizationDTO } from './dto/suspend-organization.dto'
 
 
 
@@ -45,7 +47,7 @@ import { AdminService } from './admin.services'
 @Roles('admin')
 export class AdminController {
 
-  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly organizationsService: OrganizationsService , private readonly dashboardService : AdminDashboardService , private readonly adminService : AdminService) {}
+  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly organizationsService: OrganizationsService , private readonly dashboardService : AdminDashboardService , private readonly adminService : AdminService ,  private readonly adminOganService : AdminOrganizationsService) {}
 
   @Get('dashboard')
   async getDashboard(@Query() query : QueryAdminDashboardDto) : Promise<AdminDashboardResponse>
@@ -160,13 +162,68 @@ export class AdminController {
   @Get('organizations')
   async getOrganizations(@Query() query: QueryAdminOrganizationsDto,): Promise<AdminOrganizationsPageResponse>
   {
-    return await this.organizationsService.adminListOrganization(query);
+    return await this.adminOganService.adminListOrganization(query);
   }
 
   @Get('organizations/:organizationId')
   async getOrganizationById(@Param('organizationId', ParseUuidPipe) orgId: string)
   {
-    return await this.organizationsService.getAdminOrganizationDetail(orgId)
+    return await this.adminOganService.getAdminOrganizationDetail(orgId)
+  }
+
+  @Post('organizations/:organizationId/suspend')
+  @HttpCode(HttpStatus.OK)
+  async suspendOrganization(@Param('organizationId', ParseUuidPipe) orgId : string , @Body() dto : suspendOrganizationDTO , @CurrentUser() admin : SessionUser)
+  {
+      const updated = await  this.adminOganService.adminOrganSuspend(orgId , dto.reason)
+
+       await this.auditservice.record(null, {
+        actorId: admin.userId,
+        action: 'organization.suspended',
+        targetType: 'organization',
+        targetId: orgId,
+        details: {
+          targetName: updated.name,
+          reason: dto.reason,
+          status: updated.status,
+      },
+    })
+    return updated
+  }
+
+
+  @Post('organizations/:organizationId/restore')
+  @HttpCode(HttpStatus.OK)
+  async restoreOrganization(@Param('organizationId', ParseUuidPipe) orgId : string ,  @CurrentUser() admin: SessionUser,)
+  {
+    const updated = await this.adminOganService.adminOrganRestore(orgId)
+
+    await this.auditservice.record(null, {
+      actorId: admin.userId,
+      action: 'organization.restored',
+      targetType: 'organization',
+      targetId: orgId,
+      details: {
+        targetName: updated.name,
+        status: updated.status,
+      },
+    })
+
+    return updated
+  }
+
+   @Delete('organizations/:organizationId')
+  async deleteOrganization(@Param('organizationId', ParseUuidPipe) orgId : string ,  @CurrentUser() admin : SessionUser)
+  {
+    const deleted = await this.adminOganService.adminOrganDelete(orgId)
+    await this.auditservice.record(null, {
+      actorId: admin.userId,
+      action: 'organization.deleted',
+      targetType: 'organization',
+      targetId: orgId,
+      details: { targetName: deleted.name, deletedAt: deleted.deletedAt },
+    })
+  return { id: deleted.id, deletedAt: deleted.deletedAt }
   }
 
   @Get('audit-events')

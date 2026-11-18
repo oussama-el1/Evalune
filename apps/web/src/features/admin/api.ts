@@ -7,6 +7,9 @@ import type {
   AdminOrganizationsPageResponse,
   AdminUserDetailResponse,
   AdminUsersPageResponse,
+  DeleteOrganizationResponse,
+  RestoreOrganizationResponse,
+  SuspendOrganizationResponse,
 } from '@evalune/contracts'
 // ─── Domain Types (aligned with openapi.yaml & contracts) ─────────────────────
 
@@ -55,12 +58,14 @@ export interface AdminOrganizationsPage {
 
 
 export const ACTIONS_LABELS : Record<string , string> = {
- 'user.role_changed': 'Changed role',
+  'user.role_changed': 'Changed role',
   'user.suspended': 'Suspended user',
   'user.restored': 'Reactivated user',
   'user.deleted': 'Deleted user',
   'user.updated': 'Edited user',
   'organization.deleted': 'Deleted organization',
+  'organization.suspended': 'Suspended organization',
+  'organization.restored': 'Reactivated organization',
 }
 
 export interface AdminAuditEvent {
@@ -426,13 +431,6 @@ export async function getAdminAuditEventsPage(params ?: AuditEventFilterParams) 
 }
 
 
-/** GET /admin/organizations (convenience helper for simple lists) */
-export async function getAdminOrganizations(
-  params?: OrganizationFilterParams,
-): Promise<AdminOrganization[]> {
-  const page = await getAdminOrganizationsPage(params)
-  return page.items
-}
 
 /** GET /admin/audit-events */
 export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]>
@@ -453,4 +451,52 @@ export async function getAdminOrganizationDetail(
   } catch {
     return  null
   }
+}
+
+/** GET /admin/organizations (convenience helper for simple lists) */
+export async function getAdminOrganizations(
+  params?: OrganizationFilterParams,
+): Promise<AdminOrganization[]> {
+  const page = await getAdminOrganizationsPage(params)
+  return page.items
+}
+
+/** POST /admin/organizations/:organizationId/suspend */
+export async function suspendOrganization(
+  orgId: string,
+  reason: string,
+): Promise<SuspendOrganizationResponse> {
+  return await api<SuspendOrganizationResponse>(
+    `/admin/organizations/${orgId}/suspend`,
+    {
+      method: 'POST',
+      body: { reason },
+    },
+  )
+}
+
+
+/** POST /admin/organizations/:organizationId/restore */
+export async function restoreOrganization(
+  orgId: string,
+): Promise<RestoreOrganizationResponse> {
+  return await api<RestoreOrganizationResponse>(
+    `/admin/organizations/${orgId}/restore`,
+    {
+      method: 'POST',
+    },
+  )
+}
+
+
+/** DELETE /admin/organizations/:organizationId */
+export async function deleteOrganization(
+  orgId: string,
+): Promise<DeleteOrganizationResponse> {
+  return await api<DeleteOrganizationResponse>(
+    `/admin/organizations/${orgId}`,
+    {
+      method: 'DELETE',
+    },
+  )
 }

@@ -177,7 +177,7 @@ export function AdminAuditActivity() {
                         <span title={item.id} className='cursor-help'>{`AUD-${item.id.length > 5 ? item.id.slice(0, 5) : item.id}…`}</span>
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
-                        {item.actorN ?? item.actor}
+                        <span title={item.actor} className='cursor-help' > {item.actorN ?? `A-${item.actor.length > 5 ? item.actor.slice(0 , 5) : item.actor}…` }</span>
                     </td>
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] whitespace-nowrap">
                       <span className="inline-flex items-center rounded-md bg-[var(--canvas)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-2)]">{item.action}</span>
