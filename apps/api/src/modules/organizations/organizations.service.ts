@@ -61,6 +61,30 @@ export class OrganizationsService {
     return toOrganization(organization, 'owner')
   }
 
+  /**
+   * `PATCH /organizations/{id}`: renames the organization.
+   */
+  async rename(organizationId: string, ownerId: string, name: string): Promise<Organization> {
+    const organization = await this.requireWritable(organizationId)
+    if (organization.name === name) return this.getMine(organizationId, ownerId)
+
+    const sendNotifications = await this.prisma.$transaction(async (tx) => {
+      await tx.organization.update({ where: { id: organizationId }, data: { name } })
+
+      return this.notifications.notify(tx, {
+        userIds: await this.otherMemberIds(tx, organizationId, ownerId),
+        category: 'update',
+        type: 'organization.updated',
+        title: `${organization.name} is now called ${name}`,
+        body: 'The Owner renamed the organization.',
+        payload: { organizationId },
+      })
+    })
+
+    sendNotifications()
+    return this.getMine(organizationId, ownerId)
+  }
+
   /** `DELETE /organizations/{id}`: a soft delete */
   async delete(organizationId: string, ownerId: string): Promise<void> {
     const organization = await this.requireWritable(organizationId)

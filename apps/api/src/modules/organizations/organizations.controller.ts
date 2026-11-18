@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   UseGuards,
@@ -20,6 +21,7 @@ import type { SessionUser } from '../auth/session/session.types'
 import { CreateOrganizationDto } from './dto/create-organization.dto'
 import { InviteTeachersDto } from './dto/invite-teachers.dto'
 import { TransferOwnershipDto } from './dto/transfer-ownership.dto'
+import { UpdateOrganizationDto } from './dto/update-organization.dto'
 import { invitationNotFound, membershipNotFound } from './organization-errors'
 import { OrganizationInvitationsService } from './organization-invitations.service'
 import { OrganizationMembersService } from './organization-members.service'
@@ -113,6 +115,18 @@ export class OrganizationsController {
     @Body() dto: TransferOwnershipDto,
   ): Promise<void> {
     return this.members.transferOwnership(organizationId, user.userId, dto.membershipId)
+  }
+
+  /** patch Organizations: 200, 404, 409, 422. Owner only. */
+  @Patch(':organizationId')
+  @OrganizationRoles('owner')
+  @UseGuards(OrganizationRolesGuard)
+  rename(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: UpdateOrganizationDto,
+  ): Promise<Organization> {
+    return this.organizations.rename(organizationId, user.userId, dto.name)
   }
 
   /** delete Organizations: 204, 404, 409. Owner only. */
