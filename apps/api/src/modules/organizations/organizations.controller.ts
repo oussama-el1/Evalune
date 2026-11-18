@@ -19,8 +19,10 @@ import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { CreateOrganizationDto } from './dto/create-organization.dto'
 import { InviteTeachersDto } from './dto/invite-teachers.dto'
+import { TransferOwnershipDto } from './dto/transfer-ownership.dto'
 import { invitationNotFound } from './organization-errors'
 import { OrganizationInvitationsService } from './organization-invitations.service'
+import { OrganizationMembersService } from './organization-members.service'
 import { OrganizationsService } from './organizations.service'
 
 const InvitationId = new ParseUUIDPipe({
@@ -38,6 +40,7 @@ export class OrganizationsController {
   constructor(
     private readonly organizations: OrganizationsService,
     private readonly invitations: OrganizationInvitationsService,
+    private readonly members: OrganizationMembersService,
   ) {}
 
   /** getOrganizations: 200. */
@@ -64,7 +67,7 @@ export class OrganizationsController {
   @UseGuards(OrganizationRolesGuard)
   async listMembers(@Param('organizationId') organizationId: string): Promise<OrganizationMembers> {
     const [members, invitations] = await Promise.all([
-      this.organizations.listMembers(organizationId),
+      this.members.list(organizationId),
       this.invitations.listOpen(organizationId),
     ])
     return { members, invitations }
@@ -93,5 +96,18 @@ export class OrganizationsController {
     @Param('invitationId', InvitationId) invitationId: string,
   ): Promise<void> {
     return this.invitations.revoke(organizationId, invitationId)
+  }
+
+  /** postOrganizationsByOrganizationIdTransferOwnership: 204, 403, 404, 409, 422. Owner only. */
+  @Post(':organizationId/transfer-ownership')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @OrganizationRoles('owner')
+  @UseGuards(OrganizationRolesGuard)
+  transferOwnership(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: TransferOwnershipDto,
+  ): Promise<void> {
+    return this.members.transferOwnership(organizationId, user.userId, dto.membershipId)
   }
 }

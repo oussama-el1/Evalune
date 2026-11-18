@@ -29,3 +29,11 @@ export const teacherAccountRequired = (): AppError =>
 
 export const accountNotFound = (): AppError =>
   new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'Account not found.')
+
+export const noLongerOwner = (): AppError =>
+  new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'You are no longer the Owner of this organization.')
+
+export const invalidTransferTarget = (reason: string): AppError =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+    fieldErrors: { membershipId: [reason] },
+  })
