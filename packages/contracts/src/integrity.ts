@@ -71,9 +71,3 @@ export interface IntegrityPolicyResponse {
   createdAt?: string
   updatedAt?: string
 }
-
-export interface UpdateIntegrityPolicyDto {
-  securityLevel: SecurityLevel
-  violationRule: ViolationRule
-  violationThreshold?: number | null
-}

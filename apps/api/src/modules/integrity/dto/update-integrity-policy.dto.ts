@@ -1,9 +1,8 @@
 import { IsEnum, IsInt, IsOptional, Min } from 'class-validator'
-import { SecurityLevel, ViolationRule, type UpdateIntegrityPolicyDto } from '@evalune/contracts'
-
-export class UpdateIntegrityPolicyRequestDto implements UpdateIntegrityPolicyDto
+import { SecurityLevel, ViolationRule} from '../../../generated/prisma/client'
+export class UpdateIntegrityPolicyRequestDto
 {
-    
+
   @IsEnum(SecurityLevel, {
     message: `securityLevel must be one of: ${Object.values(SecurityLevel).join(', ')}`,
   })

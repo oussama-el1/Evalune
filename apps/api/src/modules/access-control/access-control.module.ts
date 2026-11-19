@@ -12,13 +12,13 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { AuthModule } from '../auth/auth.module';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminService } from './admin.services';
-import { AdminUsersService } from '../users/admin-users-services';
+import { AdminUsersService } from '../users/admin-users.services';
 
 
 @Module({
-  imports: [AuditModule , UsersModule , OrganizationsModule , AuthModule],
+  imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule],
   controllers: [AdminController],
-  providers: [AdminUsersService , AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [AdminUsersService, AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  providers: [ AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
+  exports: [AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }

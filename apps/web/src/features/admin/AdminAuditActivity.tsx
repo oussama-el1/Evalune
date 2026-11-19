@@ -1,8 +1,8 @@
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { getAdminAuditEventsPage, type AdminAuditEvent } from './api'
 import { useEffect, useState} from 'react'
 import { EmptyArt, Icon } from '@/foundations'
-import { formatAuditTime, getVisiblePages } from '@evalune/contracts'
+import { getVisiblePages } from '@evalune/contracts'
 
 const PER_PAGE = 10
 export function AdminAuditActivity() {
