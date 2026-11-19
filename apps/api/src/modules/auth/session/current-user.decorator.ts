@@ -26,10 +26,3 @@ function authOf(context: ExecutionContext): AuthContext {
   return auth
 }
 
-// added by delyassss
-
-export const  CurrentExam  = createParamDecorator((_data : unknown , context : ExecutionContext) : ExamAccessInfo => {
-  const exam = context.switchToHttp().getRequest<Request>().exam
-  if (!exam) throw new Error('@CurrentExam() used on a route where ExamOwnerGuard did not run.')
-    return exam
-})

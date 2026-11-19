@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Put, UseGuards } from "@nestjs/common";
 import { IntegrityService } from "./integrity.service";
 import { ParseUuidPipe } from "../../common/validation/parse-uuid.pipe";
-import { CurrentAuth, CurrentExam } from "../auth/session/current-user.decorator";
+import { CurrentAuth} from "../auth/session/current-user.decorator";
 import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import type { IntegrityPolicyResponse } from "@evalune/contracts";
@@ -9,6 +9,7 @@ import { Roles } from "../access-control/decorators/roles.decorators";
 import { RolesGuard } from "../access-control/guards/roles.guard";
 import { ExamOwnerGuard } from "../access-control/guards/exam-owner.guard";
 import { ExamAccessInfo } from "../exams/exams.service";
+import { CurrentExam } from "../exams/decorators/current-exam.decorator";
 
 
 
