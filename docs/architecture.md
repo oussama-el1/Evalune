@@ -372,6 +372,7 @@ flowchart TD
     AN --> ES
     AN --> FILES
     ORGS --> EXAMS
+    ORGS --> USERS
     USERS --> AUTH[auth M1]
     ALL((every module)) --> NOTIF[notifications M1]
     ALL --> AUDIT[AuditService M4]
