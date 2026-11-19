@@ -5,6 +5,10 @@ import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
+import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
+import { MembersPage } from '@/features/organizations/MembersPage'
+import { SettingsPage } from '@/features/organizations/SettingsPage'
+import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
@@ -70,7 +74,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
 
 export const routes: RouteObject[] = [
   {
@@ -103,6 +107,7 @@ export const routes: RouteObject[] = [
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
+          { path: 'organization-invite', element: <AcceptInvitationPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
           { path: '*', element: <NotFoundPage /> },
@@ -122,12 +127,14 @@ export const routes: RouteObject[] = [
             children: [
               // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
-              { path: 'teacher/onboarding', element: <DashboardPlaceholder title="Set up your organization" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
 
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
               { path: 'notifications', element: <NotificationsPage /> },
+              { path: 'teacher/onboarding', element: <OnboardingPage /> },
+              { path: 'teacher/organization', element: <SettingsPage /> },
+              { path: 'teacher/organization/members', element: <MembersPage /> },
 
               // Admin Routes (rendered directly into AppLayout)
               {

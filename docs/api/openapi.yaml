@@ -609,61 +609,85 @@ paths:
       tags:
       - Organizations
       operationId: getOrganizations
-      summary: Organizations visible to current user
-      description: 'Screens: Teacher shell and onboarding.'
+      summary: List my organizations
+      description: 'Screens: Teacher shell, TeacherOnboarding. The organizations where I have a
+        membership, sorted by name. Deleted organizations are left out (O3). Teachers only.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My organizations, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: not a teacher.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       tags:
       - Organizations
       operationId: postOrganizations
-      summary: Create organization; creator becomes Owner
-      description: 'Screens: TeacherOnboarding.'
+      summary: Create an organization; I become its Owner
+      description: 'Screens: TeacherOnboarding. Creates the organization and my `owner` membership in
+        one transaction. A teacher may belong to several organizations (O7).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: The new organization; `myRole` is `owner`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`FORBIDDEN`: not a teacher.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /organizations/{organizationId}:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     get:
       tags:
       - Organizations
       operationId: getOrganizationsByOrganizationId
-      summary: Organization settings and permissions
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Load one of my organizations
+      description: 'Screens: TeacherOrganizationSettings. Members and the Owner. `404` when I am not a
+        member, so outsiders cannot tell whether it exists.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The organization, with my role in it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -674,23 +698,26 @@ paths:
       tags:
       - Organizations
       operationId: patchOrganizationsByOrganizationId
-      summary: Edit organization settings; Owner only
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Rename the organization; Owner only
+      description: 'Screens: TeacherOrganizationSettings. Only the name can change for now (O8). Every
+        other member is notified (`organization.updated`).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
-      - US-06
-      parameters:
-      - name: organizationId
-        in: path
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The updated organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -698,33 +725,31 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED`: a suspended organization is read-only.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
       tags:
       - Organizations
       operationId: deleteOrganizationsByOrganizationId
-      summary: Delete organization; Owner only
-      description: 'Screens: TeacherOrganizationSettings. Refused with `409` (`ORGANIZATION_HAS_ACTIVE_EXAMS`)
-        while an exam of the organization is Published, Open, Closed or In review. Otherwise deletes the
-        organization with its memberships, pending teacher invitations and exams, in one transaction,
-        and notifies every member.'
+      summary: Delete the organization; Owner only
+      description: 'Screens: TeacherOrganizationSettings. A soft delete (O3): the organization gets
+        `deletedAt`, its memberships and pending invitations are removed in the same transaction, and
+        every other member is notified (`organization.deleted`). Exams and results are kept, so students
+        keep their grades. Refused while an exam of the organization is Published, Open, Closed or In
+        review.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Deleted.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -732,190 +757,107 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_HAS_ACTIVE_EXAMS`: an exam is Published, Open, Closed or In review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{organizationId}/members:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     get:
       tags:
       - Organizations
       operationId: getOrganizationsByOrganizationIdMembers
-      summary: List memberships and invitation states
-      description: 'Screens: TeacherOrganizationMembers.'
+      summary: List the members and the open invitations
+      description: 'Screens: TeacherOrganizationMembers. Members and the Owner. Members are sorted with
+        the Owner first, then by name. Invitations show only `pending` and `expired` ones; an
+        invitation past its `expiresAt` is reported as `expired` (O2, checked when read).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Members and invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembers'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /organizations/{organizationId}/member-invitations:
-    post:
-      tags:
-      - Organizations
-      operationId: postOrganizationsByOrganizationIdMemberInvitations
-      summary: Invite one or more teachers
-      description: 'Screens: TeacherOnboarding, TeacherOrganizationMembers.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-05
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /organization-invitations/{token}/accept:
-    post:
-      tags:
-      - Organizations
-      operationId: postOrganizationInvitationsByTokenAccept
-      summary: Accept teacher invitation
-      description: 'Screens: OAuth/onboarding flow.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-05
-      parameters:
-      - name: token
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /organizations/{organizationId}/members/{membershipId}:
-    patch:
-      tags:
-      - Organizations
-      operationId: patchOrganizationsByOrganizationIdMembersByMembershipId
-      summary: Change Owner/Member role
-      description: 'Screens: TeacherOrganizationMembers.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: membershipId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    - name: membershipId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     delete:
       tags:
       - Organizations
       operationId: deleteOrganizationsByOrganizationIdMembersByMembershipId
-      summary: Remove member and revoke access immediately
-      description: 'Screens: TeacherOrganizationMembers.'
+      summary: Remove a member; Owner only
+      description: 'Screens: TeacherOrganizationMembers. The membership is deleted, so the teacher loses
+        access on their next request (A2). Their questions and exams stay in the organization, still
+        owned by them (O4). The removed teacher is notified (`organization.member_removed`).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: membershipId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Removed.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such organization for me, or no such membership in it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`OWNER_CANNOT_BE_REMOVED` (transfer ownership first, O10),
+            `MEMBER_HAS_ACTIVE_EXAMS` (the member owns an exam that is Published, Open, Closed or In
+            review, O4) or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{organizationId}/transfer-ownership:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     post:
       tags:
       - Organizations
       operationId: postOrganizationsByOrganizationIdTransferOwnership
-      summary: Transfer ownership atomically
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Make another member the Owner; Owner only
+      description: 'Screens: TeacherOrganizationSettings, TeacherOrganizationMembers (role menu). In one
+        transaction, I become `member` and the chosen member becomes `owner`, so there is always exactly
+        one Owner (O1). This is the only way to change a role (O6). Both teachers are notified
+        (`organization.ownership_transferred`), except the one who acted.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Transferred. Reload the organization and the session to see the new role.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -923,7 +865,147 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: `membershipId` is missing, unknown in this organization, or
+            my own.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /organizations/{organizationId}/member-invitations:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationsByOrganizationIdMemberInvitations
+      summary: Invite teachers by email; Owner only
+      description: 'Screens: TeacherOnboarding, TeacherOrganizationMembers. Up to 20 addresses (O13),
+        trimmed, lower-cased and de-duplicated. Each address gets an email with a link valid 7 days.
+        Inviting an address again renews its invitation: a new link, a new 7 days, and the old link
+        stops working (O2); this is also how "Resend" works. Addresses that already belong to a member
+        are returned in `alreadyMembers` and get no email. When an account exists for an address, its
+        owner is also notified (`organization.invited`).'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTeachersRequest'
+      responses:
+        '200':
+          description: The invitations created or renewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteTeachersResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/member-invitations/{invitationId}:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    - name: invitationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      tags:
+      - Organizations
+      operationId: deleteOrganizationsByOrganizationIdMemberInvitationsByInvitationId
+      summary: Revoke a teacher invitation; Owner only
+      description: 'Screens: TeacherOrganizationMembers. The invitation becomes `revoked` and its link
+        stops working (O11). Inviting the same address later creates a fresh link.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      responses:
+        '204':
+          description: Revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`NOT_FOUND`: no such organization for me, or no pending or expired invitation with
+            this id in it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organization-invitations/accept:
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationInvitationsAccept
+      summary: Accept a teacher invitation
+      description: 'Screens: AcceptOrganizationInvitation (`/organization-invite#token=…`). The token
+        is sent in the body, never in the URL, so it stays out of server logs (A16, O9). Only the
+        account whose email is the invited one may accept, and its email must be verified (O9). An
+        account that has not chosen its role yet becomes a teacher here (A21). Creates a `member`
+        membership; the Owner is notified (`organization.member_added`).'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptOrganizationInvitationRequest'
+      responses:
+        '200':
+          description: Joined. Reload the session to get the new organization and role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`EMAIL_NOT_VERIFIED` or `TEACHER_ACCOUNT_REQUIRED` (a student or admin account).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`NOT_FOUND`: unknown, revoked or replaced link, or a link for another email
+            address.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`INVITATION_EXPIRED` (ask the Owner for a new one), `ALREADY_MEMBER` or
+            `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations:
@@ -4522,6 +4604,14 @@ components:
       schema:
         type: string
         format: uuid
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      description: A malformed id answers the same 404 as an unknown one.
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -5180,6 +5270,7 @@ components:
       - id
       - name
       - email
+      - avatarUrl
       - role
       - orgs
       - provider
@@ -5195,6 +5286,12 @@ components:
         email:
           type: string
           format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
         role:
           $ref: '#/components/schemas/PlatformRole'
         orgs:
@@ -5264,6 +5361,7 @@ components:
       - id
       - name
       - email
+      - avatarUrl
       - role
       - status
       - provider
@@ -5282,6 +5380,12 @@ components:
         email:
           type: string
           format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
         role:
           $ref: '#/components/schemas/PlatformRole'
         status:
@@ -5505,10 +5609,10 @@ components:
           format: date-time
     Organization:
       type: object
+      description: An organization as seen by one of its teachers.
       required:
       - id
       - name
-      - settings
       - status
       - myRole
       - memberCount
@@ -5520,17 +5624,14 @@ components:
           format: uuid
         name:
           type: string
-        settings:
-          type: object
-          additionalProperties: true
         status:
           $ref: '#/components/schemas/OrganizationStatus'
         myRole:
-          anyOf:
-          - $ref: '#/components/schemas/MembershipRole'
-          - type: 'null'
+          $ref: '#/components/schemas/MembershipRole'
         memberCount:
           type: integer
+          minimum: 1
+          description: Teachers in the organization, the Owner included.
         createdAt:
           type: string
           format: date-time
@@ -5539,6 +5640,7 @@ components:
           format: date-time
     Membership:
       type: object
+      description: One teacher of the organization.
       required:
       - id
       - user
@@ -5559,8 +5661,10 @@ components:
         createdAt:
           type: string
           format: date-time
+          description: When the teacher joined.
     OrganizationInvitation:
       type: object
+      description: An email address invited to join as a teacher.
       required:
       - id
       - email
@@ -5587,6 +5691,95 @@ components:
         createdAt:
           type: string
           format: date-time
+    OrganizationMembers:
+      type: object
+      required:
+      - members
+      - invitations
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+        invitations:
+          type: array
+          description: Only `pending` and `expired` invitations, newest first.
+          items:
+            $ref: '#/components/schemas/OrganizationInvitation'
+    CreateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+          description: Trimmed before the check (O8).
+    UpdateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+          description: Trimmed before the check (O8).
+    InviteTeachersRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - emails
+      properties:
+        emails:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            format: email
+            maxLength: 254
+          description: Trimmed, lower-cased and de-duplicated before use (O13).
+    InviteTeachersResult:
+      type: object
+      required:
+      - invitations
+      - alreadyMembers
+      properties:
+        invitations:
+          type: array
+          description: One per address that got an email, new or renewed.
+          items:
+            $ref: '#/components/schemas/OrganizationInvitation'
+        alreadyMembers:
+          type: array
+          description: Addresses skipped because they already belong to a member.
+          items:
+            type: string
+            format: email
+    TransferOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - membershipId
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+          description: The membership of the teacher who becomes Owner.
+    AcceptOrganizationInvitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The value after `#token=` in the invitation link.
     ExamJoinLink:
       type: object
       description: Open-link policy (US-08). The code is the exam's code (decision I3).

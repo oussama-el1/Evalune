@@ -4,8 +4,8 @@ import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
 import { normalizeEmail } from './email'
-import { currentUserSelect, toCurrentUser, type CurrentUserRow } from './users.mapper'
-import type { AccessProfile, LoginCandidate, NewUser } from './users.types'
+import { currentUserSelect, summarySelect, toCurrentUser, type CurrentUserRow, type SummaryRow } from './users.mapper'
+import type { AccessProfile, LoginCandidate, NewUser, UserSummaryWithEmail } from './users.types'
 import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
 import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
@@ -76,6 +76,13 @@ export class UsersService {
     return this.requireUser(userId)
   }
 
+  async onboardAsTeacher(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: 'teacher', onboardedAt: new Date() },
+    })
+  }
+
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
@@ -114,7 +121,7 @@ export class UsersService {
     return this.requireUser(userId)
   }
 
-  /** User by AuthGuard on every request. */
+  /** Used by AuthGuard on every request. */
   async getAccessProfile(userId: string): Promise<AccessProfile | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -130,8 +137,37 @@ export class UsersService {
     }
   }
 
-   private toUser(row: CurrentUserRow): CurrentUser {
-    return toCurrentUser(row, row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null)
+  /** Names, emails and avatars of the given users. */
+  async getSummaries(userIds: string[]): Promise<UserSummaryWithEmail[]> {
+    if (userIds.length === 0) return []
+
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: summarySelect,
+    })
+    return rows.map((row) => this.toSummary(row))
+  }
+
+  /** The account that uses this email */
+  async findByEmail(email: string): Promise<UserSummaryWithEmail | null> {
+    const row = await this.prisma.user.findFirst({
+      where: { email: normalizeEmail(email), deletedAt: null },
+      select: summarySelect,
+    })
+    return row ? this.toSummary(row) : null
+  }
+
+  private toSummary(row: SummaryRow): UserSummaryWithEmail {
+    return { id: row.id, name: row.name, email: row.email, avatarUrl: this.avatarUrl(row.avatarFileId) }
+  }
+
+  private toUser(row: CurrentUserRow): CurrentUser {
+    return toCurrentUser(row, this.avatarUrl(row.avatarFileId))
+  }
+
+  /** A signed link to the avatar (valid 10 to 20 minutes, F5), or null without one. */
+  private avatarUrl(fileId: string | null): string | null {
+    return fileId ? this.files.getDownloadUrl(fileId) : null
   }
 
   private async avatarFileId(userId: string): Promise<string | null> {
@@ -198,6 +234,7 @@ export class UsersService {
           status: true,
           lastSeenAt: true,
           createdAt: true,
+          avatarFileId: true,
           memberships: {
             select: { organization: { select: { name: true } } },
           },
@@ -213,6 +250,7 @@ export class UsersService {
         id: u.id,
         name: u.name,
         email: u.email,
+        avatarUrl: this.avatarUrl(u.avatarFileId),
         role: u.role,
         status: u.status,
         // Combine organization names with commas, or '—' if they have none:
@@ -254,6 +292,7 @@ export class UsersService {
         suspendedAt: true,
         suspendReason: true,
         createdAt: true,
+        avatarFileId: true,
         oauthIdentities :
         {
           select : {
@@ -286,6 +325,7 @@ export class UsersService {
       id: user.id,
       name: user.name,
       email: user.email,
+      avatarUrl: this.avatarUrl(user.avatarFileId),
       role: user.role,
       status: user.status,
       // If they have an OAuth identity use it, else 'email':
@@ -383,6 +423,7 @@ export class UsersService {
   async delete(userId: string): Promise<AdminDeleteUserResponse>
   {
     await this.adminGet(userId);
+    const previousAvatar = await this.avatarFileId(userId)
 
     const  now = new Date();
     await this.prisma.user.update({
@@ -395,6 +436,8 @@ export class UsersService {
         deletedAt: now,
       },
     })
+    // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
+    if (previousAvatar) await this.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }
   }
 

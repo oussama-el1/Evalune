@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Avatar, Chip } from '@evalune/ui'
-import { EmptyArt, Icon } from '../../foundations'
+import { Avatar, Chip, EmptyArt, Icon } from '@evalune/ui'
 import {
   type AdminUser as User,
   AdminUsersPage,
@@ -546,7 +545,7 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
                     {/* User Identity */}
                     <td className="h-12 border-b border-[var(--line)] px-4 text-[14px] text-[var(--ink-2)] whitespace-nowrap">
                       <span className="flex items-center gap-3">
-                        <Avatar name={r.name} size={28} />
+                        <Avatar name={r.name} src={r.avatarUrl} size={28} />
                         <span className="leading-tight">
                           <span className="block font-medium text-[var(--graphite)] leading-[20px]">
                             {r.name}

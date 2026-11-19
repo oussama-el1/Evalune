@@ -68,6 +68,8 @@ export interface AdminUserSummary {
   id: string
   name: string
   email: string
+  /** Signed link to the avatar (10-20 minutes), or null. */
+  avatarUrl: string | null
   role: PlatformRole
   orgs: string
   provider: 'email' | 'google' | 'forty_two'
@@ -94,6 +96,8 @@ export interface AdminUserDetailResponse {
   id: string
   name: string
   email: string
+  /** Signed link to the avatar (10-20 minutes), or null. */
+  avatarUrl: string | null
   role: PlatformRole
   status: UserStatus
   provider: 'email' | 'google' | 'forty_two'
@@ -175,7 +179,7 @@ export interface AdminOrganizationDetailResponse {
   alerts30d: number
   cancelledAttempts: number
   usage: Array<{ k: string; v: number }>
-  members: Array<{ id: string; name: string; email: string; role: 'Owner' | 'Member' }>
+  members: Array<{ id: string; name: string; email: string; avatarUrl: string | null; role: 'Owner' | 'Member' }>
   recentExams: Array<{ id: string; title: string; status: string; createdAt: string }>
 }
 
