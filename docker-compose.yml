@@ -37,6 +37,10 @@ services:
 
   ai:               # Python FastAPI, internal only
     build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
+    environment:
+      HF_TOKEN: ${HF_TOKEN}
+      HF_HOME: /app/models/huggingface
+      TRITON_DEFAULT_FP_FUSION: "1"
     volumes: [models:/app/models]
     restart: unless-stopped
 
