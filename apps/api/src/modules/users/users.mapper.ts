@@ -18,6 +18,16 @@ export const currentUserSelect = {
 export type CurrentUserRow = Prisma.UserGetPayload<{ select: typeof currentUserSelect }>
 
 
+export const summarySelect = {
+  id: true,
+  name: true,
+  email: true,
+  avatarFileId: true,
+} satisfies Prisma.UserSelect
+
+export type SummaryRow = Prisma.UserGetPayload<{ select: typeof summarySelect }>
+
+
 export function toCurrentUser(row: CurrentUserRow, avatarUrl: string | null): CurrentUser {
   return {
     id: row.id,

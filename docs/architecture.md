@@ -148,6 +148,7 @@ password-reset tokens.
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
+| `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
@@ -161,9 +162,11 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
-| `isActive(organizationId)` | boolean | access-control, exams | Suspended or deleted organizations are read-only |
+| `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
+| `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
+| `requireExisting(id)` / `requireWritable(id)` | `{ id, name, status }` / `{ id, name }` | organizations | `404` when missing or deleted; `requireWritable` also `409` when suspended |
 
 **`invitations`**: `InvitationsService`
 
@@ -371,6 +374,7 @@ flowchart TD
     AN --> ES
     AN --> FILES
     ORGS --> EXAMS
+    ORGS --> USERS
     USERS --> AUTH[auth M1]
     ALL((every module)) --> NOTIF[notifications M1]
     ALL --> AUDIT[AuditService M4]

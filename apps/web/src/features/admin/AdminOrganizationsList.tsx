@@ -1,7 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
-import { Chip } from '@evalune/ui'
+import { Chip, EmptyArt, Icon } from '@evalune/ui'
 import { AdminOrganizationsPage, getAdminOrganizationsPage, type AdminOrganization } from './api'
-import { EmptyArt, Icon } from '@/foundations'
 import { useNavigate } from 'react-router'
 import { getVisiblePages } from '@evalune/contracts'
 

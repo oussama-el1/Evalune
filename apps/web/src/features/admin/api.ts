@@ -42,6 +42,8 @@ export interface AdminUser {
   id: string
   name: string
   email: string
+  /** Signed link to the avatar, or null (initials are shown). */
+  avatarUrl: string | null
   role: PlatformRole | 'Admin' | 'Teacher' | 'Student'
   orgs: string
   memberships?: AdminUserMembership[]
@@ -194,6 +196,7 @@ export interface AdminOrganizationDetailMember {
   id: string
   name: string
   email: string
+  avatarUrl: string | null
   role: 'Owner' | 'Member'
 }
 export interface AdminOrganizationDetailExam {
@@ -231,6 +234,7 @@ function mapAdminUserDetail(u: AdminUserDetailResponse): AdminUser {
     id: u.id,
     name: u.name,
     email: u.email,
+    avatarUrl: u.avatarUrl,
     role: u.role,
     orgs: u.memberships.map((m) => m.organizationName).join(', ') || '—',
     memberships: u.memberships.map((m) => ({
@@ -299,6 +303,7 @@ export async function getAdminUsersPage(params?: UserFilterParams): Promise<Admi
     id: u.id,
     name: u.name,
     email: u.email,
+    avatarUrl: u.avatarUrl,
     role: u.role,
     orgs: u.orgs,
     provider: u.provider === 'forty_two' ? '42' as const : u.provider === 'google' ? 'Google' as const : 'Email' as const,

@@ -3,9 +3,10 @@ import type { AuthSession } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
 import { Toaster } from '@/components/toast/Toaster'
 import { landingPath } from '@/features/auth/landing'
+import { currentOrganization } from '@/features/organizations/current-organization'
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider'
 import { useSession } from '@/lib/session'
-import { adminNav, teacherNav } from './navigation'
+import { adminNav, teacherNavFor } from './navigation'
 import { SidebarShell } from './SidebarShell'
 import { StudentShell } from './StudentShell'
 import { useSignOut } from './useSignOut'
@@ -33,8 +34,8 @@ export function AppLayout() {
   } else if (user.role === 'admin') {
     frame = <SidebarShell variant="admin" groups={adminNav} user={user} roleLabel="Platform admin" home={landingPath(user)} signOut={signOut} />
   } else {
-    const owner = session.organizations.some((organization) => organization.role === 'owner')
-    const groups = teacherNav.filter((group) => !group.ownersOnly || owner)
+    const standing = currentOrganization(state)?.role ?? 'none'
+    const groups = teacherNavFor(standing)
     frame = <SidebarShell variant="teacher" groups={groups} user={user} roleLabel={teacherLabel(session)} home={landingPath(user)} signOut={signOut} />
   }
 

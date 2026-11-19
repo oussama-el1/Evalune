@@ -5,11 +5,19 @@ import { QueryAdminOrganizationsDto } from '../access-control/dto/query-admin-or
 import { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../common/errors/app-error'
 import { isInstance } from 'class-validator'
+import { NotificationsService } from '../notifications/notifications.service'
+import { OrganizationMembersService } from './organization-members.service'
+import { OrganizationsService } from './organizations.service'
 
 /** Service for organizations */
 @Injectable()
 export class AdminOrganizationsService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly organizations: OrganizationsService,
+        private readonly members: OrganizationMembersService,
+        private readonly notifications: NotificationsService,
+    ) {}
 
     // added by delyasss
     async adminListOrganization(query: QueryAdminOrganizationsDto): Promise<AdminOrganizationsPageResponse>
@@ -99,7 +107,9 @@ export class AdminOrganizationsService {
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
         const weeks = this.getLast6Weeks()
 
-        const [org, attempts30d, alerts30d, cancelledAttempts , ...weeksUsage] = await Promise.all([
+        // Members come from OrganizationMembersService (Member 1): one batched users lookup, avatars included.
+        const [members, org, attempts30d, alerts30d, cancelledAttempts , ...weeksUsage] = await Promise.all([
+                this.members.list(orgId),
                 this.prisma.organization.findUnique({
                     where: { id: orgId, deletedAt: null },
                     select: {
@@ -113,21 +123,6 @@ export class AdminOrganizationsService {
                         select: {
                             memberships: true,
                             exams: true,
-                        },
-                        },
-                        memberships: {
-                        orderBy: { createdAt: 'asc' },
-                        select: {
-                            id: true,
-                            role: true,
-                            user: {
-                            select: {
-                                id: true,
-                                name: true,
-                                email: true,
-                                createdAt : true,
-                            },
-                            },
                         },
                         },
                         exams: {
@@ -181,7 +176,7 @@ export class AdminOrganizationsService {
             throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'Organization not found')
 
         // Find the owner from memberships
-            const ownerMembership = org.memberships.find((m) => m.role === 'owner');
+            const ownerMembership = members.find((m) => m.role === 'owner');
 
             const usage = weeks.map((w, index) => ({
                 k: w.label,
@@ -192,7 +187,7 @@ export class AdminOrganizationsService {
                         id: org.id,
                         name: org.name,
                         owner: ownerMembership?.user.name ?? 'No Owner',
-                        ownerCreatedAt : ownerMembership?.user.createdAt.toISOString() ?? null,
+                        ownerCreatedAt : ownerMembership?.createdAt ?? null,
                         status: org.status,
                         createdAt: org.createdAt.toISOString(),
                         suspendedAt: org.suspendedAt?.toISOString() ?? null,
@@ -203,10 +198,11 @@ export class AdminOrganizationsService {
                         alerts30d,
                         cancelledAttempts,
                         usage,
-                        members: org.memberships.map((m) => ({
+                        members: members.map((m) => ({
                         id: m.user.id,
                         name: m.user.name,
-                        email: m.user.email,
+                        email: m.email,
+                        avatarUrl: m.user.avatarUrl,
                         role: m.role === 'owner' ? ('Owner' as const) : ('Member' as const),
                         })),
                         recentExams: org.exams.map((e) => ({
@@ -235,15 +231,24 @@ async adminOrganSuspend(orgId: string, reason: string)
         throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Organization is already suspended.')
     }
 
-    const org = await this.prisma.organization.update({
-        where: { id: orgId },
-        data: {
-        status: 'suspended',
-        suspendedAt: new Date(),
-        suspendReason: reason,
-        },
-        select: { id: true, name: true, status: true, suspendReason: true, suspendedAt: true },
+    const [org, sendNotifications] = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.organization.update({
+            where: { id: orgId },
+            data: {
+            status: 'suspended',
+            suspendedAt: new Date(),
+            suspendReason: reason,
+            },
+            select: { id: true, name: true, status: true, suspendReason: true, suspendedAt: true },
+        })
+        const send = await this.notifyMembers(tx, orgId, {
+            type: 'organization.suspended',
+            title: `${existing.name} was suspended`,
+            body: 'An administrator suspended this organization. You can still read it, but nothing can be changed.',
+        })
+        return [updated, send] as const
     })
+    sendNotifications()
 
     return {
         id: org.id,
@@ -269,10 +274,19 @@ async adminOrganSuspend(orgId: string, reason: string)
                     throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Organization is already active.')
 
 
-                const org = await this.prisma.organization.update({
-                    where : {id : orgId },
-                    data : { status  : 'active' , suspendedAt : null, suspendReason : null}
+                const [org, sendNotifications] = await this.prisma.$transaction(async (tx) => {
+                    const updated = await tx.organization.update({
+                        where : {id : orgId },
+                        data : { status  : 'active' , suspendedAt : null, suspendReason : null}
+                    })
+                    const send = await this.notifyMembers(tx, orgId, {
+                        type: 'organization.restored',
+                        title: `${existing.name} is active again`,
+                        body: 'An administrator restored this organization. It can be changed again.',
+                    })
+                    return [updated, send] as const
                 })
+                sendNotifications()
 
                 return {
                     id : org.id,
@@ -281,61 +295,23 @@ async adminOrganSuspend(orgId: string, reason: string)
                 };
     }
 
+  /** Tells every member of the organization, in the caller's transaction (US-41: every change that concerns them). */
+  private async notifyMembers(tx: Prisma.TransactionClient, organizationId: string, notice: { type: string; title: string; body: string }) {
+    const memberships = await tx.membership.findMany({ where: { organizationId }, select: { userId: true } })
+    return this.notifications.notify(tx, {
+      userIds: memberships.map((membership) => membership.userId),
+      category: 'update',
+      type: notice.type,
+      title: notice.title,
+      body: notice.body,
+      payload: { organizationId },
+    })
+  }
+
+  /** Same rules as the Owner's delete (O3), through OrganizationsService.deleteByAdmin. */
   async adminOrganDelete(orgId: string) {
-  try
-  {
-        // 1. Check org exists and whether it has any active/in-review exam
-        const check = await this.prisma.organization.findUnique({
-        where: { id: orgId, deletedAt: null },
-        select:
-        {
-            id: true,
-            name: true,
-            exams: {
-            where: {
-                status: { in: ['published', 'open', 'closed', 'in_review'] },
-            },
-            select: { id: true },
-            take: 1, // We only need to know if at least one exists
-            },
-        },
-        })
-
-        if (!check)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
-
-        if (check.exams.length > 0)
-        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Cannot delete an organization that has active or in-review exams.',)
-
-        // 2. Soft-delete org & revoke pending invitations atomically
-        const now = new Date(Date.now())
-
-        await this.prisma.$transaction([
-        this.prisma.organization.update(
-            {
-                where: { id: orgId, deletedAt: null },
-                data: { deletedAt: now },
-            }),
-
-        this.prisma.organizationInvitation.updateMany({ // old invitation should be revoked since we soft deleted the organization
-            where: { organizationId: orgId, status: 'pending' },
-            data: { status: 'revoked' },
-        }),
-        ])
-
-        return {
-            id: check.id,
-            name: check.name,
-            deletedAt: now.toISOString(),
-         }
-    }
-    catch (error)
-    {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025')
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
-        throw error
-    }
-}
+    return this.organizations.deleteByAdmin(orgId)
+  }
 
 
 

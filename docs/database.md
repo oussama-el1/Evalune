@@ -43,7 +43,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user (stretch) | `auth` | US-01, US-02 |
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
 | `Membership` | A teacher in an organization, as `owner` or `member`; one owner per organization (O1) | `organizations` | US-05, US-06 |
-| `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry | `organizations` | US-05 |
+| `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry. Expiry is checked when read: a `pending` row past `expiresAt` is reported as `expired`, no job rewrites it (O2) | `organizations` | US-05 |
 | `Contact` | One user added another as a contact (one-way, A9) | `users` | US-04 |
 | `ExamJoinLink` | Open-link policy of an exam: enabled, approval required, capacity (I3) | `invitations` | US-08, US-10 |
 | `ExamInvitation` | One person invited to, or joining, an exam: email, user, source, status, opened, joined, approved, started, revoked (I1, I2) | `invitations` | US-07–10 |

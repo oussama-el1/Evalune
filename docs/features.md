@@ -189,6 +189,23 @@ A user changes their name and their avatar. The email and the role are shown but
 (decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
 
+## Organizations
+
+Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
+
+- Every exam belongs to an organization. A teacher creates one (name of 3 to 100 characters) and
+  becomes its Owner; a teacher may belong to several.
+- The Owner invites colleagues by email, up to 20 addresses at a time. Each one gets a link valid
+  7 days and joins as a Member. "Resend" sends a new link; "revoke" stops the link.
+- Only the invited address can accept, once its email is verified. Someone without an account signs
+  up first and is made a teacher when they accept.
+- The Owner can rename the organization, hand the Owner role to a member, remove a member, or delete
+  the organization. Members see the organization and its member list only.
+- A removed teacher loses access on their next request. Their questions and exams stay, still theirs.
+  Removing a teacher, or deleting the organization, is refused while an exam concerned is Published,
+  Open, Closed or In review.
+- Deleting keeps exams and results, so students keep their grades.
+
 ## Notifications
 
 Story: US-41. Owner: Member 1.

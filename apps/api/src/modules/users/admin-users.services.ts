@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
 import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -9,13 +9,14 @@ import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
 import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
 import type { AdminUserDetailResponse, AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+import { UsersService } from './users.service'
 
 
 /** Service for users */
 @Injectable()
 export class AdminUsersService
 {
-  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly userService: UsersService) {}
 
 async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
   {
@@ -63,6 +64,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
           status: true,
           lastSeenAt: true,
           createdAt: true,
+          avatarFileId: true,
           memberships: {
             select: { organization: { select: { name: true } } },
           },
@@ -78,6 +80,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         id: u.id,
         name: u.name,
         email: u.email,
+        avatarUrl: this.userService.avatarUrl(u.avatarFileId),
         role: u.role,
         status: u.status,
         // Combine organization names with commas, or '—' if they have none:
@@ -119,6 +122,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         suspendedAt: true,
         suspendReason: true,
         createdAt: true,
+        avatarFileId: true,
         oauthIdentities :
         {
           select : {
@@ -151,6 +155,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
       id: user.id,
       name: user.name,
       email: user.email,
+      avatarUrl: this.userService.avatarUrl(user.avatarFileId),
       role: user.role,
       status: user.status,
       // If they have an OAuth identity use it, else 'email':
@@ -248,6 +253,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
   async admindelete(userId: string): Promise<AdminDeleteUserResponse>
   {
     await this.adminGet(userId);
+    const previousAvatar = await this.userService.avatarFileId(userId)
 
     const  now = new Date();
     await this.prisma.user.update({
@@ -260,6 +266,8 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         deletedAt: now,
       },
     })
+    // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
+    if (previousAvatar) await this.userService.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }
   }
 
