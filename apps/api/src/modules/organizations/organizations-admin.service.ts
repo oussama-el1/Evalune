@@ -308,7 +308,7 @@ async adminOrganSuspend(orgId: string, reason: string)
         throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Cannot delete an organization that has active or in-review exams.',)
 
         // 2. Soft-delete org & revoke pending invitations atomically
-        const now = new Date()
+        const now = new Date(Date.now())
 
         await this.prisma.$transaction([
         this.prisma.organization.update(
