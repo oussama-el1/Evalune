@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import type { UserOrganization } from '@evalune/contracts'
+import type { CurrentUser, UserOrganization } from '@evalune/contracts'
 import { Button, Spinner, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
+import { landingPath } from '@/features/auth/landing'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError, type ApiErrorCode } from '@/lib/api'
 import { useSession } from '@/lib/session'
@@ -112,7 +113,7 @@ export function AcceptInvitationPage() {
         />
       )
     case 'problem':
-      return <ProblemView problem={view.problem} email={state.status === 'signed-in' ? state.session.user.email : null} />
+      return <ProblemView problem={view.problem} user={state.status === 'signed-in' ? state.session.user : null} />
   }
 }
 
@@ -192,10 +193,11 @@ const PROBLEMS: Record<Problem, { title: string; body: string; icon: IconName; t
   },
 }
 
-function ProblemView({ problem, email }: { problem: Problem; email: string | null }) {
+function ProblemView({ problem, user }: { problem: Problem; user: CurrentUser | null }) {
   const { signOut } = useSession()
   const navigate = useNavigate()
   const copy = PROBLEMS[problem]
+  const home = user ? { to: landingPath(user), label: 'Go to your dashboard' } : { to: '/', label: 'Go home' }
 
   async function switchAccount() {
     await signOut()
@@ -204,14 +206,14 @@ function ProblemView({ problem, email }: { problem: Problem; email: string | nul
 
   const actions: ReactNode =
     problem === 'already-member' ? (
-      <Button variant="primary" onClick={() => navigate('/teacher', { replace: true })}>Go to your dashboard</Button>
+      <LinkButton to={home.to} variant="primary">{home.label}</LinkButton>
     ) : (
       <>
         <Button onClick={() => void switchAccount()}>Use another account</Button>
-        <LinkButton to="/">Go home</LinkButton>
+        <LinkButton to={home.to}>{home.label}</LinkButton>
       </>
     )
 
-  const signedInAs = email ? ` You are signed in as ${email}.` : ''
+  const signedInAs = user ? ` You are signed in as ${user.email}.` : ''
   return <StatusPage tone={copy.tone} icon={copy.icon} title={copy.title} body={copy.body + signedInAs} actions={actions} />
 }
