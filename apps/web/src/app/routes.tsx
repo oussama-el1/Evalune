@@ -7,6 +7,7 @@ import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
+import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
@@ -30,7 +31,7 @@ import {
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/teacher/onboarding', '/teacher/organization/members']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
 
 export const routes: RouteObject[] = [
   {
@@ -90,6 +91,7 @@ export const routes: RouteObject[] = [
               { path: 'profile', element: <ProfilePage /> },
               { path: 'notifications', element: <NotificationsPage /> },
               { path: 'teacher/onboarding', element: <OnboardingPage /> },
+              { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },
               // Comming Soon
               ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) =>

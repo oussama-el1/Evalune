@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { OrganizationNamePolicy } from '@evalune/contracts'
 import { Button, cx, Field, Icon, Input, Notice, PageHeader, Panel, type IconName } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { checkOrganizationName, NAME_MAX_LENGTH } from './organization-name'
 import { organizationsApi } from './organizations-api'
 
 type Mode = 'create' | 'join'
@@ -14,15 +14,6 @@ const MODES: { value: Mode; title: string; body: string; icon: IconName }[] = [
   { value: 'create', title: 'Create organization', body: 'You become its Owner and can invite teachers.', icon: 'org' },
   { value: 'join', title: 'Join an organization', body: 'Use the invitation a colleague emailed you.', icon: 'userPlus' },
 ]
-
-const { minLength, maxLength } = OrganizationNamePolicy
-
-function checkName(name: string): string | null {
-  const length = name.trim().length
-  if (length === 0) return 'Enter a name for the organization.'
-  if (length < minLength || length > maxLength) return `Use ${minLength} to ${maxLength} characters.`
-  return null
-}
 
 export function OnboardingPage() {
   const { state } = useSession()
@@ -101,7 +92,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (saving) return
-    const problem = checkName(name)
+    const problem = checkOrganizationName(name)
     if (problem) return setError([problem])
     void create()
   }
@@ -121,7 +112,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
       <Field label="Organization name" hint="Students see this on invitations." error={error}>
         <Input
           value={name}
-          maxLength={maxLength}
+          maxLength={NAME_MAX_LENGTH}
           placeholder="Northfield University — Life Sciences"
           onChange={(event) => onNameChange(event.target.value)}
         />

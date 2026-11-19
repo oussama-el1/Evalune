@@ -15,6 +15,10 @@ export const organizationsApi = {
   acceptInvitation: (token: string) =>
     api<UserOrganization>('/organization-invitations/accept', { method: 'POST', body: { token } }),
 
+  rename: (organizationId: string, name: string) =>
+    api<Organization>(base(organizationId), { method: 'PATCH', body: { name } }),
+  delete: (organizationId: string) => api(base(organizationId), { method: 'DELETE' }),
+
   members: (organizationId: string) => api<OrganizationMembers>(`${base(organizationId)}/members`),
   invite: (organizationId: string, emails: string[]) =>
     api<InviteTeachersResult>(`${base(organizationId)}/member-invitations`, { method: 'POST', body: { emails } }),
