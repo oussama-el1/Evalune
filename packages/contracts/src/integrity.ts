@@ -61,3 +61,19 @@ export const IntegrityCaseStatus = {
   resolved: 'resolved',
 } as const
 export type IntegrityCaseStatus = (typeof IntegrityCaseStatus)[keyof typeof IntegrityCaseStatus]
+
+export interface IntegrityPolicyResponse {
+  id?: string
+  examId: string
+  securityLevel: SecurityLevel | undefined
+  violationRule: ViolationRule | undefined
+  violationThreshold: number | null | undefined
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface UpdateIntegrityPolicyDto {
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold?: number | null
+}

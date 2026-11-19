@@ -1,0 +1,266 @@
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { AppError } from '../../common/errors/app-error'
+import { isUniqueViolation } from '../../prisma/prisma-errors'
+import { PrismaService } from '../../prisma/prisma.service'
+import { FilesService } from '../files/files.service'
+import { normalizeEmail } from './email'
+import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
+import { Prisma } from '../../generated/prisma/client'
+import { AuditService } from '../access-control/audit.service'
+import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
+import type { AdminUserDetailResponse, AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+
+
+/** Service for users */
+@Injectable()
+export class AdminUsersService
+{
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
+
+async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
+  {
+    const where : Prisma.UserWhereInput = {}
+
+    where.deletedAt = null;
+
+    if (query.q)
+    {
+        where.OR = [
+
+          { name: { contains: query.q, mode: 'insensitive' } },
+          { email: { contains: query.q, mode: 'insensitive' } }
+
+      ]
+    }
+    if (query.role)
+    {
+      where.role = query.role
+    }
+    if (query.status)
+        where.status = query.status;
+
+    if (query.emailVerified !== undefined)
+        where.emailVerifiedAt = query.emailVerified ? {not : null} : null;
+
+     if (query.provider)
+      {
+        where.oauthIdentities =
+        query.provider === 'email' ? { none: {} }: { some: { provider: query.provider } }
+      }
+          const skip = (query.page - 1) * query.pageSize
+
+    const [rows, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        skip,
+        take: query.pageSize,
+        orderBy: { [query.sortBy ?? 'name']: query.sortDir },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          status: true,
+          lastSeenAt: true,
+          createdAt: true,
+          memberships: {
+            select: { organization: { select: { name: true } } },
+          },
+          oauthIdentities: {
+            select: { provider: true },
+          },
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ])
+
+      const items = rows.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        status: u.status,
+        // Combine organization names with commas, or '—' if they have none:
+        orgs: u.memberships.map((m) => m.organization.name).join(', ') || '—',
+        // If they have an OAuth identity use its provider, otherwise they signed up with 'email':
+        provider: (u.oauthIdentities[0]?.provider ?? 'email') as 'email' | 'google' | 'forty_two',
+        lastSeenAt: u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
+        createdAt: u.createdAt.toISOString(),
+      }))
+
+    return {
+      items,
+      meta: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+        pageCount: Math.ceil(total / query.pageSize) || 1,
+      },
+    }
+  }
+
+  async adminGet(userId: string) : Promise<AdminUserDetailResponse>
+  {
+    const user = await this.prisma.user.findUnique({
+      where :
+      {
+        id : userId,
+        deletedAt : null
+      },
+      select :
+      {
+            id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        emailVerifiedAt: true,
+        lastSeenAt: true,
+        suspendedAt: true,
+        suspendReason: true,
+        createdAt: true,
+        oauthIdentities :
+        {
+          select : {
+            provider : true
+          }
+        },
+        memberships :
+        {
+          select :
+          {
+            organizationId : true ,
+            role : true ,
+            createdAt : true ,
+            organization :
+            {
+              select : {
+                name : true
+              }
+            }
+          }
+        }
+      }
+    })
+      if (!user)
+      {
+        throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'User not found.')
+      }
+
+      return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      // If they have an OAuth identity use it, else 'email':
+      provider: (user.oauthIdentities[0]?.provider ?? 'email') as 'email' | 'google' | 'forty_two',
+      // Boolean: true if date is present, false if null:
+      emailVerified: user.emailVerifiedAt !== null,
+      lastSeenAt: user.lastSeenAt ? user.lastSeenAt.toISOString() : null,
+      suspendedAt: user.suspendedAt ? user.suspendedAt.toISOString() : null,
+      suspendReason: user.suspendReason,
+      createdAt: user.createdAt.toISOString(),
+      memberships: user.memberships.map((m) => ({
+        organizationId: m.organizationId,
+        organizationName: m.organization.name,
+        role: m.role,
+        examsCount: 0, // 0 for now
+        since: m.createdAt.toISOString(),
+      })),
+      activity: []
+    }
+  }
+
+  async adminUpdate(userId : string , query : PatchAdminUserDto) : Promise<AdminUserDetailResponse>
+  {
+
+      await this.adminGet(userId); //adminGet throws 404 if not found
+
+      const data : Prisma.UserUpdateInput = {};
+
+      if (query.email)
+          data.email = normalizeEmail(query.email);
+      if (query.name)
+          data.name = query.name;
+
+      if (Object.keys(data).length > 0)
+      {
+        try
+        {
+          await this.prisma.user.update({
+            where : { id : userId , deletedAt : null },
+            data
+          })
+        }
+        catch (e)
+        {
+          if (isUniqueViolation(e))
+          {
+            throw new AppError(HttpStatus.CONFLICT , 'EMAIL_TAKEN', 'An account already uses this email.');
+          }
+          throw e;
+        }
+      }
+      return await this.adminGet(userId)
+  }
+
+  async adminsetRole(userId: string, role: PlatformRole) : Promise<AdminUserDetailResponse>
+  {
+     await this.adminGet(userId)
+
+     await this.prisma.user.update({
+      where : { id : userId , deletedAt : null } ,
+      data : { role }
+     })
+     return await this.adminGet(userId);
+  }
+
+  async adminsuspend(userId: string, reason: string): Promise<AdminUserDetailResponse>
+  {
+    await this.adminGet(userId) // Throws 404 if not found
+    await this.prisma.user.update({
+      where: { id: userId, deletedAt: null },
+      data: {
+        status: 'suspended',
+        suspendedAt: new Date(),
+        suspendReason: reason,
+      },
+    })
+    return await this.adminGet(userId)
+  }
+    async adminrestore(userId: string): Promise<AdminUserDetailResponse>
+    {
+      await this.adminGet(userId) // Throws 404 if not found
+      await this.prisma.user.update(
+        {
+          where : {id : userId , deletedAt : null},
+          data : {
+            status : 'active',
+            suspendedAt: null,
+            suspendReason: null,
+          }
+        }
+      )
+      return await this.adminGet(userId);
+  }
+
+  async admindelete(userId: string): Promise<AdminDeleteUserResponse>
+  {
+    await this.adminGet(userId);
+
+    const  now = new Date();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: 'Deleted User',
+        email: `deleted-${userId}@evalune.deleted`, // according to docs
+        passwordHash: null,
+        avatarFileId: null,
+        deletedAt: now,
+      },
+    })
+    return { id : userId , deletedAt : now.toISOString() }
+  }
+
+}

@@ -43,6 +43,7 @@ import { AdminOrganizationsService } from '../organizations/organizations-admin.
 import { suspendOrganizationDTO } from './dto/suspend-organization.dto'
 import { QueryAdminExamsDto } from './dto/query-admin-exams.dto'
 import { QueryAdminIntegrityCasesDto } from './dto/query-admin-integrity-cases.dto'
+import { AdminUsersService } from '../users/admin-users-services'
 
 
 
@@ -52,7 +53,7 @@ import { QueryAdminIntegrityCasesDto } from './dto/query-admin-integrity-cases.d
 @Roles('admin')
 export class AdminController {
 
-  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly organizationsService: OrganizationsService , private readonly dashboardService : AdminDashboardService , private readonly adminService : AdminService ,  private readonly adminOganService : AdminOrganizationsService) {}
+  constructor (private auditservice : AuditService , private usersservice : UsersService , private readonly sessionService: SessionService, private readonly adminUsersService:AdminUsersService , private readonly dashboardService : AdminDashboardService , private readonly adminService : AdminService ,  private readonly adminOganService : AdminOrganizationsService) {}
 
   @Get('dashboard')
   async getDashboard(@Query() query : QueryAdminDashboardDto) : Promise<AdminDashboardResponse>
@@ -64,7 +65,7 @@ export class AdminController {
   @Get('users')
   async getUsers(@Query() query : QueryAdminUsersDto) : Promise<AdminUsersPageResponse>
   {
-    return await this.usersservice.adminSearch(query);
+    return await this.adminUsersService.adminSearch(query);
   }
 
   @Get('users/:userId')
@@ -79,7 +80,7 @@ export class AdminController {
   @Patch('users/:userId')
   async patchUserById(@Param('userId' , ParseUuidPipe) userId: string, @Body() dto : PatchAdminUserDto , @CurrentUser() admin : SessionUser) : Promise<AdminUserDetailResponse>
   {
-    const updated =  await this.usersservice.adminUpdate(userId, dto);
+    const updated =  await this.adminUsersService.adminUpdate(userId, dto);
     await this.auditservice.record(null , {
       actorId: admin.userId ,
       action : 'user.updated',
@@ -94,7 +95,7 @@ export class AdminController {
   @Delete('users/:userId')
   async deleteById(@Param('userId', ParseUuidPipe) userId: string , @CurrentUser() admin: SessionUser): Promise<AdminDeleteUserResponse>
   {
-      const deleted = await this.usersservice.delete(userId);
+      const deleted = await this.adminUsersService.admindelete(userId);
       await this.sessionService.revokeAllForUser(userId)
 
       await this.auditservice.record(null, {
@@ -111,7 +112,7 @@ export class AdminController {
   @Patch('users/:userId/role')
   async patchUserRoleById(@Param('userId' , ParseUuidPipe) userId: string , @Body() dto : ChangeUserRoleDto , @CurrentUser() user : SessionUser) : Promise<AdminUserDetailResponse>
   {
-      const updated = await this.usersservice.setRole(userId, dto.role)
+      const updated = await this.adminUsersService.adminsetRole(userId, dto.role)
 
       await this.auditservice.record(null, {
       actorId: user.userId,
@@ -127,7 +128,7 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async postUserSuspend( @Param('userId', ParseUuidPipe) userId: string, @Body() dto: SuspendUserDto, @CurrentUser() admin: SessionUser): Promise<AdminUserDetailResponse>
   {
-      const updated = await this.usersservice.suspend(userId, dto.reason);
+      const updated = await this.adminUsersService.adminsuspend(userId, dto.reason);
 
       await this.sessionService.revokeAllForUser(userId) // remove their session form redis
 
@@ -151,7 +152,7 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async postUserRestore( @Param('userId', ParseUuidPipe) userId: string, @CurrentUser() admin: SessionUser): Promise<AdminUserDetailResponse>
   {
-      const updated = await this.usersservice.restore(userId)
+      const updated = await this.adminUsersService.adminrestore(userId)
 
       await this.auditservice.record(null, {
           actorId: admin.userId,

@@ -6,6 +6,7 @@ import { QueryAdminExamsDto } from "./dto/query-admin-exams.dto";
 import { AdminActiveSessionsResponse, AdminExamsPageResponse, AdminIntegrityCasesPageResponse, AdminOrgActiveSessions, AttemptStatus } from "@evalune/contracts";
 import { Prisma } from "../../generated/prisma/client";
 import { QueryAdminIntegrityCasesDto } from "./dto/query-admin-integrity-cases.dto";
+import { AdminUsersService } from "../users/admin-users-services";
 
 
  function formatAuditTime(iso: string): string {
@@ -22,11 +23,11 @@ import { QueryAdminIntegrityCasesDto } from "./dto/query-admin-integrity-cases.d
 @Injectable()
 export class  AdminService
 {
-    constructor(private readonly prisma : PrismaService , private auditservice : AuditService , private usersservice : UsersService ){}
+    constructor(private readonly prisma : PrismaService , private auditservice : AuditService , private usersservice : UsersService , private adminUsersService : AdminUsersService ){}
 
     async getUserById(userId : string)
     {
-        const user = await this.usersservice.adminGet(userId)
+        const user = await this.adminUsersService.adminGet(userId)
         const audit = await this.auditservice.list({ targetId: userId, page: 1, pageSize: 5 })
 
         return { ...user ,
