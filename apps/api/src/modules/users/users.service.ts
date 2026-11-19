@@ -158,12 +158,16 @@ export class UsersService {
   }
 
   private toSummary(row: SummaryRow): UserSummaryWithEmail {
-    const avatarUrl = row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null
-    return { id: row.id, name: row.name, email: row.email, avatarUrl }
+    return { id: row.id, name: row.name, email: row.email, avatarUrl: this.avatarUrl(row.avatarFileId) }
   }
 
   private toUser(row: CurrentUserRow): CurrentUser {
-    return toCurrentUser(row, row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null)
+    return toCurrentUser(row, this.avatarUrl(row.avatarFileId))
+  }
+
+  /** A signed link to the avatar (valid 10 to 20 minutes, F5), or null without one. */
+  private avatarUrl(fileId: string | null): string | null {
+    return fileId ? this.files.getDownloadUrl(fileId) : null
   }
 
   private async avatarFileId(userId: string): Promise<string | null> {
@@ -230,6 +234,7 @@ export class UsersService {
           status: true,
           lastSeenAt: true,
           createdAt: true,
+          avatarFileId: true,
           memberships: {
             select: { organization: { select: { name: true } } },
           },
@@ -245,6 +250,7 @@ export class UsersService {
         id: u.id,
         name: u.name,
         email: u.email,
+        avatarUrl: this.avatarUrl(u.avatarFileId),
         role: u.role,
         status: u.status,
         // Combine organization names with commas, or '—' if they have none:
@@ -286,6 +292,7 @@ export class UsersService {
         suspendedAt: true,
         suspendReason: true,
         createdAt: true,
+        avatarFileId: true,
         oauthIdentities :
         {
           select : {
@@ -318,6 +325,7 @@ export class UsersService {
       id: user.id,
       name: user.name,
       email: user.email,
+      avatarUrl: this.avatarUrl(user.avatarFileId),
       role: user.role,
       status: user.status,
       // If they have an OAuth identity use it, else 'email':
@@ -415,6 +423,7 @@ export class UsersService {
   async delete(userId: string): Promise<AdminDeleteUserResponse>
   {
     await this.adminGet(userId);
+    const previousAvatar = await this.avatarFileId(userId)
 
     const  now = new Date();
     await this.prisma.user.update({
@@ -427,6 +436,8 @@ export class UsersService {
         deletedAt: now,
       },
     })
+    // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
+    if (previousAvatar) await this.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }
   }
 

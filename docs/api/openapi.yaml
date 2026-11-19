@@ -5270,6 +5270,7 @@ components:
       - id
       - name
       - email
+      - avatarUrl
       - role
       - orgs
       - provider
@@ -5285,6 +5286,12 @@ components:
         email:
           type: string
           format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
         role:
           $ref: '#/components/schemas/PlatformRole'
         orgs:
@@ -5354,6 +5361,7 @@ components:
       - id
       - name
       - email
+      - avatarUrl
       - role
       - status
       - provider
@@ -5372,6 +5380,12 @@ components:
         email:
           type: string
           format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
         role:
           $ref: '#/components/schemas/PlatformRole'
         status:

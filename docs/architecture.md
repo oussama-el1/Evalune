@@ -165,6 +165,8 @@ password-reset tokens.
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
+| `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
+| `requireExisting(id)` / `requireWritable(id)` | `{ id, name, status }` / `{ id, name }` | organizations | `404` when missing or deleted; `requireWritable` also `409` when suspended |
 
 **`invitations`**: `InvitationsService`
 

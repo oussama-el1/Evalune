@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import type { MembershipRole, Organization, UserOrganization } from '@evalune/contracts'
+import type { MembershipRole, Organization, OrganizationStatus, UserOrganization } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ExamsService } from '../exams/exams.service'
@@ -72,7 +72,7 @@ export class OrganizationsService {
       await tx.organization.update({ where: { id: organizationId }, data: { name } })
 
       return this.notifications.notify(tx, {
-        userIds: await this.otherMemberIds(tx, organizationId, ownerId),
+        userIds: await this.memberIds(tx, organizationId, ownerId),
         category: 'update',
         type: 'organization.updated',
         title: `${organization.name} is now called ${name}`,
@@ -88,43 +88,77 @@ export class OrganizationsService {
   /** `DELETE /organizations/{id}`: a soft delete */
   async delete(organizationId: string, ownerId: string): Promise<void> {
     const organization = await this.requireWritable(organizationId)
+    await this.softDelete(organization, {
+      exceptUserId: ownerId,
+      body: 'The Owner deleted this organization. Your account is not affected.',
+    })
+  }
 
-    const activeExams = await this.exams.countActive({ organizationId })
+  /**
+   * `DELETE /admin/organizations/{id}` (Member 4's admin route): the same soft delete, also allowed when
+   * the organization is suspended. Every member is told, since the admin is not one of them.
+   */
+  async deleteByAdmin(organizationId: string): Promise<{ id: string; name: string; deletedAt: string }> {
+    const organization = await this.requireExisting(organizationId)
+    const deletedAt = await this.softDelete(organization, {
+      exceptUserId: null,
+      body: 'An administrator deleted this organization. Your account is not affected.',
+    })
+    return { id: organization.id, name: organization.name, deletedAt: deletedAt.toISOString() }
+  }
+
+  /**
+   * The one soft delete (O3), for the Owner and the admin routes: refused while an exam runs; then the
+   * organization gets `deletedAt`, its memberships and pending invitations go, and the members are told.
+   */
+  private async softDelete(
+    organization: { id: string; name: string },
+    notice: { exceptUserId: string | null; body: string },
+  ): Promise<Date> {
+    const activeExams = await this.exams.countActive({ organizationId: organization.id })
     if (activeExams > 0) throw organizationHasActiveExams()
 
+    const deletedAt = new Date()
     const sendNotifications = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.organization.updateMany({
-        where: { id: organizationId, ...notDeleted },
-        data: { deletedAt: new Date() },
+        where: { id: organization.id, ...notDeleted },
+        data: { deletedAt },
       })
       if (count === 0) throw organizationNotFound()
 
-      const otherMemberIds = await this.otherMemberIds(tx, organizationId, ownerId)
-      await tx.membership.deleteMany({ where: { organizationId } })
-      await tx.organizationInvitation.deleteMany({ where: { organizationId, status: 'pending' } })
+      const memberIds = await this.memberIds(tx, organization.id, notice.exceptUserId)
+      await tx.membership.deleteMany({ where: { organizationId: organization.id } })
+      await tx.organizationInvitation.deleteMany({ where: { organizationId: organization.id, status: 'pending' } })
 
       return this.notifications.notify(tx, {
-        userIds: otherMemberIds,
+        userIds: memberIds,
         category: 'update',
         type: 'organization.deleted',
         title: `${organization.name} was deleted`,
-        body: 'The Owner deleted this organization. Your account is not affected.',
-        payload: { organizationId },
+        body: notice.body,
+        payload: { organizationId: organization.id },
       })
     })
 
     sendNotifications()
+    return deletedAt
   }
 
   /** The organization if found, and not suspended */
   async requireWritable(organizationId: string): Promise<{ id: string; name: string }> {
+    const organization = await this.requireExisting(organizationId)
+    if (organization.status === 'suspended') throw organizationSuspended()
+    return { id: organization.id, name: organization.name }
+  }
+
+  /** The organization, suspended or not; `404` when it doesn't exist or was deleted. */
+  async requireExisting(organizationId: string): Promise<{ id: string; name: string; status: OrganizationStatus }> {
     const organization = await this.prisma.organization.findFirst({
       where: { id: organizationId, ...notDeleted },
       select: { id: true, name: true, status: true },
     })
     if (!organization) throw organizationNotFound()
-    if (organization.status === 'suspended') throw organizationSuspended()
-    return { id: organization.id, name: organization.name }
+    return organization
   }
 
   /** My role in an organization */
@@ -144,9 +178,10 @@ export class OrganizationsService {
   }
 
   /** Everyone in the organization except the Owner who acts */
-  private async otherMemberIds(tx: Prisma.TransactionClient, organizationId: string, ownerId: string): Promise<string[]> {
+  /** Everyone in the organization, except the person who acted (when they are a member): they are told. */
+  private async memberIds(tx: Prisma.TransactionClient, organizationId: string, exceptUserId: string | null): Promise<string[]> {
     const memberships = await tx.membership.findMany({
-      where: { organizationId, userId: { not: ownerId } },
+      where: { organizationId, ...(exceptUserId && { userId: { not: exceptUserId } }) },
       select: { userId: true },
     })
     return memberships.map((membership) => membership.userId)
