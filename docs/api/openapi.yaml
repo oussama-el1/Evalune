@@ -3509,9 +3509,25 @@ paths:
       x-module: access-control
       x-user-stories:
       - US-11
+      parameters:
+      - name: range
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - 6m
+          default: 30d
+        description: Aggregation time range window.
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Dashboard metrics, time series growth, and recent alert counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3527,9 +3543,78 @@ paths:
       x-module: access-control
       x-user-stories:
       - US-11
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Case-insensitive search on name and email.
+      - name: role
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/PlatformRole'
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/UserStatus'
+      - name: emailVerified
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - lastSeenAt
+          default: name
+      - name: sortDir
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: asc
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated directory of platform users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsersPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3554,7 +3639,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: User detail with memberships and recent audit activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3578,9 +3667,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchAdminUserRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Updated user details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3610,7 +3709,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Account anonymized and active sessions terminated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDeleteUserResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3639,9 +3742,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeUserRoleRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Updated user details with modified platform role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3670,9 +3783,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendUserRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: User marked suspended and active sessions revoked from Redis.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3703,7 +3826,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Account restored to active status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3726,9 +3853,41 @@ paths:
       x-user-stories:
       - US-05
       - US-11
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Search by organization name or owner user name.
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OrganizationStatus'
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated directory of organizations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3896,9 +4055,41 @@ paths:
       x-user-stories:
       - US-11
       - US-41
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Search target or actor.
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Filter by action name (e.g. user.suspended).
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated immutable audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditEventsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4973,6 +5164,383 @@ components:
             - string
             - 'null'
             format: date-time
+    DashboardGrowthData:
+      type: object
+      required:
+      - subtitle
+      - labels
+      - students
+      - teachers
+      properties:
+        subtitle:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        students:
+          type: array
+          items:
+            type: integer
+        teachers:
+          type: array
+          items:
+            type: integer
+    DashboardAlertPoint:
+      type: object
+      required:
+      - k
+      - v
+      properties:
+        k:
+          type: string
+        v:
+          type: integer
+        tone:
+          type: string
+    AdminDashboardResponse:
+      type: object
+      required:
+      - totalUsers
+      - totalUsersDelta
+      - activeUsers
+      - activeUsersDelta
+      - teachersCount
+      - studentsCount
+      - organizationsCount
+      - organizationsDelta
+      - openExamsCount
+      - attemptsToday
+      - attemptsLiveLabel
+      - alertsToday
+      - alertsEscalatedLabel
+      - completionRate
+      - autosaveLatency
+      - suspendedAccounts
+      - suspendedDelta
+      - uptimePct
+      - growth
+      - alertsByType
+      properties:
+        totalUsers:
+          type: string
+        totalUsersDelta:
+          type: string
+        activeUsers:
+          type: string
+        activeUsersDelta:
+          type: string
+        teachersCount:
+          type: string
+        studentsCount:
+          type: string
+        organizationsCount:
+          type: string
+        organizationsDelta:
+          type: string
+        openExamsCount:
+          type: string
+        attemptsToday:
+          type: string
+        attemptsLiveLabel:
+          type: string
+        alertsToday:
+          type: string
+        alertsEscalatedLabel:
+          type: string
+        completionRate:
+          type: string
+        autosaveLatency:
+          type: string
+        suspendedAccounts:
+          type: string
+        suspendedDelta:
+          type: string
+        uptimePct:
+          type: string
+        growth:
+          $ref: '#/components/schemas/DashboardGrowthData'
+        alertsByType:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardAlertPoint'
+    AdminUserSummary:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      - orgs
+      - provider
+      - lastSeenAt
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+        orgs:
+          type: string
+        provider:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminUsersPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminUserMembership:
+      type: object
+      required:
+      - organizationId
+      - organizationName
+      - role
+      - examsCount
+      - since
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        role:
+          $ref: '#/components/schemas/MembershipRole'
+        examsCount:
+          type: integer
+        since:
+          type: string
+          format: date-time
+    AdminUserActivityItem:
+      type: object
+      required:
+      - timestamp
+      - text
+      properties:
+        timestamp:
+          type: string
+        text:
+          type: string
+    AdminUserDetailResponse:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      - status
+      - provider
+      - lastSeenAt
+      - suspendedAt
+      - suspendReason
+      - createdAt
+      - memberships
+      - activity
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        provider:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserMembership'
+        activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserActivityItem'
+    PatchAdminUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    ChangeUserRoleRequest:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+    SuspendUserRequest:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    AdminDeleteUserResponse:
+      type: object
+      required:
+      - deleted
+      - userId
+      properties:
+        deleted:
+          type: boolean
+        userId:
+          type: string
+          format: uuid
+    AdminOrganizationSummary:
+      type: object
+      required:
+      - id
+      - name
+      - owner
+      - members
+      - exams
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+        members:
+          type: integer
+        exams:
+          type: integer
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminOrganizationsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrganizationSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminAuditEventSummary:
+      type: object
+      required:
+      - id
+      - actorId
+      - action
+      - targetType
+      - targetId
+      - organizationId
+      - details
+      - ip
+      - createdAt
+      properties:
+        id:
+          type: string
+        actorId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type:
+          - string
+          - 'null'
+        organizationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        ip:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
+    AdminAuditEventsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEventSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
     OrganizationMembershipSummary:
       type: object
       required:

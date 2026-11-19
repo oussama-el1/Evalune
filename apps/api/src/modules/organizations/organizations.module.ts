@@ -8,11 +8,12 @@ import { OrganizationInvitationsService } from './organization-invitations.servi
 import { OrganizationMembersService } from './organization-members.service'
 import { OrganizationsController } from './organizations.controller'
 import { OrganizationsService } from './organizations.service'
+import { AdminOrganizationsService } from './organizations-admin.service'
 
 @Module({
   imports: [UsersModule, NotificationsModule, ExamsModule],
   controllers: [OrganizationsController, OrganizationInvitationsController],
-  providers: [OrganizationsService, OrganizationInvitationsService, OrganizationMembersService],
-  exports: [OrganizationsService],
+  providers: [OrganizationsService, OrganizationInvitationsService, OrganizationMembersService, AdminOrganizationsService],
+  exports: [OrganizationsService, AdminOrganizationsService],
 })
 export class OrganizationsModule {}

@@ -30,6 +30,49 @@ import {
   ServerErrorPage,
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
+import { AdminDashboard } from '../features/admin/AdminDashboard'
+import { AdminUsersList, AdminUsersListEmpty, AdminUsersListLoading } from '../features/admin/AdminUsersList'
+import { AdminUserDetail } from '../features/admin/AdminUserDetail'
+import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
+import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
+import { RequireRole } from './RequireRole'
+import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
+import { AdminExamsList } from '@/features/admin/AdminExamsList'
+import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
+import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
+
+/** Temporary placeholder inside Admin sections for upcoming nav items */
+function AdminSectionPlaceholder({
+  section,
+  title,
+  description,
+}: {
+  section: string
+  title: string
+  description: string
+}) {
+  return (
+    <div className="p-8">
+      <header className="mb-6">
+        <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+          {section}
+        </p>
+        <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
+          {title}
+        </h1>
+        <p className="mt-1.5 text-[15px] text-[var(--muted)]">{description}</p>
+      </header>
+      <div className="rounded-xl border border-[var(--line-strong)] bg-white p-8 text-center shadow-sm">
+        <p className="text-[15px] font-semibold text-[var(--graphite)]">
+          {title} screen not built yet
+        </p>
+        <p className="mt-1 text-[14px] text-[var(--muted)]">
+          Temporary route kept until this section is implemented.
+        </p>
+      </div>
+    </div>
+  )
+}
 
 const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
 
@@ -59,9 +102,7 @@ export const routes: RouteObject[] = [
               { path: 'reset-password', element: <ResetPasswordPage /> },
               {
                 element: <RequireSession allowNotOnboarded />,
-                children: [
-                  { path: 'welcome/role', element: <ChooseRolePage /> }
-                ]
+                children: [{ path: 'welcome/role', element: <ChooseRolePage /> }],
               },
             ],
           },
@@ -84,23 +125,58 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteErrorPage />,
             children: [
-              // Placeholders
+              // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
-              { path: 'admin', element: <DashboardPlaceholder title="Admin dashboard" owner="Member 4" /> },
+
+              // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
               { path: 'notifications', element: <NotificationsPage /> },
               { path: 'teacher/onboarding', element: <OnboardingPage /> },
               { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },
-              // Comming Soon
-              ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) =>
-                (
-                  { path, element: <ComingSoonPage title={title} owner={owner} />, }
-                )
-              ),
+
+              // Admin Routes (rendered directly into AppLayout)
+              {
+                element: <RequireRole role="admin" />,
+                children: [
+                  {
+                    path: 'admin',
+                    children: [
+                      { index: true, element: <AdminDashboard /> },
+                      {
+                        path: 'statistics',
+                        element: (
+                          <AdminSectionPlaceholder
+                            section="Overview"
+                            title="Statistics"
+                            description="Platform-wide analytics and completion trends."
+                          />
+                        ),
+                      },
+                      { path: 'users', element: <AdminUsersList /> },
+                      { path: 'users/state/loading', element: <AdminUsersListLoading /> },
+                      { path: 'users/state/empty', element: <AdminUsersListEmpty /> },
+                      { path: 'users/:userId', element: <AdminUserDetail /> },
+                      { path: 'organizations', element: <AdminOrganizationsList /> },
+                      { path: 'organizations/:orgId', element: <AdminOrganizationDetail /> },
+                      { path: 'exams', element: <AdminExamsList /> },
+                      { path: 'sessions', element: <AdminActiveSessions /> },
+                      { path: 'integrity', element: <AdminIntegrity /> },
+                      { path: 'audit', element: <AdminAuditActivity /> },
+                    ],
+                  },
+                ],
+              },
+
+              // Coming Soon
+              ...comingSoonRoutes(BUILT_PATHS).map(({ path, title, owner }) => ({
+                path,
+                element: <ComingSoonPage title={title} owner={owner} />,
+              })),
             ],
           },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],

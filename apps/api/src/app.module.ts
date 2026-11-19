@@ -19,11 +19,20 @@ import { AccessControlModule } from './modules/access-control/access-control.mod
 import { IntegrityModule } from './modules/integrity/integrity.module'
 import { LocationModule } from './modules/location/location.module'
 
+import { APP_GUARD } from '@nestjs/core';
+import { AuditModule } from './modules/access-control/audit.module'
+import { AuthGuard } from './modules/access-control/guards/auth.guard'
+
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['apps/api/.env', '.env'],
+    }),
     PrismaModule,
     RedisModule,
+    AuditModule,
+
     // Member 1
     AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
@@ -33,5 +42,11 @@ import { LocationModule } from './modules/location/location.module'
     // Member 4
     AccessControlModule, IntegrityModule, LocationModule,
   ],
+  providers :[
+    {
+      provide : APP_GUARD,
+      useClass : AuthGuard
+    }
+  ]
 })
 export class AppModule {}
