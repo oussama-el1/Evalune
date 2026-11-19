@@ -5,6 +5,7 @@ import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
+import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
@@ -63,6 +64,7 @@ export const routes: RouteObject[] = [
             ],
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
+          { path: 'organization-invite', element: <AcceptInvitationPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
           { path: '*', element: <NotFoundPage /> },
