@@ -1,28 +1,70 @@
 # Evalune AI service
 
-Internal FastAPI service. The NestJS API calls it; the browser does not.
+Internal FastAPI service called by the NestJS API. Models run locally, and all
+scores and similarity flags are suggestions that a teacher must review.
 
-## Routes
+## Features
 
-- `GET /health` — service health check
-- `POST /score-short` — suggest a short-answer score, confidence, and reason
+- Suggest scores, reasons, and confidence for short answers
+- Detect unusually similar answers to the same question
+- Report service health
 
-Scoring uses `Qwen/Qwen2.5-3B-Instruct` locally. AI scores are suggestions that a teacher must confirm.
+## Models
+
+| Feature | Model or method |
+| --- | --- |
+| Short-answer scoring | `Qwen/Qwen2.5-3B-Instruct` |
+| Semantic similarity | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
+| Lexical similarity | Character TF-IDF |
+| Hybrid similarity | 70% semantic + 30% lexical |
+
+CUDA is used when available; otherwise inference runs on CPU. Model files are
+downloaded to the Hugging Face cache.
 
 ## Run locally
 
-From `apps/ai`:
+`HF_TOKEN` must be configured in the project `.env` for the scoring model.
 
 ```bash
+cd apps/ai
 pip install -r requirements.txt
 set -a && source ../../.env && set +a
 uvicorn app.main:app --reload --port 8000
 ```
 
-Open Swagger at <http://localhost:8000/docs>.
+Open the API documentation at <http://localhost:8000/docs>.
+
+## Routes
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Check service availability |
+| `POST` | `/score-short` | Suggest a score, reason, and confidence |
+| `POST` | `/similarity` | Find similar answer pairs |
+
+For `/similarity`, send all final answers for one short-answer question in the
+same request.
 
 ## Tests
 
 ```bash
+# All tests
 python -m pytest -v
+
+# Similarity code tests
+python -m pytest -v tests/test_similarity_code.py
+
+# Similarity endpoint tests
+python -m pytest -v tests/test_similarity_endpoint.py
+
+# Real similarity-model tests
+python -m pytest -v -s tests/test_similarity_model.py
 ```
+
+Real-model tests may download model files on their first run.
+
+## Service boundaries
+
+- The browser never calls this service directly; NestJS calls it internally.
+- This service does not access PostgreSQL. NestJS reads inputs and stores results.
+- A similarity flag is evidence for teacher review, not proof of cheating.
