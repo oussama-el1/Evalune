@@ -66,10 +66,10 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
 | Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Invite teachers to the organization | No | No | Yes | No | No |
-| Accept an organization invitation | Only if invited | n/a | n/a | n/a | No |
-| Change a member's role or remove a member (access is lost at once; removal refused with `409` while the member owns an exam that is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Transfer ownership | No | No | Yes | No | No |
+| Invite teachers, resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
+| Accept an organization invitation (only the invited email, verified; a student or admin account gets `403`, O9) | Only if invited | n/a | n/a | No | No |
+| Remove a member (access is lost at once; refused with `409` while the member owns an exam that is Published, Open, Closed or In review, O4; the Owner cannot be removed, O10) | No | No | Yes | No | No |
+| Transfer ownership, the only way to change a role (O6) | No | No | Yes | No | No |
 | Suspend or restore an organization | No | No | No | Yes | No |
 
 Admins do not belong to organizations. They act on them only through the `/admin` routes: view,

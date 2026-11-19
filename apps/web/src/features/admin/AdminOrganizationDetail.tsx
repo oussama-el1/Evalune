@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Icon, type IconName } from '@/foundations'
+import { Avatar, Icon, type IconName } from '@evalune/ui'
 
 import { NotFoundPage } from '../public/SystemPages'
 import {
@@ -10,7 +10,6 @@ import {
   suspendOrganization,
   type AdminOrganizationDetailData,
 } from './api'
-import { Avatar } from '@evalune/ui'
 
 /* ─── 1. Exam Status Chip (matching Figma tokens) ─────────────────────────── */
 
@@ -505,7 +504,7 @@ export function AdminOrganizationDetail() {
                   to={`/admin/users/${m.id}`}
                   className="flex h-14 items-center gap-3 px-5 transition-colors hover:bg-[var(--surface-2)]"
                 >
-                  <Avatar name={m.name} size={28} />
+                  <Avatar name={m.name} src={m.avatarUrl} size={28} />
                   <span className="flex-1 text-[14px] font-medium text-[var(--graphite)]">
                     {m.name}
                   </span>

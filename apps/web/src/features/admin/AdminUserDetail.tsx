@@ -14,9 +14,8 @@ import {
 } from './api'
 import { StatusChip } from './AdminUsersList'
 import { NotFoundPage } from '../public/SystemPages';
-import { Icon } from '@/foundations';
+import { Avatar, Icon } from '@evalune/ui'
 import { formatAuditTime } from '@evalune/contracts';
-import { Avatar } from '@evalune/ui';
 
 function formatSuspensionDate(value: string): string {
   const parsed = new Date(value)
@@ -527,9 +526,7 @@ export function AdminUserDetail()
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Account</h2>
             {/* Avatar & User Summary */}
             <div className="mt-4 flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--evergreen-100)] text-[16px] font-bold text-[var(--evergreen)]">
-                <Avatar name={user.name} size={28}/>
-              </div>
+              <Avatar name={user.name} src={user.avatarUrl} size={48} />
               <div>
                 <div className="flex items-center gap-2">
                   <p className="font-semibold text-[var(--graphite)]">{user.name}</p>
