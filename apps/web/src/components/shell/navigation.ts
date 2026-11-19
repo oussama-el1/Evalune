@@ -14,11 +14,10 @@ export interface NavItem {
 export interface NavGroup {
   label: string
   items: NavItem[]
-  ownersOnly?: boolean
   action?: NavItem
 }
 
-export const teacherNav: NavGroup[] = [
+const teacherWorkNav: NavGroup[] = [
   {
     label: 'Plan',
     action: { label: 'New exam', to: '/teacher/exams/new', icon: 'plus', owner: 'Member 2' },
@@ -44,15 +43,27 @@ export const teacherNav: NavGroup[] = [
       { label: 'Analytics', to: '/teacher/analytics', icon: 'analytics', owner: 'Member 3' },
     ],
   },
-  {
-    label: 'Organization',
-    ownersOnly: true,
-    items: [
-      { label: 'Members', to: '/teacher/organization/members', icon: 'users', owner: 'Member 1' },
-      { label: 'Settings', to: '/teacher/organization', icon: 'org', owner: 'Member 1', end: true, title: 'Organization settings' },
-    ],
-  },
 ]
+
+export type OrganizationStanding = 'none' | 'member' | 'owner'
+
+const MEMBERS: NavItem = { label: 'Members', to: '/teacher/organization/members', icon: 'users', owner: 'Member 1' }
+const ORGANIZATION_SETTINGS: NavItem = {
+  label: 'Settings', to: '/teacher/organization', icon: 'org', owner: 'Member 1', end: true, title: 'Organization settings',
+}
+const SET_UP: NavItem = { label: 'Set up organization', to: '/teacher/onboarding', icon: 'plus', owner: 'Member 1' }
+
+const ORGANIZATION_ITEMS: Record<OrganizationStanding, NavItem[]> = {
+  none: [SET_UP],
+  member: [MEMBERS],
+  owner: [MEMBERS, ORGANIZATION_SETTINGS],
+}
+
+export function teacherNavFor(standing: OrganizationStanding): NavGroup[] {
+  return [...teacherWorkNav, { label: 'Organization', items: ORGANIZATION_ITEMS[standing] }]
+}
+
+export const teacherNav: NavGroup[] = teacherNavFor('owner')
 
 export const adminNav: NavGroup[] = [
   {

@@ -106,6 +106,7 @@ what each decision means for the build.
 | W4 | `/notifications` is the notification center for every role, students included | One screen, the same rules for everyone |
 | W5 | Toasts: at most 3 at once, 5 seconds (8 for warnings and errors), paused while hovered or focused, announced to screen readers. Each live notification shows a toast in every open tab | Readable (WCAG 2.2.1) without piling up |
 | W6 | A change users make to their **own** profile (name, avatar) shows a toast only, no notification | They made the action themselves; a notification would tell them nothing new |
+| W7 | **Proposed — confirm with Member 4.** The teacher sidebar always shows the **Organization** group, with what the teacher can use in the organization they work in (the first of the session, O7): no organization → **Set up organization** (`/teacher/onboarding`); Member → **Members**; Owner → **Members** and **Settings**. Replaces "Owners only" for the whole group | A teacher who left onboarding had no way back to it, and Members could not find the members list they are allowed to read. A Member does not get Settings, which would only say "you can't" |
 
 ## Questions, exams and attempts (Member 2)
 
