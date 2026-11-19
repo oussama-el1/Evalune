@@ -6,7 +6,7 @@ import { UsersService } from "../users/users.service";
 import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
-import { ExamsService } from "../exams/exams.service";
+import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import type { IntegrityPolicyResponse } from "@evalune/contracts";
 
 
@@ -51,12 +51,11 @@ export class IntegrityService
 			}
 		}
 
-		async updatePolicy(examId : string , dto : UpdateIntegrityPolicyRequestDto , auth : AuthContext) : Promise<IntegrityPolicyResponse>
+		async updatePolicy(examId : string , dto : UpdateIntegrityPolicyRequestDto , auth : AuthContext , exam : ExamAccessInfo) : Promise<IntegrityPolicyResponse>
 		{
 			if (auth.role !== 'admin' && auth.role !== 'teacher')
 				throw new AppError(HttpStatus.FORBIDDEN , 'FORBIDDEN'  , 'Unauthorized Action');
 
-			const exam  =  await this.examsService.findExamforPolicy(examId, auth)
 			if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found');
 
 			if (auth.role === 'teacher' && exam?.ownerId !== auth.userId)

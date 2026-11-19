@@ -27,15 +27,26 @@ export class ExamsService {
 
 
 
-
-
-
-
-
-
+  // added By Delyassss
 
   
- // added By Delyassss
+  async getAccessInfo(examId: string): Promise<ExamAccessInfo | null> {
+    return await this.prisma.exam.findUnique({
+      where: { id: examId },
+      select: {
+        id: true,
+        organizationId: true,
+        ownerId: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
+        durationMinutes: true,
+        lateJoinMinutes: true,
+      },
+    })
+  }
   async findExamforPolicy(examId : string , auth : AuthContext)
   {
      const data  =  await this.prisma.exam.findUnique({
