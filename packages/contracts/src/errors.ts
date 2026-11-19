@@ -39,6 +39,13 @@ export const ErrorCode = {
   INVITATION_EXPIRED: 'INVITATION_EXPIRED', // 409: the 7 days are over; the Owner can send a new one (O2)
   ALREADY_MEMBER: 'ALREADY_MEMBER', // 409: the invitation was already accepted, or I joined another way
 
+  // Contacts (Member 1)
+  CONTACT_EXISTS: 'CONTACT_EXISTS', // 409: you are already contacts
+  CONTACT_REQUEST_EXISTS: 'CONTACT_REQUEST_EXISTS', // 409: you already sent this person a request
+  CONTACT_REQUEST_INCOMING: 'CONTACT_REQUEST_INCOMING', // 409: this person already sent you a request; accept it instead
+  CONTACT_NOT_FOUND: 'CONTACT_NOT_FOUND', // 404: this person is not one of your contacts
+  CONTACT_REQUEST_NOT_FOUND: 'CONTACT_REQUEST_NOT_FOUND', // 404: no pending request with this person
+
   // Files (Member 1)
   FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it

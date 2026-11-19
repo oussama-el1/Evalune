@@ -44,7 +44,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
 | `Membership` | A teacher in an organization, as `owner` or `member`; one owner per organization (O1) | `organizations` | US-05, US-06 |
 | `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry. Expiry is checked when read: a `pending` row past `expiresAt` is reported as `expired`, no job rewrites it (O2) | `organizations` | US-05 |
-| `Contact` | One user added another as a contact (one-way, A9) | `users` | US-04 |
+| `Contact` | A contact request (`pending`, one row) or an accepted contact (two `accepted` rows, one per direction) (A27) | `users` | US-04 |
 | `ExamJoinLink` | Open-link policy of an exam: enabled, approval required, capacity (I3) | `invitations` | US-08, US-10 |
 | `ExamInvitation` | One person invited to, or joining, an exam: email, user, source, status, opened, joined, approved, started, revoked (I1, I2) | `invitations` | US-07–10 |
 | `Notification` | Category, type, title, body, payload, target URL, read time | `notifications` | US-41 |
@@ -91,7 +91,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Data | Owner | Why not a table |
 | --- | --- | --- |
 | Auth sessions and the session ids of each user | Member 1 | Read on every request; revoked in bulk (A1) |
-| Presence (who is online) | Member 1 | Changes every second (A11) |
+| Presence (who is online): a set `presence:<userId>` of that user's socket ids, cleared when the API starts (A31) | Member 1 | Changes every second (A11) |
 | Live attempt state: socket id, last heartbeat, connection quality | Members 2 and 4 | Changes every 10 seconds; the status in `Attempt` is the durable part |
 | Job queues and timers (auto-submit, open and close exams, emails, AI jobs) | Each job's owner | Redis is the queue |
 | Rate limits | Member 4 | Short-lived counters |
@@ -193,8 +193,9 @@ erDiagram
     }
     Contact {
         uuid id PK
-        uuid userId FK
+        uuid userId FK "who asked"
         uuid contactId FK "unique with userId"
+        enum status "pending, accepted"
     }
     Notification {
         uuid id PK
@@ -680,6 +681,7 @@ Shared enumerations live in `packages/contracts` with exactly the spelling used 
 | `OrganizationStatus` | `active`, `suspended` |
 | `MembershipRole` | `owner`, `member` |
 | `OrganizationInvitationStatus` | `pending`, `accepted`, `revoked`, `expired` |
+| `ContactStatus` | `pending`, `accepted` |
 | `AuthTokenType` | `email_verification`, `password_reset` |
 | `OAuthProvider` | `google`, `forty_two` (URL segment `42`) |
 | `NotificationCategory` | `invite`, `alert`, `update`, `result`, `message` |

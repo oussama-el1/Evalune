@@ -194,9 +194,11 @@ async function main() {
 
   await prisma.contact.createMany({
     data: [
-      { userId: students[0].id, contactId: students[1].id },
-      { userId: students[1].id, contactId: students[0].id },
-      { userId: owner.id, contactId: member.id },
+      // Accepted contact: two rows, one per direction (A27).
+      { userId: students[0].id, contactId: students[1].id, status: 'accepted' },
+      { userId: students[1].id, contactId: students[0].id, status: 'accepted' },
+      // Pending request: the owner asked the member, who sees it under Incoming.
+      { userId: owner.id, contactId: member.id, status: 'pending' },
     ],
   })
 
