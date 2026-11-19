@@ -1,14 +1,23 @@
 // Owner: Member 4
 import { Module } from '@nestjs/common'
-import { APP_GUARD } from '@nestjs/core'
-import { AuthModule } from '../auth/auth.module'
-import { UsersModule } from '../users/users.module'
-import { AuthGuard } from './guards/auth.guard'
+import { RolesGuard } from './guards/roles.guard';
+import { OrganizationRolesGuard } from './guards/organization-roles.guard';
+import { WsRolesGuard } from './guards/ws-roles.guard';
+import { AdminController } from './admin.controller';
+import { AuditModule } from './audit.module';
+import { WsAuthGuard } from './guards/ws-auth.guard';
+import { WsOrganizationRolesGuard } from './guards/ws-organization-roles.guard';
+import { UsersModule } from '../users/users.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { AuthModule } from '../auth/auth.module';
+import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminService } from './admin.services';
+
 
 @Module({
-  imports: [AuthModule, UsersModule],
-  controllers: [],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [],
+  imports: [AuditModule , UsersModule , OrganizationsModule , AuthModule],
+  controllers: [AdminController],
+  providers: [AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
+  exports: [AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
-export class AccessControlModule {}
+export class AccessControlModule { }
