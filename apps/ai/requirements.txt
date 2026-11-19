@@ -1,12 +1,17 @@
 # Web API
 fastapi==0.115.*
 uvicorn[standard]==0.32.*
+anyio==4.11.*
 
 # Local language model
 torch>=2.4
 transformers>=4.50,<5
 accelerate>=1.0
 sentencepiece>=0.2
+
+# Similarity
+sentence-transformers>=3.0,<4
+scikit-learn>=1.5,<2
 
 # Tests
 pytest>=8,<9

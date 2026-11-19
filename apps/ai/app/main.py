@@ -6,6 +6,12 @@ from app.schemas.scoring import (
 )
 from app.services.scoring_service import score_short_answer
 
+from app.schemas.similarity import (
+    SimilarityRequest,
+    SimilarityResponse,
+)
+from app.services.similarity_service import find_similar_answers
+
 
 app = FastAPI(title="Evalune AI")
 
@@ -29,4 +35,20 @@ def score_short(request: ScoreShortRequest) -> ScoreShortResponse:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The scoring model is unavailable.",
+        ) from error
+
+@app.post("/similarity", response_model=SimilarityResponse)
+def similarity(request: SimilarityRequest) -> SimilarityResponse:
+    try:
+        return find_similar_answers(request)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The similarity input could not be processed.",
+        ) from error
+
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The similarity model is unavailable.",
         ) from error
