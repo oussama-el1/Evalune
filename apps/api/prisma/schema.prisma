@@ -22,6 +22,7 @@ datasource db {
   provider = "postgresql"
 }
 
+
 // ---- Member 1: users, organizations, invitations, notifications, files ----
 
 enum PlatformRole {
