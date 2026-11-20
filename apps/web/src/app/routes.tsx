@@ -125,7 +125,6 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
           {
-
             errorElement: <RouteErrorPage />,
             children: [
               // Teacher & Student Placeholders
