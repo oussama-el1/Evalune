@@ -154,13 +154,14 @@ export function TeacherExamWizardLocation({
       })
 
       onNext?.()
-    } catch (err) {
+    }
+    catch (err)
+    {
       const msg = err instanceof ApiError ? err.message : 'Failed to save location rule'
       setErrorMessage(msg)
       toast.show({ tone: 'error', title: 'Save failed', body: msg })
-    } finally {
-      setIsSaving(false)
     }
+    setIsSaving(false)
   }
 
   return (

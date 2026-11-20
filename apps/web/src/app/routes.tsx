@@ -40,6 +40,8 @@ import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetai
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
+import { TeacherExamWizardLocation } from '@/features/exam-settings/TeacherExamWizardLocation'
+import { TeacherExamWizardSecurity } from '@/features/exam-settings/TeacherExamWizardSecurity'
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
@@ -123,6 +125,23 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
           {
+          path: 'teacher/exams/new/security',
+          element: (
+            <div className="mx-auto max-w-4xl p-6 md:p-8">
+              <TeacherExamWizardSecurity examId="demo-exam-id" />
+            </div>
+          ),
+        },
+        {
+          path: 'teacher/exams/new/location',
+          element: (
+            <div className="mx-auto max-w-4xl p-6 md:p-8">
+              <TeacherExamWizardLocation examId="demo-exam-id" />
+            </div>
+          ),
+        },
+          {
+
             errorElement: <RouteErrorPage />,
             children: [
               // Teacher & Student Placeholders
