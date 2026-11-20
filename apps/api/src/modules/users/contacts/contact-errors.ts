@@ -22,3 +22,13 @@ export const contactNotFound = (): AppError =>
 
 export const contactRequestNotFound = (): AppError =>
   new AppError(HttpStatus.NOT_FOUND, 'CONTACT_REQUEST_NOT_FOUND', 'There is no pending request with this person.')
+
+export const cannotAddYourself = (): AppError =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+    fieldErrors: { userId: ['You cannot add yourself as a contact.'] },
+  })
+
+export const invalidContactUserId = (): AppError =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+    fieldErrors: { contactUserId: ['This is not a valid user id.'] },
+  })
