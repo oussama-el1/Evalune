@@ -78,6 +78,11 @@ useEffect(() => subscribe((event) => {
 }), [subscribe])
 ```
 
+The provider already reloads the session (`useSession()`) on every `organization.*` notification and
+on every reconnect, so `session.organizations` and the teacher's role stay current when someone else
+makes them Owner, removes them, or renames or deletes the organization. Pages that read the session
+need nothing extra.
+
 ### Calling the API: `api()` and `ApiError`
 
 ```tsx
