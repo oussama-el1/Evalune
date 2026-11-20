@@ -13,3 +13,29 @@ export const LocationCheckKind = {
   recheck: 'recheck',
 } as const
 export type LocationCheckKind = (typeof LocationCheckKind)[keyof typeof LocationCheckKind]
+
+
+export interface LocationRuleResponse {
+  id?: string
+  examId?: string
+  mapEnabled: boolean
+  centerLat: number | null
+  centerLng: number | null
+  radiusM: number | null
+  networkEnabled: boolean
+  ipRanges: string[]
+  roomCodeEnabled: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+export interface UpdateLocationRule {
+  mapEnabled: boolean
+  centerLat?: number | null
+  centerLng?: number | null
+  radiusM?: number | null
+  networkEnabled: boolean
+  ipRanges?: string[]
+  roomCodeEnabled: boolean
+}
+
+
