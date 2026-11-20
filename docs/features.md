@@ -189,6 +189,25 @@ A user changes their name and their avatar. The email and the role are shown but
 (decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
 
+## Contacts
+
+Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
+
+- Students and teachers have contacts; admins do not. A contact needs the other person's consent:
+  "Send request" puts it in their **Incoming** tab and in my **Sent** tab. They accept or decline;
+  I can cancel while it is pending. The person asked gets a notification, and so does the sender when
+  it is accepted. Declining, cancelling and removing notify nobody.
+- **Add contact** finds people by part of their name or by their exact email (at least 3
+  characters). Each result shows what to do next: Send request, Accept (they asked me first),
+  Requested, or Contact. Lists show names and avatars, never email addresses. Suspended and deleted
+  accounts are not shown.
+- The **Contacts** tab lists accepted contacts by name, 25 at a time ("Load more"), with a search box
+  that the server filters. Each contact shows a dot and "Online", "Last seen 5 minutes ago" or
+  "Offline". The dot changes live when they open or close their last tab; only accepted contacts see
+  each other's status.
+- Removing a contact asks first and removes it for both people. Deleting an account removes its
+  contacts and requests.
+
 ## Organizations
 
 Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
