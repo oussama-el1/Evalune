@@ -125,22 +125,6 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
           {
-          path: 'teacher/exams/new/security',
-          element: (
-            <div className="mx-auto max-w-4xl p-6 md:p-8">
-              <TeacherExamWizardSecurity examId="demo-exam-id" />
-            </div>
-          ),
-        },
-        {
-          path: 'teacher/exams/new/location',
-          element: (
-            <div className="mx-auto max-w-4xl p-6 md:p-8">
-              <TeacherExamWizardLocation examId="demo-exam-id" />
-            </div>
-          ),
-        },
-          {
 
             errorElement: <RouteErrorPage />,
             children: [
