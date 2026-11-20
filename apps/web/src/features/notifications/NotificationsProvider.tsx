@@ -58,11 +58,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     socket.on('connect', () => {
       setStatus('live')
       void refreshUnread()
-      if (connectedBefore) emit({ type: 'reconnected' })
+      if (connectedBefore) {
+        void refresh()
+        emit({ type: 'reconnected' })
+      }
       connectedBefore = true
     })
     socket.on('notification:new', (item) => {
       if (!item.read) setUnreadCount((count) => (count ?? 0) + 1)
+      if (changesMyOrganizations(item)) void refresh()
       toast.show(toastFor(item))
       emit({ type: 'new', item })
     })
@@ -99,6 +103,10 @@ export function useNotifications(): NotificationsValue {
   const value = useContext(NotificationsContext)
   if (!value) throw new Error('useNotifications() must be used inside <NotificationsProvider>.')
   return value
+}
+
+function changesMyOrganizations(item: NotificationItem): boolean {
+  return item.type.startsWith('organization.')
 }
 
 function toastFor(item: NotificationItem): ToastInput {

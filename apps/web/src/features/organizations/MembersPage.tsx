@@ -4,6 +4,7 @@ import type { InviteTeachersResult, OrganizationInvitation, OrganizationMember, 
 import { Button, ConfirmDialog, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
+import { useNotifications } from '@/features/notifications/NotificationsProvider'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { currentOrganization } from './current-organization'
@@ -31,6 +32,7 @@ export function MembersPage() {
 
 function Members({ organization }: { organization: UserOrganization }) {
   const { refresh } = useSession()
+  const { subscribe } = useNotifications()
   const toast = useToast()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [inviting, setInviting] = useState(false)
@@ -42,13 +44,23 @@ function Members({ organization }: { organization: UserOrganization }) {
       setLoad({ status: 'ready', data: await organizationsApi.members(organization.id) })
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
-      if (e.status !== 401) setLoad({ status: 'failed' })
+      if (e.status === 401) return
+      if (e.status === 403 || e.status === 404) await refresh()
+      setLoad({ status: 'failed' })
     }
-  }, [organization.id])
+  }, [organization.id, refresh])
 
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type === 'new' && event.item.type.startsWith('organization.')) void reload()
+      }),
+    [subscribe, reload],
+  )
 
   async function run(change: () => Promise<unknown>, success: { title: string; body?: string }, failure: string) {
     try {
