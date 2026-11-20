@@ -197,8 +197,8 @@ Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
   "Send request" puts it in their **Incoming** tab and in my **Sent** tab. They accept or decline;
   I can cancel while it is pending. The person asked gets a notification, and so does the sender when
   it is accepted. Declining, cancelling and removing notify nobody.
-- **Add contact** finds people by part of their name or by their exact email (at least 3
-  characters). Each result shows what to do next: Send request, Accept (they asked me first),
+- **Add contact** finds people whose name starts with what I type, or by their exact email (at
+  least 3 characters), so nobody can list every user (A10). Each result shows what to do next: Send request, Accept (they asked me first),
   Requested, or Contact. Lists show names and avatars, never email addresses. Suspended and deleted
   accounts are not shown.
 - The **Contacts** tab lists accepted contacts by name, 25 at a time ("Load more"), with a search box
