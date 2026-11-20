@@ -202,6 +202,7 @@ Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
 - The Owner can rename the organization, hand the Owner role to a member, remove a member, or delete
   the organization. Members see the organization and its member list only.
 - A removed teacher loses access on their next request. Their questions and exams stay, still theirs.
+  Their open pages update at once: a teacher made Owner, or removed, sees the change without reloading.
   Removing a teacher, or deleting the organization, is refused while an exam concerned is Published,
   Open, Closed or In review.
 - Deleting keeps exams and results, so students keep their grades.
