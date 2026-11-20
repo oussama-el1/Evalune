@@ -4,13 +4,18 @@ import type { CurrentUser } from '@evalune/contracts'
 import { accountLinks } from './navigation'
 import type { SignOutControls } from './useSignOut'
 
+/** Admins have no contacts (A29), so they don't get the link. */
+function accountLinksFor(user: CurrentUser) {
+  return user.role === 'admin' ? accountLinks.filter((link) => link.to !== '/contacts') : accountLinks
+}
+
 export function AccountMenu({ user, roleLabel, signOut }: { user: CurrentUser; roleLabel: string; signOut: SignOutControls }) {
   const navigate = useNavigate()
   return (
     <Menu
       label="Account menu"
       items={[
-        ...accountLinks.map((link) => ({ label: link.label, icon: link.icon, onSelect: () => navigate(link.to) })),
+        ...accountLinksFor(user).map((link) => ({ label: link.label, icon: link.icon, onSelect: () => navigate(link.to) })),
         { label: 'Sign out', icon: 'logout' as const, danger: true, disabled: signOut.signingOut, onSelect: () => void signOut.signOut() },
       ]}
       trigger={(props) => (
