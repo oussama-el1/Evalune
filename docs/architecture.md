@@ -74,7 +74,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 | Module (`apps/api/src/modules/`) | Job | Owner |
 | --- | --- | --- |
 | `auth` | Sign up, log in, sessions, password hashing, OAuth | Member 1 |
-| `users` | Profiles, avatars, contacts, online status | Member 1 |
+| `users` | Profiles, avatars, contacts, online status. Contacts and presence are a child module, `ContactsModule` in `users/contacts/` (M7) | Member 1 |
 | `organizations` | Organizations, members, Owner/Member roles | Member 1 |
 | `invitations` | Exam links, email invitations, join flow, approvals | Member 1 |
 | `notifications` | Save and push notifications | Member 1 |

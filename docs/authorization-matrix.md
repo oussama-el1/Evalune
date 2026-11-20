@@ -50,7 +50,8 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Log out, read own session | No | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
-| Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
+| Search users; send, accept, decline or cancel a contact request; remove a contact; see accepted contacts online (A27); only own requests and contacts | No | Own | Own | No |
+| Receive `presence:update` | No | Of own accepted contacts | Of own accepted contacts | No |
 | Read and mark own notifications | No | Own | Own | Own |
 | Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
 | Read a file's details or delete a file (someone else's answers 404) | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |

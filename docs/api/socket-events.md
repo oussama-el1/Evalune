@@ -45,7 +45,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
 | `time:changed` | Server to student | The new `endsAt` set by the server | Member 2 | US-26, US-33 |
 | `notification:new` | Server to user | A new notification: `NotificationItem` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` after the change commits. Not replayed after a reconnect: fetch `GET /notifications/unread-count` on every connect | Member 1 | US-41 |
-| `presence:update` | Server to users | A contact went online or offline | Member 1 | US-04 |
+| `presence:update` | Server to users | An accepted contact went online or offline: `PresenceUpdate` `{ userId, online, lastSeenAt }` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` of each accepted contact, only when the first socket of `userId` opens or the last one closes (A31). Not replayed after a reconnect: fetch `GET /contacts` on every connect | Member 1 | US-04 |
 
 Member 4 decides the outcome of integrity events and calls Member 2's lock, unlock and submit
 commands. Member 2 includes the resulting alerts in `monitor:update`.

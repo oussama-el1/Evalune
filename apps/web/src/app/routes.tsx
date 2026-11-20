@@ -5,6 +5,7 @@ import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
+import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
@@ -74,7 +75,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
 
 export const routes: RouteObject[] = [
   {
@@ -132,6 +133,7 @@ export const routes: RouteObject[] = [
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
               { path: 'notifications', element: <NotificationsPage /> },
+              { path: 'contacts', element: <ContactsPage /> },
               { path: 'teacher/onboarding', element: <OnboardingPage /> },
               { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },

@@ -426,16 +426,19 @@ export class UsersService {
     const previousAvatar = await this.avatarFileId(userId)
 
     const  now = new Date();
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        name: 'Deleted User',
-        email: `deleted-${userId}@evalune.deleted`, // according to docs
-        passwordHash: null,
-        avatarFileId: null,
-        deletedAt: now,
-      },
-    })
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: 'Deleted User',
+          email: `deleted-${userId}@evalune.deleted`, // according to docs
+          passwordHash: null,
+          avatarFileId: null,
+          deletedAt: now,
+        },
+      }),
+      this.prisma.contact.deleteMany({ where: { OR: [{ userId }, { contactId: userId }] } }),
+    ])
     // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
     if (previousAvatar) await this.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }

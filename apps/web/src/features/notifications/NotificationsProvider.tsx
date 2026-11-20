@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { NotificationItem } from '@evalune/contracts'
+import type { NotificationItem, PresenceUpdate } from '@evalune/contracts'
 import { useToast, type ToastInput } from '@/components/toast/ToastProvider'
 import { isSafeNext } from '@/features/auth/landing'
 import { connectRealtime, refusalOf, type SocketRefusal } from '@/lib/realtime'
@@ -9,7 +9,8 @@ import { notificationsApi } from './notifications-api'
 export type LiveStatus = 'connecting' | 'live' | 'offline'
 
 export type LiveEvent =
-  | { type: 'new'; item: NotificationItem } // a new notification
+  | { type: 'new'; item: NotificationItem } // new notification
+  | { type: 'presence'; update: PresenceUpdate } // contact presence
   | { type: 'reconnected' }
 
 interface NotificationsValue {
@@ -69,6 +70,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       toast.show(toastFor(item))
       emit({ type: 'new', item })
     })
+    socket.on('presence:update', (update) => emit({ type: 'presence', update }))
     socket.on('connect_error', (error) => {
       setStatus('offline')
       const code = refusalOf(error)
