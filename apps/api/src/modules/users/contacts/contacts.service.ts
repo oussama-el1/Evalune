@@ -39,6 +39,7 @@ import {
   relationsFrom,
   type ContactUserRow,
 } from './contacts.mapper'
+import { PresenceService } from './presence.service'
 
 type Db = Prisma.TransactionClient | PrismaService
 
@@ -49,6 +50,7 @@ export class ContactsService {
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
     private readonly notifications: NotificationsService,
+    private readonly presence: PresenceService,
   ) {}
 
   /** Search people by name or email to add to contact */
@@ -91,8 +93,9 @@ export class ContactsService {
     const page = rows.slice(0, CONTACTS_PAGE_SIZE)
     const last = page.at(-1)
     const hasMore = rows.length > CONTACTS_PAGE_SIZE
+    const online = await this.presence.onlineAmong(page.map((row) => row.contact.id))
     return {
-      items: page.map((row) => this.toContact(row.contact, row.updatedAt)),
+      items: page.map((row) => this.toContact(row.contact, row.updatedAt, online.has(row.contact.id))),
       nextCursor: hasMore && last ? encodeContactsCursor({ name: last.contact.name, id: last.contact.id }) : null,
     }
   }
@@ -181,7 +184,7 @@ export class ContactsService {
     })
 
     sendNotification()
-    return this.toContact(other, since)
+    return this.toContact(other, since, await this.presence.isOnline(otherId))
   }
 
   /** Decline incoming request */
@@ -261,10 +264,10 @@ export class ContactsService {
     return row.name
   }
 
-  private toContact(row: ContactUserRow & { lastSeenAt: Date | null }, since: Date): Contact {
+  private toContact(row: ContactUserRow & { lastSeenAt: Date | null }, since: Date, online: boolean): Contact {
     return {
       user: this.toSummary(row),
-      online: false,
+      online,
       lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
       createdAt: since.toISOString(),
     }

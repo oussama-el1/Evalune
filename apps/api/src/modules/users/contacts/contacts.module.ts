@@ -4,6 +4,7 @@ import { FilesModule } from '../../files/files.module'
 import { NotificationsModule } from '../../notifications/notifications.module'
 import { ContactsController } from './contacts.controller'
 import { ContactsService } from './contacts.service'
+import { PresenceService } from './presence.service'
 
 /**
  * Contacts, contact requests and presence.
@@ -11,6 +12,6 @@ import { ContactsService } from './contacts.service'
 @Module({
   imports: [FilesModule, NotificationsModule],
   controllers: [ContactsController],
-  providers: [ContactsService],
+  providers: [ContactsService, PresenceService],
 })
 export class ContactsModule {}
