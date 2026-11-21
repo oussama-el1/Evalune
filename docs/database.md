@@ -604,8 +604,8 @@ stateDiagram-v2
     opened --> revoked : teacher revokes
     pending_approval --> revoked : teacher revokes
     joined --> revoked : teacher revokes, before start
-    revoked --> [*]
-    denied --> [*]
+    revoked --> invited : address pasted again (I8)
+    denied --> invited : address pasted again (I8)
 ```
 
 `startedAt` is set by Invitations when it receives the `attempt.started` event (I2).
@@ -613,6 +613,9 @@ stateDiagram-v2
 Refused with `409`: joining after the window closes, when revoked or denied, or over capacity;
 revoking after the student started (I5); approving or denying anything but `pending_approval`;
 resending anything but `invited` or `opened`.
+
+The open-link capacity counts `source = link` rows that are `joined` or `pending_approval` (I10).
+`ExamJoinLink.revokedAt` is not used (I9).
 
 ## The exam from join to results
 

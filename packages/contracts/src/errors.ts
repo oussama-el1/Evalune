@@ -46,6 +46,21 @@ export const ErrorCode = {
   CONTACT_NOT_FOUND: 'CONTACT_NOT_FOUND', // 404: this person is not one of your contacts
   CONTACT_REQUEST_NOT_FOUND: 'CONTACT_REQUEST_NOT_FOUND', // 404: no pending request with this person
 
+  // Exam invitations and joining (Member 1)
+  EXAM_CLOSED: 'EXAM_CLOSED', // 409: the exam is closed, cancelled or later; invitations and the link can't change (I6)
+  EXAM_NOT_PUBLISHED: 'EXAM_NOT_PUBLISHED', // 409: resend refused, a draft has no link yet; its emails go at publish (I6)
+  INVITATION_NOT_FOUND: 'INVITATION_NOT_FOUND', // 404: no such invitation in this exam
+  INVITATION_NOT_PENDING: 'INVITATION_NOT_PENDING', // 409: approve or deny refused, the request is not waiting
+  INVITATION_NOT_RESENDABLE: 'INVITATION_NOT_RESENDABLE', // 409: resend only for Invited and Opened (I19)
+  INVITATION_NOT_REVOCABLE: 'INVITATION_NOT_REVOCABLE', // 409: a denied request can't be revoked
+  ATTEMPT_ALREADY_STARTED: 'ATTEMPT_ALREADY_STARTED', // 409: revoke refused, the student started (I5)
+  STUDENT_ACCOUNT_REQUIRED: 'STUDENT_ACCOUNT_REQUIRED', // 403: a teacher or admin tried to join an exam (I13)
+  NOT_INVITED: 'NOT_INVITED', // 403: invite-only exam, and my verified email is not on the list (I13)
+  JOIN_CLOSED: 'JOIN_CLOSED', // 409: window over, exam not Published or Open, or organization suspended (I5)
+  INVITATION_REVOKED: 'INVITATION_REVOKED', // 409: the teacher revoked my invitation
+  REQUEST_DENIED: 'REQUEST_DENIED', // 409: the teacher denied my request to join
+  EXAM_FULL: 'EXAM_FULL', // 409: the open link reached its capacity (I10)
+
   // Files (Member 1)
   FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it

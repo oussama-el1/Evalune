@@ -72,6 +72,23 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
+Details (decisions I6 to I24):
+
+- Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
+  the exam is closed or cancelled, nothing about its invitations can change.
+- One paste holds up to 200 addresses. Addresses already on the list are skipped and reported.
+  Pasting a revoked or denied address again invites it again.
+- The open link is one switch with two settings: "Require my approval" and an optional limit on the
+  number of students who join through the link. Turning it off stops new link joins only.
+- The public page `/exam/<code>` shows the exam's title, organization, type, window and duration,
+  and my own state when I am signed in (joined, waiting for approval, revoked). It never shows other
+  students.
+- Only students join. An account that has not chosen its role yet becomes a student by joining.
+- The teacher is notified of each request to join; the student is notified when it is approved or
+  denied, and when their invitation is revoked.
+- Not built yet: the list of all exams with invitations (needs the exam list), bounced emails,
+  importing a CSV file and inviting from contacts.
+
 ## Location check for on-site exams
 
 Stories: US-18, US-23, US-32. Owner: Member 4.
