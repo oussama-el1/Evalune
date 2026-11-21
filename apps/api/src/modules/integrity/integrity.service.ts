@@ -25,8 +25,7 @@ export class IntegrityService
 				throw new AppError(HttpStatus.NOT_FOUND , "NOT_FOUND"  , 'Ressources not found' );
 
 			if (auth.role === 'teacher' && exam.ownerId !== auth.userId)
-				throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You cannot view another teacher's exam policy.");
-
+    			throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
 			const notStudent = exam.attempts.length === 0 && exam.invitations.length === 0
 
 			if (auth.role === 'student' && notStudent )
@@ -53,7 +52,7 @@ export class IntegrityService
 
 		async updatePolicy(examId : string , dto : UpdateIntegrityPolicyRequestDto , auth : AuthContext , exam : ExamAccessInfo) : Promise<IntegrityPolicyResponse>
 		{
-			if (auth.role !== 'admin' && auth.role !== 'teacher')
+			if (auth.role !== 'teacher')
 				throw new AppError(HttpStatus.FORBIDDEN , 'FORBIDDEN'  , 'Unauthorized Action');
 
 			if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found');
@@ -65,14 +64,14 @@ export class IntegrityService
 
 			const threshold = (dto.violationRule === 'warn_only') ? null : (dto.violationThreshold ?? 3)
 			const policy = await this.prisma.integrityPolicy.upsert({
-			where: { examId },       // 1. Where to look (must be a @unique field!)
-			create: {                // 2. What to insert if it's NOT there yet
+			where: { examId },
+			create: {
 				examId,
 				securityLevel: dto.securityLevel,
 				violationRule: dto.violationRule,
 				violationThreshold: threshold,
 			},
-			update: {                // 3. What to change if it IS already there
+			update: {                //  What to change if it IS already there
 				securityLevel: dto.securityLevel,
 				violationRule: dto.violationRule,
 				violationThreshold: threshold,

@@ -2,12 +2,14 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Max,
   Min,
   ValidateBy,
+  ValidateIf,
   ValidationOptions,
 } from 'class-validator'
 
@@ -55,19 +57,22 @@ export class UpdateLocationRuleRequestDto
     @IsBoolean({ message: 'mapEnabled must be a boolean' })
     mapEnabled!: boolean
 
-    @IsOptional()
+    @ValidateIf((o : UpdateLocationRuleRequestDto) => o.mapEnabled)
+    @IsNotEmpty()
     @IsNumber({}, { message: 'centerLat must be a valid number' })
     @Min(-90, { message: 'centerLat must be between -90 and 90' })
     @Max(90, { message: 'centerLat must be between -90 and 90' })
     centerLat?: number | null
 
-    @IsOptional()
+    @ValidateIf((o : UpdateLocationRuleRequestDto) => o.mapEnabled)
+    @IsNotEmpty()
     @IsNumber({}, { message: 'centerLng must be a valid number' })
     @Min(-180, { message: 'centerLng must be between -180 and 180' })
     @Max(180, { message: 'centerLng must be between -180 and 180' })
     centerLng?: number | null
 
-    @IsOptional()
+    @ValidateIf((o : UpdateLocationRuleRequestDto) => o.mapEnabled)
+    @IsNotEmpty()
     @IsInt({ message: 'radiusM must be an integer' })
     @Min(50, { message: 'radiusM must be at least 50 meters' })
     @Max(500, { message: 'radiusM must be at most 500 meters' })
@@ -76,7 +81,8 @@ export class UpdateLocationRuleRequestDto
     @IsBoolean({ message: 'networkEnabled must be a boolean' })
     networkEnabled!: boolean
 
-    @IsOptional()
+    @ValidateIf((o : UpdateLocationRuleRequestDto) => o.networkEnabled)
+    @IsNotEmpty()
     @IsArray({ message: 'ipRanges must be an array' })
     @IsString({ each: true, message: 'Each IP range must be a string' })
     @IsCidr({each : true})

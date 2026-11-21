@@ -6,7 +6,6 @@ import { LocationRuleResponse,} from "@evalune/contracts";
 import { AppError } from "../../common/errors/app-error";
 import { AuthContext } from "../access-control/auth-context";
 import { LocationRule } from "../../generated/prisma/client";
-import { exit } from "process";
 import { randomBytes } from "crypto";
 import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
 
@@ -31,7 +30,7 @@ export class LocationService
         if (exam.status !== 'draft')
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
 
-        if (dto.mapEnabled && (dto.centerLat === null  || dto.centerLng === null || dto.radiusM === null)) // avoid the !0 trap with checking null
+        if (dto.mapEnabled && (dto.centerLat == null  || dto.centerLng == null || dto.radiusM == null)) // avoid the !0 trap with checking null
             throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'centerLat, centerLng and radiusM are required when mapEnabled is true.')
 
         if (dto.networkEnabled)

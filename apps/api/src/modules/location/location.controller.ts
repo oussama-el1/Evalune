@@ -22,6 +22,7 @@ export class LocationController
 {
     constructor(private readonly locationService : LocationService){}
 
+@UseGuards(ExamOwnerGuard)
 @Get(':examId/location-rule')
 async getLocationRule(@Param('examId', ParseUuidPipe ) examId : string) : Promise<LocationRuleResponse | null>
 {

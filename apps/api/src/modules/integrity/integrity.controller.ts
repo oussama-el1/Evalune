@@ -16,18 +16,19 @@ import { CurrentExam } from "../exams/decorators/current-exam.decorator";
 
 @UseGuards(RolesGuard)
 @Controller('exams')
-@Roles('admin' , 'student' , 'teacher')
+@Roles('student' , 'teacher')
 export class IntegrityController
 {
     constructor(private readonly integrityService : IntegrityService) {}
 
+@UseGuards(ExamOwnerGuard)
 @Get(':examId/integrity-policy')
 async getPolicy(@Param('examId', ParseUuidPipe) examId: string, @CurrentAuth() auth: AuthContext,): Promise<IntegrityPolicyResponse>
 {
     return await  this.integrityService.getPolicy(examId, auth)
 }
 
-@Roles('admin' , 'teacher')
+@Roles('teacher')
 @UseGuards(ExamOwnerGuard)
 @Put(':examId/integrity-policy')
 async updatePolicy(@Param('examId', ParseUuidPipe) examId: string, @Body() dto : UpdateIntegrityPolicyRequestDto, @CurrentAuth() auth: AuthContext, @CurrentExam() exam : ExamAccessInfo ): Promise<IntegrityPolicyResponse>

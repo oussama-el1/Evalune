@@ -33,7 +33,7 @@ export function TeacherExamWizardLocation({
   const [isLocating, setIsLocating] = useState(false)
   // Layer 2: School Network State
   const [networkEnabled, setNetworkEnabled] = useState(false)
-  const [ipRange, setIpRange] = useState('193.62.18.0/24')
+  const [ipRange, setIpRange] = useState('')
 
   // Layer 3: Rotating Room Code State
   const [roomCodeEnabled, setRoomCodeEnabled] = useState(true)
@@ -56,11 +56,11 @@ export function TeacherExamWizardLocation({
                 {
                     if (rules.centerLat) setCenterLat(rules.centerLat)
                     if (rules.centerLng) setCenterLng(rules.centerLng)
-                    if (rules.mapEnabled) setMapEnabled(rules.mapEnabled)
+                    setMapEnabled(Boolean(rules.mapEnabled))
                     if (rules.radiusM !== null) setRadiusM(rules.radiusM)
-                    if (rules.networkEnabled) setNetworkEnabled(rules.networkEnabled)
-                    if (rules.ipRanges && ipRange.length > 0) setIpRange(rules.ipRanges[0])
-                    if (rules.roomCodeEnabled) setRoomCodeEnabled(rules.roomCodeEnabled)
+                    setNetworkEnabled(Boolean(rules.networkEnabled))
+                    if (rules.ipRanges && rules.ipRanges.length > 0) setIpRange(rules.ipRanges.join(', '))
+                    setRoomCodeEnabled(Boolean(rules.roomCodeEnabled))
                 }
             }
             catch (err)
@@ -83,12 +83,16 @@ export function TeacherExamWizardLocation({
     }, [examId])
 
   // Multi-issue validation
-  const isIpValid = isValidCidr(ipRange.trim())
+  const parsedIps = ipRange.split('/[,\n]+').map((it) => it.trim()).filter(Boolean)
+  const isIpValid = parsedIps.length > 0 && parsedIps.every((cidr) => isValidCidr(cidr))
   const validationErrors: string[] = []
 
   // at least one rule
   if (!mapEnabled && !networkEnabled && !roomCodeEnabled)
     validationErrors.push('Choose at least one location method.')
+
+  if (mapEnabled && (centerLat === null || centerLng === null))
+      validationErrors.push('Please capture the exam location coordinates.')
 
   // valid ip
   if (networkEnabled && !isIpValid)
@@ -143,7 +147,7 @@ export function TeacherExamWizardLocation({
         centerLng: mapEnabled ? centerLng : null,
         radiusM: mapEnabled ? radiusM : null,
         networkEnabled,
-        ipRanges: networkEnabled && ipRange.trim() ? [ipRange.trim()] : [],
+        ipRanges: networkEnabled ?  parsedIps : [],
         roomCodeEnabled,
       })
 
@@ -268,10 +272,11 @@ export function TeacherExamWizardLocation({
           <Field
             label="Allowed public IP or range"
             hint="Ask IT for the campus egress range."
-            error={networkEnabled && !isIpValid ? 'Not a valid IPv4 address or CIDR range.' : undefined}
+            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 or IPv6 CIDR block.' : undefined}
           >
             <Input
               id="ip"
+              placeholder="e.g. 193.62.18.0/24, 10.0.0.0/16"
               value={ipRange}
               disabled={readOnly || isLoading}
               invalid={networkEnabled && !isIpValid}

@@ -5,7 +5,6 @@ import type {
   LocationRuleResponse,
   UpdateLocationRule,
 } from '@evalune/contracts'
-import { resolve } from 'path'
 
 export async function getIntegrityPolicy(examId: string): Promise<IntegrityPolicyResponse>
 {
