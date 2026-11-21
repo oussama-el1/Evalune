@@ -29,6 +29,8 @@ export function isValidCidr(value: string): boolean
 
   if (!/^\d+$/.test(prefixStr)) return false
 
+  if (prefixStr.length > 1 && prefixStr.startsWith('0'))
+        return false
   const prefix = Number(prefixStr)
   const version = isIP(ip)
   if (version === 4) return prefix >= 0 && prefix <= 32   // IPv4: /0 to /32

@@ -4247,7 +4247,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Security level, monitored events and violation rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityPolicy'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4271,9 +4275,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrityPolicy'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Saved security and violation policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityPolicy'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4422,7 +4436,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Load map/IP/room-code rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationRule'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4446,9 +4464,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRule'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Save map center/radius, CIDR range and room-code policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationRule'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

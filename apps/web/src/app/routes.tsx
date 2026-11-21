@@ -40,8 +40,6 @@ import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetai
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
-import { TeacherExamWizardLocation } from '@/features/exam-settings/TeacherExamWizardLocation'
-import { TeacherExamWizardSecurity } from '@/features/exam-settings/TeacherExamWizardSecurity'
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({

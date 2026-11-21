@@ -3,8 +3,7 @@ import { ExamsService } from "../../exams/exams.service";
 import type { Request } from 'express'
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
-
-
+import { isUUID } from 'class-validator'
 
 
 
@@ -22,7 +21,7 @@ export class ExamOwnerGuard implements CanActivate
             throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED' , 'Sign in to continue.');
         const auth = req.auth;
         const examId = req.params?.['examId']
-        if (!examId || typeof examId !== 'string')
+        if (!examId || typeof examId !== 'string' || !isUUID(examId))
             throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'Missing exam ID parameter.')
 
         const exam = await this.examService.getAccessInfo(examId)

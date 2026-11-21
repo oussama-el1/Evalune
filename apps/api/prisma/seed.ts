@@ -369,6 +369,13 @@ async function main() {
     false,
   )
 
+  // Draft exam owned by admin
+  await exam(
+    { ownerId: admin.id, title: 'Admin Assessment: Systems Architecture', group: 'ADM 101', durationMinutes: 60, type: 'on_site' },
+    bank.slice(0, 3),
+    false,
+  )
+
   // 2. Published, on-site, opens in 5 days: location rule and invitations waiting.
   const labPractical = await exam(
     {
