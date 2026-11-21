@@ -76,7 +76,7 @@ export function NotificationsPage() {
     () =>
       subscribe((event) => {
         if (event.type === 'reconnected') return void loadFirst({ quiet: true })
-        if (!belongsTo(filter, event.item)) return
+        if (event.type !== 'new' || !belongsTo(filter, event.item)) return
         setList((current) =>
           current.phase === 'ready'
             ? { ...current, items: [event.item, ...current.items.filter((item) => item.id !== event.item.id)] }

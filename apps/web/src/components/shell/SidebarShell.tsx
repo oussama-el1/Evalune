@@ -157,7 +157,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
           <Bell />
           <AccountMenu user={user} roleLabel={roleLabel} signOut={signOut} />
         </header>
-        <main id="main" tabIndex={-1} className="w-full max-w-[1440px] flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
+        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>

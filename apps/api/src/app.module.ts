@@ -4,6 +4,7 @@ import { PrismaModule } from './prisma/prisma.module'
 import { RedisModule } from './redis/redis.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { UsersModule } from './modules/users/users.module'
+import { ContactsModule } from './modules/users/contacts/contacts.module'
 import { OrganizationsModule } from './modules/organizations/organizations.module'
 import { InvitationsModule } from './modules/invitations/invitations.module'
 import { NotificationsModule } from './modules/notifications/notifications.module'
@@ -34,7 +35,7 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
     AuditModule,
 
     // Member 1
-    AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
+    AuthModule, UsersModule, ContactsModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
     QuestionsModule, ExamsModule, ExamSessionsModule,
     // Member 3

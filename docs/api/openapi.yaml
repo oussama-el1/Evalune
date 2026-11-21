@@ -516,7 +516,10 @@ paths:
       - Users
       operationId: getUsersSearch
       summary: Find users who may be added as contacts
-      description: 'Screens: SharedContacts.'
+      description: 'Screens: SharedContacts. Matches an exact email, or names that start with the query
+        (case-insensitive), at most 20, sorted by name. Never returns yourself, admins, suspended or
+        deleted users (A10). Each result says how the person relates to me (A28). No email is
+        returned (A29).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
@@ -525,83 +528,298 @@ paths:
       - name: query
         in: query
         required: true
+        description: An email, or the start of a name. Trimmed, 3 to 254 characters.
         schema:
           type: string
+          minLength: 3
+          maxLength: 254
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Up to 20 users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactCandidateList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /contacts:
     get:
       tags:
       - Users
       operationId: getContacts
-      summary: Paginated contacts with current presence
-      description: 'Screens: SharedContacts.'
-      x-owner: Member 1
-      x-module: users
-      x-user-stories:
-      - US-04
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    post:
-      tags:
-      - Users
-      operationId: postContacts
-      summary: Add a contact using `{ userId }`
-      description: 'Screens: SharedContacts.'
-      x-owner: Member 1
-      x-module: users
-      x-user-stories:
-      - US-04
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /contacts/{contactUserId}:
-    delete:
-      tags:
-      - Users
-      operationId: deleteContactsByContactUserId
-      summary: Remove contact
-      description: 'Screens: SharedContacts.'
+      summary: My accepted contacts with their current presence
+      description: 'Screens: SharedContacts, SharedContactsEmpty. Sorted by name, 25 per page.
+        Suspended and deleted users are left out (A29). `online` is read from Redis at request time;
+        later changes arrive as `presence:update` (A31).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-04
       parameters:
-      - name: contactUserId
-        in: path
-        required: true
+      - name: query
+        in: query
+        description: Keep only contacts whose name contains this text (case-insensitive).
         schema:
           type: string
-          format: uuid
+          maxLength: 100
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of contacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactPage'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: the cursor is not one this route gave out.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    post:
+      tags:
+      - Users
+      operationId: postContacts
+      summary: Send a contact request using `{ userId }`
+      description: 'Screens: SharedContacts. Creates a pending request (A27). The person asked is
+        notified (`contact.requested`, A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendContactRequest'
+      responses:
+        '201':
+          description: Request sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`USER_NOT_FOUND`: no such user, or an admin, suspended or deleted one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`CONTACT_EXISTS` (already contacts), `CONTACT_REQUEST_EXISTS` (already asked) or
+            `CONTACT_REQUEST_INCOMING` (they already asked you: accept theirs).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: `userId` missing, not a UUID, or your own id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /contacts/{contactUserId}:
+    delete:
+      tags:
+      - Users
+      operationId: deleteContactsByContactUserId
+      summary: Remove a contact
+      description: 'Screens: SharedContacts. Deletes both rows (A27), so neither person sees the other
+        any more. Nobody is notified (A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_NOT_FOUND`: this person is not one of your contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests:
+    get:
+      tags:
+      - Users
+      operationId: getContactsRequests
+      summary: My pending contact requests, incoming or sent
+      description: 'Screens: SharedContacts (Incoming and Sent tabs). Newest first, 25 per page.
+        Suspended and deleted users are left out (A29).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - name: direction
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/ContactRequestDirection'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}:
+    delete:
+      tags:
+      - Users
+      operationId: deleteContactsRequestsByContactUserId
+      summary: Cancel a request I sent
+      description: 'Screens: SharedContacts (Sent tab). Nobody is notified (A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Cancelled.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: I have no pending request to this person.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}/accept:
+    post:
+      tags:
+      - Users
+      operationId: postContactsRequestsByContactUserIdAccept
+      summary: Accept a request this person sent me
+      description: 'Screens: SharedContacts (Incoming tab). Turns the request into an accepted contact
+        (A27). The person who asked is notified (`contact.accepted`, A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '200':
+          description: The new contact, with presence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: this person has no pending request to me.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}/decline:
+    post:
+      tags:
+      - Users
+      operationId: postContactsRequestsByContactUserIdDecline
+      summary: Decline a request this person sent me
+      description: 'Screens: SharedContacts (Incoming tab). Deletes the request. Nobody is notified
+        (A30); the person may ask again later.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Declined.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: this person has no pending request to me.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /organizations:
@@ -4632,6 +4850,14 @@ components:
       schema:
         type: string
         format: uuid
+    ContactUserId:
+      name: contactUserId
+      in: path
+      required: true
+      description: The other person's user id. A malformed id answers `422`.
+      schema:
+        type: string
+        format: uuid
     OrganizationId:
       name: organizationId
       in: path
@@ -5616,7 +5842,7 @@ components:
           format: date-time
     Contact:
       type: object
-      description: A contact with live presence (US-04).
+      description: An accepted contact with live presence (US-04, A27).
       required:
       - user
       - online
@@ -5627,14 +5853,105 @@ components:
           $ref: '#/components/schemas/UserSummary'
         online:
           type: boolean
+          description: At least one open socket right now (A31).
         lastSeenAt:
           type:
           - string
           - 'null'
           format: date-time
+          description: When their last socket closed; null if never seen.
         createdAt:
           type: string
           format: date-time
+          description: When we became contacts.
+    ContactPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contact'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    ContactRequestDirection:
+      type: string
+      enum:
+      - incoming
+      - sent
+    ContactRequest:
+      type: object
+      description: A pending contact request (A27). `user` is the other person.
+      required:
+      - user
+      - direction
+      - createdAt
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        direction:
+          $ref: '#/components/schemas/ContactRequestDirection'
+        createdAt:
+          type: string
+          format: date-time
+    ContactRequestPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactRequest'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    SendContactRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userId
+      properties:
+        userId:
+          type: string
+          format: uuid
+    ContactRelation:
+      type: string
+      description: '`none` (can ask), `sent` (I asked, waiting), `incoming` (they asked me), `contact`
+        (already contacts).'
+      enum:
+      - none
+      - sent
+      - incoming
+      - contact
+    ContactCandidate:
+      type: object
+      required:
+      - user
+      - relation
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        relation:
+          $ref: '#/components/schemas/ContactRelation'
+    ContactCandidateList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ContactCandidate'
     Organization:
       type: object
       description: An organization as seen by one of its teachers.

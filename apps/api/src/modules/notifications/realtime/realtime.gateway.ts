@@ -47,11 +47,16 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     const { userId, sessionId } = socket.data
     await socket.join([userRoom(userId), sessionRoom(sessionId)])
     this.logger.log(`socket connected: user ${userId}`)
+    await this.realtime.socketOpened(userId, socket.id)
+    if (socket.disconnected) await this.realtime.socketClosed(userId, socket.id)
     await this.keepNewest(userId)
   }
 
   handleDisconnect(socket: RealtimeSocket): void {
-    if (socket.data.userId) this.logger.log(`socket disconnected: user ${socket.data.userId}`)
+    const { userId } = socket.data
+    if (!userId) return
+    this.logger.log(`socket disconnected: user ${userId}`)
+    void this.realtime.socketClosed(userId, socket.id)
   }
 
   onModuleDestroy(): void {

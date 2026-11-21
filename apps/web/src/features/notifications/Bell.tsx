@@ -42,6 +42,7 @@ export function Bell() {
     if (!open) return
     return subscribe((event) => {
       if (event.type === 'reconnected') return void load()
+      if (event.type !== 'new') return
       setItems((list) => (list ? [event.item, ...list.filter((item) => item.id !== event.item.id)].slice(0, SHOWN) : list))
     })
   }, [open, subscribe, load])

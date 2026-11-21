@@ -12,13 +12,14 @@ import { AuditService } from '../access-control/audit.service'
 import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
 import { error } from 'console'
 import type { AdminUserDetailResponse, CurrentUser ,  AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+import { AdminUsersService } from './admin-users.services'
 
 
 /** Service for users */
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name)
-  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService , private readonly adminUsersServices : AdminUsersService) {}
 
   /** New account */
   async create(data: NewUser): Promise<CurrentUser> {
@@ -183,11 +184,28 @@ export class UsersService {
     }
   }
 
+async delete(userId: string): Promise<AdminDeleteUserResponse>
+  {
+    await this.adminUsersServices.adminGet(userId);
+    const previousAvatar = await this.avatarFileId(userId)
 
-
-
-
-
-
+    const  now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: 'Deleted User',
+          email: `deleted-${userId}@evalune.deleted`, // according to docs
+          passwordHash: null,
+          avatarFileId: null,
+          deletedAt: now,
+        },
+      }),
+      this.prisma.contact.deleteMany({ where: { OR: [{ userId }, { contactId: userId }] } }),
+    ])
+    // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
+    if (previousAvatar) await this.discardFile(userId, previousAvatar)
+    return { id : userId , deletedAt : now.toISOString() }
+  }
 
 }

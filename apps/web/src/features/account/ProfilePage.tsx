@@ -95,7 +95,7 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
           </Button>
         }
       />
-      <div className="grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <Panel title="Personal details">
             <form id={formId} ref={formRef} onSubmit={onSubmit} noValidate className="grid gap-5 sm:grid-cols-2">
