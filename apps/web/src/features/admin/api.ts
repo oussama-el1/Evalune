@@ -85,6 +85,8 @@ export const ACTIONS_LABELS : Record<string , string> = {
   'organization.deleted': 'Deleted organization',
   'organization.suspended': 'Suspended organization',
   'organization.restored': 'Reactivated organization',
+  'exam.integrity_policy_updated' : 'Exam integrity policy updated',
+  'exam.location_rule_updated' : 'Exam location rule updated'
 }
 
 export interface AdminAuditEvent {
@@ -560,5 +562,5 @@ export async function getAdminIntegrityCasesPage(params?: AdminIntegrityFilterPa
   return await api<AdminIntegrityCasesPageResponse>(
     query ? `/admin/integrity-cases?${query}` : '/admin/integrity-cases',
   )
-  
+
 }

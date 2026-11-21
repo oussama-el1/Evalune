@@ -606,7 +606,7 @@ export function AdminUserDetail()
                   {isSuspended ? 'Reactivate account' : 'Suspend account'}
                 </button>
                 <button
-                  onClick={() => navigate(`/admin/audit?q=${encodeURIComponent(user.name)}`)}
+                  onClick={() => navigate(`/admin/audit?q=${encodeURIComponent(user.id)}`)}
                   className="w-full rounded-lg py-2 text-[14px] font-medium text-[var(--evergreen)] hover:text-[var(--evergreen)] hover:bg-[var(--leaf-200)] transition-colors"
                 >
                   View audit entries

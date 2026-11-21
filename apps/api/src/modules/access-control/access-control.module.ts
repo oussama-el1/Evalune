@@ -12,12 +12,16 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { AuthModule } from '../auth/auth.module';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminService } from './admin.services';
+import { AdminUsersService } from '../users/admin-users.services';
+import { ExamOwnerGuard } from './guards/exam-owner.guard';
+import { ExamsService } from '../exams/exams.service';
+import { ExamsModule } from '../exams/exams.module';
 
 
 @Module({
-  imports: [AuditModule , UsersModule , OrganizationsModule , AuthModule],
+  imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule , ExamsModule],
   controllers: [AdminController],
-  providers: [AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [AdminService , AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  providers: [ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
+  exports: [ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }
