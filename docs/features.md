@@ -181,6 +181,51 @@ Stories: US-38 to US-40. Owner: Member 3.
 - Export: PDF report and CSV grade sheet (US-40). For the "Data export and import" bonus module the
   same results also export as JSON and XML; these two formats are dropped with that module if we run late.
 
+## Profile
+
+Story: US-03. Owner: Member 1.
+
+A user changes their name and their avatar. The email and the role are shown but cannot be changed
+(decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
+the old image.
+
+## Contacts
+
+Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
+
+- Students and teachers have contacts; admins do not. A contact needs the other person's consent:
+  "Send request" puts it in their **Incoming** tab and in my **Sent** tab. They accept or decline;
+  I can cancel while it is pending. The person asked gets a notification, and so does the sender when
+  it is accepted. Declining, cancelling and removing notify nobody.
+- **Add contact** finds people whose name starts with what I type, or by their exact email (at
+  least 3 characters), so nobody can list every user (A10). Each result shows what to do next: Send request, Accept (they asked me first),
+  Requested, or Contact. Lists show names and avatars, never email addresses. Suspended and deleted
+  accounts are not shown.
+- The **Contacts** tab lists accepted contacts by name, 25 at a time ("Load more"), with a search box
+  that the server filters. Each contact shows a dot and "Online", "Last seen 5 minutes ago" or
+  "Offline". The dot changes live when they open or close their last tab; only accepted contacts see
+  each other's status.
+- Removing a contact asks first and removes it for both people. Deleting an account removes its
+  contacts and requests.
+
+## Organizations
+
+Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
+
+- Every exam belongs to an organization. A teacher creates one (name of 3 to 100 characters) and
+  becomes its Owner; a teacher may belong to several.
+- The Owner invites colleagues by email, up to 20 addresses at a time. Each one gets a link valid
+  7 days and joins as a Member. "Resend" sends a new link; "revoke" stops the link.
+- Only the invited address can accept, once its email is verified. Someone without an account signs
+  up first and is made a teacher when they accept.
+- The Owner can rename the organization, hand the Owner role to a member, remove a member, or delete
+  the organization. Members see the organization and its member list only.
+- A removed teacher loses access on their next request. Their questions and exams stay, still theirs.
+  Their open pages update at once: a teacher made Owner, or removed, sees the change without reloading.
+  Removing a teacher, or deleting the organization, is refused while an exam concerned is Published,
+  Open, Closed or In review.
+- Deleting keeps exams and results, so students keep their grades.
+
 ## Notifications
 
 Story: US-41. Owner: Member 1.
@@ -189,15 +234,27 @@ Every create, update and delete that concerns a user sends a notification: a toa
 entry in the notification center. Examples: invitation received, exam opens in 15 minutes, exam
 submitted, results published, alert on a student (teacher), member added to an organization.
 
+The notification is saved with the change it describes, so a change that fails never notifies. It
+appears at once on every open tab of the user (toast and bell), and in the center on every device.
+A tab that was closed or offline misses the toast but not the notification. The center lists the
+newest first, with the tabs All, Unread, Alerts and Updates, "mark as read" and "mark all as read".
+
 ## Files
 
 Story: US-42. Owner: Member 1.
 
-Avatars, question images and import files (images, PDF, .docx, .csv). Type and size are checked on
-both the client and the server. Uploads show a preview and a progress bar, and can be deleted.
+Avatars, question images and import files. Images: PNG, JPG or WebP, up to 2 MB for an avatar and
+5 MB for a question image; import files: .docx or .csv up to 10 MB (PDF is not accepted yet; decision
+F3). Type and size are checked on both the client and the server, and the server also checks that
+the content really is that type. Images are stored as WebP without their metadata (no location from
+photos); an avatar becomes a 512×512 square and must be at least 256 px. Uploads show a preview and a
+progress bar, and can be deleted.
 
 Every upload has a purpose. Students and admins upload only an avatar; teachers upload avatars,
 question images and import files. A file is deleted only by its owner, and only when nothing uses it.
+
+A file is shown through a link that works for 10 to 20 minutes. The page asks for a new one when it
+reloads, so a copied link stops working soon after.
 
 ## Failure handling
 

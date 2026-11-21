@@ -1,9 +1,12 @@
 // Owner: Member 1
 import { Module } from '@nestjs/common'
+import { FilesModule } from '../files/files.module'
+import { UsersController } from './users.controller'
 import { UsersService } from './users.service'
 
 @Module({
-  controllers: [],
+  imports: [FilesModule],
+  controllers: [UsersController],
   providers: [UsersService],
   exports: [UsersService],
 })

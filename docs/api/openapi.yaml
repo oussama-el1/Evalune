@@ -405,38 +405,54 @@ paths:
       tags:
       - Users
       operationId: getUsersMe
-      summary: Load profile
-      description: 'Screens: SharedProfile.'
+      summary: Load my profile
+      description: 'Screens: SharedProfile. The same `CurrentUser` as `GET /auth/session`, without the
+        organizations. `avatarUrl` is a signed link valid 10 to 20 minutes (F-e), or null.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`USER_NOT_FOUND`: the account was deleted while the session was alive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     patch:
       tags:
       - Users
       operationId: patchUsersMe
-      summary: Edit name and profile fields
-      description: 'Screens: SharedProfile.'
+      summary: Change my name
+      description: 'Screens: SharedProfile. Only the name can change here: the email and the role are
+        read-only (P-a). Any other field is refused with 422.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /users/me/avatar:
@@ -444,52 +460,66 @@ paths:
       tags:
       - Users
       operationId: putUsersMeAvatar
-      summary: Attach an uploaded avatar file ID
-      description: 'Screens: SharedProfile.'
+      summary: Use a file I uploaded as my avatar
+      description: 'Screens: SharedProfile. Upload the image first with `POST /files` (`purpose: avatar`),
+        then send its id here. The previous avatar file is deleted afterwards; if that fails the change
+        still stands (P-c).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       - US-42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAvatarRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile, `avatarUrl` pointing to the new avatar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED` on `fileId`: not a UUID, not my file, unknown ("Upload the file
+            first."), or not uploaded as an avatar.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
     delete:
       tags:
       - Users
       operationId: deleteUsersMeAvatar
-      summary: Remove avatar and restore default
-      description: 'Screens: SharedProfile.'
+      summary: Remove my avatar (the initials are shown instead)
+      description: 'Screens: SharedProfile. The avatar file is deleted. Calling it with no avatar is fine.'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-03
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My profile, `avatarUrl` null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /users/search:
     get:
       tags:
       - Users
       operationId: getUsersSearch
       summary: Find users who may be added as contacts
-      description: 'Screens: SharedContacts.'
+      description: 'Screens: SharedContacts. Matches an exact email, or names that start with the query
+        (case-insensitive), at most 20, sorted by name. Never returns yourself, admins, suspended or
+        deleted users (A10). Each result says how the person relates to me (A28). No email is
+        returned (A29).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
@@ -498,83 +528,298 @@ paths:
       - name: query
         in: query
         required: true
+        description: An email, or the start of a name. Trimmed, 3 to 254 characters.
         schema:
           type: string
+          minLength: 3
+          maxLength: 254
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Up to 20 users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactCandidateList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /contacts:
     get:
       tags:
       - Users
       operationId: getContacts
-      summary: Paginated contacts with current presence
-      description: 'Screens: SharedContacts.'
-      x-owner: Member 1
-      x-module: users
-      x-user-stories:
-      - US-04
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    post:
-      tags:
-      - Users
-      operationId: postContacts
-      summary: Add a contact using `{ userId }`
-      description: 'Screens: SharedContacts.'
-      x-owner: Member 1
-      x-module: users
-      x-user-stories:
-      - US-04
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /contacts/{contactUserId}:
-    delete:
-      tags:
-      - Users
-      operationId: deleteContactsByContactUserId
-      summary: Remove contact
-      description: 'Screens: SharedContacts.'
+      summary: My accepted contacts with their current presence
+      description: 'Screens: SharedContacts, SharedContactsEmpty. Sorted by name, 25 per page.
+        Suspended and deleted users are left out (A29). `online` is read from Redis at request time;
+        later changes arrive as `presence:update` (A31).'
       x-owner: Member 1
       x-module: users
       x-user-stories:
       - US-04
       parameters:
-      - name: contactUserId
-        in: path
-        required: true
+      - name: query
+        in: query
+        description: Keep only contacts whose name contains this text (case-insensitive).
         schema:
           type: string
-          format: uuid
+          maxLength: 100
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of contacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactPage'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: the cursor is not one this route gave out.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    post:
+      tags:
+      - Users
+      operationId: postContacts
+      summary: Send a contact request using `{ userId }`
+      description: 'Screens: SharedContacts. Creates a pending request (A27). The person asked is
+        notified (`contact.requested`, A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendContactRequest'
+      responses:
+        '201':
+          description: Request sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`USER_NOT_FOUND`: no such user, or an admin, suspended or deleted one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`CONTACT_EXISTS` (already contacts), `CONTACT_REQUEST_EXISTS` (already asked) or
+            `CONTACT_REQUEST_INCOMING` (they already asked you: accept theirs).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: `userId` missing, not a UUID, or your own id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /contacts/{contactUserId}:
+    delete:
+      tags:
+      - Users
+      operationId: deleteContactsByContactUserId
+      summary: Remove a contact
+      description: 'Screens: SharedContacts. Deletes both rows (A27), so neither person sees the other
+        any more. Nobody is notified (A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_NOT_FOUND`: this person is not one of your contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests:
+    get:
+      tags:
+      - Users
+      operationId: getContactsRequests
+      summary: My pending contact requests, incoming or sent
+      description: 'Screens: SharedContacts (Incoming and Sent tabs). Newest first, 25 per page.
+        Suspended and deleted users are left out (A29).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - name: direction
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/ContactRequestDirection'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}:
+    delete:
+      tags:
+      - Users
+      operationId: deleteContactsRequestsByContactUserId
+      summary: Cancel a request I sent
+      description: 'Screens: SharedContacts (Sent tab). Nobody is notified (A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Cancelled.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: I have no pending request to this person.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}/accept:
+    post:
+      tags:
+      - Users
+      operationId: postContactsRequestsByContactUserIdAccept
+      summary: Accept a request this person sent me
+      description: 'Screens: SharedContacts (Incoming tab). Turns the request into an accepted contact
+        (A27). The person who asked is notified (`contact.accepted`, A30).'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '200':
+          description: The new contact, with presence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: this person has no pending request to me.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /contacts/requests/{contactUserId}/decline:
+    post:
+      tags:
+      - Users
+      operationId: postContactsRequestsByContactUserIdDecline
+      summary: Decline a request this person sent me
+      description: 'Screens: SharedContacts (Incoming tab). Deletes the request. Nobody is notified
+        (A30); the person may ask again later.'
+      x-owner: Member 1
+      x-module: users
+      x-user-stories:
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ContactUserId'
+      responses:
+        '204':
+          description: Declined.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: admins have no contacts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`CONTACT_REQUEST_NOT_FOUND`: this person has no pending request to me.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /organizations:
@@ -582,61 +827,85 @@ paths:
       tags:
       - Organizations
       operationId: getOrganizations
-      summary: Organizations visible to current user
-      description: 'Screens: Teacher shell and onboarding.'
+      summary: List my organizations
+      description: 'Screens: Teacher shell, TeacherOnboarding. The organizations where I have a
+        membership, sorted by name. Deleted organizations are left out (O3). Teachers only.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My organizations, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: not a teacher.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       tags:
       - Organizations
       operationId: postOrganizations
-      summary: Create organization; creator becomes Owner
-      description: 'Screens: TeacherOnboarding.'
+      summary: Create an organization; I become its Owner
+      description: 'Screens: TeacherOnboarding. Creates the organization and my `owner` membership in
+        one transaction. A teacher may belong to several organizations (O7).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: The new organization; `myRole` is `owner`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`FORBIDDEN`: not a teacher.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /organizations/{organizationId}:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     get:
       tags:
       - Organizations
       operationId: getOrganizationsByOrganizationId
-      summary: Organization settings and permissions
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Load one of my organizations
+      description: 'Screens: TeacherOrganizationSettings. Members and the Owner. `404` when I am not a
+        member, so outsiders cannot tell whether it exists.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The organization, with my role in it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -647,23 +916,26 @@ paths:
       tags:
       - Organizations
       operationId: patchOrganizationsByOrganizationId
-      summary: Edit organization settings; Owner only
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Rename the organization; Owner only
+      description: 'Screens: TeacherOrganizationSettings. Only the name can change for now (O8). Every
+        other member is notified (`organization.updated`).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
-      - US-06
-      parameters:
-      - name: organizationId
-        in: path
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The updated organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -671,33 +943,31 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED`: a suspended organization is read-only.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
       tags:
       - Organizations
       operationId: deleteOrganizationsByOrganizationId
-      summary: Delete organization; Owner only
-      description: 'Screens: TeacherOrganizationSettings. Refused with `409` (`ORGANIZATION_HAS_ACTIVE_EXAMS`)
-        while an exam of the organization is Published, Open, Closed or In review. Otherwise deletes the
-        organization with its memberships, pending teacher invitations and exams, in one transaction,
-        and notifies every member.'
+      summary: Delete the organization; Owner only
+      description: 'Screens: TeacherOrganizationSettings. A soft delete (O3): the organization gets
+        `deletedAt`, its memberships and pending invitations are removed in the same transaction, and
+        every other member is notified (`organization.deleted`). Exams and results are kept, so students
+        keep their grades. Refused while an exam of the organization is Published, Open, Closed or In
+        review.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Deleted.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -705,190 +975,107 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_HAS_ACTIVE_EXAMS`: an exam is Published, Open, Closed or In review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{organizationId}/members:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     get:
       tags:
       - Organizations
       operationId: getOrganizationsByOrganizationIdMembers
-      summary: List memberships and invitation states
-      description: 'Screens: TeacherOrganizationMembers.'
+      summary: List the members and the open invitations
+      description: 'Screens: TeacherOrganizationMembers. Members and the Owner. Members are sorted with
+        the Owner first, then by name. Invitations show only `pending` and `expired` ones; an
+        invitation past its `expiresAt` is reported as `expired` (O2, checked when read).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-05
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Members and invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembers'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /organizations/{organizationId}/member-invitations:
-    post:
-      tags:
-      - Organizations
-      operationId: postOrganizationsByOrganizationIdMemberInvitations
-      summary: Invite one or more teachers
-      description: 'Screens: TeacherOnboarding, TeacherOrganizationMembers.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-05
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /organization-invitations/{token}/accept:
-    post:
-      tags:
-      - Organizations
-      operationId: postOrganizationInvitationsByTokenAccept
-      summary: Accept teacher invitation
-      description: 'Screens: OAuth/onboarding flow.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-05
-      parameters:
-      - name: token
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /organizations/{organizationId}/members/{membershipId}:
-    patch:
-      tags:
-      - Organizations
-      operationId: patchOrganizationsByOrganizationIdMembersByMembershipId
-      summary: Change Owner/Member role
-      description: 'Screens: TeacherOrganizationMembers.'
-      x-owner: Member 1
-      x-module: organizations
-      x-user-stories:
-      - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: membershipId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    - name: membershipId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     delete:
       tags:
       - Organizations
       operationId: deleteOrganizationsByOrganizationIdMembersByMembershipId
-      summary: Remove member and revoke access immediately
-      description: 'Screens: TeacherOrganizationMembers.'
+      summary: Remove a member; Owner only
+      description: 'Screens: TeacherOrganizationMembers. The membership is deleted, so the teacher loses
+        access on their next request (A2). Their questions and exams stay in the organization, still
+        owned by them (O4). The removed teacher is notified (`organization.member_removed`).'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: membershipId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Removed.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such organization for me, or no such membership in it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`OWNER_CANNOT_BE_REMOVED` (transfer ownership first, O10),
+            `MEMBER_HAS_ACTIVE_EXAMS` (the member owns an exam that is Published, Open, Closed or In
+            review, O4) or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{organizationId}/transfer-ownership:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
     post:
       tags:
       - Organizations
       operationId: postOrganizationsByOrganizationIdTransferOwnership
-      summary: Transfer ownership atomically
-      description: 'Screens: TeacherOrganizationSettings.'
+      summary: Make another member the Owner; Owner only
+      description: 'Screens: TeacherOrganizationSettings, TeacherOrganizationMembers (role menu). In one
+        transaction, I become `member` and the chosen member becomes `owner`, so there is always exactly
+        one Owner (O1). This is the only way to change a role (O6). Both teachers are notified
+        (`organization.ownership_transferred`), except the one who acted.'
       x-owner: Member 1
       x-module: organizations
       x-user-stories:
       - US-06
-      parameters:
-      - name: organizationId
-        in: path
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Transferred. Reload the organization and the session to see the new role.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -896,7 +1083,147 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: `membershipId` is missing, unknown in this organization, or
+            my own.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /organizations/{organizationId}/member-invitations:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationsByOrganizationIdMemberInvitations
+      summary: Invite teachers by email; Owner only
+      description: 'Screens: TeacherOnboarding, TeacherOrganizationMembers. Up to 20 addresses (O13),
+        trimmed, lower-cased and de-duplicated. Each address gets an email with a link valid 7 days.
+        Inviting an address again renews its invitation: a new link, a new 7 days, and the old link
+        stops working (O2); this is also how "Resend" works. Addresses that already belong to a member
+        are returned in `alreadyMembers` and get no email. When an account exists for an address, its
+        owner is also notified (`organization.invited`).'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTeachersRequest'
+      responses:
+        '200':
+          description: The invitations created or renewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteTeachersResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/member-invitations/{invitationId}:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    - name: invitationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      tags:
+      - Organizations
+      operationId: deleteOrganizationsByOrganizationIdMemberInvitationsByInvitationId
+      summary: Revoke a teacher invitation; Owner only
+      description: 'Screens: TeacherOrganizationMembers. The invitation becomes `revoked` and its link
+        stops working (O11). Inviting the same address later creates a fresh link.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      responses:
+        '204':
+          description: Revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`NOT_FOUND`: no such organization for me, or no pending or expired invitation with
+            this id in it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organization-invitations/accept:
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationInvitationsAccept
+      summary: Accept a teacher invitation
+      description: 'Screens: AcceptOrganizationInvitation (`/organization-invite#token=…`). The token
+        is sent in the body, never in the URL, so it stays out of server logs (A16, O9). Only the
+        account whose email is the invited one may accept, and its email must be verified (O9). An
+        account that has not chosen its role yet becomes a teacher here (A21). Creates a `member`
+        membership; the Owner is notified (`organization.member_added`).'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptOrganizationInvitationRequest'
+      responses:
+        '200':
+          description: Joined. Reload the session to get the new organization and role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`EMAIL_NOT_VERIFIED` or `TEACHER_ACCOUNT_REQUIRED` (a student or admin account).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`NOT_FOUND`: unknown, revoked or replaced link, or a link for another email
+            address.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`INVITATION_EXPIRED` (ask the Owner for a new one), `ALREADY_MEMBER` or
+            `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations:
@@ -1259,44 +1586,71 @@ paths:
       tags:
       - Notifications
       operationId: getNotifications
-      summary: Paginated notification centre
-      description: 'Screens: SharedNotifications, StudentNotifications.'
+      summary: My notification center, newest first
+      description: 'Screens: SharedNotifications, StudentNotifications. Cursor pages (N-b): pass
+        `nextCursor` back as `cursor`; it is opaque and stays correct when new notifications arrive.
+        Start again without a cursor when the filter changes.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
+      parameters:
+      - name: filter
+        in: query
+        schema:
+          $ref: '#/components/schemas/NotificationFilter'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /notifications/unread-count:
     get:
       tags:
       - Notifications
       operationId: getNotificationsUnreadCount
-      summary: Lightweight bell counter
-      description: 'Screens: Every authenticated shell.'
+      summary: The number on the bell
+      description: 'Screens: every authenticated shell. Call it on load and after the socket reconnects
+        (pushes sent while disconnected are not replayed).'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Unread notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCount'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /notifications/{notificationId}/read:
     patch:
       tags:
       - Notifications
       operationId: patchNotificationsByNotificationIdRead
       summary: Mark one notification read
-      description: 'Screens: Notification pages.'
+      description: 'Screens: notification pages. Idempotent: an already-read notification keeps its first
+        read time and answers 200.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
@@ -1310,118 +1664,204 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The notification, now read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationItem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`NOT_FOUND`: someone else''s, unknown, or a malformed id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /notifications/mark-all-read:
     post:
       tags:
       - Notifications
       operationId: postNotificationsMarkAllRead
-      summary: Mark all visible notifications read
-      description: 'Screens: Notification pages.'
+      summary: Mark all my unread notifications read
+      description: 'Screens: notification pages. Only notifications created before the request; one
+        arriving meanwhile stays unread.'
       x-owner: Member 1
       x-module: notifications
       x-user-stories:
       - US-41
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: How many were marked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkAllReadResult'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /files:
     post:
       tags:
       - Files
       operationId: postFiles
-      summary: Multipart upload with `purpose`; validate MIME, extension and size
-      description: 'Screens: Avatar, question image, DOCX, CSV, PDF.'
+      summary: Upload a file for a purpose
+      description: 'Screens: profile (avatar), question editor (image), import (file). Students and admins
+        may upload an avatar only; teachers all three (F-a). Types and sizes: avatar and question image
+        png/jpg/jpeg/webp up to 2 MB / 5 MB, import file docx/csv up to 10 MB. The content must match the
+        extension (magic bytes; CSV must be UTF-8 text). Images are re-encoded to WebP without metadata
+        (avatar 512x512, at least 256 px; question image at most 2000 px) (F-b, F-c).'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadFileRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: Stored. `mimeType` and `sizeBytes` describe the stored bytes (WebP for images).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileInfo'
+        '400':
+          description: '`BAD_REQUEST`: malformed multipart, a file field not named `file`, or an extra
+            field.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`FORBIDDEN`: this role may not upload this purpose.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: '`FILE_TOO_LARGE`: over the purpose limit or over 10 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED` (no file, empty file, bad `purpose`), `FILE_TYPE_NOT_ALLOWED`
+            (extension, or content that does not match it), `FILE_UNREADABLE` (damaged image, over 40
+            megapixels, CSV not UTF-8) or `IMAGE_TOO_SMALL` (avatar under 256 px).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /files/{fileId}:
     get:
       tags:
       - Files
       operationId: getFilesByFileId
-      summary: Authorized metadata and short-lived download/preview URL
-      description: 'Screens: Upload components.'
+      summary: My file's details and a fresh signed link
+      description: 'Screens: upload components. Owner only: anyone else, an unknown or a malformed id
+        gets 404 so ids cannot be probed.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
       parameters:
-      - name: fileId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/FileId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileInfo'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
       tags:
       - Files
       operationId: deleteFilesByFileId
-      summary: Delete only when ownership and references allow it
-      description: 'Screens: Upload components.'
+      summary: Delete my file when nothing uses it
+      description: 'Screens: upload components. Every reference to a file is `onDelete: Restrict` (F2), so
+        PostgreSQL refuses while an avatar, a question or an import points to it.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
       parameters:
-      - name: fileId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/FileId'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Deleted (the row, then the bytes).
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`FILE_IN_USE`: something still uses the file.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /files/{fileId}/content:
+    get:
+      tags:
+      - Files
+      operationId: getFilesByFileIdContent
+      summary: The file's bytes, through a signed link
+      description: 'Used as `<img src>` or a download link; the URL comes from `FileInfo.url`, `avatarUrl`,
+        or another module''s response. No session needed: the HMAC signature is the permission (F-d, F-e).
+        The module that hands out the link decided who may see the file. Links are valid 10 to 20
+        minutes. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+        default-src ''none''; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control:
+        private, max-age=<seconds left>`; documents are sent as attachments.'
+      x-owner: Member 1
+      x-module: files
+      x-user-stories:
+      - US-42
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/FileId'
+      - name: exp
+        in: query
+        required: true
+        description: Expiry, unix seconds.
+        schema:
+          type: string
+          pattern: ^\d{1,12}$
+      - name: sig
+        in: query
+        required: true
+        description: base64url HMAC-SHA256 of `<fileId>.<exp>` with FILE_URL_SECRET.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The bytes, with the stored MIME type.
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: '`FILE_LINK_INVALID`: changed, expired, or valid for too long.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /organizations/{organizationId}/questions:
     get:
       tags:
@@ -3311,9 +3751,25 @@ paths:
       x-module: access-control
       x-user-stories:
       - US-11
+      parameters:
+      - name: range
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - 6m
+          default: 30d
+        description: Aggregation time range window.
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Dashboard metrics, time series growth, and recent alert counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3329,9 +3785,78 @@ paths:
       x-module: access-control
       x-user-stories:
       - US-11
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Case-insensitive search on name and email.
+      - name: role
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/PlatformRole'
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/UserStatus'
+      - name: emailVerified
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - lastSeenAt
+          default: name
+      - name: sortDir
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: asc
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated directory of platform users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsersPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3356,7 +3881,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: User detail with memberships and recent audit activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3380,9 +3909,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchAdminUserRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Updated user details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3412,7 +3951,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Account anonymized and active sessions terminated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDeleteUserResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3441,9 +3984,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeUserRoleRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Updated user details with modified platform role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3472,9 +4025,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendUserRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: User marked suspended and active sessions revoked from Redis.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3505,7 +4068,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Account restored to active status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3528,9 +4095,41 @@ paths:
       x-user-stories:
       - US-05
       - US-11
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Search by organization name or owner user name.
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OrganizationStatus'
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated directory of organizations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3698,9 +4297,41 @@ paths:
       x-user-stories:
       - US-11
       - US-41
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Search target or actor.
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Filter by action name (e.g. user.suspended).
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Paginated immutable audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditEventsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4207,6 +4838,30 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      description: A malformed id answers the same 404 as an unknown one.
+      schema:
+        type: string
+        format: uuid
+    ContactUserId:
+      name: contactUserId
+      in: path
+      required: true
+      description: The other person's user id. A malformed id answers `422`.
+      schema:
+        type: string
+        format: uuid
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      description: A malformed id answers the same 404 as an unknown one.
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -4759,6 +5414,397 @@ components:
             - string
             - 'null'
             format: date-time
+    DashboardGrowthData:
+      type: object
+      required:
+      - subtitle
+      - labels
+      - students
+      - teachers
+      properties:
+        subtitle:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        students:
+          type: array
+          items:
+            type: integer
+        teachers:
+          type: array
+          items:
+            type: integer
+    DashboardAlertPoint:
+      type: object
+      required:
+      - k
+      - v
+      properties:
+        k:
+          type: string
+        v:
+          type: integer
+        tone:
+          type: string
+    AdminDashboardResponse:
+      type: object
+      required:
+      - totalUsers
+      - totalUsersDelta
+      - activeUsers
+      - activeUsersDelta
+      - teachersCount
+      - studentsCount
+      - organizationsCount
+      - organizationsDelta
+      - openExamsCount
+      - attemptsToday
+      - attemptsLiveLabel
+      - alertsToday
+      - alertsEscalatedLabel
+      - completionRate
+      - autosaveLatency
+      - suspendedAccounts
+      - suspendedDelta
+      - uptimePct
+      - growth
+      - alertsByType
+      properties:
+        totalUsers:
+          type: string
+        totalUsersDelta:
+          type: string
+        activeUsers:
+          type: string
+        activeUsersDelta:
+          type: string
+        teachersCount:
+          type: string
+        studentsCount:
+          type: string
+        organizationsCount:
+          type: string
+        organizationsDelta:
+          type: string
+        openExamsCount:
+          type: string
+        attemptsToday:
+          type: string
+        attemptsLiveLabel:
+          type: string
+        alertsToday:
+          type: string
+        alertsEscalatedLabel:
+          type: string
+        completionRate:
+          type: string
+        autosaveLatency:
+          type: string
+        suspendedAccounts:
+          type: string
+        suspendedDelta:
+          type: string
+        uptimePct:
+          type: string
+        growth:
+          $ref: '#/components/schemas/DashboardGrowthData'
+        alertsByType:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardAlertPoint'
+    AdminUserSummary:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - avatarUrl
+      - role
+      - orgs
+      - provider
+      - lastSeenAt
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+        orgs:
+          type: string
+        provider:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminUsersPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminUserMembership:
+      type: object
+      required:
+      - organizationId
+      - organizationName
+      - role
+      - examsCount
+      - since
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        role:
+          $ref: '#/components/schemas/MembershipRole'
+        examsCount:
+          type: integer
+        since:
+          type: string
+          format: date-time
+    AdminUserActivityItem:
+      type: object
+      required:
+      - timestamp
+      - text
+      properties:
+        timestamp:
+          type: string
+        text:
+          type: string
+    AdminUserDetailResponse:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - avatarUrl
+      - role
+      - status
+      - provider
+      - lastSeenAt
+      - suspendedAt
+      - suspendReason
+      - createdAt
+      - memberships
+      - activity
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Signed link to the avatar (10 to 20 minutes), or null.
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        provider:
+          type: string
+          enum:
+          - email
+          - google
+          - forty_two
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserMembership'
+        activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserActivityItem'
+    PatchAdminUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    ChangeUserRoleRequest:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          $ref: '#/components/schemas/PlatformRole'
+    SuspendUserRequest:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    AdminDeleteUserResponse:
+      type: object
+      required:
+      - deleted
+      - userId
+      properties:
+        deleted:
+          type: boolean
+        userId:
+          type: string
+          format: uuid
+    AdminOrganizationSummary:
+      type: object
+      required:
+      - id
+      - name
+      - owner
+      - members
+      - exams
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+        members:
+          type: integer
+        exams:
+          type: integer
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminOrganizationsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrganizationSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminAuditEventSummary:
+      type: object
+      required:
+      - id
+      - actorId
+      - action
+      - targetType
+      - targetId
+      - organizationId
+      - details
+      - ip
+      - createdAt
+      properties:
+        id:
+          type: string
+        actorId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type:
+          - string
+          - 'null'
+        organizationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        ip:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
+    AdminAuditEventsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEventSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
     OrganizationMembershipSummary:
       type: object
       required:
@@ -4792,7 +5838,7 @@ components:
           format: date-time
     Contact:
       type: object
-      description: A contact with live presence (US-04).
+      description: An accepted contact with live presence (US-04, A27).
       required:
       - user
       - online
@@ -4803,20 +5849,111 @@ components:
           $ref: '#/components/schemas/UserSummary'
         online:
           type: boolean
+          description: At least one open socket right now (A31).
         lastSeenAt:
           type:
           - string
           - 'null'
           format: date-time
+          description: When their last socket closed; null if never seen.
         createdAt:
           type: string
           format: date-time
+          description: When we became contacts.
+    ContactPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contact'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    ContactRequestDirection:
+      type: string
+      enum:
+      - incoming
+      - sent
+    ContactRequest:
+      type: object
+      description: A pending contact request (A27). `user` is the other person.
+      required:
+      - user
+      - direction
+      - createdAt
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        direction:
+          $ref: '#/components/schemas/ContactRequestDirection'
+        createdAt:
+          type: string
+          format: date-time
+    ContactRequestPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactRequest'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    SendContactRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userId
+      properties:
+        userId:
+          type: string
+          format: uuid
+    ContactRelation:
+      type: string
+      description: '`none` (can ask), `sent` (I asked, waiting), `incoming` (they asked me), `contact`
+        (already contacts).'
+      enum:
+      - none
+      - sent
+      - incoming
+      - contact
+    ContactCandidate:
+      type: object
+      required:
+      - user
+      - relation
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        relation:
+          $ref: '#/components/schemas/ContactRelation'
+    ContactCandidateList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ContactCandidate'
     Organization:
       type: object
+      description: An organization as seen by one of its teachers.
       required:
       - id
       - name
-      - settings
       - status
       - myRole
       - memberCount
@@ -4828,17 +5965,14 @@ components:
           format: uuid
         name:
           type: string
-        settings:
-          type: object
-          additionalProperties: true
         status:
           $ref: '#/components/schemas/OrganizationStatus'
         myRole:
-          anyOf:
-          - $ref: '#/components/schemas/MembershipRole'
-          - type: 'null'
+          $ref: '#/components/schemas/MembershipRole'
         memberCount:
           type: integer
+          minimum: 1
+          description: Teachers in the organization, the Owner included.
         createdAt:
           type: string
           format: date-time
@@ -4847,6 +5981,7 @@ components:
           format: date-time
     Membership:
       type: object
+      description: One teacher of the organization.
       required:
       - id
       - user
@@ -4867,8 +6002,10 @@ components:
         createdAt:
           type: string
           format: date-time
+          description: When the teacher joined.
     OrganizationInvitation:
       type: object
+      description: An email address invited to join as a teacher.
       required:
       - id
       - email
@@ -4895,6 +6032,95 @@ components:
         createdAt:
           type: string
           format: date-time
+    OrganizationMembers:
+      type: object
+      required:
+      - members
+      - invitations
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+        invitations:
+          type: array
+          description: Only `pending` and `expired` invitations, newest first.
+          items:
+            $ref: '#/components/schemas/OrganizationInvitation'
+    CreateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+          description: Trimmed before the check (O8).
+    UpdateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+          description: Trimmed before the check (O8).
+    InviteTeachersRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - emails
+      properties:
+        emails:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            format: email
+            maxLength: 254
+          description: Trimmed, lower-cased and de-duplicated before use (O13).
+    InviteTeachersResult:
+      type: object
+      required:
+      - invitations
+      - alreadyMembers
+      properties:
+        invitations:
+          type: array
+          description: One per address that got an email, new or renewed.
+          items:
+            $ref: '#/components/schemas/OrganizationInvitation'
+        alreadyMembers:
+          type: array
+          description: Addresses skipped because they already belong to a member.
+          items:
+            type: string
+            format: email
+    TransferOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - membershipId
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+          description: The membership of the teacher who becomes Owner.
+    AcceptOrganizationInvitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The value after `#token=` in the invitation link.
     ExamJoinLink:
       type: object
       description: Open-link policy (US-08). The code is the exam's code (decision I3).
@@ -5035,8 +6261,38 @@ components:
           type: integer
         requiresApproval:
           type: boolean
-    Notification:
+    UpdateProfileRequest:
       type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed before the check.
+    SetAvatarRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - fileId
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: A file I uploaded with `purpose` avatar.
+    NotificationFilter:
+      type: string
+      enum:
+      - all
+      - unread
+      - alerts
+      - updates
+      description: The tabs of the center. `alerts` = category alert; `updates` = every other category.
+    NotificationItem:
+      type: object
+      description: One notification; also the payload of the `notification:new` socket event.
       required:
       - id
       - category
@@ -5045,7 +6301,7 @@ components:
       - body
       - payload
       - targetUrl
-      - readAt
+      - read
       - createdAt
       properties:
         id:
@@ -5055,10 +6311,13 @@ components:
           $ref: '#/components/schemas/NotificationCategory'
         type:
           type: string
+          description: The exact event, e.g. `organization.member_added` (N1).
         title:
           type: string
+          maxLength: 200
         body:
           type: string
+          maxLength: 2000
         payload:
           type:
           - object
@@ -5068,25 +6327,74 @@ components:
           type:
           - string
           - 'null'
-        readAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
+          description: A path inside the app (starts with `/`, never `//` or a scheme).
+        read:
+          type: boolean
         createdAt:
           type: string
           format: date-time
-    FileMetadata:
+    NotificationPage:
       type: object
-      description: Never contains the storage path.
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+          description: Pass it back as `cursor` for the next page; null on the last page.
+    UnreadCount:
+      type: object
+      required:
+      - count
+      properties:
+        count:
+          type: integer
+          minimum: 0
+    MarkAllReadResult:
+      type: object
+      required:
+      - marked
+      properties:
+        marked:
+          type: integer
+          minimum: 0
+    UploadPurpose:
+      type: string
+      enum:
+      - avatar
+      - question_image
+      - import_file
+      description: '`export` files are generated by the server only (G6).'
+    UploadFileRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - purpose
+      - file
+      properties:
+        purpose:
+          $ref: '#/components/schemas/UploadPurpose'
+        file:
+          type: string
+          format: binary
+          description: The file, in a field named `file` (at most 10 MB).
+    FileInfo:
+      type: object
+      description: A stored file. Never contains where it is on disk.
       required:
       - id
       - purpose
       - originalName
       - mimeType
       - sizeBytes
-      - url
       - createdAt
+      - url
       properties:
         id:
           type: string
@@ -5095,19 +6403,19 @@ components:
           $ref: '#/components/schemas/FilePurpose'
         originalName:
           type: string
+          description: The name the user chose, for display.
         mimeType:
           type: string
+          description: Of the stored bytes (images are re-encoded to `image/webp`).
         sizeBytes:
           type: integer
-        url:
-          type:
-          - string
-          - 'null'
-          format: uri
-          description: Short-lived download or preview URL.
         createdAt:
           type: string
           format: date-time
+        url:
+          type: string
+          description: Signed link to the bytes, `/api/v1/files/<id>/content?exp=…&sig=…`, valid 10 to 20
+            minutes.
     QuestionOption:
       type: object
       additionalProperties: false

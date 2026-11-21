@@ -27,6 +27,13 @@ export const OAuthProvider = {
 } as const
 export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]
 
+/** Another User in lists. */
+export interface UserSummary {
+  id: string
+  name: string
+  avatarUrl: string | null
+}
+
 export interface CurrentUser {
   id: string
   email: string
@@ -36,6 +43,14 @@ export interface CurrentUser {
   onboarded: boolean
   emailVerified: boolean
   createdAt: string
+}
+
+export interface UpdateProfileRequest {
+  name: string
+}
+
+export interface SetAvatarRequest {
+  fileId: string
 }
 
 export const PasswordPolicy = {

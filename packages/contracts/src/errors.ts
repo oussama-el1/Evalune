@@ -29,5 +29,29 @@ export const ErrorCode = {
   ALREADY_ONBOARDED: 'ALREADY_ONBOARDED', // 409: the role was already chosen
   EMAIL_TAKEN: 'EMAIL_TAKEN', // 409: thrown by UsersService.create; sign-up never shows it (F2)
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
+
+  // Organizations (Member 1)
+  ORGANIZATION_SUSPENDED: 'ORGANIZATION_SUSPENDED', // 409: a suspended organization is read-only
+  ORGANIZATION_HAS_ACTIVE_EXAMS: 'ORGANIZATION_HAS_ACTIVE_EXAMS', // 409: delete refused, an exam is Published, Open, Closed or In review (O3)
+  MEMBER_HAS_ACTIVE_EXAMS: 'MEMBER_HAS_ACTIVE_EXAMS', // 409: remove refused, the member owns such an exam (O4)
+  OWNER_CANNOT_BE_REMOVED: 'OWNER_CANNOT_BE_REMOVED', // 409: transfer ownership first (O10)
+  TEACHER_ACCOUNT_REQUIRED: 'TEACHER_ACCOUNT_REQUIRED', // 403: a student or admin opened a teacher invitation (O9)
+  INVITATION_EXPIRED: 'INVITATION_EXPIRED', // 409: the 7 days are over; the Owner can send a new one (O2)
+  ALREADY_MEMBER: 'ALREADY_MEMBER', // 409: the invitation was already accepted, or I joined another way
+
+  // Contacts (Member 1)
+  CONTACT_EXISTS: 'CONTACT_EXISTS', // 409: you are already contacts
+  CONTACT_REQUEST_EXISTS: 'CONTACT_REQUEST_EXISTS', // 409: you already sent this person a request
+  CONTACT_REQUEST_INCOMING: 'CONTACT_REQUEST_INCOMING', // 409: this person already sent you a request; accept it instead
+  CONTACT_NOT_FOUND: 'CONTACT_NOT_FOUND', // 404: this person is not one of your contacts
+  CONTACT_REQUEST_NOT_FOUND: 'CONTACT_REQUEST_NOT_FOUND', // 404: no pending request with this person
+
+  // Files (Member 1)
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
+  FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it
+  FILE_UNREADABLE: 'FILE_UNREADABLE', // 422: damaged image, too many pixels, or a CSV that isn't UTF-8 text
+  IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL', // 422: avatar under 256 px on its shorter side
+  FILE_IN_USE: 'FILE_IN_USE', // 409: delete refused, something still uses the file (an avatar, a question…)
+  FILE_LINK_INVALID: 'FILE_LINK_INVALID', // 403: file link expired or changed; ask the page for a new one
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

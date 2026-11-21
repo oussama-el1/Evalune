@@ -1,4 +1,12 @@
-import { createContext, useContext, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react'
 import { cx } from './cx'
 import { Icon } from './Icon'
 
@@ -55,7 +63,7 @@ export function Field({ label, hint, error, optional, children }: {
 }
 
 const inputClasses =
-  'h-10 w-full rounded-lg border bg-surface px-3 text-[14px] text-ink placeholder:text-muted/80 transition-colors duration-150 focus:outline-none focus:border-ever focus:ring-2 focus:ring-ever/15 disabled:bg-canvas disabled:text-muted'
+  'h-10 w-full rounded-lg border bg-surface px-3 text-[14px] text-ink placeholder:text-muted/80 transition-colors duration-150 focus:outline-none focus:border-ever focus:ring-2 focus:ring-ever/15 disabled:bg-canvas disabled:text-muted read-only:bg-canvas read-only:text-ink-2'
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }
 
@@ -74,7 +82,23 @@ export function Input({ invalid, className, ...rest }: InputProps) {
   )
 }
 
-/** A password input with a show / hide button (an eye), announced as a toggle. */
+type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }
+
+export function Textarea({ invalid, className, rows = 4, ...rest }: TextareaProps) {
+  const field = useContext(FieldContext)
+  const isInvalid = invalid ?? field?.invalid ?? false
+  return (
+    <textarea
+      id={field?.id}
+      aria-describedby={field?.describedBy}
+      rows={rows}
+      {...rest}
+      aria-invalid={isInvalid || undefined}
+      className={cx(inputClasses, 'h-auto py-2 leading-6', isInvalid ? 'border-oxide' : 'border-line-strong', className)}
+    />
+  )
+}
+
 export function PasswordInput({ className, ...rest }: Omit<InputProps, 'type'>) {
   const [visible, setVisible] = useState(false)
   return (

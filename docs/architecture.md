@@ -74,7 +74,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 | Module (`apps/api/src/modules/`) | Job | Owner |
 | --- | --- | --- |
 | `auth` | Sign up, log in, sessions, password hashing, OAuth | Member 1 |
-| `users` | Profiles, avatars, contacts, online status | Member 1 |
+| `users` | Profiles, avatars, contacts, online status. Contacts and presence are a child module, `ContactsModule` in `users/contacts/` (M7) | Member 1 |
 | `organizations` | Organizations, members, Owner/Member roles | Member 1 |
 | `invitations` | Exam links, email invitations, join flow, approvals | Member 1 |
 | `notifications` | Save and push notifications | Member 1 |
@@ -98,8 +98,8 @@ One NestJS app split into modules. Each module owns its tables and routes.
   ownership, exam access, attempt ownership). Nobody re-implements authorization inside a controller.
   See [authorization-matrix.md](authorization-matrix.md).
 - Notifications go through Member 1's `notify(tx, ...)`, called inside the same transaction that
-  changes the related data; the live push happens after the commit
-  ([decisions.md](decisions.md) N3).
+  changes the related data; it returns `send()`, and the caller runs it after the commit for the
+  live push ([decisions.md](decisions.md) N3, N4).
 - Admin controllers (Member 4) call the owning domain service (for example Member 1's organization
   service); they do not duplicate domain logic.
 
@@ -148,6 +148,7 @@ password-reset tokens.
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
+| `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
@@ -161,9 +162,11 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
-| `isActive(organizationId)` | boolean | access-control, exams | Suspended or deleted organizations are read-only |
+| `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
+| `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
+| `requireExisting(id)` / `requireWritable(id)` | `{ id, name, status }` / `{ id, name }` | organizations | `404` when missing or deleted; `requireWritable` also `409` when suspended |
 
 **`invitations`**: `InvitationsService`
 
@@ -180,7 +183,25 @@ links stop working), `attempt.started` (set `startedAt`, I2).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | nothing | every module | US-41; the socket push `notification:new` happens after the commit |
+| `notify(tx, { userIds[], category, type, title, body, payload?, targetUrl? })` | `send()`: call it after your transaction commits | every module | US-41 (decision N4). The rows are written with `tx`, so they exist only if your change commits; `send()` pushes `notification:new` to each user's open tabs. With `tx = null` it writes and pushes at once. `targetUrl` must be a path inside the app |
+
+```ts
+let send: SendAfterCommit = () => {}
+await this.prisma.$transaction(async (tx) => {
+  await tx.membership.create({ data: { … } })                        // your change
+  send = await this.notifications.notify(tx, {
+    userIds: [userId], category: 'update', type: 'organization.member_added',
+    title: 'You were added to Northfield', body: '…', targetUrl: '/teacher',
+  })
+})
+send()                                                                // after the commit only
+```
+
+`notifications` also exports `RealtimeService`, the handle on the open sockets (decision N6):
+`disconnectSession(sessionId)` and `disconnectUser(userId)`. `SessionService` calls them whenever a
+session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gateway itself
+(`notifications/realtime/realtime.gateway.ts`) authenticates each socket with the same rules as the
+`AuthGuard` and puts it in the rooms `user:<id>` and `session:<sid>`.
 
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
 an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
@@ -190,10 +211,10 @@ queue, only its inside changes (decisions.md B7).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
-| `openStream(fileId)` | readable stream | import (send to the AI service), analytics | Read the bytes |
-| `getDownloadUrl(fileId, userId)` | short-lived URL | questions, grading, analytics | Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 |
+| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
+| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | import (send to the AI service), analytics | Read the bytes |
+| `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
 
 ### Member 2 modules
 
@@ -353,6 +374,7 @@ flowchart TD
     AN --> ES
     AN --> FILES
     ORGS --> EXAMS
+    ORGS --> USERS
     USERS --> AUTH[auth M1]
     ALL((every module)) --> NOTIF[notifications M1]
     ALL --> AUDIT[AuditService M4]
@@ -395,6 +417,13 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   session to "Your session expired", a user without a role to the role step, each coming back to the
   page afterwards. Call the API with `api()` (`apps/web/src/lib/api.ts`): a 401 from any call ends the
   session in the app, and the guard redirects. Role checks per page belong to the role guards (Member 4).
+- **Shared web pieces** (US-03, US-41, US-42): signed-in pages render inside the shells in
+  `apps/web/src/components/shell/` (add your route and its path in `BUILT_PATHS` to replace its
+  "coming soon" page, W2); `useToast()` shows a message; `<FileUploadField purpose=… onChange=…>`
+  uploads one file with progress, retry and delete, then you send only its id (check it with
+  `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
+  notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
+  Pictures and examples of all of them: [ui-components.md](ui-components.md).
 - OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
   server configuration only. Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.

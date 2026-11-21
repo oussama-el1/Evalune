@@ -10,6 +10,7 @@
 // development password here with the same function the API uses.
 import 'dotenv/config'
 import { createHash, randomBytes } from 'node:crypto'
+import * as argon2 from 'argon2'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient, type Prisma, type Question } from '../src/generated/prisma/client'
 
@@ -143,9 +144,24 @@ async function main() {
   }
 
   // ---- Member 1: people, organization, contacts ----
+  const defaultPasswordHash = await argon2.hash('Evalune2026Demo!', {
+    type: argon2.argon2id,
+    memoryCost: 19_456,
+    timeCost: 2,
+    parallelism: 1,
+  })
+
   const person = (email: string, name: string, role: 'admin' | 'teacher' | 'student') =>
     prisma.user.create({
-      data: { email, name, role, onboardedAt: days(-30), emailVerifiedAt: days(-30), lastSeenAt: minutes(-5) },
+      data: {
+        email,
+        name,
+        role,
+        passwordHash: defaultPasswordHash,
+        onboardedAt: days(-30),
+        emailVerifiedAt: days(-30),
+        lastSeenAt: minutes(-5),
+      },
     })
 
   const admin = await person('admin@evalune.test', 'Priya Raman', 'admin')
@@ -178,9 +194,11 @@ async function main() {
 
   await prisma.contact.createMany({
     data: [
-      { userId: students[0].id, contactId: students[1].id },
-      { userId: students[1].id, contactId: students[0].id },
-      { userId: owner.id, contactId: member.id },
+      // Accepted contact: two rows, one per direction (A27).
+      { userId: students[0].id, contactId: students[1].id, status: 'accepted' },
+      { userId: students[1].id, contactId: students[0].id, status: 'accepted' },
+      // Pending request: the owner asked the member, who sees it under Incoming.
+      { userId: owner.id, contactId: member.id, status: 'pending' },
     ],
   })
 

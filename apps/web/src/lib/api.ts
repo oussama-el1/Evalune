@@ -37,29 +37,34 @@ export async function api<T = void>(path: string, { method = 'GET', body }: { me
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', "Can't reach Evalune. Check your connection.")
+    throw networkError()
   }
 
-  const data = await readJson(response)
-  if (!response.ok) {
-    const error = (data ?? {}) as Partial<ApiErrorBody>
-    const code = error.code ?? 'INTERNAL_ERROR'
-    if (response.status === 401 && SESSION_ENDED_CODES.includes(code) && path !== '/auth/session' && path !== '/auth/logout') {
-      sessionEndedListener?.(code)
-    }
-    throw new ApiError(
-      response.status,
-      code,
-      error.message ?? 'Something went wrong on our side. Try again in a moment.',
-      error.fieldErrors,
-      Number(response.headers.get('Retry-After')) || undefined,
-    )
-  }
+  const data = parseJson(await response.text())
+  if (!response.ok) throw errorFromAnswer(path, response.status, data, response.headers.get('Retry-After'))
   return data as T
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text()
+export function networkError(): ApiError {
+  return new ApiError(0, 'NETWORK_ERROR', "Can't reach Evalune. Check your connection.")
+}
+
+export function errorFromAnswer(path: string, status: number, data: unknown, retryAfter: string | null): ApiError {
+  const error = (data ?? {}) as Partial<ApiErrorBody>
+  const code = error.code ?? 'INTERNAL_ERROR'
+  if (status === 401 && SESSION_ENDED_CODES.includes(code) && path !== '/auth/session' && path !== '/auth/logout') {
+    sessionEndedListener?.(code)
+  }
+  return new ApiError(
+    status,
+    code,
+    error.message ?? 'Something went wrong on our side. Try again in a moment.',
+    error.fieldErrors,
+    Number(retryAfter) || undefined,
+  )
+}
+
+export function parseJson(text: string): unknown {
   if (!text) return undefined
   try {
     return JSON.parse(text)

@@ -4,6 +4,7 @@ import { PrismaModule } from './prisma/prisma.module'
 import { RedisModule } from './redis/redis.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { UsersModule } from './modules/users/users.module'
+import { ContactsModule } from './modules/users/contacts/contacts.module'
 import { OrganizationsModule } from './modules/organizations/organizations.module'
 import { InvitationsModule } from './modules/invitations/invitations.module'
 import { NotificationsModule } from './modules/notifications/notifications.module'
@@ -19,13 +20,22 @@ import { AccessControlModule } from './modules/access-control/access-control.mod
 import { IntegrityModule } from './modules/integrity/integrity.module'
 import { LocationModule } from './modules/location/location.module'
 
+import { APP_GUARD } from '@nestjs/core';
+import { AuditModule } from './modules/access-control/audit.module'
+import { AuthGuard } from './modules/access-control/guards/auth.guard'
+
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['apps/api/.env', '.env'],
+    }),
     PrismaModule,
     RedisModule,
+    AuditModule,
+
     // Member 1
-    AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
+    AuthModule, UsersModule, ContactsModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
     QuestionsModule, ExamsModule, ExamSessionsModule,
     // Member 3
@@ -33,5 +43,11 @@ import { LocationModule } from './modules/location/location.module'
     // Member 4
     AccessControlModule, IntegrityModule, LocationModule,
   ],
+  providers :[
+    {
+      provide : APP_GUARD,
+      useClass : AuthGuard
+    }
+  ]
 })
 export class AppModule {}

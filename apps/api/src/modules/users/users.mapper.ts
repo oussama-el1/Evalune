@@ -11,18 +11,29 @@ export const currentUserSelect = {
   role: true,
   onboardedAt: true,
   emailVerifiedAt: true,
+  avatarFileId: true,
   createdAt: true,
 } satisfies Prisma.UserSelect
 
-type CurrentUserRow = Prisma.UserGetPayload<{ select: typeof currentUserSelect }>
+export type CurrentUserRow = Prisma.UserGetPayload<{ select: typeof currentUserSelect }>
 
-/** User Row to CurrentUser Interface */
-export function toCurrentUser(row: CurrentUserRow): CurrentUser {
+
+export const summarySelect = {
+  id: true,
+  name: true,
+  email: true,
+  avatarFileId: true,
+} satisfies Prisma.UserSelect
+
+export type SummaryRow = Prisma.UserGetPayload<{ select: typeof summarySelect }>
+
+
+export function toCurrentUser(row: CurrentUserRow, avatarUrl: string | null): CurrentUser {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
-    avatarUrl: null, // until the files module can turn avatar_file_id into a URL (US-03)
+    avatarUrl,
     role: row.role,
     onboarded: row.onboardedAt !== null,
     emailVerified: row.emailVerifiedAt !== null,

@@ -49,11 +49,14 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
 | Log out, read own session | No | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
-| View or edit own profile and avatar | No | Own | Own | Own |
-| Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
+| View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
+| Search users; send, accept, decline or cancel a contact request; remove a contact; see accepted contacts online (A27); only own requests and contacts | No | Own | Own | No |
+| Receive `presence:update` | No | Of own accepted contacts | Of own accepted contacts | No |
 | Read and mark own notifications | No | Own | Own | Own |
 | Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
-| Read or delete a file | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
+| Read a file's details or delete a file (someone else's answers 404) | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
+| Open a file's bytes through a signed link (`/files/{id}/content?exp&sig`, 10 to 20 minutes) | Anyone holding a valid link; the module that gives out the link decides who gets one (F5): own avatar, avatars of people you can see, the images of an exam you take or teach | same | same | same |
+| Open a live socket (`/socket.io`) and receive own `notification:new` | No | Own | Own | Own |
 | Read the Privacy Policy, Terms, status and help pages | Yes | Yes | Yes | Yes |
 
 ## Organizations (US-05, US-06)
@@ -64,10 +67,10 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
 | Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Invite teachers to the organization | No | No | Yes | No | No |
-| Accept an organization invitation | Only if invited | n/a | n/a | n/a | No |
-| Change a member's role or remove a member (access is lost at once; removal refused with `409` while the member owns an exam that is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Transfer ownership | No | No | Yes | No | No |
+| Invite teachers, resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
+| Accept an organization invitation (only the invited email, verified; a student or admin account gets `403`, O9) | Only if invited | n/a | n/a | No | No |
+| Remove a member (access is lost at once; refused with `409` while the member owns an exam that is Published, Open, Closed or In review, O4; the Owner cannot be removed, O10) | No | No | Yes | No | No |
+| Transfer ownership, the only way to change a role (O6) | No | No | Yes | No | No |
 | Suspend or restore an organization | No | No | No | Yes | No |
 
 Admins do not belong to organizations. They act on them only through the `/admin` routes: view,
