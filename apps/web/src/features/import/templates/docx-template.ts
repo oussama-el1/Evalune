@@ -36,10 +36,22 @@ export async function downloadDocxTemplate(): Promise<void> {
                     createLine('Answer: B'),
 
                     createLine(''),
-                    createLine('2. Explain why the sky is blue. [4 points]'),
+                    createLine('2. Which of these are programming languages? [3 points]'),
+                    createLine('Type: qcm_multiple'),
+                    createLine('A) Python'),
+                    createLine('B) Java'),
+                    createLine('C) HTML'),
+                    createLine('D) TypeScript'),
+                    createLine('Answer: A|B|D'),
+
+                    createLine(''),
+                    createLine('3. Explain why the sky is blue. [4 points]'),
                     createLine('Type: short'),
                     createLine(
                         'Reference: Sunlight is scattered by air molecules; blue light is scattered the most.',
+                    ),
+                    createLine(
+                        'Grading notes: Award full points when the answer explains that blue light is scattered more than other colours.',
                     ),
                 ],
             },
