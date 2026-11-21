@@ -83,7 +83,7 @@ export function TeacherExamWizardLocation({
     }, [examId])
 
   // Multi-issue validation
-  const parsedIps = ipRange.split(/[,\n]+/).map((it) => it.trim()).filter(Boolean)
+  const parsedIps = ipRange.split(/[\s,]+/).map((it) => it.trim()).filter(Boolean)
   const isIpValid = parsedIps.length > 0 && parsedIps.every((cidr) => isValidCidr(cidr))
   const validationErrors: string[] = []
 
