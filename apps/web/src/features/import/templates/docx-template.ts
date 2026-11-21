@@ -1,0 +1,61 @@
+import {
+    Document,
+    Packer,
+    Paragraph,
+    TextRun,
+} from 'docx'
+
+function createLine(text: string): Paragraph {
+    return new Paragraph({
+        children: [
+            new TextRun(text),
+        ],
+    })
+}
+
+export async function downloadDocxTemplate(): Promise<void> {
+    const docxDocument = new Document({
+        sections: [
+            {
+                children: [
+                    new Paragraph({
+                        children: [
+                            new TextRun({
+                                text: 'Evalune question import template',
+                                bold: true,
+                                size: 32,
+                            }),
+                        ],
+                    }),
+
+                    createLine(''),
+                    createLine('1. What is the capital of Morocco? [2 points]'),
+                    createLine('A) Casablanca'),
+                    createLine('B) Rabat'),
+                    createLine('C) Marrakech'),
+                    createLine('Answer: B'),
+
+                    createLine(''),
+                    createLine('2. Explain why the sky is blue. [4 points]'),
+                    createLine('Type: short'),
+                    createLine(
+                        'Reference: Sunlight is scattered by air molecules; blue light is scattered the most.',
+                    ),
+                ],
+            },
+        ],
+    })
+
+    const blob = await Packer.toBlob(docxDocument)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    link.href = url
+    link.download = 'evalune-questions-template.docx'
+
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+
+    URL.revokeObjectURL(url)
+}
