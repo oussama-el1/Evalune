@@ -19,7 +19,7 @@ import { AdminUsersService } from './admin-users.services'
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name)
-  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService , private readonly adminUsersServices : AdminUsersService) {}
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
 
   /** New account */
   async create(data: NewUser): Promise<CurrentUser> {
@@ -186,7 +186,7 @@ export class UsersService {
 
 async delete(userId: string): Promise<AdminDeleteUserResponse>
   {
-    await this.adminUsersServices.adminGet(userId);
+    await this.requireUser(userId); // modified by delyassss
     const previousAvatar = await this.avatarFileId(userId)
 
     const  now = new Date();

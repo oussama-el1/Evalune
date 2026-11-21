@@ -90,7 +90,7 @@ export class AdminController {
 
   @Delete('users/:userId')
   async deleteById(@Param('userId', ParseUuidPipe) userId: string, @CurrentUser() admin: SessionUser): Promise<AdminDeleteUserResponse> {
-    const deleted = await this.adminUsersService.admindelete(userId);
+    const deleted = await this.usersservice.delete(userId);
     await this.sessionService.revokeAllForUser(userId)
 
     await this.auditservice.record(null, {
