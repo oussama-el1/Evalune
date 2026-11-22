@@ -4049,7 +4049,8 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Account anonymized and active sessions terminated.
+          description: 'Account anonymized and active sessions terminated. Invitations keep the email, and
+            sent notifications and the audit log keep the name (A34).'
           content:
             application/json:
               schema:

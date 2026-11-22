@@ -183,9 +183,21 @@ export const privacySections: readonly LegalSection[] = [
       <ul>
         <li>
           <strong>Your account:</strong> until it is deleted. Then your name, email address, password and avatar are
-          erased and you are signed out everywhere. Your past exam records stay attached to an anonymous identifier, so
-          other students' statistics and the organization's grade history stay correct, but they no longer identify
-          you.
+          erased from your account and you are signed out everywhere. Your past exam records stay attached to the
+          deleted account, so other students' statistics and the organization's grade history stay correct.
+        </li>
+        <li>
+          <strong>What can still identify you after deletion:</strong>
+          <ul>
+            <li>
+              your email address on exam invitation lists, including exams you joined or asked to join with a link. The
+              exam's teacher can see it. We keep it so that deleting an account cannot be used to take an exam twice,
+              and because it links your exam records to you, those records are not anonymous;
+            </li>
+            <li>your email address in the invitations organizations sent you to join them as a teacher;</li>
+            <li>your name in notifications already sent to other people, and in emails already delivered;</li>
+            <li>your name in the security log, when an administrator changed it.</li>
+          </ul>
         </li>
         <li>
           <strong>Exam records:</strong> as long as the organization keeps the exam. Exams are archived, not erased, so
@@ -228,8 +240,9 @@ export const privacySections: readonly LegalSection[] = [
           <li>receive your data in a file you can reuse elsewhere (portability).</li>
         </ul>
         <p>
-          You can see and correct your name, email address and avatar yourself on your profile page. For anything
-          else, write to {mail}. We answer within one month, free of charge. Requests about an exam's data are passed
+          You can see and correct your name and avatar yourself on your profile page. Your email address cannot be
+          changed, because it proves who you are: to use another one, create a new account. For anything else, write
+          to {mail}. We answer within one month, free of charge. Requests about an exam's data are passed
           to the organization that ran it, because it decides about that data.
         </p>
         <p>If you are not satisfied with our answer, you can complain to {legalInfo.authority}.</p>

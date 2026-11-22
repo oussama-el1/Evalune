@@ -174,6 +174,9 @@ adds a comment.
 We record events on the exam page only. No camera, no microphone, no screen recording, no exact
 position stored.
 
+Deleting an account erases the profile. The email stays on invitations and the name stays in
+notifications already sent and in the audit log (A34). The Privacy Policy lists this.
+
 ## AI correction
 
 Stories: US-34 to US-36. Owner: Member 3.
