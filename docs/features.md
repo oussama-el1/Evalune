@@ -205,7 +205,7 @@ Stories: US-38 to US-40. Owner: Member 3.
 Story: US-03. Owner: Member 1.
 
 A user changes their name and their avatar. The email and the role are shown but cannot be changed
-(decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
+(decision A25). An email is never changed, by an admin either (A33). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
 
 ## Contacts

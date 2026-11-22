@@ -141,7 +141,8 @@ at once, and every link stops working when the exam window closes.
 
 | Action | Admin | Anyone else |
 | --- | --- | --- |
-| Dashboard, user list and detail, edit safe fields | Yes | No |
+| Dashboard, user list and detail, edit a user's name | Yes | No |
+| Change a user's email (A33) | No | No |
 | Change a platform role (applies on the user's next page load) | Yes | No |
 | Suspend or restore a user (suspending revokes their sessions), delete or anonymize a user | Yes | No |
 | Organizations, exams, sessions, audit log, statistics, settings | Yes | No |
