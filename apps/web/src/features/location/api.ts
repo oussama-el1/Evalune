@@ -13,6 +13,8 @@ export function isValidCidr(value: string): boolean
 
   if (!/^\d+$/.test(prefixStr)) return false
 
+  if (prefixStr.length > 1 && prefixStr.startsWith('0'))
+      return false
   const prefix = Number(prefixStr)
   // Browser-safe version of isIP(ip)
   const isIpv4 =
@@ -23,6 +25,14 @@ export function isValidCidr(value: string): boolean
   const isIpv6 = ip.includes(':') // or IPv6 format
 
   if (isIpv6) return prefix >= 0 && prefix <= 128 // IPv6: /0 to /128
-  
+
   return false
+}
+export function getCurrentLocation() : Promise<GeolocationPosition>
+{
+    return new Promise((t , f) => {
+        if (!navigator.geolocation)
+            return f(new Error('Geolocation is not supported by your browser.'))
+        navigator.geolocation.getCurrentPosition((pos) => t(pos) , (err) => f(err) , {enableHighAccuracy : true , timeout : 8000})
+    })
 }

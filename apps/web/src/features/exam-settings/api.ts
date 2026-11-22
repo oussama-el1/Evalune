@@ -35,11 +35,4 @@ export async function updateLocationRule(examId: string, body: UpdateLocationRul
   })
 }
 
-export function getCurrentLocation() : Promise<GeolocationPosition>
-{
-    return new Promise((t , f) => {
-        if (!navigator.geolocation)
-            return f(new Error('Geolocation is not supported by your browser.'))
-        navigator.geolocation.getCurrentPosition((pos) => t(pos) , (err) => f(err) , {enableHighAccuracy : true , timeout : 8000})
-    })
-}
+

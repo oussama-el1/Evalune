@@ -145,7 +145,7 @@ export function TeacherExamWizardSecurity({ examId, onNext, onBack, readOnly = f
     }
 
     return (
-        <div className="space-y-6">
+        <div className="max-w-4xl space-y-6">
             {errorMessage && (
                 <Notice tone="error" title="Unable to save policy">
                     {errorMessage}

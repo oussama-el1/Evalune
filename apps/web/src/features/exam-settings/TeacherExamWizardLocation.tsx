@@ -3,8 +3,8 @@ import { Button, Field, Icon, Input, Notice, Panel, Switch, cx } from '@evalune/
 import { MapRadius } from '@/features/location'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
-import { getCurrentLocation, getLocationRule, updateLocationRule } from './api'
-import { isValidCidr } from '../location/api'
+import { getLocationRule, updateLocationRule } from './api'
+import { getCurrentLocation, isValidCidr } from '../location/api'
 
 export interface TeacherExamWizardLocationProps {
   examId: string
@@ -169,7 +169,7 @@ export function TeacherExamWizardLocation({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-6">
       {/* Top Recommendation Notice */}
       <Notice tone="info" title="Recommended: map area plus room code">
         The map check confirms students are near the building; the rotating code confirms they are in the room. Exact positions are never stored, only pass/fail and distance.
