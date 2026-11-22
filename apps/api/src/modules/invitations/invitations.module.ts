@@ -7,12 +7,13 @@ import { OrganizationsModule } from '../organizations/organizations.module'
 import { UsersModule } from '../users/users.module'
 import { ExamJoinController } from './exam-join.controller'
 import { ExamJoinService } from './exam-join.service'
+import { InvitationDeliveryService } from './invitation-delivery.service'
 import { InvitationsService } from './invitations.service'
 
 @Module({
   imports: [AuthModule, ExamsModule, NotificationsModule, OrganizationsModule, UsersModule],
   controllers: [ExamJoinController],
-  providers: [ExamJoinService, InvitationsService],
+  providers: [ExamJoinService, InvitationDeliveryService, InvitationsService],
   exports: [InvitationsService],
 })
 export class InvitationsModule {}

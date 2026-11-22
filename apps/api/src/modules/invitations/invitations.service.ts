@@ -2,12 +2,16 @@
 import { Injectable } from '@nestjs/common'
 import type { CanStartResult } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
+import { InvitationDeliveryService } from './invitation-delivery.service'
 
 @Injectable()
 export class InvitationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: InvitationDeliveryService,
+  ) {}
 
-  /** obby asks this before an attempt exists */
+  /** Lobby asks this before an attempt exists */
   async canStart(examId: string, userId: string): Promise<CanStartResult> {
     const invitation = await this.prisma.examInvitation.findFirst({
       where: { examId, userId },
@@ -25,6 +29,10 @@ export class InvitationsService {
       default:
         return { allowed: false, reason: 'not_joined' }
     }
+  }
+
+  sendPendingInvitations(examId: string): Promise<void> {
+    return this.delivery.sendPending(examId)
   }
 
   /** The exams a student joined */

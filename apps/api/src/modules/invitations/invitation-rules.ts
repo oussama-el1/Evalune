@@ -4,6 +4,14 @@ import type {
   InvitationPolicy as ContractInvitationPolicy,
   JoinLinkState,
 } from '@evalune/contracts'
+import type { ExamJoinInfo } from '../exams/exams.service'
+
+export type LinkedExam = ExamJoinInfo & { code: string; windowStartsAt: Date; windowEndsAt: Date; durationMinutes: number }
+
+export function isLinkedExam(exam: ExamJoinInfo): exam is LinkedExam {
+  if (exam.status === 'draft' || exam.code === null) return false
+  return exam.windowStartsAt !== null && exam.windowEndsAt !== null && exam.durationMinutes !== null
+}
 
 export const InvitationPolicy = { maxEmailsPerRequest: 200, maxCapacity: 5000 } as const satisfies typeof ContractInvitationPolicy
 

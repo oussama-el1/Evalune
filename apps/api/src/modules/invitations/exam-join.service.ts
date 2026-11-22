@@ -7,7 +7,7 @@ import { AppError } from '../../common/errors/app-error'
 import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
-import { ExamsService, type ExamJoinInfo } from '../exams/exams.service'
+import { ExamsService } from '../exams/exams.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import type { SendAfterCommit } from '../notifications/notifications.types'
 import { OrganizationsService } from '../organizations/organizations.service'
@@ -22,10 +22,16 @@ import {
   requestDenied,
   studentAccountRequired,
 } from './invitation-errors'
-import { isFull, isJoinOpen, JOINABLE_INVITATION_STATUSES, linkStateOf, PLACE_HOLDING_STATUSES } from './invitation-rules'
+import {
+  isFull,
+  isJoinOpen,
+  isLinkedExam,
+  JOINABLE_INVITATION_STATUSES,
+  linkStateOf,
+  PLACE_HOLDING_STATUSES,
+  type LinkedExam,
+} from './invitation-rules'
 import { notificationTitle } from './notification-title'
-
-type LinkedExam = ExamJoinInfo & { code: string; windowStartsAt: Date; windowEndsAt: Date; durationMinutes: number }
 
 interface Organization {
   name: string
@@ -252,11 +258,6 @@ export class ExamJoinService {
 
 function isNotFound(error: unknown): boolean {
   return error instanceof AppError && error.getStatus() === HttpStatus.NOT_FOUND
-}
-
-function isLinkedExam(exam: ExamJoinInfo): exam is LinkedExam {
-  if (exam.status === 'draft' || exam.code === null) return false
-  return exam.windowStartsAt !== null && exam.windowEndsAt !== null && exam.durationMinutes !== null
 }
 
 function resultForSettledStatus(status: ExamInvitationStatus): JoinExamResult | null {
