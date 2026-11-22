@@ -27,7 +27,7 @@ export class ExamOwnerGuard implements CanActivate
 
         const exam = await this.examService.getAccessInfo(examId)
         if (!exam)
-            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 
         if (auth.role === 'teacher' && exam.ownerId !== auth.userId)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
@@ -36,17 +36,20 @@ export class ExamOwnerGuard implements CanActivate
         {
             const membership = await this.organizations.getMembership(exam.organizationId, auth.userId)
             if (!membership)
-                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.');
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
         }
         const isWrite = ['PUT', 'POST', 'PATCH', 'DELETE'].includes(req.method)
 
         if  (isWrite &&  auth.role !== 'teacher')
-            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+
+        if (isWrite)
+            await this.organizations.requireWritable(exam.organizationId)
 
         if (auth.role === 'student')
         {
             if (exam.status === 'draft')
-                throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+                throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 
             const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId } })
             if (!inv || ['revoked' , 'denied'].includes(inv.status))

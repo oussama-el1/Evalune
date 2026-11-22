@@ -35,6 +35,7 @@ and every module applies them to its HTTP routes and socket events.
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
 | Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
 | The request body fails validation | `422` |
+| A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
 
 Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
