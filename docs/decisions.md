@@ -111,6 +111,7 @@ what each decision means for the build.
 | I29 | `exam.invitation_revoked` is sent only to someone who knew about the exam: the email was sent, or they joined or asked to join | Revoking in a draft would announce an exam the student never heard of (I6) (decided 2026-11-22) |
 | I30 | Resend first checks that the exam can be sent (code, window, duration, active organization) and otherwise answers `409 EXAM_NOT_SENDABLE` without changing `sendCount` or `lastSentAt` | It answered 200 and counted an email that never left (decided 2026-11-22) |
 | I31 | Bulk invite always calls `sendPendingInvitations` after its commit. That method reads the exam's current state and sends nothing for a draft | The status read by the guard can be old: an address invited again while the exam was being published was never emailed (decided 2026-11-22) |
+| I32 | Signing in from an exam link (`/sign-in?next=/exam/...`) returns to the exam page even when the account has not chosen its role yet; every other `next` still goes to the role choice first. The join page shows Join to such an account, and joining makes it a student (I13) | Without it a new student signs in, lands on the role choice, and must find the exam link again. Only `/exam/` paths, which are public and turn the account into a student only through an explicit Join |
 
 ## Notifications and files (Member 1)
 

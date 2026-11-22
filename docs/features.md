@@ -72,7 +72,7 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
-Details (decisions I6 to I31):
+Details (decisions I6 to I32):
 
 - Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
   the exam is closed or cancelled, nothing about its invitations can change.
@@ -83,6 +83,9 @@ Details (decisions I6 to I31):
 - The public page `/exam/<code>` shows the exam's title, organization, type, window and duration,
   and my own state when I am signed in (joined, waiting for approval, revoked). It never shows other
   students.
+- Signing in from the join page comes back to it, even before the account has chosen its role
+  (I32). "Create account and join" fills the sign-up form with the invited address when the page was
+  opened from the invitation email (I23).
 - Only students join. An account that has not chosen its role yet becomes a student by joining.
 - When a deleted account's email signs up again, Join gives the new account the same invitation,
   unless the deleted account already started the exam (I25).

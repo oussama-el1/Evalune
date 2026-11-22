@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { Button, Checkbox, Field, Icon, Input, Notice, PasswordInput } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
@@ -16,8 +16,9 @@ const RESEND_COOLDOWN_SECONDS = 60
 
 export function SignUpPage() {
   const { state } = useSession()
+  const [params] = useSearchParams()
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => params.get('email') ?? '')
   const [password, setPassword] = useState('')
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
