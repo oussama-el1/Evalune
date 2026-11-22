@@ -53,7 +53,7 @@ export class ExamOwnerGuard implements CanActivate
 
             const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId } })
             if (!inv || ['revoked' , 'denied'].includes(inv.status))
-                throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'You are not invited to this exam.')
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
         }
         req.exam = exam;
         return true;
