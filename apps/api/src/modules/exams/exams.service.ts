@@ -17,6 +17,10 @@ export interface ExamAccessInfo {
   lateJoinMinutes: number | null
 }
 
+export interface ExamJoinInfo extends ExamAccessInfo {
+  title: string
+}
+
 /**
  * Started by Member 1 with the one method the organizations module needs (decisions O3, O4), using
  * the signature agreed in docs/architecture.md. Member 2 owns this service and extends it.
@@ -57,6 +61,26 @@ export class ExamsService {
       },
     })
   }
+
+  async getByCode(code: string): Promise<ExamJoinInfo | null> {
+    return this.prisma.exam.findUnique({
+      where: { code },
+      select: {
+        id: true,
+        organizationId: true,
+        ownerId: true,
+        title: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
+        durationMinutes: true,
+        lateJoinMinutes: true,
+      },
+    })
+  }
+
   async findExamforPolicy(examId : string , auth : AuthContext)
   {
      const data  =  await this.prisma.exam.findUnique({
