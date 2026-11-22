@@ -23,6 +23,7 @@ import {
   studentAccountRequired,
 } from './invitation-errors'
 import { isFull, isJoinOpen, JOINABLE_INVITATION_STATUSES, linkStateOf, PLACE_HOLDING_STATUSES } from './invitation-rules'
+import { notificationTitle } from './notification-title'
 
 type LinkedExam = ExamJoinInfo & { code: string; windowStartsAt: Date; windowEndsAt: Date; durationMinutes: number }
 
@@ -103,12 +104,14 @@ export class ExamJoinService {
     if (settled) return settled
 
     const joined = await this.prisma.$transaction(async (tx) => {
-      if (!auth.onboarded) await this.users.onboardAsStudent(tx, auth.userId)
       const { count } = await tx.examInvitation.updateMany({
         where: { id: invitation.id, status: { in: [...JOINABLE_INVITATION_STATUSES] } },
         data: { status: 'joined', joinedAt: new Date(), userId: auth.userId },
       })
-      return count === 1
+      if (count === 0) return false
+
+      if (!auth.onboarded) await this.users.onboardAsStudent(tx, auth.userId)
+      return true
     })
     if (joined) return { status: 'joined' }
 
@@ -169,7 +172,7 @@ export class ExamJoinService {
       userIds: [exam.ownerId],
       category: 'invite',
       type: 'exam.join_requested',
-      title: `${student.name} asks to join ${exam.title}`,
+      title: notificationTitle(`${student.name} asks to join ${exam.title}`),
       body: 'Approve or deny the request on the exam\'s invitations page.',
       payload: { examId: exam.id, invitationId },
       targetUrl: `/teacher/exams/${exam.id}/invitations`,
@@ -210,6 +213,8 @@ export class ExamJoinService {
   // Reads
 
   private async requireLinkedExam(code: string): Promise<LinkedExam> {
+    if (code.includes('\0')) throw examLinkNotFound()
+
     const exam = await this.exams.getByCode(code)
     if (!exam || !isLinkedExam(exam)) throw examLinkNotFound()
     return exam
