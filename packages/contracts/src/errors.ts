@@ -49,6 +49,7 @@ export const ErrorCode = {
   // Exam invitations and joining (Member 1)
   EXAM_CLOSED: 'EXAM_CLOSED', // 409: the exam is closed, cancelled or later; invitations and the link can't change (I6)
   EXAM_NOT_PUBLISHED: 'EXAM_NOT_PUBLISHED', // 409: resend refused, a draft has no link yet; its emails go at publish (I6)
+  EXAM_NOT_SENDABLE: 'EXAM_NOT_SENDABLE', // 409: resend refused, the exam's link doesn't work right now (I30)
   INVITATION_NOT_FOUND: 'INVITATION_NOT_FOUND', // 404: no such invitation in this exam
   INVITATION_NOT_PENDING: 'INVITATION_NOT_PENDING', // 409: approve or deny refused, the request is not waiting
   INVITATION_NOT_RESENDABLE: 'INVITATION_NOT_RESENDABLE', // 409: resend only for Invited and Opened (I19)

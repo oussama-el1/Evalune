@@ -13,6 +13,7 @@ import {
   examClosed,
   examNotFound,
   examNotPublished,
+  examNotSendable,
   invitationNotFound,
   invitationNotPending,
   invitationNotResendable,
@@ -69,7 +70,7 @@ export class ExamInvitationsService {
       return [...reopened, ...created]
     })
 
-    if (exam.status !== 'draft') await this.delivery.sendPending(exam.id)
+    await this.delivery.sendPending(exam.id)
 
     const invitedEmails = new Set(saved.map(({ email }) => email))
     const invited = await this.prisma.examInvitation.findMany({
@@ -99,6 +100,9 @@ export class ExamInvitationsService {
     await this.requireChangeable(exam)
     if (exam.status === 'draft') throw examNotPublished()
 
+    const delivery = await this.delivery.prepareResend(exam.id)
+    if (!delivery) throw examNotSendable()
+
     const [sent] = await this.prisma.examInvitation.updateManyAndReturn({
       where: { id: invitationId, examId: exam.id, status: { in: [...JOINABLE_INVITATION_STATUSES] } },
       data: { lastSentAt: new Date(), sendCount: { increment: 1 } },
@@ -108,7 +112,7 @@ export class ExamInvitationsService {
       throw invitationNotResendable()
     }
 
-    await this.delivery.emailAgain(exam.id, sent)
+    this.delivery.sendAgain(delivery, sent)
     return this.presentOne(sent)
   }
 

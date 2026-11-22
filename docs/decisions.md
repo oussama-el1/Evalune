@@ -108,6 +108,8 @@ what each decision means for the build.
 | I27 | The teacher routes of invitations also need the exam owner to still be a member of the exam's organization, otherwise `404` | O4: a removed teacher loses access at once but can still own a draft exam. `ExamOwnerGuard` enforces it for every exam route (B11) (decided 2026-11-22) |
 | I28 | `ExamInvitation.user` stays null until the person joins or asks to join. Inviting does not link or show the account of an address | Any teacher could otherwise paste 200 addresses into a draft and learn who has an account, with their name and photo (A14) (decided 2026-11-22) |
 | I29 | `exam.invitation_revoked` is sent only to someone who knew about the exam: the email was sent, or they joined or asked to join | Revoking in a draft would announce an exam the student never heard of (I6) (decided 2026-11-22) |
+| I30 | Resend first checks that the exam can be sent (code, window, duration, active organization) and otherwise answers `409 EXAM_NOT_SENDABLE` without changing `sendCount` or `lastSentAt` | It answered 200 and counted an email that never left (decided 2026-11-22) |
+| I31 | Bulk invite always calls `sendPendingInvitations` after its commit. That method reads the exam's current state and sends nothing for a draft | The status read by the guard can be old: an address invited again while the exam was being published was never emailed (decided 2026-11-22) |
 
 ## Notifications and files (Member 1)
 

@@ -21,7 +21,7 @@ interface Recipient {
   email: string
 }
 
-interface Delivery {
+export interface Delivery {
   exam: LinkedExam
   organizationName: string
   teacherName: string
@@ -61,11 +61,12 @@ export class InvitationDeliveryService {
     this.emailInBackground(delivery, claimed)
   }
 
-  async emailAgain(examId: string, recipient: Recipient): Promise<void> {
+  async prepareResend(examId: string): Promise<Delivery | null> {
     const exam = await this.findSendableExam(examId)
-    if (!exam) return
+    return exam ? this.prepareDelivery(exam) : null
+  }
 
-    const delivery = await this.prepareDelivery(exam)
+  sendAgain(delivery: Delivery, recipient: Recipient): void {
     this.emailInBackground(delivery, [recipient])
   }
 

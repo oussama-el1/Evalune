@@ -72,7 +72,7 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
-Details (decisions I6 to I29):
+Details (decisions I6 to I31):
 
 - Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
   the exam is closed or cancelled, nothing about its invitations can change.

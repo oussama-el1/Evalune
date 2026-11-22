@@ -17,6 +17,9 @@ export const examClosed = (): AppError =>
 export const examNotPublished = (): AppError =>
   new AppError(HttpStatus.CONFLICT, 'EXAM_NOT_PUBLISHED', 'The invitation emails are sent when you publish the exam.')
 
+export const examNotSendable = (): AppError =>
+  new AppError(HttpStatus.CONFLICT, 'EXAM_NOT_SENDABLE', "The email can't be sent: this exam's link is not working right now.")
+
 export const invitationNotFound = (): AppError =>
   new AppError(HttpStatus.NOT_FOUND, 'INVITATION_NOT_FOUND', 'This invitation is not in this exam.')
 

@@ -1642,7 +1642,7 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: '`INVITATION_NOT_RESENDABLE`, `EXAM_NOT_PUBLISHED` (a draft: emails go at
-            publish), `EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
+            publish), `EXAM_NOT_SENDABLE` (the link does not work, so nothing is sent or counted, I30), `EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
           content:
             application/json:
               schema:
