@@ -1,8 +1,15 @@
 // Owner: Member 1
 import { Injectable } from '@nestjs/common'
-import type { CanStartResult } from '@evalune/contracts'
+import type { CanStartResult, ExamInvitationStatus } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import { InvitationDeliveryService } from './invitation-delivery.service'
+
+export interface ExamParticipant {
+  userId: string | null
+  email: string
+  status: ExamInvitationStatus
+  startedAt: Date | null
+}
 
 @Injectable()
 export class InvitationsService {
@@ -33,6 +40,20 @@ export class InvitationsService {
 
   sendPendingInvitations(examId: string): Promise<void> {
     return this.delivery.sendPending(examId)
+  }
+
+  async markStarted(examId: string, studentId: string, startedAt: Date): Promise<void> {
+    await this.prisma.examInvitation.updateMany({
+      where: { examId, userId: studentId, startedAt: null },
+      data: { startedAt },
+    })
+  }
+
+  async listParticipants(examId: string): Promise<ExamParticipant[]> {
+    return this.prisma.examInvitation.findMany({
+      where: { examId },
+      select: { userId: true, email: true, status: true, startedAt: true },
+    })
   }
 
   /** The exams a student joined */

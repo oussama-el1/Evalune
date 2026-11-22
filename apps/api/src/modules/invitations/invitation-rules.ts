@@ -21,6 +21,20 @@ export const PLACE_HOLDING_STATUSES: readonly ExamInvitationStatus[] = ['joined'
 
 export const JOINABLE_INVITATION_STATUSES: readonly ExamInvitationStatus[] = ['invited', 'opened']
 
+export const REINVITABLE_STATUSES: readonly ExamInvitationStatus[] = ['revoked', 'denied']
+
+export const REVOCABLE_STATUSES: readonly ExamInvitationStatus[] = ['invited', 'opened', 'pending_approval', 'joined']
+
+export function examPath(code: string): string {
+  return `/exam/${encodeURIComponent(code)}`
+}
+
+export function canChangeInvitations(exam: { status: ExamStatus; windowEndsAt: Date | null }, now: Date): boolean {
+  if (exam.status === 'draft') return true
+  if (!JOINABLE_EXAM_STATUSES.includes(exam.status)) return false
+  return exam.windowEndsAt === null || now < exam.windowEndsAt
+}
+
 interface ExamTiming {
   status: ExamStatus
   windowEndsAt: Date

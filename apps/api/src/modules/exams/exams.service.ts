@@ -17,6 +17,16 @@ export interface ExamAccessInfo {
   lateJoinMinutes: number | null
 }
 
+export interface ExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  code: string | null
+  windowStartsAt: Date | null
+  windowEndsAt: Date | null
+}
+
 export interface ExamJoinInfo extends ExamAccessInfo {
   title: string
 }
@@ -58,6 +68,21 @@ export class ExamsService {
         windowEndsAt: true,
         durationMinutes: true,
         lateJoinMinutes: true,
+      },
+    })
+  }
+
+  async getSummary(examId: string): Promise<ExamSummary | null> {
+    return this.prisma.exam.findUnique({
+      where: { id: examId },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
       },
     })
   }

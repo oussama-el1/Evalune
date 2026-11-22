@@ -11,7 +11,7 @@ import type { SendAfterCommit } from '../notifications/notifications.types'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import { examInvitationEmail } from './emails/exam-invitation-email'
-import { isJoinOpen, isLinkedExam, type LinkedExam } from './invitation-rules'
+import { examPath, isJoinOpen, isLinkedExam, type LinkedExam } from './invitation-rules'
 import { notificationTitle } from './notification-title'
 
 const NEVER_SENT = { source: 'email', status: 'invited', lastSentAt: null } satisfies Prisma.ExamInvitationWhereInput
@@ -59,6 +59,14 @@ export class InvitationDeliveryService {
 
     sendNotifications()
     this.emailInBackground(delivery, claimed)
+  }
+
+  async emailAgain(examId: string, recipient: Recipient): Promise<void> {
+    const exam = await this.findSendableExam(examId)
+    if (!exam) return
+
+    const delivery = await this.prepareDelivery(exam)
+    this.emailInBackground(delivery, [recipient])
   }
 
   // Reads
@@ -145,8 +153,4 @@ export class InvitationDeliveryService {
       await this.mail.send(message).catch(() => undefined)
     }
   }
-}
-
-function examPath(code: string): string {
-  return `/exam/${encodeURIComponent(code)}`
 }
