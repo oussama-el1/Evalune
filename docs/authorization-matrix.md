@@ -12,7 +12,7 @@ and every module applies them to its HTTP routes and socket events.
 | Student | Signed-in user with the platform role `student` |
 | Teacher (Member) | Signed-in teacher with a `member` membership in the organization concerned |
 | Teacher (Owner) | Signed-in teacher with an `owner` membership in the organization concerned |
-| Exam owner | The teacher who created the exam |
+| Exam owner | The teacher who created the exam, while they are a member of its organization (B11) |
 | Admin | Platform administrator |
 
 ## How to read the tables

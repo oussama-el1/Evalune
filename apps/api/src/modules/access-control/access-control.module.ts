@@ -22,6 +22,6 @@ import { ExamsModule } from '../exams/exams.module';
   imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule , ExamsModule],
   controllers: [AdminController],
   providers: [ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  exports: [OrganizationsModule, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }

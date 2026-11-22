@@ -3,6 +3,7 @@ import { ExamsService } from "../../exams/exams.service";
 import type { Request } from 'express'
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
+import { OrganizationsService } from "../../organizations/organizations.service";
 import { isUUID } from 'class-validator'
 
 
@@ -13,7 +14,7 @@ import { isUUID } from 'class-validator'
 @Injectable()
 export class ExamOwnerGuard implements CanActivate
 {
-    constructor (private readonly examService : ExamsService , private readonly prisma : PrismaService){}
+    constructor (private readonly examService : ExamsService , private readonly prisma : PrismaService , private readonly organizations : OrganizationsService){}
     async canActivate(context: ExecutionContext): Promise<boolean>
     {
         const req = context.switchToHttp().getRequest<Request>();
@@ -30,6 +31,13 @@ export class ExamOwnerGuard implements CanActivate
 
         if (auth.role === 'teacher' && exam.ownerId !== auth.userId)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
+
+        if (auth.role === 'teacher')
+        {
+            const membership = await this.organizations.getMembership(exam.organizationId, auth.userId)
+            if (!membership)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.');
+        }
         const isWrite = ['PUT', 'POST', 'PATCH', 'DELETE'].includes(req.method)
 
         if  (isWrite &&  auth.role !== 'teacher')

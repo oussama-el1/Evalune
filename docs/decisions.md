@@ -217,6 +217,7 @@ Member 4's agreement in review.
 | B8 | **Proposed — confirm with Member 4.** Nginx's limit of 20 requests per second per IP on `/api` (burst 40) should be raised or set per route before the first real exam | A whole school behind one IP loading an exam at once could exceed it
 | B9 | **Proposed — confirm with Member 4.** Raise Nginx `client_max_body_size` from `10m` to `11m` | A 10 MB import file plus the multipart headers is just over 10 MiB; Nginx answers its own HTML 413 instead of our `FILE_TOO_LARGE`
 | B10 | **Proposed — confirm with Members 4 and 2.** The `AuthGuard` returns `false` for non-HTTP contexts, so the exam gateway's message handlers need it to support `ws` (or their own guard). The handshake rules are plain functions in `notifications/realtime/socket-auth.ts` (`isAllowedOrigin`, `onHandshakeOnly`, `refuse`), ready to move to `access-control` | One set of authentication rules for HTTP and sockets
+| B11 | **Proposed — confirm with Member 4.** `ExamOwnerGuard` lets a teacher through only while they own the exam **and** are a member of its organization; otherwise `404`, the same answer as an unknown exam. `AccessControlModule` re-exports `OrganizationsModule` so the modules using the guard can build it | A removed teacher, or the members of a deleted organization, still own their drafts and finished exams (O3, O4) and could read and change their location rule and security policy (found 2026-11-22) |
 
 ## What this changes in the backlog
 
