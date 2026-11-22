@@ -617,6 +617,9 @@ resending anything but `invited` or `opened`.
 The open-link capacity counts `source = link` rows that are `joined` or `pending_approval` (I10).
 `ExamJoinLink.revokedAt` is not used (I9).
 
+Deleting a user is a soft delete, so `userId` keeps pointing at the deleted account. Joining moves it
+to the new account with the same email, unless `startedAt` is set (`409`, I25).
+
 ## The exam from join to results
 
 How the modules work together during one exam. Each arrow between modules is a call to an exported

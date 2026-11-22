@@ -26,5 +26,8 @@ export const invitationRevoked = (): AppError =>
 export const requestDenied = (): AppError =>
   new AppError(HttpStatus.CONFLICT, 'REQUEST_DENIED', 'The teacher denied your request to join this exam.')
 
+export const attemptAlreadyStarted = (): AppError =>
+  new AppError(HttpStatus.CONFLICT, 'ATTEMPT_ALREADY_STARTED', 'This exam was already started with a deleted account that used your email.')
+
 export const examFull = (): AppError =>
   new AppError(HttpStatus.CONFLICT, 'EXAM_FULL', 'All places for this exam are taken.')

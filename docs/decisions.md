@@ -102,6 +102,7 @@ what each decision means for the build.
 | I22 | The list returns every row of the exam, newest first, without paging; the page searches and filters in the browser | One exam has at most a few hundred rows |
 | I23 | The join page links to `/sign-up?email=<address>` when it knows the invited address (from `?i=`), and the sign-up page fills the field from `?email=`. After confirming the email, the student opens the exam link again, as for organizations | US-09 "email pre-filled" without changing the sign-up API |
 | I24 | A suspended organization's exams are read-only for invitations (`409 ORGANIZATION_SUSPENDED` on every teacher change) and their link answers `linkState: closed` (`409 JOIN_CLOSED`) | Decision M6: a suspended organization is read-only |
+| I25 | When an account is deleted (A7) and its email signs up again, a `joined` or `pending_approval` invitation of the deleted account passes to the new account when it clicks Join, keeping its status, place and dates. Until then `me` reads `invited`. If the deleted account started the exam, joining is `409 ATTEMPT_ALREADY_STARTED`. It never passes from an account that still exists, even if that account's email was changed by an admin | The verified email is the identity (I4), but deleting an account must not give a second attempt, and a live student must never lose their place (decided 2026-11-22) |
 
 ## Notifications and files (Member 1)
 

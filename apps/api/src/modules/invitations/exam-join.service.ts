@@ -13,6 +13,7 @@ import type { SendAfterCommit } from '../notifications/notifications.types'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import {
+  attemptAlreadyStarted,
   emailNotVerified,
   examFull,
   examLinkNotFound,
@@ -106,6 +107,8 @@ export class ExamJoinService {
   }
 
   private async joinFromInvitation(invitation: ExamInvitation, auth: AuthContext): Promise<JoinExamResult> {
+    if (await this.isLeftByDeletedAccount(invitation, auth.userId)) return this.takeOverInvitation(invitation, auth)
+
     const settled = resultForSettledStatus(invitation.status)
     if (settled) return settled
 
@@ -121,7 +124,23 @@ export class ExamJoinService {
     })
     if (joined) return { status: 'joined' }
 
-    return this.resultForCurrentStatus(invitation.id)
+    return this.joinFromCurrentRow(invitation.id, auth)
+  }
+
+  private async takeOverInvitation(invitation: ExamInvitation, auth: AuthContext): Promise<JoinExamResult> {
+    if (invitation.startedAt) throw attemptAlreadyStarted()
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.examInvitation.updateMany({
+        where: { id: invitation.id, status: invitation.status, userId: invitation.userId, startedAt: null },
+        data: { userId: auth.userId },
+      })
+      if (count === 0) return
+
+      if (!auth.onboarded) await this.users.onboardAsStudent(tx, auth.userId)
+    })
+
+    return this.joinFromCurrentRow(invitation.id, auth)
   }
 
   private async joinFromLink(exam: LinkedExam, student: Student, auth: AuthContext): Promise<JoinExamResult> {
@@ -185,11 +204,18 @@ export class ExamJoinService {
     })
   }
 
-  private async resultForCurrentStatus(invitationId: string): Promise<JoinExamResult> {
-    const current = await this.prisma.examInvitation.findUniqueOrThrow({ where: { id: invitationId }, select: { status: true } })
-    const settled = resultForSettledStatus(current.status)
-    if (!settled) throw joinClosed()
-    return settled
+  private async joinFromCurrentRow(invitationId: string, auth: AuthContext): Promise<JoinExamResult> {
+    const current = await this.prisma.examInvitation.findUniqueOrThrow({ where: { id: invitationId } })
+    return this.joinFromInvitation(current, auth)
+  }
+
+  private async isLeftByDeletedAccount(invitation: ExamInvitation, userId: string): Promise<boolean> {
+    if (!PLACE_HOLDING_STATUSES.includes(invitation.status)) return false
+    if (invitation.userId === userId) return false
+    if (invitation.userId === null) return true
+
+    const holder = await this.users.getAccessProfile(invitation.userId)
+    return holder?.deleted ?? true
   }
 
   // "Opened" and the viewer
@@ -213,7 +239,9 @@ export class ExamJoinService {
     const viewer = await this.users.getCurrentUser(viewerId)
     if (!viewer) return null
     const invitation = await this.findInvitation(this.prisma, examId, viewer.email)
-    return invitation?.status ?? null
+    if (!invitation) return null
+    if (await this.isLeftByDeletedAccount(invitation, viewerId)) return 'invited'
+    return invitation.status
   }
 
   // Reads

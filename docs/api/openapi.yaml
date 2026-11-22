@@ -1460,7 +1460,8 @@ paths:
         student or one that has not chosen a role yet (it becomes a student, A21). An invited address
         joins at once; otherwise the open link must be on, and with approval the request waits as
         `pending_approval` (the owner gets `exam.join_requested`). Joining again answers the current
-        status (I13).'
+        status (I13). A joined or waiting invitation left by a deleted account with the same email
+        passes to this account, unless that account started the exam (I25).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
@@ -1492,7 +1493,8 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: '`JOIN_CLOSED` (window over, exam not Published or Open, organization suspended),
-            `INVITATION_REVOKED`, `REQUEST_DENIED` or `EXAM_FULL`.'
+            `INVITATION_REVOKED`, `REQUEST_DENIED`, `EXAM_FULL` or `ATTEMPT_ALREADY_STARTED` (a deleted
+            account with this email started the exam, I25).'
           content:
             application/json:
               schema:
@@ -6525,7 +6527,8 @@ components:
         linkState:
           $ref: '#/components/schemas/JoinLinkState'
         me:
-          description: My own invitation when I am signed in, otherwise null.
+          description: My own invitation when I am signed in, otherwise null. One left by a deleted
+            account with my email reads `invited` until I join (I25).
           anyOf:
           - type: object
             required:

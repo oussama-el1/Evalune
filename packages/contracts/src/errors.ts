@@ -53,7 +53,7 @@ export const ErrorCode = {
   INVITATION_NOT_PENDING: 'INVITATION_NOT_PENDING', // 409: approve or deny refused, the request is not waiting
   INVITATION_NOT_RESENDABLE: 'INVITATION_NOT_RESENDABLE', // 409: resend only for Invited and Opened (I19)
   INVITATION_NOT_REVOCABLE: 'INVITATION_NOT_REVOCABLE', // 409: a denied request can't be revoked
-  ATTEMPT_ALREADY_STARTED: 'ATTEMPT_ALREADY_STARTED', // 409: revoke refused, the student started (I5)
+  ATTEMPT_ALREADY_STARTED: 'ATTEMPT_ALREADY_STARTED', // 409: revoke refused, the student started (I5); join refused, a deleted account with this email started (I25)
   STUDENT_ACCOUNT_REQUIRED: 'STUDENT_ACCOUNT_REQUIRED', // 403: a teacher or admin tried to join an exam (I13)
   NOT_INVITED: 'NOT_INVITED', // 403: invite-only exam, and my verified email is not on the list (I13)
   JOIN_CLOSED: 'JOIN_CLOSED', // 409: window over, exam not Published or Open, or organization suspended (I5)
