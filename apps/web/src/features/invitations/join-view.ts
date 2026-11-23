@@ -1,6 +1,9 @@
 import type { CurrentUser, PublicExamSummary } from '@evalune/contracts'
 import type { NoticeTone } from '@evalune/ui'
+import { formatMoment } from '@/components/exam/exam-dates'
 import type { ApiErrorCode } from '@/lib/api'
+
+export { formatWindow } from '@/components/exam/exam-dates'
 
 export type JoinAction = 'sign-up' | 'sign-in' | 'join' | 'request' | 'dashboard' | 'switch-account'
 
@@ -37,6 +40,11 @@ const INVITE_ONLY: JoinNotice = {
   tone: 'warning',
   title: 'Open link disabled',
   body: 'The teacher turned off joining by link. Invited students can still join from their email.',
+}
+const INVITE_ONLY_SIGNED_OUT: JoinNotice = {
+  tone: 'warning',
+  title: 'Invited students only',
+  body: 'The open link is off. If you were invited, create an account or sign in with the email address the invitation was sent to.',
 }
 const STUDENTS_ONLY: JoinNotice = {
   tone: 'warning',
@@ -76,7 +84,7 @@ export function afterJoinView(view: JoinView): JoinView {
 }
 
 function inviteOnly(user: CurrentUser | null): JoinView {
-  if (!user) return { notice: INVITE_ONLY, actions: ['sign-in'] }
+  if (!user) return { notice: INVITE_ONLY_SIGNED_OUT, actions: ['sign-up', 'sign-in'] }
   return {
     notice: { ...INVITE_ONLY, body: `This exam is by invitation only, and ${user.email} is not on the list.` },
     actions: ['switch-account'],
@@ -110,23 +118,6 @@ const REFUSALS: Partial<Record<ApiErrorCode, JoinNotice>> = {
 
 export function refusalNotice(code: ApiErrorCode, message: string): JoinNotice {
   return REFUSALS[code] ?? { tone: 'error', title: "You couldn't join this exam", body: message }
-}
-
-const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
-
-export function formatMoment(iso: string): string {
-  const date = new Date(iso)
-  return `${dayFormat.format(date)} at ${timeFormat.format(date)}`
-}
-
-export function formatWindow(startsAt: string, endsAt: string): string {
-  const start = new Date(startsAt)
-  const end = new Date(endsAt)
-  const startDay = dayFormat.format(start)
-  const endDay = dayFormat.format(end)
-  if (startDay === endDay) return `${startDay}, ${timeFormat.format(start)}–${timeFormat.format(end)}`
-  return `${startDay}, ${timeFormat.format(start)} – ${endDay}, ${timeFormat.format(end)}`
 }
 
 export function formatDuration(minutes: number): string {

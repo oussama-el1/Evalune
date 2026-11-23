@@ -72,7 +72,7 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
-Details (decisions I6 to I32):
+Details (decisions I6 to I34):
 
 - Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
   the exam is closed or cancelled, nothing about its invitations can change.
@@ -94,6 +94,8 @@ Details (decisions I6 to I32):
 - A teacher removed from the organization loses access to their exams' invitations.
 - The teacher is notified of each request to join; the student is notified when it is approved or
   denied, and when their invitation is revoked.
+- The teacher's page shows the paste box with a live check, the open link settings and the list of
+  students with search, a status filter, approve, deny, resend, revoke and invite again (I33).
 - Not built yet: the list of all exams with invitations (needs the exam list), bounced emails,
   importing a CSV file and inviting from contacts.
 
