@@ -124,8 +124,9 @@ export const termsSections: readonly LegalSection[] = [
     content: (
       <p>
         Administrators can suspend an account that breaks these terms; a suspended user is signed out at once. You can
-        ask us to delete your account at any time by writing to {mail}. Deleting an account erases what identifies you,
-        as explained in the <Link to="/privacy#retention">Privacy Policy</Link>.
+        ask us to delete your account at any time by writing to {mail}. Deleting an account erases your profile, but
+        some records still show your name or email address, such as exam invitation lists. The{' '}
+        <Link to="/privacy#retention">Privacy Policy</Link> lists them.
       </p>
     ),
   },

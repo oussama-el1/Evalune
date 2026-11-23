@@ -84,6 +84,13 @@ export class UsersService {
     })
   }
 
+  async onboardAsStudent(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: 'student', onboardedAt: new Date() },
+    })
+  }
+
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },

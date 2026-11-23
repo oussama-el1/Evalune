@@ -72,6 +72,33 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
+Details (decisions I6 to I34):
+
+- Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
+  the exam is closed or cancelled, nothing about its invitations can change.
+- One paste holds up to 200 addresses. Addresses already on the list are skipped and reported.
+  Pasting a revoked or denied address again invites it again.
+- The open link is one switch with two settings: "Require my approval" and an optional limit on the
+  number of students who join through the link. Turning it off stops new link joins only.
+- The public page `/exam/<code>` shows the exam's title, organization, type, window and duration,
+  and my own state when I am signed in (joined, waiting for approval, revoked). It never shows other
+  students.
+- Signing in from the join page comes back to it, even before the account has chosen its role
+  (I32). "Create account and join" fills the sign-up form with the invited address when the page was
+  opened from the invitation email (I23).
+- Only students join. An account that has not chosen its role yet becomes a student by joining.
+- When a deleted account's email signs up again, Join gives the new account the same invitation,
+  unless the deleted account already started the exam (I25).
+- The teacher sees a student's name only once that student joins or asks to join. Pasting an address
+  never shows whether it has an account.
+- A teacher removed from the organization loses access to their exams' invitations.
+- The teacher is notified of each request to join; the student is notified when it is approved or
+  denied, and when their invitation is revoked.
+- The teacher's page shows the paste box with a live check, the open link settings and the list of
+  students with search, a status filter, approve, deny, resend, revoke and invite again (I33).
+- Not built yet: the list of all exams with invitations (needs the exam list), bounced emails,
+  importing a CSV file and inviting from contacts.
+
 ## Location check for on-site exams
 
 Stories: US-18, US-23, US-32. Owner: Member 4.
@@ -152,6 +179,9 @@ adds a comment.
 We record events on the exam page only. No camera, no microphone, no screen recording, no exact
 position stored.
 
+Deleting an account erases the profile. The email stays on invitations and the name stays in
+notifications already sent and in the audit log (A34). The Privacy Policy lists this.
+
 ## AI correction
 
 Stories: US-34 to US-36. Owner: Member 3.
@@ -186,7 +216,7 @@ Stories: US-38 to US-40. Owner: Member 3.
 Story: US-03. Owner: Member 1.
 
 A user changes their name and their avatar. The email and the role are shown but cannot be changed
-(decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
+(decision A25). An email is never changed, by an admin either (A33). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
 
 ## Contacts

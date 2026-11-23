@@ -7,6 +7,8 @@ import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
+import { JoinExamPage } from '@/features/invitations/JoinExamPage'
+import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
@@ -109,6 +111,7 @@ export const routes: RouteObject[] = [
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'organization-invite', element: <AcceptInvitationPage /> },
+          { path: 'exam/:code', element: <JoinExamPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
           { path: '*', element: <NotFoundPage /> },
@@ -137,6 +140,7 @@ export const routes: RouteObject[] = [
               { path: 'teacher/onboarding', element: <OnboardingPage /> },
               { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },
+              { path: 'teacher/exams/:examId/invitations', element: <ExamInvitationsPage /> },
 
               // Admin Routes (rendered directly into AppLayout)
               {

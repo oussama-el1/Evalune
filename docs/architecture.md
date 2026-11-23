@@ -149,6 +149,7 @@ password-reset tokens.
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
+| `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
@@ -175,9 +176,12 @@ password-reset tokens.
 | `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
 | `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
+| `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
+| `markStarted(examId, studentId, startedAt)` | nothing | exam-sessions, on `attempt.started` (I14) | Sets `startedAt` (I2) |
 
 Listens to: `exam.published` (email and notify the invited students), `exam.cancelled` (notify them;
 links stop working), `attempt.started` (set `startedAt`, I2).
+Until those events exist, the two methods above are called directly (I14).
 
 **`notifications`**: `NotificationsService`
 
@@ -231,7 +235,8 @@ queue, only its inside changes (decisions.md B7).
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
-| `getByCode(code)` | public summary (title, type, window, duration, organization name, status) | invitations | `GET /public/exams/join/{code}` |
+| `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
+| `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
 | `appendQuestions(tx, examId, questionIds[])` | nothing | import (commit) | Imported questions join the draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |

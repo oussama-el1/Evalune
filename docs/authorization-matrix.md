@@ -12,7 +12,7 @@ and every module applies them to its HTTP routes and socket events.
 | Student | Signed-in user with the platform role `student` |
 | Teacher (Member) | Signed-in teacher with a `member` membership in the organization concerned |
 | Teacher (Owner) | Signed-in teacher with an `owner` membership in the organization concerned |
-| Exam owner | The teacher who created the exam |
+| Exam owner | The teacher who created the exam, while they are a member of its organization (B11) |
 | Admin | Platform administrator |
 
 ## How to read the tables
@@ -35,6 +35,7 @@ and every module applies them to its HTTP routes and socket events.
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
 | Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
 | The request body fails validation | `422` |
+| A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
 
 Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
@@ -141,7 +142,8 @@ at once, and every link stops working when the exam window closes.
 
 | Action | Admin | Anyone else |
 | --- | --- | --- |
-| Dashboard, user list and detail, edit safe fields | Yes | No |
+| Dashboard, user list and detail, edit a user's name | Yes | No |
+| Change a user's email (A33) | No | No |
 | Change a platform role (applies on the user's next page load) | Yes | No |
 | Suspend or restore a user (suspending revokes their sessions), delete or anonymize a user | Yes | No |
 | Organizations, exams, sessions, audit log, statistics, settings | Yes | No |

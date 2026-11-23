@@ -793,7 +793,7 @@ export function AdminUserDetail()
             </h3>
             {/* Description */}
             <p className="mt-2 text-[14px] text-[var(--muted)]">
-              This deletes <strong className="text-[var(--graphite)]">{user.name}</strong>&apos;s account, profile, and contacts. Exam attempts are anonymised and kept for the owning organization. This cannot be undone.
+              This deletes <strong className="text-[var(--graphite)]">{user.name}</strong>&apos;s account, profile, and contacts. Exam records are kept for the owning organization, and their email stays on exam and organization invitations. This cannot be undone.
             </p>
             {/* Type-to-Confirm Field */}
             <div className="mt-4">

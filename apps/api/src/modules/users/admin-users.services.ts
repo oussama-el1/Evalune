@@ -1,9 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
-import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
-import { normalizeEmail } from './email'
 import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
 import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
@@ -182,30 +180,12 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
 
       await this.adminGet(userId); //adminGet throws 404 if not found
 
-      const data : Prisma.UserUpdateInput = {};
-
-      if (query.email)
-          data.email = normalizeEmail(query.email);
       if (query.name)
-          data.name = query.name;
-
-      if (Object.keys(data).length > 0)
       {
-        try
-        {
-          await this.prisma.user.update({
-            where : { id : userId , deletedAt : null },
-            data
-          })
-        }
-        catch (e)
-        {
-          if (isUniqueViolation(e))
-          {
-            throw new AppError(HttpStatus.CONFLICT , 'EMAIL_TAKEN', 'An account already uses this email.');
-          }
-          throw e;
-        }
+        await this.prisma.user.update({
+          where : { id : userId , deletedAt : null },
+          data : { name : query.name }
+        })
       }
       return await this.adminGet(userId)
   }
