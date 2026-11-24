@@ -1,6 +1,67 @@
+import { api } from '@/lib/api'
+import { LocationCheckRequest, LocationRecheckRequest, LocationVerificationResult, RoomCodeResponse } from '@evalune/contracts'
+
 export { getLocationRule, updateLocationRule } from '@/features/exam-settings/api'
 
 
+
+// teacher asks for an exam room code
+export async function getRoomCode(examId: string): Promise<RoomCodeResponse> {
+  return api(`/exams/${examId}/room-code`)
+}
+
+
+// student submit a location check
+export async function verifyLocationCheck(attemptId: string, body: LocationCheckRequest,): Promise<LocationVerificationResult>
+{
+  return api(`/attempts/${attemptId}/location-checks`, {
+    method: 'POST',
+    body,
+  })
+}
+
+
+// student location Recheck
+export async function recheckLocation(attemptId: string,body: LocationRecheckRequest,): Promise<LocationVerificationResult>
+{
+  return api(`/attempts/${attemptId}/location-recheck`, {
+    method: 'POST',
+    body,
+  })
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// utils
 export function isValidCidr(value: string): boolean
 {
   if (typeof value !== 'string') return false
@@ -22,17 +83,13 @@ export function isValidCidr(value: string): boolean
 
   if (isIpv4) return prefix >= 0 && prefix <= 32 // IPv4: /0 to /32
 
-  const isIpv6 = ip.includes(':') // or IPv6 format
-
-  if (isIpv6) return prefix >= 0 && prefix <= 128 // IPv6: /0 to /128
-
   return false
 }
 export function getCurrentLocation() : Promise<GeolocationPosition>
 {
-    return new Promise((t , f) => {
+    return new Promise((Resolve , Reject) => {
         if (!navigator.geolocation)
-            return f(new Error('Geolocation is not supported by your browser.'))
-        navigator.geolocation.getCurrentPosition((pos) => t(pos) , (err) => f(err) , {enableHighAccuracy : true , timeout : 8000})
+            return Reject(new Error('Geolocation is not supported by your browser.'))
+        navigator.geolocation.getCurrentPosition((pos) => Resolve(pos) , (err) => Reject(err) , {enableHighAccuracy : true , timeout : 8000})
     })
 }

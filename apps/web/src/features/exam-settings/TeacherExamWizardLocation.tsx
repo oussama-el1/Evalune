@@ -13,8 +13,6 @@ export interface TeacherExamWizardLocationProps {
   readOnly?: boolean
 }
 
-const IP_CIDR_REGEX = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/
-
 export function TeacherExamWizardLocation({
   examId,
   onNext,
@@ -272,7 +270,7 @@ export function TeacherExamWizardLocation({
           <Field
             label="Allowed public IP or range"
             hint="Ask IT for the campus egress range."
-            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 or IPv6 CIDR block.' : undefined}
+            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 CIDR block.' : undefined}
           >
             <Input
               id="ip"
