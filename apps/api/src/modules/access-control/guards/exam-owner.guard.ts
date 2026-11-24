@@ -4,11 +4,9 @@ import type { Request } from 'express'
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { isUUID } from 'class-validator'
+import { organizationSuspended } from '../../organizations/organization-errors'
 
-
-
-
-
+const examNotFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 
 @Injectable()
 export class ExamOwnerGuard implements CanActivate
@@ -32,24 +30,24 @@ export class ExamOwnerGuard implements CanActivate
 
         const exam = await this.examService.getAccessInfo(examId)
         if (!exam)
-            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+            throw examNotFound()
 
         if (auth.role === 'teacher' && exam.ownerId !== auth.userId)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
+            throw examNotFound()
 
         const isWrite = ['PUT', 'POST', 'PATCH', 'DELETE'].includes(req.method)
 
-        if  (isWrite &&  auth.role !== 'teacher')
-            throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+        if (isWrite && auth.role !== 'teacher')
+            throw examNotFound()
 
         if (auth.role === 'student')
         {
             if (exam.status === 'draft') // exam is still being prepared by the teacher
-                throw new  AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'exam not found.')
+                throw examNotFound()
 
             const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId } })
             if (!inv || ['revoked' , 'denied'].includes(inv.status))
-                throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'You are not invited to this exam.')
+                throw examNotFound()
         }
         if (auth.role === 'teacher')
         {
@@ -59,11 +57,14 @@ export class ExamOwnerGuard implements CanActivate
                     userId: auth.userId,
                     organization : {deletedAt : null}
                 },
-                select : {userId : true}
+                select: { organization: { select: { status: true } } },
             })
 
             if (!membership)
-                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+                throw examNotFound()
+
+            if (isWrite && membership.organization.status === 'suspended')
+                throw organizationSuspended()
         }
 
         req.exam = exam;

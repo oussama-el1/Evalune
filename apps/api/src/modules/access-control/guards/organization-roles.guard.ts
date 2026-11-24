@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core'
 import { ORGANIZATION_ROLES_KEY } from '../decorators/organization-roles.decorator';
 import { AppError } from '../../../common/errors/app-error';
 import { OrganizationsService } from '../../organizations/organizations.service';
+import { organizationNotFound } from '../../organizations/organization-errors'
 import type { Request } from 'express'
 import type { MembershipRole } from '@evalune/contracts'
 import { isUUID } from 'class-validator';
@@ -24,17 +25,17 @@ export class OrganizationRolesGuard implements CanActivate {
                 throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED' , 'Sign in to continue.');
 
         const targeted_organ = req.params?.['organizationId'];
-        if (!targeted_organ || !isUUID(targeted_organ))
+        if (!targeted_organ)
                 throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , 'Missing or invalid required fields.');
 
         if (!isUUID(targeted_organ))
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND' , 'Organization not found.');
+            throw organizationNotFound()
 
         const organization = await this.organservice.listForUser(req.auth.userId);
 
         const membership = organization.find((memb) => memb.id === targeted_organ)
         if (!membership)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND' , 'Organization not found.');
+            throw organizationNotFound()
 
         const required_roles = this.reflector.getAllAndOverride<MembershipRole[]>(ORGANIZATION_ROLES_KEY, [context.getHandler(), context.getClass()])
         if (!required_roles)
