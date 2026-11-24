@@ -305,8 +305,12 @@ paths:
       tags:
       - Auth
       operationId: getAuthOauthByProviderStart
-      summary: Start Google or 42 OAuth with PKCE/state
-      description: 'Screens: AuthSignIn, AuthSignUp.'
+      summary: Start Google or 42 sign-in (authorization code flow with PKCE and state)
+      description: 'Screens: AuthSignIn, AuthSignUp (the two buttons are links to this route, not `fetch`
+        calls). Makes a random `state`, a PKCE verifier and, for Google, a `nonce`; keeps them in Redis
+        for 10 minutes behind the `evalune.oauth` cookie; sends the browser to the provider (A35). A
+        provider without credentials sends the browser to `/oauth/{provider}/error?code=OAUTH_NOT_CONFIGURED`
+        (A42).'
       x-owner: Member 1
       x-scope: stretch
       x-module: auth
@@ -315,19 +319,48 @@ paths:
       - US-02
       parameters:
       - $ref: '#/components/parameters/OAuthProvider'
+      - name: next
+        in: query
+        required: false
+        description: Where to go after signing in, for example `/exam/K7Q-4MP`. Kept only if it is a path on
+          this site (starts with `/`, not `//` or `/\`); otherwise ignored (A41).
+        schema:
+          type: string
+          maxLength: 2048
       security: []
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '302':
+          description: To the provider's consent page, or to the web error page when the provider is not
+            configured.
+          headers:
+            Location:
+              description: The provider's authorization address with `client_id`, `response_type=code`,
+                `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method=S256` and, for
+                Google, `nonce`.
+              schema:
+                type: string
+            Set-Cookie:
+              description: '`evalune.oauth` (random id, HttpOnly, SameSite=Lax, Secure in production, Path
+                `/api/v1/auth/oauth`, 10 minutes).'
+              schema:
+                type: string
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: the provider is not `google` or `42`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /auth/oauth/{provider}/callback:
     get:
       tags:
       - Auth
       operationId: getAuthOauthByProviderCallback
-      summary: Validate OAuth callback and create/link account
-      description: 'Screens: AuthOAuthCallback.'
+      summary: Finish Google or 42 sign-in and send the browser to the matching web page
+      description: 'Screens: AuthOAuthCallback. The provider sends the browser here. The API reads and
+        deletes the flow named by the `evalune.oauth` cookie, checks `state` (and `iss` when present),
+        trades the code server to server, learns who the person is (Google ID token, 42 `/v2/me`), then
+        finds, links or creates the account (A37) and starts a session. It always answers 302 to a web
+        page (A41), never JSON.'
       x-owner: Member 1
       x-scope: stretch
       x-module: auth
@@ -336,33 +369,124 @@ paths:
       - US-02
       parameters:
       - $ref: '#/components/parameters/OAuthProvider'
+      - name: code
+        in: query
+        required: false
+        description: The one-time authorization code (absent when the person cancelled).
+        schema:
+          type: string
+          maxLength: 2048
+      - name: state
+        in: query
+        required: false
+        description: Must equal the `state` saved by `start` for this browser.
+        schema:
+          type: string
+          maxLength: 256
+      - name: iss
+        in: query
+        required: false
+        description: The provider's issuer (RFC 9207), sent by Google. Checked when present.
+        schema:
+          type: string
+          maxLength: 256
+      - name: error
+        in: query
+        required: false
+        description: Set by the provider instead of `code`; `access_denied` means the person clicked Cancel.
+        schema:
+          type: string
+          maxLength: 256
       security: []
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '302':
+          description: 'To one web page: `/oauth/{provider}/success?next=…` (signed in; a new account goes on
+            to the role step), `/oauth/{provider}/link` (an account with this email has a password: A43),
+            `/oauth/{provider}/denied` (cancelled), or `/oauth/{provider}/error?code=…` with
+            `OAUTH_STATE_MISMATCH`, `OAUTH_PROVIDER_ERROR`, `OAUTH_EMAIL_NOT_VERIFIED`,
+            `OAUTH_USE_OTHER_PROVIDER`, `OAUTH_NOT_CONFIGURED` or `ACCOUNT_SUSPENDED`. Unknown provider
+            parameters are ignored.'
+          headers:
+            Location:
+              description: The web page.
+              schema:
+                type: string
+            Set-Cookie:
+              description: '`evalune.sid` on success (a new session id, A19). `evalune.oauth` is cleared,
+                except on `link`, where it names the pending link for 10 minutes.'
+              schema:
+                type: string
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: the provider is not `google` or `42`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /auth/oauth/link:
     post:
       tags:
       - Auth
       operationId: postAuthOauthLink
-      summary: Link OAuth identity to an existing account after reauthentication
-      description: 'Screens: AuthOAuthCallback link-account state.'
+      summary: Link Google or 42 to an existing account with its password, then sign in
+      description: 'Screens: AuthOAuthCallback link state. Finishes case (2) of A37: the callback found a
+        verified account with this email and a password, and kept a pending link behind the
+        `evalune.oauth` cookie. A wrong password counts toward the sign-in pause of that email (A18).'
       x-owner: Member 1
       x-scope: stretch
       x-module: auth
+      x-user-stories:
+      - US-02
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthLinkRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Linked and signed in. The `evalune.oauth` cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: The `evalune.sid` session cookie (HttpOnly, SameSite=Lax, Secure in production).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
         '401':
-          $ref: '#/components/responses/Unauthenticated'
+          description: '`INVALID_CREDENTIALS`: wrong password.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`ACCOUNT_SUSPENDED`: the account was suspended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OAUTH_LINK_EXPIRED`: no pending link for this browser (missing cookie, 10 minutes
+            over, or already used). Start again from the sign-in page.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: '`TOO_MANY_ATTEMPTS`: sign-in is paused for this email (A18). See `Retry-After`.'
+          headers:
+            Retry-After:
+              description: Seconds until the pause ends.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /auth/onboarding:
     post:
       tags:
@@ -5525,6 +5649,17 @@ components:
           minLength: 15
           maxLength: 128
           description: Same policy as sign-up (A12).
+    OAuthLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: The password of the existing Evalune account (A43). No policy check, as at sign-in.
     OnboardingRequest:
       type: object
       additionalProperties: false

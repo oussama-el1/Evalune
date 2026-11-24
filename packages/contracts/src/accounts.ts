@@ -27,6 +27,28 @@ export const OAuthProvider = {
 } as const
 export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]
 
+export const OAuthProviderSegment = {
+  google: 'google',
+  forty_two: '42',
+} as const
+export type OAuthProviderSegment = (typeof OAuthProviderSegment)[OAuthProvider]
+
+export const OAuthOutcome = {
+  success: 'success',
+  link: 'link',
+  denied: 'denied',
+  error: 'error',
+} as const
+export type OAuthOutcome = (typeof OAuthOutcome)[keyof typeof OAuthOutcome]
+
+export type OAuthErrorCode =
+  | 'OAUTH_STATE_MISMATCH'
+  | 'OAUTH_PROVIDER_ERROR'
+  | 'OAUTH_EMAIL_NOT_VERIFIED'
+  | 'OAUTH_USE_OTHER_PROVIDER'
+  | 'OAUTH_NOT_CONFIGURED'
+  | 'ACCOUNT_SUSPENDED'
+
 /** Another User in lists. */
 export interface UserSummary {
   id: string
@@ -75,6 +97,10 @@ export interface RegisterRequest {
   email: string
   password: string
   acceptTerms: true
+}
+
+export interface OAuthLinkRequest {
+  password: string
 }
 
 export interface ConfirmEmailRequest {
