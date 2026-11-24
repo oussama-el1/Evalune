@@ -333,7 +333,7 @@ export async function getAdminUser(userId: string): Promise<AdminUser | null>
 }
 
 /** PATCH /admin/users/:userId */
-export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name' | 'email'>>): Promise<AdminUser>
+export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name'>>): Promise<AdminUser>
 {
   const updated = await api<AdminUserDetailResponse>(`/admin/users/${userId}`,
     {

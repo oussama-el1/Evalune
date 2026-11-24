@@ -25,11 +25,10 @@ export class OrganizationRolesGuard implements CanActivate {
 
         const targeted_organ = req.params?.['organizationId'];
         if (!targeted_organ || !isUUID(targeted_organ))
-        {
-            if (!isUUID(req.auth?.userId))
-                throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
-            throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , 'Missing or invalid required fields.');
-        }
+                throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , 'Missing or invalid required fields.');
+
+        if (!isUUID(targeted_organ))
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND' , 'Organization not found.');
 
         const organization = await this.organservice.listForUser(req.auth.userId);
 

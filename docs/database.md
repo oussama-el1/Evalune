@@ -38,7 +38,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
-| `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized) | `users` / `auth` | US-01–04, US-11 |
+| `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized; what other tables keep: A34) | `users` / `auth` | US-01–04, US-11 |
 | `AuthToken` | Hash of an email-verification or password-reset token, expiry, used time | `auth` | US-01, US-02 |
 | `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user (stretch) | `auth` | US-01, US-02 |
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
@@ -604,8 +604,8 @@ stateDiagram-v2
     opened --> revoked : teacher revokes
     pending_approval --> revoked : teacher revokes
     joined --> revoked : teacher revokes, before start
-    revoked --> [*]
-    denied --> [*]
+    revoked --> invited : address pasted again (I8)
+    denied --> invited : address pasted again (I8)
 ```
 
 `startedAt` is set by Invitations when it receives the `attempt.started` event (I2).
@@ -613,6 +613,12 @@ stateDiagram-v2
 Refused with `409`: joining after the window closes, when revoked or denied, or over capacity;
 revoking after the student started (I5); approving or denying anything but `pending_approval`;
 resending anything but `invited` or `opened`.
+
+The open-link capacity counts `source = link` rows that are `joined` or `pending_approval` (I10).
+`ExamJoinLink.revokedAt` is not used (I9).
+
+Deleting a user is a soft delete, so `userId` keeps pointing at the deleted account. Joining moves it
+to the new account with the same email, unless `startedAt` is set (`409`, I25).
 
 ## The exam from join to results
 

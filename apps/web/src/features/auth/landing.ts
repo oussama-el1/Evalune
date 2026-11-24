@@ -10,11 +10,13 @@ const ROLE_HOME: Record<CurrentUser['role'], string> = {
 
 /**
  * Where a user goes after signing in (decision D6 for `next`):
- * 1. not onboarded yet → the role choice (P11c), whatever they asked for;
+ * 1. not onboarded yet → the role choice (P11c), unless they came from an exam link: joining makes
+ *    them a student (I32);
  * 2. a safe `next` (the protected page that sent them to sign in) → back there;
  * 3. otherwise → their role's home.
  */
 export function landingPath(user: CurrentUser, next?: string | null): string {
+  if (!user.onboarded && next && isExamLink(next)) return next
   if (!user.onboarded) return '/welcome/role'
   if (next && isSafeNext(next)) return next
   return ROLE_HOME[user.role]
@@ -28,6 +30,10 @@ export function landingPath(user: CurrentUser, next?: string | null): string {
  */
 export function isSafeNext(next: string): boolean {
   return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+}
+
+function isExamLink(next: string): boolean {
+  return isSafeNext(next) && next.startsWith('/exam/')
 }
 
 /**

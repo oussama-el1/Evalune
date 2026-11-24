@@ -24,6 +24,6 @@ import { ExamTypeGuard } from './guards/exam-type.guard';
   imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule , ExamsModule],
   controllers: [AdminController],
   providers: [ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  exports: [OrganizationsModule, ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }

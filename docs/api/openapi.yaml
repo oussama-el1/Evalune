@@ -1231,156 +1231,200 @@ paths:
       tags:
       - Invitations
       operationId: getExamsByExamIdInvitations
-      summary: Filterable invitation, approval and participation list
-      description: 'Screens: TeacherInvitationsIndex, TeacherExamInvitations.'
+      summary: The exam's invitation, approval and participation list
+      description: 'Screens: TeacherExamInvitations. Every row of the exam, newest first, no paging
+        (I22); the page searches and filters in the browser. `exam` gives the page its heading (I17).
+        Exam owner only.'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-07
       - US-10
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInvitationList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such exam, another teacher''s exam, or I am no longer a member
+            of its organization (I27).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/invitations/bulk:
     post:
       tags:
       - Invitations
       operationId: postExamsByExamIdInvitationsBulk
-      summary: Validate and invite pasted email list
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Invite a pasted list of email addresses
+      description: 'Screens: TeacherExamInvitations. 1 to 200 addresses, trimmed, lower-cased and
+        de-duplicated (I7). New addresses get an `invited` row; a revoked or denied address is invited
+        again (I8). In a published or open exam each one gets the email, and an existing account the
+        `exam.invited` notification; in a draft nothing is sent until publish (I6). Addresses already
+        on the list come back in `alreadyInvited` and get nothing, so repeating the call is safe (I20).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-07
       parameters:
-      - name: examId
-        in: path
+      - $ref: '#/components/parameters/ExamId'
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteStudentsRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteStudentsResult'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such exam, another teacher''s exam, or I am no longer a member
+            of its organization (I27).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`EXAM_CLOSED` (closed, cancelled or later, or window over: I26) or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: no address, more than 200, or one that is not an email.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /exams/{examId}/join-link:
     get:
       tags:
       - Invitations
       operationId: getExamsByExamIdJoinLink
-      summary: Get active open-link policy and URL
-      description: 'Screens: TeacherExamInvitations.'
+      summary: The open-link settings and URL
+      description: 'Screens: TeacherExamInvitations. An exam that never had settings answers the
+        defaults (off, no approval, no limit). `url` and `code` are null until publish (I9). Exam owner
+        only.'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-08
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamJoinLink'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such exam, another teacher''s exam, or I am no longer a member
+            of its organization (I27).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       tags:
       - Invitations
       operationId: putExamsByExamIdJoinLink
-      summary: Create/update open link, approval and capacity policy
-      description: 'Screens: TeacherExamInvitations.'
-      x-owner: Member 1
-      x-module: invitations
-      x-user-stories:
-      - US-08
-      parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-    delete:
-      tags:
-      - Invitations
-      operationId: deleteExamsByExamIdJoinLink
-      summary: Revoke open link
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Switch the open link on or off, with approval and capacity
+      description: 'Screens: TeacherExamInvitations. The only switch for the open link (I9): turning it
+        off stops new link joins at once; invited students and those who already joined are not
+        affected, and waiting requests stay waiting. Allowed in a draft. A capacity below the places
+        already taken only stops new joins (I10).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-08
       - US-10
       parameters:
-      - name: examId
-        in: path
+      - $ref: '#/components/parameters/ExamId'
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateExamJoinLinkRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamJoinLink'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such exam, another teacher''s exam, or I am no longer a member
+            of its organization (I27).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: a field missing, not a boolean, or capacity not an integer
+            from 1 to 5000 (or null).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /public/exams/join/{code}:
     get:
       tags:
       - Invitations
       operationId: getPublicExamsJoinByCode
-      summary: Public exam summary and link state without leaking private data
-      description: 'Screens: PublicJoinByLink states.'
+      summary: Public exam summary and link state, without private data
+      description: 'Screens: PublicJoinByLink, PublicJoinByLinkState. Works signed out. With a session,
+        `me` is my own invitation status. `?i=<invitationId>` (the link in the invitation email) marks
+        that invitation `opened` when it is still `invited` (I12) and fills `invitedEmail` for the
+        sign-up form (I23); a wrong id is ignored. Never returns the list or other addresses (I11).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
@@ -1388,32 +1432,11 @@ paths:
       - US-09
       - US-10
       parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-      security: []
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags:
-      - Invitations
-      operationId: postPublicExamsJoinByCode
-      summary: Join or request approval; require login only when needed
-      description: 'Screens: PublicJoinByLink.'
-      x-owner: Member 1
-      x-module: invitations
-      x-user-stories:
-      - US-08
-      - US-09
-      parameters:
-      - name: code
-        in: path
-        required: true
+      - $ref: '#/components/parameters/ExamCode'
+      - name: i
+        in: query
+        required: false
+        description: The invitation id from the invitation email.
         schema:
           type: string
       security:
@@ -1421,166 +1444,266 @@ paths:
       - sessionCookie: []
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicExamSummary'
+        '404':
+          description: '`NOT_FOUND`: no exam with this code (a draft has none).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - Invitations
+      operationId: postPublicExamsJoinByCode
+      summary: Join the exam, or ask to join
+      description: 'Screens: PublicJoinByLink. Needs a signed-in account with a verified email, a
+        student or one that has not chosen a role yet (it becomes a student, A21). An invited address
+        joins at once; otherwise the open link must be on, and with approval the request waits as
+        `pending_approval` (the owner gets `exam.join_requested`). Joining again answers the current
+        status (I13). A joined or waiting invitation left by a deleted account with the same email
+        passes to this account, unless that account started the exam (I25).'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-08
+      - US-09
+      parameters:
+      - $ref: '#/components/parameters/ExamCode'
+      responses:
+        '200':
+          description: Joined, or waiting for approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinExamResult'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`EMAIL_NOT_VERIFIED`, `STUDENT_ACCOUNT_REQUIRED` (teachers and admins) or
+            `NOT_INVITED` (invite-only, and my email is not on the list).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no exam with this code.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`JOIN_CLOSED` (window over, exam not Published or Open, organization suspended),
+            `INVITATION_REVOKED`, `REQUEST_DENIED`, `EXAM_FULL` or `ATTEMPT_ALREADY_STARTED` (a deleted
+            account with this email started the exam, I25).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/invitations/{invitationId}/approve:
     post:
       tags:
       - Invitations
       operationId: postExamsByExamIdInvitationsByInvitationIdApprove
-      summary: Approve pending request
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Approve a request to join
+      description: 'Screens: TeacherExamInvitations. `pending_approval` becomes `joined` with
+        `approvedAt`; the student gets `exam.join_approved` (I18). Two clicks change it once.'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-08
       - US-10
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: invitationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
+      - $ref: '#/components/parameters/InvitationId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInvitation'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND` (exam, or no longer a member of its organization, I27) or
+            `INVITATION_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_NOT_PENDING`, `EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: an id is not a UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /exams/{examId}/invitations/{invitationId}/deny:
     post:
       tags:
       - Invitations
       operationId: postExamsByExamIdInvitationsByInvitationIdDeny
-      summary: Deny pending request
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Deny a request to join
+      description: 'Screens: TeacherExamInvitations. `pending_approval` becomes `denied` with
+        `deniedAt`; the student gets `exam.join_denied` (I18). Pasting the address again invites them
+        (I8).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-10
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: invitationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
+      - $ref: '#/components/parameters/InvitationId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Denied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInvitation'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND` (exam, or no longer a member of its organization, I27) or
+            `INVITATION_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_NOT_PENDING`, `EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: an id is not a UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /exams/{examId}/invitations/{invitationId}/resend:
     post:
       tags:
       - Invitations
       operationId: postExamsByExamIdInvitationsByInvitationIdResend
-      summary: Requeue invitation email
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Send the invitation email again
+      description: 'Screens: TeacherExamInvitations. Only for `invited` and `opened` rows of a published
+        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. No notification.'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-10
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: invitationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
+      - $ref: '#/components/parameters/InvitationId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInvitation'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND` (exam, or no longer a member of its organization, I27) or
+            `INVITATION_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_NOT_RESENDABLE`, `EXAM_NOT_PUBLISHED` (a draft: emails go at
+            publish), `EXAM_NOT_SENDABLE` (the link does not work, so nothing is sent or counted, I30), `EXAM_CLOSED` or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: an id is not a UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /exams/{examId}/invitations/{invitationId}/revoke:
     post:
       tags:
       - Invitations
       operationId: postExamsByExamIdInvitationsByInvitationIdRevoke
-      summary: Revoke invitation and block its token
-      description: 'Screens: TeacherExamInvitations.'
+      summary: Revoke an invitation
+      description: 'Screens: TeacherExamInvitations. The link stops working for this student at once;
+        an existing account gets `exam.invitation_revoked` (I18) when it was told about the exam (I29).
+        Refused after the student started (I5). Revoking a revoked row changes nothing. Pasting the address again invites them (I8).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
       - US-10
       parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: invitationId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/ExamId'
+      - $ref: '#/components/parameters/InvitationId'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInvitation'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND` (exam, or no longer a member of its organization, I27) or
+            `INVITATION_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ATTEMPT_ALREADY_STARTED`, `INVITATION_NOT_REVOCABLE` (denied), `EXAM_CLOSED` or
+            `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: '`VALIDATION_FAILED`: an id is not a UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /notifications:
     get:
       tags:
@@ -3872,8 +3995,9 @@ paths:
       tags:
       - Admin
       operationId: patchAdminUsersByUserId
-      summary: Edit safe administrative fields
-      description: 'Screens: AdminUserDetail.'
+      summary: Edit a user's name
+      description: 'Screens: AdminUserDetail. Only the name can change. An email never changes (A33):
+        any other field answers `422`.'
       x-owner: Member 4
       x-module: access-control
       x-user-stories:
@@ -3904,8 +4028,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -3927,7 +4049,8 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Account anonymized and active sessions terminated.
+          description: 'Account anonymized and active sessions terminated. Invitations keep the email, and
+            sent notifications and the audit log keep the name (A34).'
           content:
             application/json:
               schema:
@@ -4513,7 +4636,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
+            security policy changes only in a draft).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/integrity-events:
@@ -4702,7 +4830,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
+            location rule changes only in a draft).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/location-checks:
@@ -4858,6 +4991,29 @@ components:
       schema:
         type: string
         format: uuid
+    ExamId:
+      name: examId
+      in: path
+      required: true
+      description: The exam's id. A malformed id answers `400 BAD_REQUEST` (the exam guard checks it first).
+      schema:
+        type: string
+        format: uuid
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      description: One row of the exam's invitation list. A malformed id answers `422`.
+      schema:
+        type: string
+        format: uuid
+    ExamCode:
+      name: code
+      in: path
+      required: true
+      description: The code in the exam link `/exam/<code>`, set when the exam is published (I3).
+      schema:
+        type: string
     OrganizationId:
       name: organizationId
       in: path
@@ -5677,15 +5833,12 @@ components:
             $ref: '#/components/schemas/AdminUserActivityItem'
     PatchAdminUserRequest:
       type: object
+      additionalProperties: false
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
-        email:
-          type: string
-          format: email
-          maxLength: 254
     ChangeUserRoleRequest:
       type: object
       required:
@@ -6127,7 +6280,8 @@ components:
           description: The value after `#token=` in the invitation link.
     ExamJoinLink:
       type: object
-      description: Open-link policy (US-08). The code is the exam's code (decision I3).
+      description: Open-link settings (US-08, I9). The code is the exam's code (I3); `url` and `code`
+        are null until the exam is published.
       required:
       - url
       - code
@@ -6135,13 +6289,16 @@ components:
       - requiresApproval
       - capacity
       - joinedCount
-      - revokedAt
       properties:
         url:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
         code:
-          type: string
+          type:
+          - string
+          - 'null'
         enabled:
           type: boolean
         requiresApproval:
@@ -6151,16 +6308,131 @@ components:
           - integer
           - 'null'
           minimum: 1
+          maximum: 5000
         joinedCount:
           type: integer
-        revokedAt:
+          description: Places taken through the link, `joined` or `pending_approval` (I10).
+    UpdateExamJoinLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - enabled
+      - requiresApproval
+      - capacity
+      properties:
+        enabled:
+          type: boolean
+        requiresApproval:
+          type: boolean
+        capacity:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5000
+          description: Null means no limit.
+    InviteStudentsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - emails
+      properties:
+        emails:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: email
+          description: Trimmed, lower-cased and de-duplicated before the check (I7).
+    InviteStudentsResult:
+      type: object
+      required:
+      - invited
+      - alreadyInvited
+      properties:
+        invited:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExamInvitation'
+          description: New rows, and revoked or denied rows invited again (I8).
+        alreadyInvited:
+          type: array
+          items:
+            type: string
+            format: email
+          description: Already on the list; nothing was sent.
+    InvitationExam:
+      type: object
+      description: The exam as the invitations page shows it (I17).
+      required:
+      - id
+      - title
+      - status
+      - type
+      - code
+      - windowStartsAt
+      - windowEndsAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        code:
+          type:
+          - string
+          - 'null'
+        windowStartsAt:
           type:
           - string
           - 'null'
           format: date-time
+        windowEndsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ExamInvitationList:
+      type: object
+      required:
+      - exam
+      - items
+      properties:
+        exam:
+          $ref: '#/components/schemas/InvitationExam'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExamInvitation'
+    JoinLinkState:
+      type: string
+      enum:
+      - open
+      - invite_only
+      - closed
+      - full
+      description: '`open`: anyone with the link may join or ask; `invite_only`: only invited
+        addresses; `closed`: window over, exam closed or cancelled, or organization suspended; `full`:
+        the open link reached its capacity (I11).'
+    JoinExamResult:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - joined
+          - pending_approval
     ExamInvitation:
       type: object
-      description: One row of the invitation list (US-10).
+      description: One row of the invitation list (US-10). `user` is null until the person joins or
+        asks to join, so pasting addresses never reveals who has an account (I28).
       required:
       - id
       - email
@@ -6233,7 +6505,7 @@ components:
           format: date-time
     PublicExamSummary:
       type: object
-      description: '`GET /public/exams/join/{code}`: nothing private.'
+      description: '`GET /public/exams/join/{code}`: nothing private (I11).'
       required:
       - code
       - title
@@ -6244,6 +6516,9 @@ components:
       - windowEndsAt
       - durationMinutes
       - requiresApproval
+      - linkState
+      - me
+      - invitedEmail
       properties:
         code:
           type: string
@@ -6265,6 +6540,25 @@ components:
           type: integer
         requiresApproval:
           type: boolean
+        linkState:
+          $ref: '#/components/schemas/JoinLinkState'
+        me:
+          description: My own invitation when I am signed in, otherwise null. One left by a deleted
+            account with my email reads `invited` until I join (I25).
+          anyOf:
+          - type: object
+            required:
+            - status
+            properties:
+              status:
+                $ref: '#/components/schemas/ExamInvitationStatus'
+          - type: 'null'
+        invitedEmail:
+          description: The invited address, only when `?i=` names a valid invitation of this exam (I23).
+          type:
+          - string
+          - 'null'
+          format: email
     UpdateProfileRequest:
       type: object
       additionalProperties: false

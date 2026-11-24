@@ -31,7 +31,7 @@ export function organizationInvitationEmail({ to, organizationName, inviterName,
   }
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

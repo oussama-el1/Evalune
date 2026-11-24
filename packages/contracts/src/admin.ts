@@ -12,7 +12,7 @@ export type AdminDashboardRange = '7d' | '30d' | '6m'
 
 export interface PatchAdminUserRequest
 {
-    name?: string, email?: string
+    name?: string
 }
 
 export interface ChangeUserRoleRequest
