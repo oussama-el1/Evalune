@@ -11,7 +11,8 @@ import { verifyRoomCode } from "./room-code.utils";
 
 
 
-export function buildLocationChecks(attempt : LocationCheckAttempt, dto: LocationCheckRequest, clientIp: string,): Prisma.LocationCheckUncheckedCreateInput[]
+
+export function buildLocationChecks(attempt : LocationCheckAttempt, dto: LocationCheckRequest, clientIp: string, kind : 'initial' | 'recheck'): Prisma.LocationCheckUncheckedCreateInput[]
 {
     const checks: Prisma.LocationCheckUncheckedCreateInput[] = [];
 
@@ -20,15 +21,17 @@ export function buildLocationChecks(attempt : LocationCheckAttempt, dto: Locatio
 
     if (rule.mapEnabled)
     {
-        if (rule.mapEnabled && rule.centerLat !== null && rule.centerLng !== null && rule.radiusM !== null)
+        if (rule.centerLat != null && rule.centerLng != null && rule.radiusM != null)
             {
                 const  geoResult =  evaluateGeofence(dto.lat ?? null , dto.lng ?? null , dto.accuracyM ?? null, Number(rule.centerLat), Number(rule.centerLng), rule.radiusM!)
+                // if (kind === 'recheck' && !geoResult.passed)
+                //     lock()
                  checks.push(
                         {
                             attemptId : attempt.id ,
                             examId : attempt.examId,
                             method  : 'map_area',
-                            kind : 'initial',
+                            kind : kind,
                             passed : geoResult.passed,
                             distanceM : geoResult.distanceM,
                             accuracyM : dto.accuracyM != null ? Math.round(dto.accuracyM) : null,
@@ -36,50 +39,57 @@ export function buildLocationChecks(attempt : LocationCheckAttempt, dto: Locatio
                             checkedAt : date
                         })
                 }
-            }
-            if (rule.networkEnabled)
+            else
+                return checks; // If map is enabled but its coordinates are not set, we return the empty checks array so we can throw an error in the calling function
+    }
+    if (rule.networkEnabled)
+    {
+        const netResult = evaluateNetworkCheck(clientIp, rule.ipRanges)
+        checks.push(
             {
-                const netResult = evaluateNetworkCheck(clientIp, rule.ipRanges)
-                checks.push(
-                    {
-                            attemptId : attempt.id ,
-                            examId : attempt.examId,
-                            method  : 'school_network',
-                            kind : 'initial',
-                            passed : netResult.passed,
-                            distanceM : null,
-                            accuracyM : null,
-                            failureReason: netResult.failureReason,
-                            checkedAt : date
+                attemptId : attempt.id ,
+                examId : attempt.examId,
+                method  : 'school_network',
+                kind : kind,
+                passed : netResult.passed,
+                distanceM : null,
+                accuracyM : null,
+                failureReason: netResult.failureReason,
+                checkedAt : date
                     })
-            }
-            if (rule.roomCodeEnabled)
-            {
-                const secret = attempt.exam.locationRule?.roomCodeSecret
-                let roomPassed = false
-                let roomFailureReason: string | null = null
-                 if (!dto.roomCode || dto.roomCode.trim() === '') {
-                    roomPassed = false
-                    roomFailureReason = 'Room code is required.'
-                } else if (!secret) {
-                    roomPassed = false
-                    roomFailureReason = 'Room code is not configured on this exam.'
-                } else {
-                    roomPassed = verifyRoomCode(dto.roomCode, secret)
-                    roomFailureReason = roomPassed ? null : 'Invalid or expired room code.'
-                }
-                checks.push(
-                    {
-                            attemptId : attempt.id ,
-                            examId : attempt.examId,
-                            method  : 'room_code',
-                            kind : 'initial',
-                            passed : roomPassed,
-                            distanceM : null,
-                            accuracyM : null,
-                            failureReason: roomFailureReason,
-                            checkedAt : date
-                    })
-            }
+    }
+    if (kind === 'initial' && rule.roomCodeEnabled)
+    {
+        const secret = attempt.exam.locationRule?.roomCodeSecret
+        let roomPassed = false
+        let roomFailureReason: string | null = null
+        if (!dto.roomCode || dto.roomCode.trim() === '')
+        {
+            roomPassed = false
+            roomFailureReason = 'Room code is required.'
+        }
+        else if (!secret)
+        {
+            roomPassed = false
+            roomFailureReason = 'Room code is not configured on this exam.'
+        }
+        else
+        {
+            roomPassed = verifyRoomCode(dto.roomCode, secret)
+            roomFailureReason = roomPassed ? null : 'Invalid or expired room code.'
+        }
+        checks.push(
+        {
+            attemptId : attempt.id ,
+            examId : attempt.examId,
+            method  : 'room_code',
+            kind : kind,
+            passed : roomPassed,
+            distanceM : null,
+            accuracyM : null,
+            failureReason: roomFailureReason,
+            checkedAt : date
+        })
+    }
         return checks;
 }

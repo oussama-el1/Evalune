@@ -30,7 +30,7 @@ import { ExamTypeGuard } from '../access-control/guards/exam-type.guard'
 
 
 
-@UseGuards(RolesGuard , ExamTypeGuard , AttemptOwnerGuard)
+@UseGuards(RolesGuard , AttemptOwnerGuard , ExamTypeGuard )
 @Controller('attempts')
 @Roles('student')
 @TypeOfExam('on_site')

@@ -194,12 +194,16 @@ export class LocationService
         if (!rule || (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled) || attempt.exam.type === 'remote')
             return { passed: true, checks: [] }
 
-        const checks : Prisma.LocationCheckUncheckedCreateInput[] = buildLocationChecks(attempt , dto , clientIp)
-
+        const howManyChecks = (rule.mapEnabled ? 1 : 0) + (rule.networkEnabled ? 1 : 0) + (rule.roomCodeEnabled ? 1 : 0)
+        const checks : Prisma.LocationCheckUncheckedCreateInput[] = buildLocationChecks(attempt , dto , clientIp, 'initial' )
+         if (checks.length !== howManyChecks)
+            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
         const createdChecks = await this.prisma.$transaction(
                              checks.map((data) => this.prisma.locationCheck.create({ data }))
                             )
+
         const overallPassed = createdChecks.every((c) => c.passed)
+
         const failedReasons = createdChecks
             .filter((c) => !c.passed && c.failureReason)
             .map((c) => c.failureReason!)
@@ -234,11 +238,14 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
 
     const rule = attempt.exam.locationRule
 
-    if (!rule  || !rule.mapEnabled || attempt.exam.type === 'on_site')
+    if (!rule  || attempt.exam.type === 'remote' || (!rule.mapEnabled && !rule.networkEnabled))
         return {passed : true , checks : []}
 
-    const checks  = buildLocationChecks(attempt , dto , clientIp)
+    const howManyChecks = (rule.mapEnabled ? 1 : 0) + (rule.networkEnabled ? 1 : 0) + (rule.roomCodeEnabled ? 1 : 0)
+    const checks  = buildLocationChecks(attempt , dto , clientIp, 'recheck')
 
+    if (checks.length !== howManyChecks - (rule.roomCodeEnabled ? 1 : 0)) // room code is not checked on recheck
+        throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
 
      const createdChecks = await this.prisma.$transaction(
             checks.map((data) => this.prisma.locationCheck.create({ data })),
@@ -249,7 +256,9 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             .map((c) => c.failureReason!)
         const errorMessage = overallPassed ? null : failedReasons.join('; ')
         const formattedChecks: LocationCheckResponse[] = this.CheckToResponse(createdChecks)
-
+        
+        // if (kind === 'recheck' && !overallPassed)
+        //     lock() // memeber 2 
         return {
             passed: overallPassed,
             checks: formattedChecks,
