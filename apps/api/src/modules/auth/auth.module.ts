@@ -7,7 +7,10 @@ import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { EmailSendLimitService } from './email-send-limit.service'
 import { LoginThrottleService } from './login-throttle.service'
+import { OAuthController } from './oauth/oauth.controller'
+import { OAuthFlowStore } from './oauth/oauth-flow.store'
 import { OAuthProvidersService } from './oauth/oauth-providers.service'
+import { OAuthSignInService } from './oauth/oauth-sign-in.service'
 import { PasswordResetService } from './password-reset.service'
 import { PasswordService } from './password/password.service'
 import { RegistrationService } from './registration.service'
@@ -16,7 +19,7 @@ import { AuthTokenService } from './tokens/auth-token.service'
 
 @Module({
   imports: [UsersModule, OrganizationsModule, NotificationsModule],
-  controllers: [AuthController],
+  controllers: [AuthController, OAuthController],
   providers: [
     AuthService,
     RegistrationService,
@@ -27,6 +30,8 @@ import { AuthTokenService } from './tokens/auth-token.service'
     EmailSendLimitService,
     PasswordResetService,
     OAuthProvidersService,
+    OAuthFlowStore,
+    OAuthSignInService,
   ],
   exports: [SessionService],
 })
