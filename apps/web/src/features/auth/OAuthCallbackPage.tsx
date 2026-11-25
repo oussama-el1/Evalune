@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { OAuthErrorCode, OAuthProviderSegment } from '@evalune/contracts'
 import { Button, buttonClasses, EvaluneMark, Field, Notice, PasswordInput } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
+import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
 import { landingPath } from './landing'
-import { FortyTwoMark, GoogleMark, oauthStartHref } from './OAuthButtons'
+import { FortyTwoMark, GoogleMark, oauthLinkStartHref, oauthStartHref } from './OAuthButtons'
 
 interface Provider {
   segment: OAuthProviderSegment
@@ -20,17 +21,18 @@ export function OAuthCallbackPage() {
   const [query] = useSearchParams()
   const provider = providerFrom(params.provider)
   const next = query.get('next')
+  const linkMode = query.get('mode') === 'link'
   if (!provider) return <Navigate to="/404" replace />
 
   switch (params.outcome) {
     case 'success':
-      return <SigningIn provider={provider} next={next} />
+      return linkMode ? <Linked provider={provider} /> : <SigningIn provider={provider} next={next} />
     case 'link':
       return <LinkAccount provider={provider} next={next} />
     case 'denied':
-      return <Denied provider={provider} />
+      return <Denied provider={provider} linkMode={linkMode} />
     case 'error':
-      return <SignInError provider={provider} code={query.get('code')} />
+      return <SignInError provider={provider} code={query.get('code')} linkMode={linkMode} />
     default:
       return <Navigate to="/404" replace />
   }
@@ -195,14 +197,29 @@ function LinkProblem({ problem, onRetry }: { problem: ApiError; onRetry: () => v
   }
 }
 
-function Denied({ provider }: { provider: Provider }) {
+function Linked({ provider }: { provider: Provider }) {
+  const toast = useToast()
+  const navigate = useNavigate()
+  const done = useRef(false)
+
+  useEffect(() => {
+    if (done.current) return
+    done.current = true
+    toast.show({ tone: 'success', title: `${provider.name} account linked`, body: `You can now sign in with ${provider.name}.` })
+    navigate('/profile', { replace: true })
+  }, [toast, navigate, provider.name])
+
+  return <p className="text-[14px] text-muted" role="status">Linking your {provider.name} account…</p>
+}
+
+function Denied({ provider, linkMode }: { provider: Provider; linkMode: boolean }) {
   return (
     <>
       <title>Permission not granted · Evalune</title>
       <Notice tone="warning" title="Permission was not granted">
-        You cancelled the {provider.name} consent screen, so nothing was shared with Evalune.
+        You cancelled the {provider.name} consent screen, so nothing was {linkMode ? 'linked' : 'shared with Evalune'}.
       </Notice>
-      <Actions provider={provider} retryLabel="Try again" otherLabel="Use email instead" />
+      <Actions provider={provider} linkMode={linkMode} retryLabel="Try again" otherLabel={linkMode ? undefined : 'Use email instead'} />
     </>
   )
 }
@@ -224,6 +241,8 @@ function errorText(code: OAuthErrorCode, provider: Provider): ErrorText {
       return { title: `Your ${provider.name} email isn't verified`, body: `Verify it in your ${provider.name} account first, or sign in with email.`, retry: false }
     case 'OAUTH_USE_OTHER_PROVIDER':
       return { title: 'This account uses another sign-in', body: `An Evalune account already uses this email, and it signs in with ${other}. Use the ${other} button.`, retry: false }
+    case 'OAUTH_ALREADY_LINKED':
+      return { title: `This ${provider.name} account can't be linked`, body: `It is already linked to another Evalune account, or yours already has a ${provider.name} sign-in.`, retry: false }
     case 'OAUTH_NOT_CONFIGURED':
       return { title: `${provider.name} sign-in isn't available`, body: 'It is not set up on this server. Sign in with email instead.', retry: false }
     case 'ACCOUNT_SUSPENDED':
@@ -237,6 +256,7 @@ const ERROR_CODES: readonly string[] = [
   'OAUTH_EMAIL_NOT_VERIFIED',
   'OAUTH_USE_OTHER_PROVIDER',
   'OAUTH_NOT_CONFIGURED',
+  'OAUTH_ALREADY_LINKED',
   'ACCOUNT_SUSPENDED',
 ] satisfies OAuthErrorCode[]
 
@@ -244,11 +264,11 @@ function isOAuthErrorCode(code: string | null): code is OAuthErrorCode {
   return code !== null && ERROR_CODES.includes(code)
 }
 
-function SignInError({ provider, code }: { provider: Provider; code: string | null }) {
+function SignInError({ provider, code, linkMode }: { provider: Provider; code: string | null; linkMode: boolean }) {
   const known = isOAuthErrorCode(code)
   const text = known
     ? errorText(code, provider)
-    : { title: "Sign-in didn't finish", body: 'Start again from the sign-in page.', retry: true }
+    : { title: "Sign-in didn't finish", body: `Start again from ${linkMode ? 'your profile' : 'the sign-in page'}.`, retry: true }
   return (
     <>
       <title>{`${text.title} · Evalune`}</title>
@@ -260,7 +280,7 @@ function SignInError({ provider, code }: { provider: Provider; code: string | nu
           </span>
         )}
       </Notice>
-      <Actions provider={provider} retry={text.retry} />
+      <Actions provider={provider} linkMode={linkMode} retry={text.retry} />
     </>
   )
 }
@@ -273,21 +293,23 @@ function SuspendedNotice() {
   )
 }
 
-function Actions({ provider, retry = true, retryLabel = `Try again with ${provider.name}`, otherLabel = 'Back to sign in' }: {
+function Actions({ provider, linkMode = false, retry = true, retryLabel = `Try again with ${provider.name}`, otherLabel }: {
   provider: Provider
+  linkMode?: boolean
   retry?: boolean
   retryLabel?: string
   otherLabel?: string
 }) {
+  const retryHref = linkMode ? oauthLinkStartHref(provider.segment) : oauthStartHref(provider.segment)
   return (
     <div className="mt-5 flex flex-wrap gap-2">
       {retry && (
-        <a href={oauthStartHref(provider.segment)} className={buttonClasses({ variant: 'primary' })}>
+        <a href={retryHref} className={buttonClasses({ variant: 'primary' })}>
           {retryLabel}
         </a>
       )}
-      <LinkButton to="/sign-in" variant={retry ? 'secondary' : 'primary'}>
-        {otherLabel}
+      <LinkButton to={linkMode ? '/profile' : '/sign-in'} variant={retry ? 'secondary' : 'primary'}>
+        {otherLabel ?? (linkMode ? 'Back to your profile' : 'Back to sign in')}
       </LinkButton>
     </div>
   )

@@ -240,8 +240,8 @@ Rules:
 - Nothing from the provider is kept except its user id and, for a new account, its picture as the
   avatar (checked like an upload; skipped if it cannot be used). No token is kept (A44).
 - An account without a password cannot sign in with a password (same answer as a wrong password,
-  A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider from
-  the profile comes later (A25).
+  A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider is
+  done from the profile (A45).
 - A provider whose client id and secret are not set on the server is off: its button leads to the
   error page (A42).
 
@@ -252,6 +252,12 @@ Story: US-03. Owner: Member 1.
 A user changes their name and their avatar. The email and the role are shown but cannot be changed
 (decision A25). An email is never changed, by an admin either (A33). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
+
+The "Sign-in methods" card lists the password and the Google and 42 accounts (A45). A provider that
+is not linked has **Link**: the person goes through Google or 42 and comes back to the profile with
+"Google account linked". A linked one has **Unlink**, after a confirmation, except when it is the
+only way to sign in ("your only way to sign in"). An account without a password says "No password.
+You sign in with Google or 42." and has no password button.
 
 ## Contacts
 

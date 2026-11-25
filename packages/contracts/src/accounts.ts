@@ -47,6 +47,7 @@ export type OAuthErrorCode =
   | 'OAUTH_EMAIL_NOT_VERIFIED'
   | 'OAUTH_USE_OTHER_PROVIDER'
   | 'OAUTH_NOT_CONFIGURED'
+  | 'OAUTH_ALREADY_LINKED'
   | 'ACCOUNT_SUSPENDED'
 
 /** Another User in lists. */
@@ -101,6 +102,16 @@ export interface RegisterRequest {
 
 export interface OAuthLinkRequest {
   password: string
+}
+
+export interface SignInMethods {
+  hasPassword: boolean
+  providers: LinkedProvider[]
+}
+
+export interface LinkedProvider {
+  provider: OAuthProvider
+  linkedAt: string
 }
 
 export interface ConfirmEmailRequest {

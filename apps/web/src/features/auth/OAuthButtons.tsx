@@ -8,6 +8,10 @@ export function oauthStartHref(segment: OAuthProviderSegment, next?: string | nu
   return next && isSafeNext(next) ? `${path}?next=${encodeURIComponent(next)}` : path
 }
 
+export function oauthLinkStartHref(segment: OAuthProviderSegment): string {
+  return `/api/v1/auth/oauth/${segment}/link/start`
+}
+
 export function OAuthButtons({ verb = 'Continue', next }: { verb?: 'Continue' | 'Sign up'; next?: string | null }) {
   const base = 'flex h-12 items-center justify-center gap-3 rounded-lg text-[15px] font-medium transition-colors'
   return (

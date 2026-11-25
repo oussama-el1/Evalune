@@ -404,7 +404,9 @@ paths:
             to the role step), `/oauth/{provider}/link?next=…` (an account with this email has a password: A43),
             `/oauth/{provider}/denied` (cancelled), or `/oauth/{provider}/error?code=…` with
             `OAUTH_STATE_MISMATCH`, `OAUTH_PROVIDER_ERROR`, `OAUTH_EMAIL_NOT_VERIFIED`,
-            `OAUTH_USE_OTHER_PROVIDER`, `OAUTH_NOT_CONFIGURED` or `ACCOUNT_SUSPENDED`. Unknown provider
+            `OAUTH_USE_OTHER_PROVIDER`, `OAUTH_NOT_CONFIGURED` or `ACCOUNT_SUSPENDED`. A flow started by
+            `link/start` ends on `/oauth/{provider}/success?mode=link`, or on `denied` or `error` with
+            `mode=link`, where the code can also be `OAUTH_ALREADY_LINKED` (A45). Unknown provider
             parameters are ignored.'
           headers:
             Location:
@@ -483,6 +485,96 @@ paths:
               description: Seconds until the pause ends.
               schema:
                 type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/sign-in-methods:
+    get:
+      tags:
+      - Auth
+      operationId: getAuthSignInMethods
+      summary: How I can sign in (password, Google, 42)
+      description: 'Screens: SharedProfile, Sign-in methods card. Whether my account has a password, and
+        the Google and 42 accounts linked to it (A45).'
+      x-owner: Member 1
+      x-scope: stretch
+      x-module: auth
+      x-user-stories:
+      - US-03
+      responses:
+        '200':
+          description: My sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInMethods'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /auth/oauth/{provider}/link/start:
+    get:
+      tags:
+      - Auth
+      operationId: getAuthOauthByProviderLinkStart
+      summary: Start linking Google or 42 to my account (browser navigation)
+      description: 'Screens: SharedProfile, the Link button. Like `start`, but the flow remembers who is
+        signed in: the callback adds the provider account to that user instead of signing in (A45). The
+        web pages it ends on carry `mode=link`. Without a session it sends the browser to sign in.'
+      x-owner: Member 1
+      x-scope: stretch
+      x-module: auth
+      x-user-stories:
+      - US-03
+      parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+      security: []
+      responses:
+        '302':
+          description: 'To the provider; to `/sign-in?next=/profile` without a session; or to
+            `/oauth/{provider}/error?code=OAUTH_NOT_CONFIGURED&mode=link`.'
+          headers:
+            Location:
+              description: The next address.
+              schema:
+                type: string
+        '404':
+          description: '`NOT_FOUND`: the provider is not `google` or `42`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/oauth/{provider}/link:
+    delete:
+      tags:
+      - Auth
+      operationId: deleteAuthOauthByProviderLink
+      summary: Unlink Google or 42 from my account
+      description: 'Screens: SharedProfile, the Unlink button. Refused when it would leave the account
+        with no way to sign in: no password and no other provider (A45).'
+      x-owner: Member 1
+      x-scope: stretch
+      x-module: auth
+      x-user-stories:
+      - US-03
+      parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+      responses:
+        '200':
+          description: My sign-in methods after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInMethods'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: '`NOT_FOUND`: unknown provider, or my account has no such provider linked.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`OAUTH_LAST_SIGN_IN_METHOD`: this is my only way to sign in.'
           content:
             application/json:
               schema:
@@ -5649,6 +5741,32 @@ components:
           minLength: 15
           maxLength: 128
           description: Same policy as sign-up (A12).
+    SignInMethods:
+      type: object
+      additionalProperties: false
+      required:
+      - hasPassword
+      - providers
+      properties:
+        hasPassword:
+          type: boolean
+          description: False for an account made with Google or 42 (it has no password).
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedProvider'
+    LinkedProvider:
+      type: object
+      additionalProperties: false
+      required:
+      - provider
+      - linkedAt
+      properties:
+        provider:
+          $ref: '#/components/schemas/OAuthProvider'
+        linkedAt:
+          type: string
+          format: date-time
     OAuthLinkRequest:
       type: object
       additionalProperties: false

@@ -35,6 +35,13 @@ export class OAuthController {
     res.redirect(HttpStatus.FOUND, await this.signIn.start(provider, next, req, res))
   }
 
+  /** getAuthOauthByProviderLinkStart: 302 to the provider, or to sign-in */
+  @Get(':provider/link/start')
+  async linkStart(@Param('provider') segment: string, @Req() req: Request, @Res() res: Response): Promise<void> {
+    const provider = requireProvider(segment)
+    res.redirect(HttpStatus.FOUND, await this.signIn.startLink(provider, req, res))
+  }
+
   /** getAuthOauthByProviderCallback: always 302 to a web page, 404 on errors */
   @Get(':provider/callback')
   async callback(@Param('provider') segment: string, @Req() req: Request, @Res() res: Response): Promise<void> {
@@ -43,7 +50,7 @@ export class OAuthController {
   }
 }
 
-function requireProvider(segment: string): OAuthProvider {
+export function requireProvider(segment: string): OAuthProvider {
   const provider = providerFromSegment(segment)
   if (!provider) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Sign-in is available with Google or 42 only.')
   return provider

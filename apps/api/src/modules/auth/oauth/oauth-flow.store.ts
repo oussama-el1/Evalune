@@ -18,6 +18,8 @@ const linkKey = (id: string): string => `oauth-link:${id}`
 export interface OAuthFlow extends OAuthFlowSecrets {
   provider: OAuthProvider
   next: string | null
+  // oauth link from profile
+  linkUserId: string | null
 }
 
 export interface PendingLink {

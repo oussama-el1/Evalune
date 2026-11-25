@@ -9,6 +9,7 @@ import { EmailSendLimitService } from './email-send-limit.service'
 import { LoginThrottleService } from './login-throttle.service'
 import { OAuthAccountsService } from './oauth/oauth-accounts.service'
 import { OAuthController } from './oauth/oauth.controller'
+import { SignInMethodsController } from './oauth/sign-in-methods.controller'
 import { OAuthFlowStore } from './oauth/oauth-flow.store'
 import { OAuthLinkService } from './oauth/oauth-link.service'
 import { OAuthPictureService } from './oauth/oauth-picture.service'
@@ -22,7 +23,7 @@ import { AuthTokenService } from './tokens/auth-token.service'
 
 @Module({
   imports: [UsersModule, OrganizationsModule, NotificationsModule],
-  controllers: [AuthController, OAuthController],
+  controllers: [AuthController, OAuthController, SignInMethodsController],
   providers: [
     AuthService,
     RegistrationService,

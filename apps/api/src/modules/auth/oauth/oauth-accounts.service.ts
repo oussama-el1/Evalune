@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import type { OAuthProvider, SignInMethods } from '@evalune/contracts'
+import { AppError } from '../../../common/errors/app-error'
 import { Prisma } from '../../../generated/prisma/client'
 import { isUniqueViolation } from '../../../prisma/prisma-errors'
 import { PrismaService } from '../../../prisma/prisma.service'
@@ -33,6 +35,45 @@ export class OAuthAccountsService {
       if (!isUniqueViolation(error) && !(error instanceof AccountChanged)) throw error
       return this.matchOnce(profile)
     }
+  }
+
+  async linkToUser(userId: string, profile: ProviderProfile): Promise<void> {
+    const owner = await this.linkedUserId(profile)
+    if (owner === userId) return
+    if (owner) throw alreadyLinked()
+
+    const access = await this.users.getAccessProfile(userId)
+    if (!access || access.deleted) throw OAuthFailure.error('OAUTH_STATE_MISMATCH', 'The account that started the link is gone.')
+    if (access.status === 'suspended') throw suspended()
+
+    const added = await this.addLink({ provider: profile.provider, providerUserId: profile.providerUserId, userId })
+    if (!added) throw alreadyLinked()
+  }
+
+  async signInMethods(userId: string): Promise<SignInMethods> {
+    const [hasPassword, identities] = await Promise.all([
+      this.users.hasPassword(userId),
+      this.prisma.oAuthIdentity.findMany({
+        where: { userId },
+        select: { provider: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ])
+    return {
+      hasPassword,
+      providers: identities.map((identity) => ({ provider: identity.provider, linkedAt: identity.createdAt.toISOString() })),
+    }
+  }
+
+  async unlink(userId: string, provider: OAuthProvider): Promise<SignInMethods> {
+    await this.prisma.$transaction(async (tx) => {
+      const linked = await tx.$queryRaw<{ provider: OAuthProvider }[]>`
+        SELECT provider FROM oauth_identities WHERE user_id = ${userId}::uuid FOR UPDATE`
+      if (!linked.some((row) => row.provider === provider)) throw notLinked()
+      if (linked.length === 1 && !(await this.users.hasPassword(userId))) throw lastSignInMethod()
+      await tx.oAuthIdentity.deleteMany({ where: { userId, provider } })
+    })
+    return this.signInMethods(userId)
   }
 
   async addLink(link: PendingLink): Promise<boolean> {
@@ -103,6 +144,22 @@ async function addIdentity(tx: Prisma.TransactionClient, userId: string, profile
 export function nameFromProfile(profile: ProviderProfile): string {
   const name = profile.name ?? profile.email.split('@')[0]
   return Array.from(name.trim()).slice(0, NAME_MAX_CHARACTERS).join('')
+}
+
+function alreadyLinked(): OAuthFailure {
+  return OAuthFailure.error('OAUTH_ALREADY_LINKED', 'This provider account belongs to another user, or this user already has one.')
+}
+
+function notLinked(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'This sign-in method is not linked to your account.')
+}
+
+function lastSignInMethod(): AppError {
+  return new AppError(
+    HttpStatus.CONFLICT,
+    'OAUTH_LAST_SIGN_IN_METHOD',
+    'This is your only way to sign in. Link another one first.',
+  )
 }
 
 function suspended(): OAuthFailure {

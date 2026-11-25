@@ -53,6 +53,11 @@ export class UsersService {
     }
   }
 
+  async hasPassword(userId: string): Promise<boolean> {
+    const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } })
+    return !!row?.passwordHash
+  }
+
   async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash }, select: { id: true } })
   }
