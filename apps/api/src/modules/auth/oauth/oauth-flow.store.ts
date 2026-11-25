@@ -13,7 +13,7 @@ const FLOW_SECONDS = 10 * 60
 const FLOW_ID = /^[A-Za-z0-9_-]{43}$/
 
 const flowKey = (id: string): string => `oauth-flow:${id}`
-const linkKey = (id: string): string => `oauth-link:${id}`
+const confirmKey = (id: string): string => `oauth-confirm:${id}`
 
 export interface OAuthFlow extends OAuthFlowSecrets {
   provider: OAuthProvider
@@ -22,7 +22,7 @@ export interface OAuthFlow extends OAuthFlowSecrets {
   linkUserId: string | null
 }
 
-export interface PendingLink {
+export interface PendingConfirmation {
   provider: OAuthProvider
   providerUserId: string
   userId: string
@@ -55,26 +55,26 @@ export class OAuthFlowStore {
     return JSON.parse(saved) as OAuthFlow
   }
 
-  async saveLink(res: Response, link: PendingLink): Promise<void> {
-    await this.save(res, linkKey, link)
+  async saveConfirmation(res: Response, confirmation: PendingConfirmation): Promise<void> {
+    await this.save(res, confirmKey, confirmation)
   }
 
-  async readLink(req: Request): Promise<{ id: string; link: PendingLink } | null> {
+  async readConfirmation(req: Request): Promise<{ id: string; confirmation: PendingConfirmation } | null> {
     const id = readFlowId(req)
     if (!id) return null
-    const saved = await this.redis.get(linkKey(id))
-    return saved ? { id, link: JSON.parse(saved) as PendingLink } : null
+    const saved = await this.redis.get(confirmKey(id))
+    return saved ? { id, confirmation: JSON.parse(saved) as PendingConfirmation } : null
   }
 
-  async consumeLink(id: string): Promise<boolean> {
-    return (await this.redis.getDel(linkKey(id))) !== null
+  async consumeConfirmation(id: string): Promise<boolean> {
+    return (await this.redis.getDel(confirmKey(id))) !== null
   }
 
   clearCookie(res: Response): void {
     res.clearCookie(OAUTH_COOKIE, this.cookieOptions())
   }
 
-  private async save(res: Response, key: (id: string) => string, record: OAuthFlow | PendingLink): Promise<void> {
+  private async save(res: Response, key: (id: string) => string, record: OAuthFlow | PendingConfirmation): Promise<void> {
     const id = randomBytes(32).toString('base64url')
     await this.redis.set(key(id), JSON.stringify(record), { EX: FLOW_SECONDS })
     res.cookie(OAUTH_COOKIE, id, { ...this.cookieOptions(), maxAge: FLOW_SECONDS * 1000 })

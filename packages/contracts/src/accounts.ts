@@ -35,7 +35,7 @@ export type OAuthProviderSegment = (typeof OAuthProviderSegment)[OAuthProvider]
 
 export const OAuthOutcome = {
   success: 'success',
-  link: 'link',
+  confirm: 'confirm',
   denied: 'denied',
   error: 'error',
 } as const
@@ -100,7 +100,7 @@ export interface RegisterRequest {
   acceptTerms: true
 }
 
-export interface OAuthLinkRequest {
+export interface OAuthConfirmRequest {
   password: string
 }
 

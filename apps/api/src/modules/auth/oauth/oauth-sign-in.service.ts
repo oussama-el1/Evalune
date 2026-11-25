@@ -88,9 +88,9 @@ export class OAuthSignInService {
     }
 
     const match = await this.accounts.match(profile)
-    if (match.outcome === 'link') {
-      await this.flows.saveLink(res, { provider, providerUserId: profile.providerUserId, userId: match.userId })
-      return oauthPagePath(provider, 'link', nextQuery(flow.next))
+    if (match.outcome === 'confirm') {
+      await this.flows.saveConfirmation(res, { provider, providerUserId: profile.providerUserId, userId: match.userId })
+      return oauthPagePath(provider, 'confirm', nextQuery(flow.next))
     }
 
     if (match.fromProvider) await this.pictures.importAsAvatar(match.userId, profile)

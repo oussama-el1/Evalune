@@ -4,8 +4,8 @@ import type { CurrentUser, OAuthProvider } from '@evalune/contracts'
 import { AppError } from '../../../common/errors/app-error'
 import { Public } from '../../access-control/decorators/public.decorator'
 import { providerFromSegment } from './oauth-redirects'
-import { OAuthLinkDto } from '../dto/oauth-link.dto'
-import { OAuthLinkService } from './oauth-link.service'
+import { OAuthConfirmDto } from '../dto/oauth-confirm.dto'
+import { OAuthConfirmService } from './oauth-confirm.service'
 import { OAuthSignInService } from './oauth-sign-in.service'
 
 @Public()
@@ -13,14 +13,14 @@ import { OAuthSignInService } from './oauth-sign-in.service'
 export class OAuthController {
   constructor(
     private readonly signIn: OAuthSignInService,
-    private readonly linking: OAuthLinkService,
+    private readonly confirming: OAuthConfirmService,
   ) {}
 
-  /** postAuthOauthLink: 200 + session cookie */
-  @Post('link')
+  /** postAuthOauthConfirm: 200 + session cookie */
+  @Post('confirm')
   @HttpCode(HttpStatus.OK)
-  link(@Body() dto: OAuthLinkDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<CurrentUser> {
-    return this.linking.link(dto.password, req, res)
+  confirm(@Body() dto: OAuthConfirmDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<CurrentUser> {
+    return this.confirming.confirm(dto.password, req, res)
   }
 
   /** getAuthOauthByProviderStart: 302 to the provider, 404 + error pages on errors */

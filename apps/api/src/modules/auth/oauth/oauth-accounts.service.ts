@@ -6,13 +6,13 @@ import { isUniqueViolation } from '../../../prisma/prisma-errors'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { UsersService } from '../../users/users.service'
 import { OAuthFailure } from './oauth-failure'
-import type { PendingLink } from './oauth-flow.store'
+import type { PendingConfirmation } from './oauth-flow.store'
 import type { ProviderProfile } from './oauth-providers.service'
 
 const NAME_MAX_CHARACTERS = 100
 
 export interface AccountMatch {
-  outcome: 'success' | 'link'
+  outcome: 'success' | 'confirm'
   userId: string
   /** Created or taken over now: its name and picture come from the provider. */
   fromProvider: boolean
@@ -46,7 +46,7 @@ export class OAuthAccountsService {
     if (!access || access.deleted) throw OAuthFailure.error('OAUTH_STATE_MISMATCH', 'The account that started the link is gone.')
     if (access.status === 'suspended') throw suspended()
 
-    const added = await this.addLink({ provider: profile.provider, providerUserId: profile.providerUserId, userId })
+    const added = await this.tryAddIdentity({ provider: profile.provider, providerUserId: profile.providerUserId, userId })
     if (!added) throw alreadyLinked()
   }
 
@@ -76,10 +76,11 @@ export class OAuthAccountsService {
     return this.signInMethods(userId)
   }
 
-  async addLink(link: PendingLink): Promise<boolean> {
+  /** false when that provider account, or this user's identity for it, already exists. */
+  async tryAddIdentity(identity: PendingConfirmation): Promise<boolean> {
     try {
       await this.prisma.oAuthIdentity.create({
-        data: { userId: link.userId, provider: link.provider, providerUserId: link.providerUserId },
+        data: { userId: identity.userId, provider: identity.provider, providerUserId: identity.providerUserId },
         select: { id: true },
       })
       return true
@@ -97,7 +98,7 @@ export class OAuthAccountsService {
     if (!account) return this.createAccount(profile)
     if (account.status === 'suspended') throw suspended()
     if (!account.emailVerified) return this.takeOver(account.id, profile)
-    if (account.passwordHash) return { outcome: 'link', userId: account.id, fromProvider: false }
+    if (account.passwordHash) return { outcome: 'confirm', userId: account.id, fromProvider: false }
     throw OAuthFailure.error('OAUTH_USE_OTHER_PROVIDER', 'This account signs in with its other provider.')
   }
 

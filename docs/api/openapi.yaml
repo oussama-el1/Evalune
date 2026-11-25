@@ -401,7 +401,7 @@ paths:
       responses:
         '302':
           description: 'To one web page: `/oauth/{provider}/success?next=…` (signed in; a new account goes on
-            to the role step), `/oauth/{provider}/link?next=…` (an account with this email has a password: A43),
+            to the role step), `/oauth/{provider}/confirm?next=…` (an account with this email has a password: A43),
             `/oauth/{provider}/denied` (cancelled), or `/oauth/{provider}/error?code=…` with
             `OAUTH_STATE_MISMATCH`, `OAUTH_PROVIDER_ERROR`, `OAUTH_EMAIL_NOT_VERIFIED`,
             `OAUTH_USE_OTHER_PROVIDER`, `OAUTH_NOT_CONFIGURED` or `ACCOUNT_SUSPENDED`. A flow started by
@@ -415,7 +415,7 @@ paths:
                 type: string
             Set-Cookie:
               description: '`evalune.sid` on success (a new session id, A19). `evalune.oauth` is cleared,
-                except on `link`, where it names the pending link for 10 minutes.'
+                except on `confirm`, where it names the pending confirmation for 10 minutes.'
               schema:
                 type: string
         '404':
@@ -424,15 +424,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /auth/oauth/link:
+  /auth/oauth/confirm:
     post:
       tags:
       - Auth
-      operationId: postAuthOauthLink
-      summary: Link Google or 42 to an existing account with its password, then sign in
-      description: 'Screens: AuthOAuthCallback link state. Finishes case (2) of A37: the callback found a
-        verified account with this email and a password, and kept a pending link behind the
-        `evalune.oauth` cookie. A wrong password counts toward the sign-in pause of that email (A18).'
+      operationId: postAuthOauthConfirm
+      summary: Confirm an existing account with its password, add Google or 42 to it, then sign in
+      description: 'Screens: AuthOAuthCallback confirm state ("Link your Google account?"). Finishes case
+        (2) of A37: the callback found a verified account with this email and a password, and kept a
+        pending confirmation behind the `evalune.oauth` cookie. A wrong password counts toward the
+        sign-in pause of that email (A18). Not to be confused with linking from the profile (A45).'
       x-owner: Member 1
       x-scope: stretch
       x-module: auth
@@ -444,7 +445,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OAuthLinkRequest'
+              $ref: '#/components/schemas/OAuthConfirmRequest'
       responses:
         '200':
           description: Linked and signed in. The `evalune.oauth` cookie is cleared.
@@ -470,7 +471,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: '`OAUTH_LINK_EXPIRED`: no pending link for this browser (missing cookie, 10 minutes
+          description: '`OAUTH_CONFIRM_EXPIRED`: no pending confirmation for this browser (missing cookie, 10 minutes
             over, or already used). Start again from the sign-in page.'
           content:
             application/json:
@@ -5767,7 +5768,7 @@ components:
         linkedAt:
           type: string
           format: date-time
-    OAuthLinkRequest:
+    OAuthConfirmRequest:
       type: object
       additionalProperties: false
       required:

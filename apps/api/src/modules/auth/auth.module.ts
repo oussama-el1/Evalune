@@ -11,7 +11,7 @@ import { OAuthAccountsService } from './oauth/oauth-accounts.service'
 import { OAuthController } from './oauth/oauth.controller'
 import { SignInMethodsController } from './oauth/sign-in-methods.controller'
 import { OAuthFlowStore } from './oauth/oauth-flow.store'
-import { OAuthLinkService } from './oauth/oauth-link.service'
+import { OAuthConfirmService } from './oauth/oauth-confirm.service'
 import { OAuthPictureService } from './oauth/oauth-picture.service'
 import { OAuthProvidersService } from './oauth/oauth-providers.service'
 import { OAuthSignInService } from './oauth/oauth-sign-in.service'
@@ -38,7 +38,7 @@ import { AuthTokenService } from './tokens/auth-token.service'
     OAuthSignInService,
     OAuthAccountsService,
     OAuthPictureService,
-    OAuthLinkService,
+    OAuthConfirmService,
   ],
   exports: [SessionService],
 })

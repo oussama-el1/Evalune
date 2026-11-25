@@ -27,8 +27,8 @@ export function OAuthCallbackPage() {
   switch (params.outcome) {
     case 'success':
       return linkMode ? <Linked provider={provider} /> : <SigningIn provider={provider} next={next} />
-    case 'link':
-      return <LinkAccount provider={provider} next={next} />
+    case 'confirm':
+      return <ConfirmAccount provider={provider} next={next} />
     case 'denied':
       return <Denied provider={provider} linkMode={linkMode} />
     case 'error':
@@ -99,7 +99,7 @@ function SigningIn({ provider, next }: { provider: Provider; next: string | null
   )
 }
 
-function LinkAccount({ provider, next }: { provider: Provider; next: string | null }) {
+function ConfirmAccount({ provider, next }: { provider: Provider; next: string | null }) {
   const { refresh } = useSession()
   const navigate = useNavigate()
   const [password, setPassword] = useState('')
@@ -107,11 +107,11 @@ function LinkAccount({ provider, next }: { provider: Provider; next: string | nu
   const [problem, setProblem] = useState<ApiError | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  async function link() {
+  async function confirm() {
     setProblem(null)
     setSubmitting(true)
     try {
-      const user = await authApi.linkOAuth({ password })
+      const user = await authApi.confirmOAuth({ password })
       await refresh()
       navigate(landingPath(user, next), { replace: true })
     } catch (error) {
@@ -131,10 +131,10 @@ function LinkAccount({ provider, next }: { provider: Provider; next: string | nu
       return
     }
     setFieldError(undefined)
-    void link()
+    void confirm()
   }
 
-  if (problem?.code === 'OAUTH_LINK_EXPIRED') {
+  if (problem?.code === 'OAUTH_CONFIRM_EXPIRED') {
     return (
       <>
         <title>Link expired · Evalune</title>
@@ -155,7 +155,7 @@ function LinkAccount({ provider, next }: { provider: Provider; next: string | nu
         {provider.name} sign-in. Next time, {provider.name} signs you in directly.
       </p>
       <form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
-        {problem && <LinkProblem problem={problem} onRetry={() => void link()} />}
+        {problem && <ConfirmProblem problem={problem} onRetry={() => void confirm()} />}
         <Field label="Evalune password" error={fieldError}>
           <PasswordInput autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
@@ -173,7 +173,7 @@ function LinkAccount({ provider, next }: { provider: Provider; next: string | nu
   )
 }
 
-function LinkProblem({ problem, onRetry }: { problem: ApiError; onRetry: () => void }): ReactNode {
+function ConfirmProblem({ problem, onRetry }: { problem: ApiError; onRetry: () => void }): ReactNode {
   switch (problem.code) {
     case 'TOO_MANY_ATTEMPTS': {
       const minutes = Math.max(1, Math.ceil((problem.retryAfterSeconds ?? 900) / 60))

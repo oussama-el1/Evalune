@@ -225,7 +225,7 @@ sends the browser to one of these pages (`AuthOAuthCallback`):
 | Page | When | What it shows |
 | --- | --- | --- |
 | `/oauth/{provider}/success` | Signed in | Goes on at once: to the role step for a new account (A21), else to `next` or the dashboard |
-| `/oauth/{provider}/link?next=…` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
+| `/oauth/{provider}/confirm?next=…` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
 | `/oauth/{provider}/denied` | The person clicked Cancel at the provider | "Permission was not granted", Try again, Use email instead |
 | `/oauth/{provider}/error?code=…` | Anything else (A41) | The reason in plain words, Back to sign in |
 

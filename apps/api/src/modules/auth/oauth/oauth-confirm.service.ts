@@ -10,9 +10,9 @@ import { SessionService } from '../session/session.service'
 import { OAuthAccountsService } from './oauth-accounts.service'
 import { OAuthFlowStore } from './oauth-flow.store'
 
-/** POST /auth/oauth/link: the password of the existing account, once, then Google or 42 is linked (A43). */
+/** POST /auth/oauth/confirm: the password of the existing account, once, then Google or 42 is added to it (A43). */
 @Injectable()
-export class OAuthLinkService {
+export class OAuthConfirmService {
   constructor(
     private readonly flows: OAuthFlowStore,
     private readonly accounts: OAuthAccountsService,
@@ -22,9 +22,9 @@ export class OAuthLinkService {
     private readonly sessions: SessionService,
   ) {}
 
-  async link(password: string, req: Request, res: Response): Promise<CurrentUser> {
-    const pending = await this.flows.readLink(req)
-    const user = pending ? await this.users.getCurrentUser(pending.link.userId) : null
+  async confirm(password: string, req: Request, res: Response): Promise<CurrentUser> {
+    const pending = await this.flows.readConfirmation(req)
+    const user = pending ? await this.users.getCurrentUser(pending.confirmation.userId) : null
     if (!pending || !user) throw this.expired(res)
 
     const account = await this.checkPassword(user.email, password)
@@ -32,8 +32,8 @@ export class OAuthLinkService {
       throw new AppError(HttpStatus.FORBIDDEN, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact your administrator.')
     }
 
-    if (!(await this.flows.consumeLink(pending.id))) throw this.expired(res)
-    if (!(await this.accounts.addLink(pending.link))) throw this.expired(res)
+    if (!(await this.flows.consumeConfirmation(pending.id))) throw this.expired(res)
+    if (!(await this.accounts.tryAddIdentity(pending.confirmation))) throw this.expired(res)
     this.flows.clearCookie(res)
 
     await this.sessions.start(req, user.id, { rememberMe: false })
@@ -57,6 +57,6 @@ export class OAuthLinkService {
 
   private expired(res: Response): AppError {
     this.flows.clearCookie(res)
-    return new AppError(HttpStatus.CONFLICT, 'OAUTH_LINK_EXPIRED', 'This link request has expired. Sign in again.')
+    return new AppError(HttpStatus.CONFLICT, 'OAUTH_CONFIRM_EXPIRED', 'This request has expired. Sign in again.')
   }
 }

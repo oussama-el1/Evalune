@@ -29,7 +29,7 @@ export const ErrorCode = {
   ALREADY_ONBOARDED: 'ALREADY_ONBOARDED', // 409: the role was already chosen
   EMAIL_TAKEN: 'EMAIL_TAKEN', // 409: thrown by UsersService.create; sign-up never shows it (F2)
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
-  OAUTH_LINK_EXPIRED: 'OAUTH_LINK_EXPIRED', // 409: no pending Google or 42 link for this browser; start again (A43)
+  OAUTH_CONFIRM_EXPIRED: 'OAUTH_CONFIRM_EXPIRED', // 409: no password confirmation waiting for this browser; start again (A43)
   OAUTH_LAST_SIGN_IN_METHOD: 'OAUTH_LAST_SIGN_IN_METHOD', // 409: unlinking would leave no way to sign in (A45)
   // Google and 42 sign-in: never an HTTP body, only `?code=` on the web page /oauth/{provider}/error (A41)
   OAUTH_STATE_MISMATCH: 'OAUTH_STATE_MISMATCH', // the callback was not started by this browser, or the flow expired or was used
