@@ -75,7 +75,7 @@ export function SignUpPage() {
       <title>Create your account · Evalune</title>
       <h1 className="text-[26px] font-semibold leading-8">Create your account</h1>
       <div className="mt-6">
-        <OAuthButtons verb="Sign up" />
+        <OAuthButtons verb="Sign up" next={params.get('next')} />
       </div>
       <OrDivider />
       <form ref={formRef} className="space-y-4" onSubmit={onSubmit} noValidate>

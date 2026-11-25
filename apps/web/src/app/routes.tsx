@@ -16,6 +16,7 @@ import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
@@ -103,6 +104,7 @@ export const routes: RouteObject[] = [
               { path: 'sign-up', element: <SignUpPage /> },
               { path: 'forgot-password', element: <ForgotPasswordPage /> },
               { path: 'reset-password', element: <ResetPasswordPage /> },
+              { path: 'oauth/:provider/:outcome', element: <OAuthCallbackPage /> },
               {
                 element: <RequireSession allowNotOnboarded />,
                 children: [{ path: 'welcome/role', element: <ChooseRolePage /> }],

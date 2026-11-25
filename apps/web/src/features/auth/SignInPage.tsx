@@ -82,7 +82,7 @@ export function SignInPage() {
       <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.01em]">Sign in to Evalune</h1>
       <p className="mt-1 text-[14px] text-muted">Use the account your school or 42 campus gave you.</p>
       <div className="mt-6">
-        <OAuthButtons />
+        <OAuthButtons next={next} />
       </div>
       <OrDivider />
       <form ref={formRef} className="space-y-4" onSubmit={onSubmit} noValidate>

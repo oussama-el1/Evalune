@@ -3,6 +3,7 @@ import type {
   CurrentUser,
   ForgotPasswordRequest,
   LoginRequest,
+  OAuthLinkRequest,
   OnboardingRequest,
   RegisterRequest,
   ResendVerificationRequest,
@@ -28,6 +29,9 @@ export const authApi = {
 
   /** 204 (every session signed out) · 409 TOKEN_INVALID · 422 */
   resetPassword: (body: ResetPasswordRequest) => api('/auth/password/reset', { method: 'POST', body }),
+
+  /** 200 CurrentUser + cookie · 401 INVALID_CREDENTIALS · 403 ACCOUNT_SUSPENDED · 409 OAUTH_LINK_EXPIRED · 429 */
+  linkOAuth: (body: OAuthLinkRequest) => api<CurrentUser>('/auth/oauth/link', { method: 'POST', body }),
 
   /** 200 CurrentUser · 409 ALREADY_ONBOARDED */
   chooseRole: (body: OnboardingRequest) => api<CurrentUser>('/auth/onboarding', { method: 'POST', body }),

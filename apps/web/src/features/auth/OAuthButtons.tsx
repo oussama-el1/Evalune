@@ -1,21 +1,29 @@
-import { useId, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import type { OAuthProviderSegment } from '@evalune/contracts'
+import { isSafeNext } from './landing'
 
-export function OAuthButtons({ verb = 'Continue' }: { verb?: 'Continue' | 'Sign up' }) {
-  const noteId = useId()
-  const base =
-    'flex h-12 items-center justify-center gap-3 rounded-lg text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+export function oauthStartHref(segment: OAuthProviderSegment, next?: string | null): string {
+  const path = `/api/v1/auth/oauth/${segment}/start`
+  return next && isSafeNext(next) ? `${path}?next=${encodeURIComponent(next)}` : path
+}
+
+export function OAuthButtons({ verb = 'Continue', next }: { verb?: 'Continue' | 'Sign up'; next?: string | null }) {
+  const base = 'flex h-12 items-center justify-center gap-3 rounded-lg text-[15px] font-medium transition-colors'
   return (
     <div className="grid gap-2.5">
-      <button type="button" disabled aria-describedby={noteId} className={`${base} border border-line-strong bg-white text-[#1F1F1F]`}>
+      <a href={oauthStartHref('google', next)} className={`${base} border border-line-strong bg-white text-[#1F1F1F] hover:bg-[#F8F9FA]`}>
         <GoogleMark />
         {verb} with Google
-      </button>
-      <button type="button" disabled aria-describedby={noteId} className={`${base} bg-[#000] text-white`}>
+      </a>
+      <a href={oauthStartHref('42', next)} className={`${base} bg-[#000] text-white hover:bg-[#222]`}>
         <FortyTwoMark />
         {verb} with 42
-      </button>
-      <p id={noteId} className="text-center text-meta text-muted">
-        Google and 42 sign-in are coming soon. Use your email for now.
+      </a>
+      <p className="text-center text-meta text-muted">
+        By continuing with Google or 42 you accept the{' '}
+        <Link to="/terms" className="font-medium text-ever hover:underline">Terms of Service</Link> and the{' '}
+        <Link to="/privacy" className="font-medium text-ever hover:underline">Privacy Policy</Link>.
       </p>
     </div>
   )
