@@ -15,7 +15,7 @@ export class OAuthPictureService {
   async importAsAvatar(userId: string, profile: ProviderProfile): Promise<void> {
     if (!profile.pictureUrl) return
     try {
-      const bytes = await download(profile.pictureUrl)
+      const bytes = await download(profile.pictureUrl, profile.pictureToken)
       await this.users.importAvatar(userId, bytes, `${OAUTH_SEGMENTS[profile.provider]}-picture`)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
@@ -24,8 +24,12 @@ export class OAuthPictureService {
   }
 }
 
-async function download(url: string): Promise<Buffer> {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(OAUTH_TIMEOUT_SECONDS * 1000) })
+async function download(url: string, token: string | null): Promise<Buffer> {
+  const response = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    redirect: 'error',
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_SECONDS * 1000),
+  })
   if (!response.ok || !response.body) throw new Error(`the picture address answered ${response.status}`)
 
   const chunks: Uint8Array[] = []

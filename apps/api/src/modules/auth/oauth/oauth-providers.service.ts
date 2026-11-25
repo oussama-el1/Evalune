@@ -20,6 +20,7 @@ export interface ProviderProfile {
   emailVerified: boolean
   name: string | null
   pictureUrl: string | null
+  pictureToken: string | null
 }
 
 type TokenAnswer = Awaited<ReturnType<typeof client.authorizationCodeGrant>>
@@ -145,6 +146,7 @@ export class OAuthProvidersService {
       emailVerified: true,
       name: firstText(me.usual_full_name, me.displayname, me.login),
       pictureUrl: allowedPicture(settings, fortyTwoPicture(me.image)),
+      pictureToken: tokens.access_token,
     }
   }
 }
@@ -181,6 +183,7 @@ function googleProfile(settings: ProviderSettings, tokens: TokenAnswer): Provide
     emailVerified: claims.email_verified === true,
     name: firstText(claims.name),
     pictureUrl: allowedPicture(settings, largerGooglePicture(claims.picture)),
+    pictureToken: null,
   }
 }
 
