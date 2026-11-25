@@ -10,6 +10,7 @@ import { LoginThrottleService } from './login-throttle.service'
 import { OAuthAccountsService } from './oauth/oauth-accounts.service'
 import { OAuthController } from './oauth/oauth.controller'
 import { OAuthFlowStore } from './oauth/oauth-flow.store'
+import { OAuthLinkService } from './oauth/oauth-link.service'
 import { OAuthPictureService } from './oauth/oauth-picture.service'
 import { OAuthProvidersService } from './oauth/oauth-providers.service'
 import { OAuthSignInService } from './oauth/oauth-sign-in.service'
@@ -36,6 +37,7 @@ import { AuthTokenService } from './tokens/auth-token.service'
     OAuthSignInService,
     OAuthAccountsService,
     OAuthPictureService,
+    OAuthLinkService,
   ],
   exports: [SessionService],
 })

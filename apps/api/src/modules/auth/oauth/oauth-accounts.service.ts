@@ -4,6 +4,7 @@ import { isUniqueViolation } from '../../../prisma/prisma-errors'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { UsersService } from '../../users/users.service'
 import { OAuthFailure } from './oauth-failure'
+import type { PendingLink } from './oauth-flow.store'
 import type { ProviderProfile } from './oauth-providers.service'
 
 const NAME_MAX_CHARACTERS = 100
@@ -31,6 +32,19 @@ export class OAuthAccountsService {
     } catch (error) {
       if (!isUniqueViolation(error) && !(error instanceof AccountChanged)) throw error
       return this.matchOnce(profile)
+    }
+  }
+
+  async addLink(link: PendingLink): Promise<boolean> {
+    try {
+      await this.prisma.oAuthIdentity.create({
+        data: { userId: link.userId, provider: link.provider, providerUserId: link.providerUserId },
+        select: { id: true },
+      })
+      return true
+    } catch (error) {
+      if (isUniqueViolation(error)) return false
+      throw error
     }
   }
 

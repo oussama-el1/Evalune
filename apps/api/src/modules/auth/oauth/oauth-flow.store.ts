@@ -45,7 +45,7 @@ export class OAuthFlowStore {
 
   async take(req: Request, res: Response): Promise<OAuthFlow | null> {
     const id = readFlowId(req)
-    res.clearCookie(OAUTH_COOKIE, this.cookieOptions())
+    this.clearCookie(res)
     if (!id) return null
 
     const saved = await this.redis.getDel(flowKey(id))
@@ -55,6 +55,21 @@ export class OAuthFlowStore {
 
   async saveLink(res: Response, link: PendingLink): Promise<void> {
     await this.save(res, linkKey, link)
+  }
+
+  async readLink(req: Request): Promise<{ id: string; link: PendingLink } | null> {
+    const id = readFlowId(req)
+    if (!id) return null
+    const saved = await this.redis.get(linkKey(id))
+    return saved ? { id, link: JSON.parse(saved) as PendingLink } : null
+  }
+
+  async consumeLink(id: string): Promise<boolean> {
+    return (await this.redis.getDel(linkKey(id))) !== null
+  }
+
+  clearCookie(res: Response): void {
+    res.clearCookie(OAUTH_COOKIE, this.cookieOptions())
   }
 
   private async save(res: Response, key: (id: string) => string, record: OAuthFlow | PendingLink): Promise<void> {

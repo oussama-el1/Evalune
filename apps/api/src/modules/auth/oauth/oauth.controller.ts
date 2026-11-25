@@ -1,15 +1,27 @@
-import { Controller, Get, HttpStatus, Param, Query, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express'
-import type { OAuthProvider } from '@evalune/contracts'
+import type { CurrentUser, OAuthProvider } from '@evalune/contracts'
 import { AppError } from '../../../common/errors/app-error'
 import { Public } from '../../access-control/decorators/public.decorator'
 import { providerFromSegment } from './oauth-redirects'
+import { OAuthLinkDto } from '../dto/oauth-link.dto'
+import { OAuthLinkService } from './oauth-link.service'
 import { OAuthSignInService } from './oauth-sign-in.service'
 
 @Public()
 @Controller('auth/oauth')
 export class OAuthController {
-  constructor(private readonly signIn: OAuthSignInService) {}
+  constructor(
+    private readonly signIn: OAuthSignInService,
+    private readonly linking: OAuthLinkService,
+  ) {}
+
+  /** postAuthOauthLink: 200 + session cookie */
+  @Post('link')
+  @HttpCode(HttpStatus.OK)
+  link(@Body() dto: OAuthLinkDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<CurrentUser> {
+    return this.linking.link(dto.password, req, res)
+  }
 
   /** getAuthOauthByProviderStart: 302 to the provider, 404 + error pages on errors */
   @Get(':provider/start')
