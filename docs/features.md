@@ -225,7 +225,7 @@ sends the browser to one of these pages (`AuthOAuthCallback`):
 | Page | When | What it shows |
 | --- | --- | --- |
 | `/oauth/{provider}/success` | Signed in | Goes on at once: to the role step for a new account (A21), else to `next` or the dashboard |
-| `/oauth/{provider}/link` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
+| `/oauth/{provider}/link?next=…` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
 | `/oauth/{provider}/denied` | The person clicked Cancel at the provider | "Permission was not granted", Try again, Use email instead |
 | `/oauth/{provider}/error?code=…` | Anything else (A41) | The reason in plain words, Back to sign in |
 
@@ -237,7 +237,8 @@ Rules:
   password wiped; an account that signs in with the other provider is refused with "use the other
   provider". A new account has no password, its email is verified, and it starts at the role step.
 - Google must say the email is verified (A38). 42 emails are trusted.
-- Nothing from the provider is kept except its user id: no token, no picture (A44).
+- Nothing from the provider is kept except its user id and, for a new account, its picture as the
+  avatar (checked like an upload; skipped if it cannot be used). No token is kept (A44).
 - An account without a password cannot sign in with a password (same answer as a wrong password,
   A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider from
   the profile comes later (A25).

@@ -401,7 +401,7 @@ paths:
       responses:
         '302':
           description: 'To one web page: `/oauth/{provider}/success?next=…` (signed in; a new account goes on
-            to the role step), `/oauth/{provider}/link` (an account with this email has a password: A43),
+            to the role step), `/oauth/{provider}/link?next=…` (an account with this email has a password: A43),
             `/oauth/{provider}/denied` (cancelled), or `/oauth/{provider}/error?code=…` with
             `OAUTH_STATE_MISMATCH`, `OAUTH_PROVIDER_ERROR`, `OAUTH_EMAIL_NOT_VERIFIED`,
             `OAUTH_USE_OTHER_PROVIDER`, `OAUTH_NOT_CONFIGURED` or `ACCOUNT_SUSPENDED`. Unknown provider

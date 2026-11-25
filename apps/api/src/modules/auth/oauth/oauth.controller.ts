@@ -22,6 +22,13 @@ export class OAuthController {
     const provider = requireProvider(segment)
     res.redirect(HttpStatus.FOUND, await this.signIn.start(provider, next, req, res))
   }
+
+  /** getAuthOauthByProviderCallback: always 302 to a web page, 404 on errors */
+  @Get(':provider/callback')
+  async callback(@Param('provider') segment: string, @Req() req: Request, @Res() res: Response): Promise<void> {
+    const provider = requireProvider(segment)
+    res.redirect(HttpStatus.FOUND, await this.signIn.finish(provider, req, res))
+  }
 }
 
 function requireProvider(segment: string): OAuthProvider {

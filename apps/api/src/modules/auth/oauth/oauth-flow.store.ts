@@ -13,10 +13,17 @@ const FLOW_SECONDS = 10 * 60
 const FLOW_ID = /^[A-Za-z0-9_-]{43}$/
 
 const flowKey = (id: string): string => `oauth-flow:${id}`
+const linkKey = (id: string): string => `oauth-link:${id}`
 
 export interface OAuthFlow extends OAuthFlowSecrets {
   provider: OAuthProvider
   next: string | null
+}
+
+export interface PendingLink {
+  provider: OAuthProvider
+  providerUserId: string
+  userId: string
 }
 
 @Injectable()
@@ -33,9 +40,7 @@ export class OAuthFlowStore {
   async start(req: Request, res: Response, flow: OAuthFlow): Promise<void> {
     await this.discard(readFlowId(req))
 
-    const id = randomBytes(32).toString('base64url')
-    await this.redis.set(flowKey(id), JSON.stringify(flow), { EX: FLOW_SECONDS })
-    res.cookie(OAUTH_COOKIE, id, { ...this.cookieOptions(), maxAge: FLOW_SECONDS * 1000 })
+    await this.save(res, flowKey, flow)
   }
 
   async take(req: Request, res: Response): Promise<OAuthFlow | null> {
@@ -46,6 +51,16 @@ export class OAuthFlowStore {
     const saved = await this.redis.getDel(flowKey(id))
     if (!saved) return null
     return JSON.parse(saved) as OAuthFlow
+  }
+
+  async saveLink(res: Response, link: PendingLink): Promise<void> {
+    await this.save(res, linkKey, link)
+  }
+
+  private async save(res: Response, key: (id: string) => string, record: OAuthFlow | PendingLink): Promise<void> {
+    const id = randomBytes(32).toString('base64url')
+    await this.redis.set(key(id), JSON.stringify(record), { EX: FLOW_SECONDS })
+    res.cookie(OAUTH_COOKIE, id, { ...this.cookieOptions(), maxAge: FLOW_SECONDS * 1000 })
   }
 
   private async discard(id: string | null): Promise<void> {

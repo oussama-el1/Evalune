@@ -19,6 +19,7 @@ export interface ProviderProfile {
   email: string
   emailVerified: boolean
   name: string | null
+  pictureUrl: string | null
 }
 
 type TokenAnswer = Awaited<ReturnType<typeof client.authorizationCodeGrant>>
@@ -79,7 +80,7 @@ export class OAuthProvidersService {
         expectedState: secrets.state,
         ...(secrets.nonce ? { expectedNonce: secrets.nonce } : {}),
       })
-      if (provider === 'google') return googleProfile(tokens)
+      if (provider === 'google') return googleProfile(settings, tokens)
       return await this.fortyTwoProfile(configuration, settings, tokens)
     } catch (error) {
       throw this.logged(provider, failureFromLibrary(error))
@@ -143,6 +144,7 @@ export class OAuthProvidersService {
       email: me.email,
       emailVerified: true,
       name: firstText(me.usual_full_name, me.displayname, me.login),
+      pictureUrl: allowedPicture(settings, fortyTwoPicture(me.image)),
     }
   }
 }
@@ -167,7 +169,7 @@ function assertSameState(callback: URL, expectedState: string): void {
   }
 }
 
-function googleProfile(tokens: TokenAnswer): ProviderProfile {
+function googleProfile(settings: ProviderSettings, tokens: TokenAnswer): ProviderProfile {
   const claims = tokens.claims()
   if (!claims || typeof claims.email !== 'string' || !claims.email) {
     throw OAuthFailure.error('OAUTH_PROVIDER_ERROR', 'The Google ID token has no email.')
@@ -178,7 +180,30 @@ function googleProfile(tokens: TokenAnswer): ProviderProfile {
     email: claims.email,
     emailVerified: claims.email_verified === true,
     name: firstText(claims.name),
+    pictureUrl: allowedPicture(settings, largerGooglePicture(claims.picture)),
   }
+}
+
+/** Google sends a 96 px picture (…=s96-c); the same address with =s512-c is 512 px. */
+function largerGooglePicture(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  return value.replace(/=s\d+-c$/, '=s512-c')
+}
+
+/** 42: the large version, else the original. */
+function fortyTwoPicture(image: unknown): string | null {
+  if (!image || typeof image !== 'object') return null
+  const { link, versions } = image as { link?: unknown; versions?: { large?: unknown } }
+  return firstText(versions?.large, link)
+}
+
+/** Only https, and only from the provider's own picture host: the API downloads this address. */
+function allowedPicture(settings: ProviderSettings, value: string | null): string | null {
+  if (!value || !URL.canParse(value)) return null
+  const url = new URL(value)
+  const protocolOk = url.protocol === 'https:' || (settings.allowHttp && url.protocol === 'http:')
+  const hostOk = settings.pictureHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))
+  return protocolOk && hostOk ? url.toString() : null
 }
 
 function firstText(...values: unknown[]): string | null {

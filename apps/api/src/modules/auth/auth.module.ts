@@ -7,8 +7,10 @@ import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { EmailSendLimitService } from './email-send-limit.service'
 import { LoginThrottleService } from './login-throttle.service'
+import { OAuthAccountsService } from './oauth/oauth-accounts.service'
 import { OAuthController } from './oauth/oauth.controller'
 import { OAuthFlowStore } from './oauth/oauth-flow.store'
+import { OAuthPictureService } from './oauth/oauth-picture.service'
 import { OAuthProvidersService } from './oauth/oauth-providers.service'
 import { OAuthSignInService } from './oauth/oauth-sign-in.service'
 import { PasswordResetService } from './password-reset.service'
@@ -32,6 +34,8 @@ import { AuthTokenService } from './tokens/auth-token.service'
     OAuthProvidersService,
     OAuthFlowStore,
     OAuthSignInService,
+    OAuthAccountsService,
+    OAuthPictureService,
   ],
   exports: [SessionService],
 })

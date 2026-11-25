@@ -11,6 +11,7 @@ interface ProviderDefinition {
   defaultServerUrl: string
   scope: string
   usesIdToken: boolean
+  pictureHosts: string[]
 }
 
 const PROVIDERS: Record<OAuthProvider, ProviderDefinition> = {
@@ -19,12 +20,14 @@ const PROVIDERS: Record<OAuthProvider, ProviderDefinition> = {
     defaultServerUrl: 'https://accounts.google.com',
     scope: 'openid email profile',
     usesIdToken: true,
+    pictureHosts: ['googleusercontent.com'],
   },
   forty_two: {
     envPrefix: 'OAUTH_FORTY_TWO',
     defaultServerUrl: 'https://api.intra.42.fr',
     scope: 'public',
     usesIdToken: false,
+    pictureHosts: ['intra.42.fr'],
   },
 }
 
@@ -37,6 +40,7 @@ export interface ProviderSettings {
   usesIdToken: boolean
   redirectUri: string
   allowHttp: boolean
+  pictureHosts: string[]
 }
 
 export function readProviderSettings(config: ConfigService, provider: OAuthProvider): ProviderSettings | null {
@@ -46,6 +50,7 @@ export function readProviderSettings(config: ConfigService, provider: OAuthProvi
   if (!clientId || !clientSecret) return null
 
   const serverUrl = new URL(config.get<string>(`${definition.envPrefix}_SERVER_URL`) || definition.defaultServerUrl)
+  const testServer = serverUrl.origin !== new URL(definition.defaultServerUrl).origin
   return {
     provider,
     clientId,
@@ -55,6 +60,7 @@ export function readProviderSettings(config: ConfigService, provider: OAuthProvi
     usesIdToken: definition.usesIdToken,
     redirectUri: callbackUrl(config, provider),
     allowHttp: serverUrl.protocol === 'http:' && !isProduction(config),
+    pictureHosts: testServer ? [...definition.pictureHosts, serverUrl.hostname] : definition.pictureHosts,
   }
 }
 
