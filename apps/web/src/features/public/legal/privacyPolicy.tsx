@@ -43,8 +43,9 @@ export const privacySections: readonly LegalSection[] = [
       <ul>
         <li>
           <strong>Account:</strong> your name, email address, password (stored only as a one-way hash, never the
-          password itself), the avatar you choose to upload, your role (student or teacher), the Google or 42 account
-          you link, and the last time you were online.
+          password itself), your avatar (one you upload or, for an account created with Google or 42, the profile
+          picture of that account), your role (student or teacher), the Google or 42 account you link, and the last
+          time you were online.
         </li>
         <li>
           <strong>Organizations and contacts:</strong> the organizations you belong to and your role in them, the

@@ -429,8 +429,11 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
   notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
   Pictures and examples of all of them: [ui-components.md](ui-components.md).
-- OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
-  server configuration only. Never commit real OAuth credentials.
+- OAuth providers are `google` and `42`, using PKCE and `state` (A35 to A44). The API runs the whole
+  flow; the web app only links to `/api/v1/auth/oauth/{provider}/start` and shows the page the
+  callback sends it to. The redirect URI is `APP_URL` + `/api/v1/auth/oauth/{provider}/callback`, so
+  register one per way of running the app (development and production-style). Client ids and
+  secrets are server configuration only (`OAUTH_*` in `.env`). Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
 
 ## Implementation order

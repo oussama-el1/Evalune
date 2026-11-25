@@ -211,6 +211,40 @@ Stories: US-38 to US-40. Owner: Member 3.
 - Export: PDF report and CSV grade sheet (US-40). For the "Data export and import" bonus module the
   same results also export as JSON and XML; these two formats are dropped with that module if we run late.
 
+## Sign in with Google or 42 (stretch)
+
+Stories: US-01, US-02. Owner: Member 1. Decisions A35 to A44.
+
+On the sign-in and sign-up pages, **Continue with Google** and **Continue with 42** are links to the
+API (`/api/v1/auth/oauth/{google|42}/start`, with `?next=` when the person came from a page such as
+an exam link). Under them: "By continuing with Google or 42 you accept the Terms of Service and the
+Privacy Policy" (A39). The provider asks the person to allow Evalune to read their name and email,
+then sends the browser back to the API, which signs the person in with a normal Evalune session and
+sends the browser to one of these pages (`AuthOAuthCallback`):
+
+| Page | When | What it shows |
+| --- | --- | --- |
+| `/oauth/{provider}/success` | Signed in | Goes on at once: to the role step for a new account (A21), else to `next` or the dashboard |
+| `/oauth/{provider}/confirm?next=…` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
+| `/oauth/{provider}/denied` | The person clicked Cancel at the provider | "Permission was not granted", Try again, Use email instead |
+| `/oauth/{provider}/error?code=…` | Anything else (A41) | The reason in plain words, Back to sign in |
+
+Rules:
+
+- The account is found by the provider's own user id, never by the email. The first time, an
+  account with the same email is used only when that is safe (A37): a verified account with a
+  password asks for that password; an account whose email was never verified is taken over and its
+  password wiped; an account that signs in with the other provider is refused with "use the other
+  provider". A new account has no password, its email is verified, and it starts at the role step.
+- Google must say the email is verified (A38). 42 emails are trusted.
+- Nothing from the provider is kept except its user id and, for a new account, its picture as the
+  avatar (checked like an upload; skipped if it cannot be used). No token is kept (A44).
+- An account without a password cannot sign in with a password (same answer as a wrong password,
+  A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider is
+  done from the profile (A45).
+- A provider whose client id and secret are not set on the server is off: its button leads to the
+  error page (A42).
+
 ## Profile
 
 Story: US-03. Owner: Member 1.
@@ -218,6 +252,12 @@ Story: US-03. Owner: Member 1.
 A user changes their name and their avatar. The email and the role are shown but cannot be changed
 (decision A25). An email is never changed, by an admin either (A33). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
+
+The "Sign-in methods" card lists the password and the Google and 42 accounts (A45). A provider that
+is not linked has **Link**: the person goes through Google or 42 and comes back to the profile with
+"Google account linked". A linked one has **Unlink**, after a confirmation, except when it is the
+only way to sign in ("your only way to sign in"). An account without a password says "No password.
+You sign in with Google or 42." and has no password button.
 
 ## Contacts
 

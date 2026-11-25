@@ -51,6 +51,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Log out, read own session | No | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
+| See own sign-in methods; link or unlink Google or 42 (never the last way to sign in, A45) | No | Own | Own | Own |
 | Search users; send, accept, decline or cancel a contact request; remove a contact; see accepted contacts online (A27); only own requests and contacts | No | Own | Own | No |
 | Receive `presence:update` | No | Of own accepted contacts | Of own accepted contacts | No |
 | Read and mark own notifications | No | Own | Own | Own |
