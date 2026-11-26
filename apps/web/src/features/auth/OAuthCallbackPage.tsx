@@ -231,7 +231,6 @@ interface ErrorText {
 }
 
 function errorText(code: OAuthErrorCode, provider: Provider): ErrorText {
-  const other = provider.name === 'Google' ? '42' : 'Google'
   switch (code) {
     case 'OAUTH_STATE_MISMATCH':
       return { title: 'This sign-in has expired', body: 'It took more than 10 minutes, or it was started in another tab. Start again.', retry: true }
@@ -240,7 +239,7 @@ function errorText(code: OAuthErrorCode, provider: Provider): ErrorText {
     case 'OAUTH_EMAIL_NOT_VERIFIED':
       return { title: `Your ${provider.name} email isn't verified`, body: `Verify it in your ${provider.name} account first, or sign in with email.`, retry: false }
     case 'OAUTH_USE_OTHER_PROVIDER':
-      return { title: 'This account uses another sign-in', body: `An Evalune account already uses this email, and it signs in with ${other}. Use the ${other} button.`, retry: false }
+      return { title: 'This account uses another sign-in', body: 'An Evalune account already uses this email and signs in with a different Google or 42 account. Use that one.', retry: false }
     case 'OAUTH_ALREADY_LINKED':
       return { title: `This ${provider.name} account can't be linked`, body: `It is already linked to another Evalune account, or yours already has a ${provider.name} sign-in.`, retry: false }
     case 'OAUTH_NOT_CONFIGURED':
