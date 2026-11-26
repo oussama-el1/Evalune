@@ -85,7 +85,8 @@ Details (decisions I6 to I34):
   students.
 - Signing in from the join page comes back to it, even before the account has chosen its role
   (I32). "Create account and join" fills the sign-up form with the invited address when the page was
-  opened from the invitation email (I23).
+  opened from the invitation email, and the new account comes back to the exam page: always with Google
+  or 42, and after an email sign-up when the email is confirmed in the same browser (I23).
 - Only students join. An account that has not chosen its role yet becomes a student by joining.
 - When a deleted account's email signs up again, Join gives the new account the same invitation,
   unless the deleted account already started the exam (I25).
