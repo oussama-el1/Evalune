@@ -145,7 +145,7 @@ function Actions({ summary, user, actions, joining, onJoin }: {
 
   const here = location.pathname + location.search
   const signIn = `/sign-in?next=${encodeURIComponent(here)}`
-  const signUp = summary.invitedEmail ? `/sign-up?email=${encodeURIComponent(summary.invitedEmail)}` : '/sign-up'
+  const signUp = signUpPath(here, summary.invitedEmail)
 
   async function switchAccount() {
     await signOut()
@@ -197,4 +197,10 @@ function Unreachable({ onRetry }: { onRetry: () => void }) {
       actions={<Button variant="primary" onClick={onRetry}>Retry</Button>}
     />
   )
+}
+
+function signUpPath(next: string, invitedEmail: string | null): string {
+  const query = new URLSearchParams({ next })
+  if (invitedEmail) query.set('email', invitedEmail)
+  return `/sign-up?${query}`
 }

@@ -32,6 +32,11 @@ export function isSafeNext(next: string): boolean {
   return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
 }
 
+/** `path` with the `?next=` kept when it is safe, for the links between the sign-in and sign-up pages. */
+export function withNext(path: string, next: string | null): string {
+  return next && isSafeNext(next) ? `${path}?next=${encodeURIComponent(next)}` : path
+}
+
 function isExamLink(next: string): boolean {
   return isSafeNext(next) && next.startsWith('/exam/')
 }
