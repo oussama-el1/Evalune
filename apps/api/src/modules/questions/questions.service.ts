@@ -18,6 +18,20 @@ export class QuestionsService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Load an owner-facing question while hiding missing and inaccessible resources alike. */
+  async getOwned(questionId: string, ownerId: string): Promise<QuestionResponse> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: questionResponseSelect,
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    return toQuestionResponse(question)
+  }
+
   /** Persist a validated manual question owned by the authenticated organization member. */
   async create(organizationId: string, ownerId: string, input: QuestionInput): Promise<QuestionResponse> {
     const membership = await this.organizations.getMembership(organizationId, ownerId)
@@ -66,6 +80,10 @@ export class QuestionsService {
 
 function organizationNotFound(): AppError {
   return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
+}
+
+function questionNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found.')
 }
 
 function forbidden(): AppError {

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -17,14 +18,14 @@ import { CreateQuestionDto } from './dto/question.dto'
 import { toCreateQuestionInput } from './question-validation'
 import { QuestionsService } from './questions.service'
 
-@Controller('organizations/:organizationId/questions')
+@Controller()
 @Roles('teacher')
 @UseGuards(RolesGuard)
 export class QuestionsController {
   constructor(private readonly questions: QuestionsService) {}
 
   /** Create one manual question in the signed-in teacher's bank. */
-  @Post()
+  @Post('organizations/:organizationId/questions')
   @HttpCode(HttpStatus.OK)
   create(
     @SignedIn() user: SessionUser,
@@ -32,5 +33,14 @@ export class QuestionsController {
     @Body() dto: CreateQuestionDto,
   ): Promise<QuestionResponse> {
     return this.questions.create(organizationId, user.userId, toCreateQuestionInput(dto))
+  }
+
+  /** Load one question from the signed-in teacher's bank. */
+  @Get('questions/:questionId')
+  getOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+  ): Promise<QuestionResponse> {
+    return this.questions.getOwned(questionId, user.userId)
   }
 }

@@ -1,5 +1,7 @@
-import type { QuestionResponse } from '@evalune/contracts'
+import { HttpStatus } from '@nestjs/common'
+import type { QuestionInput, QuestionResponse } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
+import { AppError } from '../../common/errors/app-error'
 import { assertValidQuestionInput } from './question-validation'
 
 /** Fields required to serialize the owner-facing question response. */
@@ -40,7 +42,7 @@ export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
     imageFileId: row.imageFileId,
   }
 
-  assertValidQuestionInput(input)
+  assertValidStoredQuestion(input)
 
   return {
     ...input,
@@ -50,5 +52,19 @@ export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+/** Persisted data that violates the Question contract is a server invariant failure, not bad input. */
+function assertValidStoredQuestion(
+  input: Parameters<typeof assertValidQuestionInput>[0],
+): asserts input is QuestionInput {
+  try {
+    assertValidQuestionInput(input)
+  } catch (error) {
+    if (error instanceof AppError && error.getStatus() === HttpStatus.UNPROCESSABLE_ENTITY) {
+      throw new Error('Stored question data failed validation.')
+    }
+    throw error
   }
 }
