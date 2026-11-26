@@ -15,7 +15,7 @@ import { ContactPickerDialog } from '@/features/contacts/ContactPickerDialog'
 import { useNotifications } from '@/features/notifications/NotificationsProvider'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { currentOrganization } from './current-organization'
+import { useCurrentOrganization } from './current-organization'
 import { InviteTeachersDialog } from './InviteTeachersDialog'
 import { MembersTable, type MemberActions } from './MembersTable'
 import { organizationsApi } from './organizations-api'
@@ -27,12 +27,12 @@ type Pending = { kind: 'remove'; member: OrganizationMember } | { kind: 'transfe
 /** /teacher/organization/members. */
 export function MembersPage() {
   const { state } = useSession()
+  const organization = useCurrentOrganization()
   if (state.status !== 'signed-in') return null
 
   const { user } = state.session
   if (user.role !== 'teacher') return <Navigate to={landingPath(user)} replace />
 
-  const organization = currentOrganization(state)
   if (!organization) return <Navigate to="/teacher/onboarding" replace />
 
   return <Members key={organization.id} organization={organization} />

@@ -22,9 +22,10 @@ export function toExamInvitation(row: InvitationRow, user: UserSummaryWithEmail 
   }
 }
 
-export function toInvitationExam(exam: ExamSummary): InvitationExam {
+export function toInvitationExam(exam: ExamSummary, organizationId: string): InvitationExam {
   return {
     id: exam.id,
+    organizationId,
     title: exam.title,
     status: exam.status,
     type: exam.type,

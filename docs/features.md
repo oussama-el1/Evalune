@@ -288,10 +288,13 @@ Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
 
 ## Organizations
 
-Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
+Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O15.
 
 - Every exam belongs to an organization. A teacher creates one (name of 3 to 100 characters) and
   becomes its Owner; a teacher may belong to several.
+- A teacher in several organizations picks the one to work in from the **switcher** at the top of
+  the sidebar; its menu also has **Create organization**. Members, Settings and the sidebar follow
+  that choice, which this browser remembers (O15).
 - The Owner invites colleagues by email, up to 20 addresses at a time. Each one gets a link valid
   7 days and joins as a Member. "Resend" sends a new link; "revoke" stops the link.
 - In the same dialog, **From contacts** lists the Owner's contacts who are teachers; the ones ticked

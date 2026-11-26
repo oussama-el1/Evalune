@@ -1,9 +1,10 @@
 import { ScrollRestoration } from 'react-router'
-import type { AuthSession } from '@evalune/contracts'
+import type { UserOrganization } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
 import { Toaster } from '@/components/toast/Toaster'
 import { landingPath } from '@/features/auth/landing'
-import { currentOrganization } from '@/features/organizations/current-organization'
+import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { OrganizationSwitcher } from '@/features/organizations/OrganizationSwitcher'
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider'
 import { useSession } from '@/lib/session'
 import { adminNav, teacherNavFor } from './navigation'
@@ -11,11 +12,9 @@ import { SidebarShell } from './SidebarShell'
 import { StudentShell } from './StudentShell'
 import { useSignOut } from './useSignOut'
 
-function teacherLabel(session: AuthSession): string {
-  const roles = session.organizations.map((organization) => organization.role)
-  if (roles.includes('owner')) return 'Teacher · Owner'
-  if (roles.includes('member')) return 'Teacher · Member'
-  return 'Teacher'
+function teacherLabel(organization: UserOrganization | null): string {
+  if (!organization) return 'Teacher'
+  return organization.role === 'owner' ? 'Teacher · Owner' : 'Teacher · Member'
 }
 
 /**
@@ -24,6 +23,7 @@ function teacherLabel(session: AuthSession): string {
 export function AppLayout() {
   const { state } = useSession()
   const signOut = useSignOut()
+  const organization = useCurrentOrganization()
   if (state.status !== 'signed-in') return null
   const { session } = state
   const { user } = session
@@ -34,9 +34,18 @@ export function AppLayout() {
   } else if (user.role === 'admin') {
     frame = <SidebarShell variant="admin" groups={adminNav} user={user} roleLabel="Platform admin" home={landingPath(user)} signOut={signOut} />
   } else {
-    const standing = currentOrganization(state)?.role ?? 'none'
-    const groups = teacherNavFor(standing)
-    frame = <SidebarShell variant="teacher" groups={groups} user={user} roleLabel={teacherLabel(session)} home={landingPath(user)} signOut={signOut} />
+    const groups = teacherNavFor(organization?.role ?? 'none')
+    frame = (
+      <SidebarShell
+        variant="teacher"
+        groups={groups}
+        user={user}
+        roleLabel={teacherLabel(organization)}
+        home={landingPath(user)}
+        signOut={signOut}
+        top={<OrganizationSwitcher />}
+      />
+    )
   }
 
   return (
