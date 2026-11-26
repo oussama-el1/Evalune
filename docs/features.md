@@ -100,8 +100,10 @@ Details (decisions I6 to I34):
 - **From contacts** opens a list of my contacts who are students, with a name search. I tick the
   ones I want and invite them in one step; they get the same email and notification as a pasted
   address, and their address then shows in my list (I35).
-- Not built yet: the list of all exams with invitations (needs the exam list), bounced emails and
-  importing a CSV file.
+- **Import CSV** reads a `.csv` file (up to 1 MB) in the browser and adds every cell that contains
+  `@`, from any column, to the paste box. The live check then shows them like pasted addresses, and
+  nothing is sent until I press Send (I36).
+- Not built yet: the list of all exams with invitations (needs the exam list) and bounced emails.
 
 ## Location check for on-site exams
 
