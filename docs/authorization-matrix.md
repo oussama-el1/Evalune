@@ -69,7 +69,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
 | Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Invite teachers, resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
+| Invite teachers (by email or from own teacher contacts, I35), resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
 | Accept an organization invitation (only the invited email, verified; a student or admin account gets `403`, O9) | Only if invited | n/a | n/a | No | No |
 | Remove a member (access is lost at once; refused with `409` while the member owns an exam that is Published, Open, Closed or In review, O4; the Owner cannot be removed, O10) | No | No | Yes | No | No |
 | Transfer ownership, the only way to change a role (O6) | No | No | Yes | No | No |
@@ -102,7 +102,7 @@ sharing between teachers in the MVP. In the tables below, "Other teacher" is the
 | --- | --- | --- | --- | --- | --- |
 | Read the public exam summary from a link code (no private data) | Yes | Yes | Yes | Yes | Yes |
 | Join from a link, or request approval | Must sign up or log in first | Yes, if invited or if the link is open | n/a | n/a | No (admins do not take exams) |
-| Invite by email list, manage the open link, approve or deny, resend, revoke | No | No | Yes | No | No |
+| Invite by email list or from own student contacts (I35), manage the open link, approve or deny, resend, revoke | No | No | Yes | No | No |
 | See invitation statuses (opened, joined, started) | No | No | Yes | No | No |
 
 Invite-only exams accept only the invited email addresses. Revoked invitations and links stop working

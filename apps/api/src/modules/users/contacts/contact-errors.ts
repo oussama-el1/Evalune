@@ -20,6 +20,9 @@ export const contactRequestIncoming = (): AppError =>
 export const contactNotFound = (): AppError =>
   new AppError(HttpStatus.NOT_FOUND, 'CONTACT_NOT_FOUND', 'This person is not one of your contacts.')
 
+export const contactNotInvitable = (): AppError =>
+  new AppError(HttpStatus.NOT_FOUND, 'CONTACT_NOT_FOUND', 'One of these people is no longer your contact or cannot be invited here. Reload the list.')
+
 export const contactRequestNotFound = (): AppError =>
   new AppError(HttpStatus.NOT_FOUND, 'CONTACT_REQUEST_NOT_FOUND', 'There is no pending request with this person.')
 

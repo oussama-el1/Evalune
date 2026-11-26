@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module'
 import { ExamsModule } from '../exams/exams.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { OrganizationsModule } from '../organizations/organizations.module'
+import { ContactsModule } from '../users/contacts/contacts.module'
 import { UsersModule } from '../users/users.module'
 import { ExamInvitationsController } from './exam-invitations.controller'
 import { ExamInvitationsService } from './exam-invitations.service'
@@ -15,7 +16,7 @@ import { InvitationsService } from './invitations.service'
 import { JoinLinkService } from './join-link.service'
 
 @Module({
-  imports: [AccessControlModule, AuthModule, ExamsModule, NotificationsModule, OrganizationsModule, UsersModule],
+  imports: [AccessControlModule, AuthModule, ContactsModule, ExamsModule, NotificationsModule, OrganizationsModule, UsersModule],
   controllers: [ExamInvitationsController, ExamJoinController],
   providers: [
     ExamInvitationsService,

@@ -97,8 +97,11 @@ Details (decisions I6 to I34):
   denied, and when their invitation is revoked.
 - The teacher's page shows the paste box with a live check, the open link settings and the list of
   students with search, a status filter, approve, deny, resend, revoke and invite again (I33).
-- Not built yet: the list of all exams with invitations (needs the exam list), bounced emails,
-  importing a CSV file and inviting from contacts.
+- **From contacts** opens a list of my contacts who are students, with a name search. I tick the
+  ones I want and invite them in one step; they get the same email and notification as a pasted
+  address, and their address then shows in my list (I35).
+- Not built yet: the list of all exams with invitations (needs the exam list), bounced emails and
+  importing a CSV file.
 
 ## Location check for on-site exams
 
@@ -276,6 +279,8 @@ Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
   that the server filters. Each contact shows a dot and "Online", "Last seen 5 minutes ago" or
   "Offline". The dot changes live when they open or close their last tab; only accepted contacts see
   each other's status.
+- A teacher can invite contacts to an exam (students) or to their organization (teachers) without
+  typing their address (I35).
 - Removing a contact asks first and removes it for both people. Deleting an account removes its
   contacts and requests.
 
@@ -287,6 +292,8 @@ Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O14.
   becomes its Owner; a teacher may belong to several.
 - The Owner invites colleagues by email, up to 20 addresses at a time. Each one gets a link valid
   7 days and joins as a Member. "Resend" sends a new link; "revoke" stops the link.
+- In the same dialog, **From contacts** lists the Owner's contacts who are teachers; the ones ticked
+  are invited exactly as if their address had been typed (I35).
 - Only the invited address can accept, once its email is verified. Someone without an account signs
   up first and is made a teacher when they accept.
 - The Owner can rename the organization, hand the Owner role to a member, remove a member, or delete

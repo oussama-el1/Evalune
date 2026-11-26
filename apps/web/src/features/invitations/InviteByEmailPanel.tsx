@@ -10,9 +10,10 @@ const CHIP: Record<PastedKind, { tone: ChipTone; icon: IconName; note: string }>
   listed: { tone: 'neutral', icon: 'invite', note: 'already on the list' },
 }
 
-export function InviteByEmailPanel({ rows, onSend }: {
+export function InviteByEmailPanel({ rows, onSend, onFromContacts }: {
   rows: ExamInvitation[]
   onSend: (emails: string[]) => Promise<boolean>
+  onFromContacts: () => void
 }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -56,10 +57,11 @@ export function InviteByEmailPanel({ rows, onSend }: {
         </div>
       )}
       {tooMany && <p className="mt-2 text-meta text-oxide">Invite {MAX_PER_SEND} addresses at most at a time.</p>}
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="primary" icon="send" loading={sending} disabled={emails.length === 0 || tooMany} onClick={() => void send()}>
           {sendLabel(emails.length)}
         </Button>
+        <Button variant="tertiary" icon="contacts" onClick={onFromContacts}>From contacts</Button>
       </div>
     </Panel>
   )

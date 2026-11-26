@@ -7,6 +7,7 @@ import type {
   ContactRequest,
   ContactRequestDirection,
   ContactRequestPage,
+  ContactRoleFilter,
   UserSummary,
 } from '@evalune/contracts'
 import type { Prisma } from '../../../generated/prisma/client'
@@ -19,6 +20,7 @@ import {
   cannotAddYourself,
   contactExists,
   contactNotFound,
+  contactNotInvitable,
   contactRequestExists,
   contactRequestIncoming,
   contactRequestNotFound,
@@ -74,15 +76,16 @@ export class ContactsService {
   }
 
   /** `GET /contacts`. */
-  async list(meId: string, options: { query?: string; cursor?: string }): Promise<ContactPage> {
+  async list(meId: string, options: { query?: string; role?: ContactRoleFilter; cursor?: string }): Promise<ContactPage> {
     const after = options.cursor ? decodeContactsCursor(options.cursor) : null
     const nameFilter = options.query ? { name: { contains: escapeLike(options.query), mode: 'insensitive' as const } } : {}
+    const roleFilter = options.role ? { role: options.role } : {}
 
     const rows = await this.prisma.contact.findMany({
       where: {
         userId: meId,
         status: 'accepted',
-        contact: { ...contactableUser, ...nameFilter },
+        contact: { ...contactableUser, ...nameFilter, ...roleFilter },
         ...(after && startAfter(after)),
       },
       orderBy: [{ contact: { name: 'asc' } }, { contactId: 'asc' }],
@@ -98,6 +101,16 @@ export class ContactsService {
       items: page.map((row) => this.toContact(row.contact, row.updatedAt, online.has(row.contact.id))),
       nextCursor: hasMore && last ? encodeContactsCursor({ name: last.contact.name, id: last.contact.id }) : null,
     }
+  }
+
+  async invitableEmails(meId: string, userIds: string[], role: ContactRoleFilter): Promise<string[]> {
+    const ids = [...new Set(userIds)]
+    const rows = await this.prisma.contact.findMany({
+      where: { userId: meId, status: 'accepted', contactId: { in: ids }, contact: { ...contactableUser, role } },
+      select: { contact: { select: { email: true } } },
+    })
+    if (rows.length !== ids.length) throw contactNotInvitable()
+    return rows.map((row) => row.contact.email)
   }
 
   /** `GET /contacts/requests` - incoming/sent */

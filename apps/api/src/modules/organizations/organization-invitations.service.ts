@@ -8,6 +8,7 @@ import { runInBackground } from '../auth/background'
 import { AppLinksService } from '../notifications/mail/app-links.service'
 import { MailService } from '../notifications/mail/mail.service'
 import { NotificationsService } from '../notifications/notifications.service'
+import { ContactsService } from '../users/contacts/contacts.service'
 import { UsersService } from '../users/users.service'
 import type { UserSummaryWithEmail } from '../users/users.types'
 import { organizationInvitationEmail } from './emails/organization-invitation-email'
@@ -43,6 +44,7 @@ export class OrganizationInvitationsService {
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
     private readonly links: AppLinksService,
+    private readonly contacts: ContactsService,
   ) {}
 
   async invite(organizationId: string, inviterId: string, emails: string[]): Promise<InviteTeachersResult> {
@@ -87,6 +89,11 @@ export class OrganizationInvitationsService {
       invitations: rows.map((row) => toOrganizationInvitation(row, invitedBy, now)),
       alreadyMembers,
     }
+  }
+
+  async inviteContacts(organizationId: string, inviterId: string, userIds: string[]): Promise<InviteTeachersResult> {
+    const emails = await this.contacts.invitableEmails(inviterId, userIds, 'teacher')
+    return this.invite(organizationId, inviterId, emails)
   }
 
   /** Stops a pending (or expired) invitation's link. */

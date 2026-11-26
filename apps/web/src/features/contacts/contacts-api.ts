@@ -5,6 +5,7 @@ import type {
   ContactRequest,
   ContactRequestDirection,
   ContactRequestPage,
+  ContactRoleFilter,
 } from '@evalune/contracts'
 import { api } from '@/lib/api'
 
@@ -22,8 +23,8 @@ function withQuery(path: string, values: Record<string, string | undefined>): st
 export const contactsApi = {
   search: (query: string) => api<ContactCandidateList>(withQuery('/users/search', { query })),
 
-  list: ({ query, cursor }: { query?: string; cursor?: string } = {}) =>
-    api<ContactPage>(withQuery('/contacts', { query, cursor })),
+  list: ({ query, role, cursor }: { query?: string; role?: ContactRoleFilter; cursor?: string } = {}) =>
+    api<ContactPage>(withQuery('/contacts', { query, role, cursor })),
 
   listRequests: (direction: ContactRequestDirection, cursor?: string) =>
     api<ContactRequestPage>(withQuery('/contacts/requests', { direction, cursor })),
