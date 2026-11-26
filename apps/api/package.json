@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "build": "nest build",
+    "build": "pnpm --filter @evalune/contracts build && pnpm run build:api",
+    "build:api": "nest build",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "test": "tsc -p tsconfig.test.json && tsx --test test/**/*.test.ts",
