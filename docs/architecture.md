@@ -11,7 +11,7 @@ modules.
 | Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
 | AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
-| Email | SMTP; Mailpit in development and evaluation |
+| Email | SMTP; Mailpit in development and evaluation; a real service (for example Gmail) through `SMTP_USER` and `SMTP_PASSWORD` (N7) |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
 
@@ -210,6 +210,13 @@ session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gat
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
 an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
 queue, only its inside changes (decisions.md B7).
+
+**Sending real email (N7).** Mailpit needs no login. A real service does: set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD` in `.env` (root `.env` for Docker, `apps/api/.env` for
+`pnpm dev:api`). With a login the connection must be encrypted, or nothing is sent: `SMTP_SECURE=true`
+for port 465, `false` for port 587 (upgraded with STARTTLS). For Gmail: a team Gmail account with
+2-Step Verification and an **app password**, `smtp.gmail.com`, port 587, and `MAIL_FROM` with that same
+address. A free Gmail account sends about 500 emails a day. The password lives only in `.env`, never in git.
 
 **`files`**: `FilesService`
 
