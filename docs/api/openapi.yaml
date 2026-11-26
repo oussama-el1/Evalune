@@ -6771,6 +6771,7 @@ components:
       description: The exam as the invitations page shows it (I17).
       required:
       - id
+      - organizationId
       - title
       - status
       - type
@@ -6801,6 +6802,10 @@ components:
           - string
           - 'null'
           format: date-time
+        organizationId:
+          type: string
+          format: uuid
+          description: The exam's organization; the web makes it the current organization (O15).
     ExamInvitationList:
       type: object
       required:

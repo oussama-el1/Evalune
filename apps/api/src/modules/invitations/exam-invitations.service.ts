@@ -59,7 +59,7 @@ export class ExamInvitationsService {
       where: { examId: exam.id },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     })
-    return { exam: toInvitationExam(summary), items: await this.present(rows) }
+    return { exam: toInvitationExam(summary, exam.organizationId), items: await this.present(rows) }
   }
 
   async invite(exam: ExamAccessInfo, emails: string[]): Promise<InviteStudentsResult> {

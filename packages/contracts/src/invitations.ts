@@ -43,6 +43,7 @@ export interface ExamInvitation {
 
 export interface InvitationExam {
   id: string
+  organizationId: string
   title: string
   status: ExamStatus
   type: ExamType
