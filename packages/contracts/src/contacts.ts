@@ -68,6 +68,12 @@ export interface SendContactRequest {
   userId: string
 }
 
+export type ContactRoleFilter = 'student' | 'teacher'
+
+export interface InviteContactsRequest {
+  userIds: string[]
+}
+
 export interface PresenceUpdate {
   userId: string
   online: boolean

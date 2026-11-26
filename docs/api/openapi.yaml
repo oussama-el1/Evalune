@@ -787,6 +787,15 @@ paths:
         schema:
           type: string
           maxLength: 100
+      - name: role
+        in: query
+        description: Keep only contacts with this role, for the invitation pickers (I35). An account
+          that has not chosen its role yet counts as a student (A21).
+        schema:
+          type: string
+          enum:
+          - student
+          - teacher
       - name: cursor
         in: query
         schema:
@@ -808,7 +817,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: '`VALIDATION_FAILED`: the cursor is not one this route gave out.'
+          description: '`VALIDATION_FAILED`: the cursor is not one this route gave out, or an unknown `role`.'
           content:
             application/json:
               schema:
@@ -1357,6 +1366,60 @@ paths:
                 $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/member-invitations/contacts:
+    parameters:
+    - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags:
+      - Organizations
+      operationId: postOrganizationsByOrganizationIdMemberInvitationsContacts
+      summary: Invite teachers picked from my contacts; Owner only
+      description: 'Screens: TeacherOrganizationMembers ("From contacts"). 1 to 20 user ids, de-duplicated
+        (I35). Each one must be my accepted contact with the teacher role; the server looks up their
+        email and then does exactly what `POST /organizations/{organizationId}/member-invitations` does
+        with it (same result, emails and `organization.invited` notification). When one id is not such
+        a contact, nothing is sent.'
+      x-owner: Member 1
+      x-module: organizations
+      x-user-stories:
+      - US-05
+      - US-04
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTeacherContactsRequest'
+      responses:
+        '200':
+          description: The invitations created or renewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteTeachersResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`NOT_FOUND` (no such organization, or I am not in it) or `CONTACT_NOT_FOUND`
+            (one of these people is not my accepted contact, is not a teacher, or is suspended or deleted).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: no id, more than 20, or one that is not a UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /organizations/{organizationId}/member-invitations/{invitationId}:
     parameters:
     - $ref: '#/components/parameters/OrganizationId'
@@ -1534,6 +1597,65 @@ paths:
                 $ref: '#/components/schemas/Error'
         '422':
           description: '`VALIDATION_FAILED`: no address, more than 200, or one that is not an email.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /exams/{examId}/invitations/contacts:
+    post:
+      tags:
+      - Invitations
+      operationId: postExamsByExamIdInvitationsContacts
+      summary: Invite students picked from my contacts
+      description: 'Screens: TeacherExamInvitations ("From contacts"). 1 to 200 user ids, de-duplicated
+        (I35). Each one must be my accepted contact with the student role; the server looks up their
+        email and then does exactly what `POST /exams/{examId}/invitations/bulk` does with it (same rows,
+        result, emails and `exam.invited` notification). The invitation list shows these addresses like
+        pasted ones (A29). When one id is not such a contact, nothing is invited.'
+      x-owner: Member 1
+      x-module: invitations
+      x-user-stories:
+      - US-07
+      - US-04
+      parameters:
+      - $ref: '#/components/parameters/ExamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteStudentContactsRequest'
+      responses:
+        '200':
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteStudentsResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`FORBIDDEN`: students and admins.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`NOT_FOUND` (no such exam, another teacher''s exam, or I am no longer a member
+            of its organization, I27) or `CONTACT_NOT_FOUND` (one of these people is not my accepted
+            contact, is not a student, or is suspended or deleted).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`EXAM_CLOSED` (closed, cancelled or later, or window over: I26) or `ORGANIZATION_SUSPENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`VALIDATION_FAILED`: no id, more than 200, or one that is not a UUID.'
           content:
             application/json:
               schema:
@@ -6495,6 +6617,20 @@ components:
             format: email
             maxLength: 254
           description: Trimmed, lower-cased and de-duplicated before use (O13).
+    InviteTeacherContactsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userIds
+      properties:
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+          description: Ids from `GET /contacts?role=teacher`, de-duplicated before use (I35).
     InviteTeachersResult:
       type: object
       required:
@@ -6599,6 +6735,20 @@ components:
             type: string
             format: email
           description: Trimmed, lower-cased and de-duplicated before the check (I7).
+    InviteStudentContactsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userIds
+      properties:
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+          description: Ids from `GET /contacts?role=student`, de-duplicated before use (I35).
     InviteStudentsResult:
       type: object
       required:
