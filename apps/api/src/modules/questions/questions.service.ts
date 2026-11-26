@@ -1,13 +1,29 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import type { MembershipRole, QuestionInput, QuestionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { FilesService } from '../files/files.service'
 import { OrganizationsService } from '../organizations/organizations.service'
-import { questionResponseSelect, toQuestionResponse } from './questions.mapper'
+import type { UpdateQuestionDto } from './dto/question.dto'
+import { mergeQuestionPatch } from './question-validation'
+import { questionResponseSelect, toQuestionInput, toQuestionResponse } from './questions.mapper'
 
 const QUESTION_WRITER_ROLES: readonly MembershipRole[] = ['owner', 'member']
+const QUESTION_PATCH_FIELDS = [
+  'type',
+  'text',
+  'options',
+  'correctOptionIds',
+  'partialCredit',
+  'referenceAnswer',
+  'gradingNotes',
+  'points',
+  'tags',
+  'difficulty',
+  'imageFileId',
+] as const satisfies readonly (keyof UpdateQuestionDto)[]
 
 @Injectable()
 export class QuestionsService {
@@ -30,6 +46,65 @@ export class QuestionsService {
     if (!membership) throw questionNotFound()
 
     return toQuestionResponse(question)
+  }
+
+  /** Edit an owned, active question using a compare-and-set on its last observed update time. */
+  async updateOwned(
+    questionId: string,
+    ownerId: string,
+    patch: UpdateQuestionDto,
+  ): Promise<QuestionResponse> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: questionResponseSelect,
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    await this.organizations.requireWritable(question.organizationId)
+    if (question.archivedAt !== null) throw archivedQuestionConflict()
+
+    const current = toQuestionInput(question)
+    const updated = mergeQuestionPatch(current, patch)
+    const changedFields = changedQuestionFields(current, updated, patch)
+    if (changedFields.length === 0) return toQuestionResponse(question)
+
+    if (updated.imageFileId !== current.imageFileId && updated.imageFileId !== null) {
+      await this.files.assertUsable(updated.imageFileId, ownerId, 'question_image')
+    }
+
+    const updatedAt = nextUpdatedAt(question.updatedAt)
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.question.updateMany({
+        where: {
+          id: questionId,
+          ownerId,
+          updatedAt: question.updatedAt,
+          archivedAt: null,
+        },
+        data: questionUpdateData(updated, updatedAt),
+      })
+      if (result.count === 0) throw questionChangedConflict()
+
+      const saved = await tx.question.findFirst({
+        where: { id: questionId, ownerId },
+        select: questionResponseSelect,
+      })
+      if (!saved) throw questionChangedConflict()
+
+      await this.audit.record(tx, {
+        actorId: ownerId,
+        action: 'question.updated',
+        targetType: 'question',
+        targetId: questionId,
+        organizationId: question.organizationId,
+        details: { changedFields },
+      })
+
+      return toQuestionResponse(saved)
+    })
   }
 
   /** Persist a validated manual question owned by the authenticated organization member. */
@@ -86,6 +161,62 @@ function questionNotFound(): AppError {
   return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found.')
 }
 
+function archivedQuestionConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived questions cannot be changed.')
+}
+
+function questionChangedConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This question changed. Reload it and try again.')
+}
+
 function forbidden(): AppError {
   return new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You don't have permission to access this resource.")
+}
+
+function questionUpdateData(input: QuestionInput, updatedAt: Date): Prisma.QuestionUncheckedUpdateManyInput {
+  return {
+    type: input.type,
+    text: input.text,
+    options: input.options.map(({ id, text }) => ({ id, text })),
+    correctOptionIds: input.correctOptionIds,
+    partialCredit: input.partialCredit,
+    referenceAnswer: input.referenceAnswer,
+    gradingNotes: input.gradingNotes,
+    points: input.points,
+    tags: input.tags,
+    difficulty: input.difficulty,
+    imageFileId: input.imageFileId,
+    updatedAt,
+  }
+}
+
+function nextUpdatedAt(current: Date): Date {
+  return new Date(Math.max(Date.now(), current.getTime() + 1))
+}
+
+function changedQuestionFields(
+  current: QuestionInput,
+  updated: QuestionInput,
+  patch: UpdateQuestionDto,
+): string[] {
+  const currentFields = current as unknown as Record<string, unknown>
+  const updatedFields = updated as unknown as Record<string, unknown>
+  return QUESTION_PATCH_FIELDS.filter((field) => (
+    patch[field] !== undefined && !questionValuesEqual(currentFields[field], updatedFields[field])
+  ))
+}
+
+function questionValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => questionValuesEqual(value, right[index]))
+  }
+  if (typeof left === 'object' && left !== null && typeof right === 'object' && right !== null) {
+    const leftFields = left as Record<string, unknown>
+    const rightFields = right as Record<string, unknown>
+    const keys = Object.keys(leftFields)
+    return keys.length === Object.keys(rightFields).length
+      && keys.every((key) => Object.hasOwn(rightFields, key) && questionValuesEqual(leftFields[key], rightFields[key]))
+  }
+  return false
 }

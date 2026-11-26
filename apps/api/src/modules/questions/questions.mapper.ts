@@ -27,7 +27,8 @@ export const questionResponseSelect = {
 
 export type QuestionResponseRow = Prisma.QuestionGetPayload<{ select: typeof questionResponseSelect }>
 
-export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
+/** Convert and validate the canonical Question-owned fields stored by Prisma. */
+export function toQuestionInput(row: QuestionResponseRow): QuestionInput {
   const input = {
     type: row.type,
     text: row.text,
@@ -43,6 +44,12 @@ export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
   }
 
   assertValidStoredQuestion(input)
+
+  return input
+}
+
+export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
+  const input = toQuestionInput(row)
 
   return {
     ...input,

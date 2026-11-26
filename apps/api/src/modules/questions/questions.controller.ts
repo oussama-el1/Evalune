@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common'
@@ -14,7 +15,7 @@ import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
-import { CreateQuestionDto } from './dto/question.dto'
+import { CreateQuestionDto, UpdateQuestionDto } from './dto/question.dto'
 import { toCreateQuestionInput } from './question-validation'
 import { QuestionsService } from './questions.service'
 
@@ -42,5 +43,16 @@ export class QuestionsController {
     @Param('questionId', ParseUuidPipe) questionId: string,
   ): Promise<QuestionResponse> {
     return this.questions.getOwned(questionId, user.userId)
+  }
+
+  /** Edit one question in the signed-in teacher's bank. */
+  @Patch('questions/:questionId')
+  @HttpCode(HttpStatus.OK)
+  updateOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+    @Body() dto: UpdateQuestionDto,
+  ): Promise<QuestionResponse> {
+    return this.questions.updateOwned(questionId, user.userId, dto)
   }
 }
