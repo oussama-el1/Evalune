@@ -108,7 +108,7 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
               <Field label="Full name" error={error}>
                 <Input autoComplete="name" value={name} onChange={(e) => onNameChange(e.target.value)} />
               </Field>
-              <Field label="Email" hint="The address you sign in with. It can't be changed.">
+              <Field label="Email" hint="Your account's address. It can't be changed.">
                 <Input type="email" value={user.email} readOnly />
               </Field>
               <Field label="Role" hint="Only a platform admin can change roles.">
