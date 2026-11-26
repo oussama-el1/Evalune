@@ -1,0 +1,36 @@
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
+import type { QuestionResponse } from '@evalune/contracts'
+import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
+import { Roles } from '../access-control/decorators/roles.decorators'
+import { RolesGuard } from '../access-control/guards/roles.guard'
+import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
+import type { SessionUser } from '../auth/session/session.types'
+import { CreateQuestionDto } from './dto/question.dto'
+import { toCreateQuestionInput } from './question-validation'
+import { QuestionsService } from './questions.service'
+
+@Controller('organizations/:organizationId/questions')
+@Roles('teacher')
+@UseGuards(RolesGuard)
+export class QuestionsController {
+  constructor(private readonly questions: QuestionsService) {}
+
+  /** Create one manual question in the signed-in teacher's bank. */
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  create(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId', ParseUuidPipe) organizationId: string,
+    @Body() dto: CreateQuestionDto,
+  ): Promise<QuestionResponse> {
+    return this.questions.create(organizationId, user.userId, toCreateQuestionInput(dto))
+  }
+}

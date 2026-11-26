@@ -1,0 +1,54 @@
+import type { QuestionResponse } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
+import { assertValidQuestionInput } from './question-validation'
+
+/** Fields required to serialize the owner-facing question response. */
+export const questionResponseSelect = {
+  id: true,
+  organizationId: true,
+  ownerId: true,
+  type: true,
+  text: true,
+  options: true,
+  correctOptionIds: true,
+  partialCredit: true,
+  referenceAnswer: true,
+  gradingNotes: true,
+  points: true,
+  tags: true,
+  difficulty: true,
+  imageFileId: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const satisfies Prisma.QuestionSelect
+
+export type QuestionResponseRow = Prisma.QuestionGetPayload<{ select: typeof questionResponseSelect }>
+
+export function toQuestionResponse(row: QuestionResponseRow): QuestionResponse {
+  const input = {
+    type: row.type,
+    text: row.text,
+    options: row.options,
+    correctOptionIds: row.correctOptionIds,
+    partialCredit: row.partialCredit,
+    referenceAnswer: row.referenceAnswer,
+    gradingNotes: row.gradingNotes,
+    points: row.points.toNumber(),
+    tags: row.tags,
+    difficulty: row.difficulty,
+    imageFileId: row.imageFileId,
+  }
+
+  assertValidQuestionInput(input)
+
+  return {
+    ...input,
+    id: row.id,
+    organizationId: row.organizationId,
+    ownerId: row.ownerId,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
