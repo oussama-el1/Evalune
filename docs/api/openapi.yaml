@@ -2020,8 +2020,8 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Question physically deleted when unused, or archived when protected history references it. No response body.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -54,5 +55,15 @@ export class QuestionsController {
     @Body() dto: UpdateQuestionDto,
   ): Promise<QuestionResponse> {
     return this.questions.updateOwned(questionId, user.userId, dto)
+  }
+
+  /** Delete an unused question, or archive it when database history still references it. */
+  @Delete('questions/:questionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+  ): Promise<void> {
+    return this.questions.removeOwned(questionId, user.userId)
   }
 }

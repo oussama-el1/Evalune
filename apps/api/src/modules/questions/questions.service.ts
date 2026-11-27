@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common'
 import type { MembershipRole, QuestionInput, QuestionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
+import { isForeignKeyViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { FilesService } from '../files/files.service'
@@ -24,6 +25,15 @@ const QUESTION_PATCH_FIELDS = [
   'difficulty',
   'imageFileId',
 ] as const satisfies readonly (keyof UpdateQuestionDto)[]
+
+const QUESTION_REFERENCE_CONSTRAINTS = new Set([
+  'exam_questions_question_id_fkey',
+  'answers_question_id_fkey',
+  'answer_grades_question_id_fkey',
+  'similarity_pairs_question_id_fkey',
+])
+
+class QuestionReferenceDeleteBlocked extends Error {}
 
 @Injectable()
 export class QuestionsService {
@@ -104,6 +114,76 @@ export class QuestionsService {
       })
 
       return toQuestionResponse(saved)
+    })
+  }
+
+  /** Hard-delete an unused owned question, or archive it when protected history references it. */
+  async removeOwned(questionId: string, ownerId: string): Promise<void> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: { organizationId: true, archivedAt: true, updatedAt: true },
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    await this.organizations.requireWritable(question.organizationId)
+    if (question.archivedAt !== null) return
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        let result: Prisma.BatchPayload
+        try {
+          result = await tx.question.deleteMany({
+            where: {
+              id: questionId,
+              ownerId,
+              updatedAt: question.updatedAt,
+              archivedAt: null,
+            },
+          })
+        } catch (error) {
+          // This catch deliberately surrounds only the Question deletion. A failed audit must not
+          // be mistaken for a historical reference and retried as an archive.
+          if (isQuestionReferenceDeleteViolation(error)) throw new QuestionReferenceDeleteBlocked()
+          throw error
+        }
+        if (result.count === 0) throw questionChangedConflict()
+
+        await this.audit.record(tx, {
+          actorId: ownerId,
+          action: 'question.deleted',
+          targetType: 'question',
+          targetId: questionId,
+          organizationId: question.organizationId,
+        })
+      })
+      return
+    } catch (error) {
+      if (!(error instanceof QuestionReferenceDeleteBlocked)) throw error
+    }
+
+    const archivedAt = nextUpdatedAt(question.updatedAt)
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.question.updateMany({
+        where: {
+          id: questionId,
+          ownerId,
+          updatedAt: question.updatedAt,
+          archivedAt: null,
+        },
+        data: { archivedAt, updatedAt: archivedAt },
+      })
+      if (result.count === 0) throw questionChangedConflict()
+
+      await this.audit.record(tx, {
+        actorId: ownerId,
+        action: 'question.archived',
+        targetType: 'question',
+        targetId: questionId,
+        organizationId: question.organizationId,
+      })
     })
   }
 
@@ -192,6 +272,30 @@ function questionUpdateData(input: QuestionInput, updatedAt: Date): Prisma.Quest
 
 function nextUpdatedAt(current: Date): Date {
   return new Date(Math.max(Date.now(), current.getTime() + 1))
+}
+
+/**
+ * PostgreSQL's adapter exposes a named constraint when it can. Prisma may instead provide only
+ * generic P2003 metadata, so this classifier is intentionally valid only inside Question.deleteMany.
+ */
+function isQuestionReferenceDeleteViolation(error: unknown): boolean {
+  if (!isForeignKeyViolation(error)) return false
+
+  const meta = (error as { meta?: Record<string, unknown> }).meta
+  const namedConstraints = constraintMetadata(meta).filter((value) => value.includes('_fkey'))
+  return namedConstraints.length === 0
+    || namedConstraints.some((constraint) => QUESTION_REFERENCE_CONSTRAINTS.has(constraint))
+}
+
+function constraintMetadata(meta: Record<string, unknown> | undefined): string[] {
+  if (!meta) return []
+  const values = [meta.constraint, meta.field_name, meta.constraint_name, meta.target]
+  return values.flatMap((value) => {
+    if (typeof value === 'string') return [value]
+    if (typeof value !== 'object' || value === null) return []
+    const constraint = value as Record<string, unknown>
+    return [constraint.index, constraint.name].filter((entry): entry is string => typeof entry === 'string')
+  })
 }
 
 function changedQuestionFields(
