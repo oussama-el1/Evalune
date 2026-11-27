@@ -200,11 +200,11 @@ export function QuestionImageField({
 }) {
   const [replace, setReplace] = useState(false)
   const pickerId = useId()
-  const hasImage = Boolean(savedId || draftId)
+  const hasImage = Boolean(draftId)
   const hasStagedImage = Boolean(draftId && draftId !== savedId)
   const removing = Boolean(savedId && !draftId)
   const showPicker = !readOnly && (!hasImage || replace || Boolean(upload.item))
-  if (readOnly && !hasImage && !errors?.length) return null
+  if (readOnly && !hasImage && !removing && !errors?.length) return null
 
   return (
     <fieldset className="min-w-0 space-y-2" aria-describedby={errors?.length ? `${pickerId}-errors` : undefined}>
@@ -212,11 +212,24 @@ export function QuestionImageField({
         Image <span className="font-normal text-muted">Optional</span>
       </legend>
 
-      {savedId && <ImageCard image={saved} label="Saved question image" />}
-      {hasStagedImage && <ImageCard image={staged} label="Staged question image" />}
+      {hasImage && (
+        <ImageCard
+          image={hasStagedImage ? staged : saved}
+          label={hasStagedImage ? 'Staged question image' : 'Saved question image'}
+        />
+      )}
 
       {hasStagedImage && <p role="status" className="text-meta text-muted">Image uploaded. Save the question to attach it.</p>}
-      {removing && <p role="status" className="text-meta text-muted">Removal pending. Save the question to remove the image.</p>}
+      {removing && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <p role="status" className="text-meta text-muted">Image removed from draft. Save question to apply.</p>
+          {!readOnly && (
+            <Button variant="tertiary" size="sm" disabled={upload.uploading} onClick={() => onChange(savedId)}>
+              Undo removal
+            </Button>
+          )}
+        </div>
+      )}
 
       {!readOnly && hasImage && (
         <div className="flex flex-wrap gap-2">
@@ -233,12 +246,10 @@ export function QuestionImageField({
           >
             {showPicker ? 'Close image picker' : 'Replace image'}
           </Button>
-          {draftId && (
-            <Button variant="tertiary" size="sm" disabled={upload.uploading} onClick={() => onChange(null)}>Remove image</Button>
-          )}
-          {savedId && savedId !== draftId && (
+          <Button variant="tertiary" size="sm" disabled={upload.uploading} onClick={() => onChange(null)}>Remove image</Button>
+          {savedId && hasStagedImage && (
             <Button variant="tertiary" size="sm" disabled={upload.uploading} onClick={() => onChange(savedId)}>
-              {removing ? 'Undo removal' : 'Keep saved image'}
+              Keep saved image
             </Button>
           )}
         </div>
