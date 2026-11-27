@@ -7,6 +7,8 @@ import { ProfilePage } from '@/features/account/ProfilePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
+import { JoinExamPage } from '@/features/invitations/JoinExamPage'
+import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
@@ -14,6 +16,7 @@ import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
@@ -101,6 +104,7 @@ export const routes: RouteObject[] = [
               { path: 'sign-up', element: <SignUpPage /> },
               { path: 'forgot-password', element: <ForgotPasswordPage /> },
               { path: 'reset-password', element: <ResetPasswordPage /> },
+              { path: 'oauth/:provider/:outcome', element: <OAuthCallbackPage /> },
               {
                 element: <RequireSession allowNotOnboarded />,
                 children: [{ path: 'welcome/role', element: <ChooseRolePage /> }],
@@ -109,6 +113,7 @@ export const routes: RouteObject[] = [
           },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'organization-invite', element: <AcceptInvitationPage /> },
+          { path: 'exam/:code', element: <JoinExamPage /> },
           { path: 'signed-out', element: <SignedOutPage /> },
           { path: 'session-expired', element: <SessionExpiredPage /> },
           { path: '*', element: <NotFoundPage /> },
@@ -137,6 +142,7 @@ export const routes: RouteObject[] = [
               { path: 'teacher/onboarding', element: <OnboardingPage /> },
               { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },
+              { path: 'teacher/exams/:examId/invitations', element: <ExamInvitationsPage /> },
 
               // Admin Routes (rendered directly into AppLayout)
               {

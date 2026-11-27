@@ -11,6 +11,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { OrganizationsService } from '../../organizations/organizations.service';
 import type { Request } from 'express'
 import type { MembershipRole } from '@evalune/contracts'
+import { isUUID } from 'class-validator';
 
 
 @Injectable()
@@ -25,6 +26,9 @@ export class OrganizationRolesGuard implements CanActivate {
         const targeted_organ = req.params?.['organizationId'];
         if (!targeted_organ)
                 throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , 'Missing or invalid required fields.');
+
+        if (!isUUID(targeted_organ))
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND' , 'Organization not found.');
 
         const organization = await this.organservice.listForUser(req.auth.userId);
 

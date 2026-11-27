@@ -22,11 +22,12 @@ function checkEmails(emails: string[]): string | null {
 }
 
 /** The Owner invites colleagues. */
-export function InviteTeachersDialog({ organizationId, open, onClose, onInvited }: {
+export function InviteTeachersDialog({ organizationId, open, onClose, onInvited, onFromContacts }: {
   organizationId: string
   open: boolean
   onClose: () => void
   onInvited: (result: InviteTeachersResult) => void
+  onFromContacts: () => void
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string[] | undefined>()
@@ -68,6 +69,9 @@ export function InviteTeachersDialog({ organizationId, open, onClose, onInvited 
       title="Invite teachers"
       footer={
         <>
+          <Button variant="tertiary" icon="contacts" className="mr-auto" onClick={onFromContacts} disabled={sending}>
+            From contacts
+          </Button>
           <Button onClick={close} disabled={sending}>Cancel</Button>
           <Button variant="primary" loading={sending} onClick={() => void send()}>Send invitations</Button>
         </>

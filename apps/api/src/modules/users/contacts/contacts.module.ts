@@ -13,5 +13,6 @@ import { PresenceService } from './presence.service'
   imports: [FilesModule, NotificationsModule],
   controllers: [ContactsController],
   providers: [ContactsService, PresenceService],
+  exports: [ContactsService],
 })
 export class ContactsModule {}

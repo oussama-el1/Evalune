@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Button, cx, Field, Icon, Input, Notice, PageHeader, Panel, type IconName } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { chooseOrganization } from './current-organization'
 import { checkOrganizationName, NAME_MAX_LENGTH } from './organization-name'
 import { organizationsApi } from './organizations-api'
 
@@ -17,12 +18,14 @@ const MODES: { value: Mode; title: string; body: string; icon: IconName }[] = [
 
 export function OnboardingPage() {
   const { state } = useSession()
+  const [params] = useSearchParams()
   const [leaving, setLeaving] = useState(false)
   if (state.status !== 'signed-in') return null
 
   const { user, organizations } = state.session
+  const creatingAnother = params.get('new') === '1'
   if (user.role !== 'teacher') return <Navigate to={landingPath(user)} replace />
-  if (organizations.length > 0 && !leaving) return <Navigate to="/teacher" replace />
+  if (organizations.length > 0 && !leaving && !creatingAnother) return <Navigate to="/teacher" replace />
 
   return <Onboarding onCreated={() => setLeaving(true)} />
 }
@@ -76,6 +79,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
     try {
       const organization = await organizationsApi.create({ name: name.trim() })
       onCreated()
+      chooseOrganization(organization.id)
       await refresh()
       toast.show({ tone: 'success', title: 'Organization created', body: organization.name })
       navigate('/teacher/organization/members', { replace: true })

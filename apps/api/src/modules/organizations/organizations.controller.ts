@@ -19,6 +19,7 @@ import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { CreateOrganizationDto } from './dto/create-organization.dto'
+import { InviteTeacherContactsDto } from './dto/invite-teacher-contacts.dto'
 import { InviteTeachersDto } from './dto/invite-teachers.dto'
 import { TransferOwnershipDto } from './dto/transfer-ownership.dto'
 import { UpdateOrganizationDto } from './dto/update-organization.dto'
@@ -90,6 +91,19 @@ export class OrganizationsController {
     @Body() dto: InviteTeachersDto,
   ): Promise<InviteTeachersResult> {
     return this.invitations.invite(organizationId, user.userId, dto.emails)
+  }
+
+  /** post MemberInvitations from contacts: 200, 404, 409, 422. Owner only. */
+  @Post(':organizationId/member-invitations/contacts')
+  @HttpCode(HttpStatus.OK)
+  @OrganizationRoles('owner')
+  @UseGuards(OrganizationRolesGuard)
+  inviteContacts(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: InviteTeacherContactsDto,
+  ): Promise<InviteTeachersResult> {
+    return this.invitations.inviteContacts(organizationId, user.userId, dto.userIds)
   }
 
   /** revoke MemberInvitations : 204, 404, 409. Owner only. */

@@ -64,13 +64,14 @@ function Group({ group, compact }: { group: NavGroup; compact: boolean }) {
 /**
  * The teacher and admin sidebars
  */
-export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }: {
+export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, top }: {
   variant: 'teacher' | 'admin'
   groups: NavGroup[]
   user: CurrentUser
   roleLabel: string
   home: string
   signOut: SignOutControls
+  top?: ReactNode
 }) {
   const [compact, setCompact] = useCompact()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -91,6 +92,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
       {variant === 'admin' && !c && (
         <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-oxide">Platform administration</p>
       )}
+      {!c && top}
       <nav aria-label="Primary" className={cx('flex-1 overflow-y-auto overflow-x-hidden pb-4', c ? 'px-2' : 'px-3')}>
         {groups.map((group) => (
           <Group key={group.label} group={group} compact={c} />

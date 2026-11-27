@@ -69,20 +69,50 @@ async function main() {
       })
     }
 
-    // Owner membership
-    await prisma.membership.upsert({
-      where: { organizationId_userId: { organizationId: org.id, userId: ownerId } },
-      update: { role: 'owner' },
-      create: { organizationId: org.id, userId: ownerId, role: 'owner' },
+    // Ensure the designated owner is the single owner of this organization
+    const currentOwner = await prisma.membership.findFirst({
+      where: { organizationId: org.id, role: 'owner' },
     })
+
+    if (currentOwner && currentOwner.userId !== ownerId) {
+      // Demote existing owner first to avoid violating memberships_one_owner_per_organization
+      await prisma.membership.update({
+        where: { id: currentOwner.id },
+        data: { role: 'member' },
+      })
+    }
+
+    if (!currentOwner || currentOwner.userId !== ownerId) {
+      const existingOwnerMembership = await prisma.membership.findUnique({
+        where: { organizationId_userId: { organizationId: org.id, userId: ownerId } },
+      })
+      if (existingOwnerMembership) {
+        await prisma.membership.update({
+          where: { id: existingOwnerMembership.id },
+          data: { role: 'owner' },
+        })
+      } else {
+        await prisma.membership.create({
+          data: { organizationId: org.id, userId: ownerId, role: 'owner' },
+        })
+      }
+    }
 
     // Member memberships
     for (const memId of memberIds) {
-      await prisma.membership.upsert({
+      const existing = await prisma.membership.findUnique({
         where: { organizationId_userId: { organizationId: org.id, userId: memId } },
-        update: { role: 'member' },
-        create: { organizationId: org.id, userId: memId, role: 'member' },
       })
+      if (!existing) {
+        await prisma.membership.create({
+          data: { organizationId: org.id, userId: memId, role: 'member' },
+        })
+      } else if (existing.role !== 'member') {
+        await prisma.membership.update({
+          where: { id: existing.id },
+          data: { role: 'member' },
+        })
+      }
     }
 
     // Exams
@@ -149,6 +179,23 @@ async function main() {
       { title: 'AI Ethics & Governance 2026', status: 'published' },
     ]
   )
+
+  // Exam owned by admin
+  const existingAdminExam = await prisma.exam.findFirst({
+    where: { organizationId: org1.id, title: 'Admin Assessment: Systems Architecture' },
+  })
+  if (!existingAdminExam) {
+    await prisma.exam.create({
+      data: {
+        organizationId: org1.id,
+        ownerId: admin.id,
+        title: 'Admin Assessment: Systems Architecture',
+        status: 'draft',
+        type: 'on_site',
+        durationMinutes: 60,
+      },
+    })
+  }
 
   console.log('\n✅ Demo data seeded successfully!')
   console.log('Organizations created:')

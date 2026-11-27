@@ -7,7 +7,7 @@ import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { currentOrganization } from './current-organization'
+import { useCurrentOrganization } from './current-organization'
 import { DeleteOrganizationDialog } from './DeleteOrganizationDialog'
 import { checkOrganizationName, NAME_MAX_LENGTH } from './organization-name'
 import { organizationsApi } from './organizations-api'
@@ -17,12 +17,12 @@ const MEMBERS_PAGE = '/teacher/organization/members'
 /** /teacher/organization. */
 export function SettingsPage() {
   const { state } = useSession()
+  const organization = useCurrentOrganization()
   if (state.status !== 'signed-in') return null
 
   const { user } = state.session
   if (user.role !== 'teacher') return <Navigate to={landingPath(user)} replace />
 
-  const organization = currentOrganization(state)
   if (!organization) return <Navigate to="/teacher/onboarding" replace />
 
   if (organization.role !== 'owner') return <OwnerOnly organization={organization} />
