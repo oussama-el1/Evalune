@@ -7,10 +7,11 @@ import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
 import { landingPath } from './landing'
+import { takeSignUpNext } from './pending-sign-up'
 
 type View =
   | { kind: 'verifying' }
-  | { kind: 'verified'; user: CurrentUser }
+  | { kind: 'verified'; user: CurrentUser; next: string | null }
   | { kind: 'invalid' }
   | { kind: 'suspended' }
   | { kind: 'network' }
@@ -29,7 +30,7 @@ export function VerifyEmailPage() {
     try {
       const user = await authApi.confirmEmail({ token })
       await refresh()
-      setView({ kind: 'verified', user })
+      setView({ kind: 'verified', user, next: takeSignUpNext(user.email) })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'ACCOUNT_SUSPENDED') setView({ kind: 'suspended' })
@@ -62,7 +63,7 @@ export function VerifyEmailPage() {
           title="Email verified"
           body="Your account is active and you are signed in."
           actions={
-            <Button variant="primary" onClick={() => navigate(landingPath(view.user), { replace: true })}>
+            <Button variant="primary" onClick={() => navigate(landingPath(view.user, view.next), { replace: true })}>
               Continue
             </Button>
           }

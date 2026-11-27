@@ -7,6 +7,7 @@ import type { MembershipRole } from "@evalune/contracts";
 import { ORGANIZATION_ROLES_KEY } from "../decorators/organization-roles.decorator";
 import { AuthContext } from "../auth-context";
 import { OrganizationsService } from "../../organizations/organizations.service";
+import { isUUID } from "class-validator";
 
 
 
@@ -29,7 +30,7 @@ export class WsOrganizationRolesGuard implements CanActivate
             throw new WsException('Authentication required');
 
         const targeted_organ = client.data.organizationId;
-        if (!targeted_organ)
+        if (!targeted_organ || !isUUID(targeted_organ) )
             throw new WsException('Organization ID is required');
 
          const organization = await this.organservice.listForUser(user.userId);

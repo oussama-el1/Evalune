@@ -194,9 +194,11 @@ async function main() {
 
   await prisma.contact.createMany({
     data: [
-      { userId: students[0].id, contactId: students[1].id },
-      { userId: students[1].id, contactId: students[0].id },
-      { userId: owner.id, contactId: member.id },
+      // Accepted contact: two rows, one per direction (A27).
+      { userId: students[0].id, contactId: students[1].id, status: 'accepted' },
+      { userId: students[1].id, contactId: students[0].id, status: 'accepted' },
+      // Pending request: the owner asked the member, who sees it under Incoming.
+      { userId: owner.id, contactId: member.id, status: 'pending' },
     ],
   })
 
@@ -365,6 +367,13 @@ async function main() {
   // 1. Draft: being prepared, no code, nothing frozen.
   await exam(
     { ownerId: owner.id, title: 'Statistics for Biologists: Quiz 1', group: 'BIO 201', durationMinutes: 40 },
+    bank.slice(0, 3),
+    false,
+  )
+
+  // Draft exam owned by admin
+  await exam(
+    { ownerId: admin.id, title: 'Admin Assessment: Systems Architecture', group: 'ADM 101', durationMinutes: 60, type: 'on_site' },
     bank.slice(0, 3),
     false,
   )

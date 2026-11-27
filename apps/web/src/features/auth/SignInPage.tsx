@@ -4,7 +4,7 @@ import { Button, Checkbox, Field, Input, Notice, PasswordInput } from '@evalune/
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
-import { landingPath } from './landing'
+import { landingPath, withNext } from './landing'
 import { OAuthButtons, OrDivider } from './OAuthButtons'
 
 type FieldErrors = { email?: string[]; password?: string[] }
@@ -82,7 +82,7 @@ export function SignInPage() {
       <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.01em]">Sign in to Evalune</h1>
       <p className="mt-1 text-[14px] text-muted">Use the account your school or 42 campus gave you.</p>
       <div className="mt-6">
-        <OAuthButtons />
+        <OAuthButtons next={next} />
       </div>
       <OrDivider />
       <form ref={formRef} className="space-y-4" onSubmit={onSubmit} noValidate>
@@ -105,7 +105,7 @@ export function SignInPage() {
       </form>
       <p className="mt-6 text-[14px] text-ink-2">
         New to Evalune?{' '}
-        <Link to="/sign-up" className="font-medium text-ever hover:underline">
+        <Link to={withNext('/sign-up', next)} className="font-medium text-ever hover:underline">
           Create an account
         </Link>
       </p>

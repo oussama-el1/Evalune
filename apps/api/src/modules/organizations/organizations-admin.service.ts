@@ -176,7 +176,7 @@ export class AdminOrganizationsService {
             throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'Organization not found')
 
         // Find the owner from memberships
-            const ownerMembership = members.find((m) => m.role === 'owner');
+        const ownerMembership = members.find((m) => m.role === 'owner');
 
             const usage = weeks.map((w, index) => ({
                 k: w.label,

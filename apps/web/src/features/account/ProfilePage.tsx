@@ -1,9 +1,15 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { CurrentUser, PlatformRole } from '@evalune/contracts'
-import { Button, Chip, Field, Icon, Input, PageHeader, Panel } from '@evalune/ui'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type {
+  CurrentUser,
+  OAuthProvider,
+  OAuthProviderSegment,
+  PlatformRole,
+  SignInMethods as SignInMethodsData,
+} from '@evalune/contracts'
+import { Button, buttonClasses, ConfirmDialog, Field, Icon, Input, Notice, PageHeader, Panel } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
-import { FortyTwoMark, GoogleMark } from '@/features/auth/OAuthButtons'
+import { FortyTwoMark, GoogleMark, oauthLinkStartHref } from '@/features/auth/OAuthButtons'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { accountApi } from './account-api'
@@ -95,14 +101,14 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
           </Button>
         }
       />
-      <div className="grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <Panel title="Personal details">
             <form id={formId} ref={formRef} onSubmit={onSubmit} noValidate className="grid gap-5 sm:grid-cols-2">
               <Field label="Full name" error={error}>
                 <Input autoComplete="name" value={name} onChange={(e) => onNameChange(e.target.value)} />
               </Field>
-              <Field label="Email" hint="The address you sign in with. It can't be changed.">
+              <Field label="Email" hint="Your account's address. It can't be changed.">
                 <Input type="email" value={user.email} readOnly />
               </Field>
               <Field label="Role" hint="Only a platform admin can change roles.">
@@ -118,29 +124,126 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
   )
 }
 
+interface ProviderRow {
+  provider: OAuthProvider
+  segment: OAuthProviderSegment
+  name: string
+  mark: ReactNode
+}
+
+const PROVIDER_ROWS: ProviderRow[] = [
+  { provider: 'google', segment: 'google', name: 'Google', mark: <GoogleMark /> },
+  { provider: 'forty_two', segment: '42', name: '42', mark: <FortyTwoMark /> },
+]
+
+const linkedDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Password, Google and 42: what this account can sign in with (A45). */
 function SignInMethods({ email }: { email: string }) {
+  const toast = useToast()
+  const [methods, setMethods] = useState<SignInMethodsData | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [unlinking, setUnlinking] = useState<ProviderRow | null>(null)
+
+  const load = useCallback(async () => {
+    setFailed(false)
+    try {
+      setMethods(await accountApi.signInMethods())
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      setFailed(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function unlink(row: ProviderRow) {
+    try {
+      setMethods(await accountApi.unlinkProvider(row.segment))
+      toast.show({ tone: 'success', title: `${row.name} unlinked`, body: `You can no longer sign in with ${row.name}.` })
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      toast.show({ tone: 'error', title: `${row.name} wasn't unlinked`, body: error.message })
+    }
+  }
+
   return (
     <Panel title="Sign-in methods">
-      <ul className="divide-y divide-line">
-        <Method mark={<Icon name="key" />} title="Email and password" detail={email}>
-          <LinkButton to="/forgot-password" state={{ email }} size="sm">Change password</LinkButton>
-        </Method>
-        <Method mark={<GoogleMark />} title="Google" detail="Linking a Google account comes later.">
-          <Chip>Not available yet</Chip>
-        </Method>
-        <Method mark={<FortyTwoMark />} title="42" detail="Linking a 42 account comes later.">
-          <Chip>Not available yet</Chip>
-        </Method>
-      </ul>
-      <p className="mt-4 flex gap-2 text-meta text-muted">
-        <Icon name="info" size={16} className="mt-px shrink-0" />
-        We email you a link to choose a new password. Setting it signs you out on every device, this one too.
-      </p>
+      {failed && (
+        <Notice tone="warning" title="Can't load your sign-in methods" action={<Button size="sm" onClick={() => void load()}>Retry</Button>}>
+          Check your connection.
+        </Notice>
+      )}
+      {!failed && !methods && <p className="text-[14px] text-muted">Loading…</p>}
+      {methods && (
+        <>
+          <ul className="divide-y divide-line">
+            <PasswordMethod email={email} hasPassword={methods.hasPassword} />
+            {PROVIDER_ROWS.map((row) => (
+              <ProviderMethod key={row.provider} row={row} methods={methods} onUnlink={() => setUnlinking(row)} />
+            ))}
+          </ul>
+          {methods.hasPassword && (
+            <p className="mt-4 flex gap-2 text-meta text-muted">
+              <Icon name="info" size={16} className="mt-px shrink-0" />
+              We email you a link to choose a new password. Setting it signs you out on every device, this one too.
+            </p>
+          )}
+        </>
+      )}
+      <ConfirmDialog
+        open={unlinking !== null}
+        onClose={() => setUnlinking(null)}
+        onConfirm={() => (unlinking ? unlink(unlinking) : undefined)}
+        title={`Unlink ${unlinking?.name ?? ''}?`}
+        body={`You will no longer be able to sign in with ${unlinking?.name ?? ''}. You can link it again later.`}
+        confirmLabel="Unlink"
+        danger
+      />
     </Panel>
   )
 }
 
-function Method({ mark, title, detail, children }: { mark: ReactNode; title: string; detail: string; children: ReactNode }) {
+function PasswordMethod({ email, hasPassword }: { email: string; hasPassword: boolean }) {
+  if (!hasPassword) {
+    return (
+      <Method mark={<Icon name="key" />} title="Password" detail="No password. You sign in with Google or 42." />
+    )
+  }
+  return (
+    <Method mark={<Icon name="key" />} title="Email and password" detail={email}>
+      <LinkButton to="/forgot-password" state={{ email }} size="sm">Change password</LinkButton>
+    </Method>
+  )
+}
+
+function ProviderMethod({ row, methods, onUnlink }: { row: ProviderRow; methods: SignInMethodsData; onUnlink: () => void }) {
+  const linked = methods.providers.find((provider) => provider.provider === row.provider)
+  if (!linked) {
+    return (
+      <Method mark={row.mark} title={row.name} detail="Not linked">
+        <a href={oauthLinkStartHref(row.segment)} className={buttonClasses({ size: 'sm' })}>Link</a>
+      </Method>
+    )
+  }
+
+  const since = `Linked on ${linkedDate.format(new Date(linked.linkedAt))}`
+  const onlyWay = !methods.hasPassword && methods.providers.length === 1
+  if (onlyWay) {
+    return (
+      <Method mark={row.mark} title={row.name} detail={`${since} · your only way to sign in`} />
+    )
+  }
+  return (
+    <Method mark={row.mark} title={row.name} detail={since}>
+      <Button size="sm" onClick={onUnlink}>Unlink</Button>
+    </Method>
+  )
+}
+
+function Method({ mark, title, detail, children }: { mark: ReactNode; title: string; detail: string; children?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
       <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line text-ink">

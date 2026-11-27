@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { Button, Checkbox, Field, Icon, Input, Notice, PasswordInput } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
-import { landingPath } from './landing'
+import { landingPath, withNext } from './landing'
 import { OAuthButtons, OrDivider } from './OAuthButtons'
+import { rememberSignUpNext } from './pending-sign-up'
 import { isTooCommon, PASSWORD_LENGTH_MESSAGE, PasswordChecklist, passwordLengthOk } from './PasswordChecklist'
 
 type FieldName = 'name' | 'email' | 'password' | 'acceptTerms'
@@ -16,8 +17,10 @@ const RESEND_COOLDOWN_SECONDS = 60
 
 export function SignUpPage() {
   const { state } = useSession()
+  const [params] = useSearchParams()
+  const next = params.get('next')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => params.get('email') ?? '')
   const [password, setPassword] = useState('')
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -56,6 +59,7 @@ export function SignUpPage() {
     setSubmitting(true)
     try {
       await authApi.register({ name: name.trim(), email: email.trim(), password, acceptTerms: true })
+      rememberSignUpNext(email, next)
       setSentTo(email.trim().toLowerCase())
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
@@ -74,7 +78,7 @@ export function SignUpPage() {
       <title>Create your account · Evalune</title>
       <h1 className="text-[26px] font-semibold leading-8">Create your account</h1>
       <div className="mt-6">
-        <OAuthButtons verb="Sign up" />
+        <OAuthButtons verb="Sign up" next={next} />
       </div>
       <OrDivider />
       <form ref={formRef} className="space-y-4" onSubmit={onSubmit} noValidate>
@@ -113,7 +117,7 @@ export function SignUpPage() {
       </form>
       <p className="mt-6 text-[14px] text-ink-2">
         Already have an account?{' '}
-        <Link to="/sign-in" className="font-medium text-ever hover:underline">Sign in</Link>
+        <Link to={withNext('/sign-in', next)} className="font-medium text-ever hover:underline">Sign in</Link>
       </p>
     </>
   )
