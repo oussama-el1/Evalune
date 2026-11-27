@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Button } from '@evalune/ui'
 import { useSession } from '@/lib/session'
-import { landingPath } from './landing'
+import { headerNext, landingPath, withNext } from './landing'
 
 const linkClass = 'inline-flex h-11 items-center px-3 text-[14px] font-medium text-ink hover:text-ever'
 
@@ -13,6 +13,7 @@ const linkClass = 'inline-flex h-11 items-center px-3 text-[14px] font-medium te
  */
 export function HeaderAccount() {
   const { state, signOut } = useSession()
+  const location = useLocation()
   const navigate = useNavigate()
   const [signingOut, setSigningOut] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -20,10 +21,11 @@ export function HeaderAccount() {
   if (state.status === 'loading') return null
 
   if (state.status !== 'signed-in') {
+    const next = headerNext(location.pathname, location.search)
     return (
       <>
-        <Link to="/sign-in" className={linkClass}>Sign in</Link>
-        <Link to="/sign-up" className="inline-flex h-10 items-center rounded-lg bg-ever px-4 text-[14px] font-medium text-white hover:bg-ever-700">
+        <Link to={withNext('/sign-in', next)} className={linkClass}>Sign in</Link>
+        <Link to={withNext('/sign-up', next)} className="inline-flex h-10 items-center rounded-lg bg-ever px-4 text-[14px] font-medium text-white hover:bg-ever-700">
           Create account
         </Link>
       </>
