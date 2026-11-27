@@ -59,7 +59,7 @@ export function TeacherProjectorRoomCode()
         }
         fetchCode()
 
-        const timer  = setInterval(() => {
+        const timer  = window.setInterval(() => {
             setSecondsLeft((prev) => {
                 if (prev <= 1)
                 {
@@ -70,20 +70,28 @@ export function TeacherProjectorRoomCode()
         })
         }, 1000)
 
-        return () => {cancelled = true; clearInterval(timer)}
+        return () => {cancelled = true; window.clearInterval(timer)}
     }, [examId])
 
 
         const radius = 54
         const circumference = 2 * Math.PI * radius
-        const examMeta = stats!
+        const examMeta = stats
 
         const timeWindow = examMeta?.windowStartsAt && examMeta?.windowEndsAt ?
                            `${new Date(examMeta?.windowStartsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – ${new Date(examMeta.windowEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : null
 
-    const info_label = [ examMeta.group, examMeta.durationMinutes ? `${examMeta.durationMinutes} min` : null, timeWindow,]
+    const info_label = [ examMeta?.group, examMeta?.durationMinutes ? `${examMeta.durationMinutes} min` : null, timeWindow,]
     .filter(Boolean)
     .join(' · ')
+
+    function  toggleScreen()
+    {
+        if (!document.fullscreenElement)
+            document.documentElement.requestFullscreen?.().catch(() => {})
+        else
+            document.exitFullscreen?.().catch(() => {})
+    }
 
     return (
         <div className="min-h-screen bg-surface flex flex-col font-sans">
@@ -161,7 +169,7 @@ export function TeacherProjectorRoomCode()
             </button>
             {/* Fullscreen Button */}
             <button
-                onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+                onClick={toggleScreen}
                 className="inline-flex items-center justify-center rounded-lg font-medium whitespace-nowrap transition-[background,border,transform,color] duration-150 ease-out bg-surface text-ink border border-line-strong hover:bg-surface-2 hover:border-ink-2/40 h-10 px-4 text-[14px] gap-2"
             >
                 <svg

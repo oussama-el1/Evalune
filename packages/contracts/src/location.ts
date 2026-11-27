@@ -27,6 +27,7 @@ export interface LocationRuleResponse {
   roomCodeEnabled: boolean
   createdAt?: string
   updatedAt?: string
+  examTitle?: string
 }
 export interface UpdateLocationRule {
   mapEnabled: boolean

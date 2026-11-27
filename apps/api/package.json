@@ -12,6 +12,8 @@
     "prisma:migrate": "prisma generate && prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
+    "prisma:seed:missing": "tsx prisma/seed-missing.ts",
+    "prisma:seed:teacher-owner": "tsx prisma/seed-missing.ts --teacher-owner",
     "prisma:passwords": "tsx prisma/set-passwords.ts",
     "prisma:demo": "tsx prisma/seed-demo-data.ts"
   },

@@ -1,0 +1,5 @@
+$kind: http-request
+name: location-rule
+url: ""
+method: GET
+order: 10000

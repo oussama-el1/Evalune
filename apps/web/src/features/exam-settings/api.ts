@@ -13,7 +13,7 @@ export async function getIntegrityPolicy(examId: string): Promise<IntegrityPolic
 
 export async function updateIntegrityPolicy(examId: string, body: UpdateIntegrityPolicyDto,): Promise<IntegrityPolicyResponse>
 {
-  return api(`/exams/${examId}/integrity-policy`,
+  return await api(`/exams/${examId}/integrity-policy`,
     {
         method: 'PUT',
         body,
@@ -22,13 +22,13 @@ export async function updateIntegrityPolicy(examId: string, body: UpdateIntegrit
 
 export async function getLocationRule(examId: string): Promise<LocationRuleResponse>
 {
-  return api(`/exams/${examId}/location-rule`)
+  return await api(`/exams/${examId}/location-rule`)
 }
 
 export async function updateLocationRule(examId: string, body: UpdateLocationRule,): Promise<LocationRuleResponse>
 {
 
-  return api(`/exams/${examId}/location-rule`,
+  return await api(`/exams/${examId}/location-rule`,
     {
         method: 'PUT',
         body,

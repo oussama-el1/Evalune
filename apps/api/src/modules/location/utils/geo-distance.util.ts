@@ -29,7 +29,7 @@ export function evaluateGeofence(
 
     const dis = calculateDistanceMeters(studentLat , studentLng , centerLat , centerLng);
 
-    accuracyM = Math.min(accuracyM ?? 0  , 50)
+    accuracyM = Math.min(accuracyM ?? 0, 50)
 
     const maxAllowed = radiusM + accuracyM
 

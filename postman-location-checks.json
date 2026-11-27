@@ -1,0 +1,24 @@
+{
+  "info": {
+    "name": "Evalune - Location Checks",
+    "description": "Uses fixtures created by prisma:seed:missing. Copy lobbyAttemptId and liveAttemptId from the seed output into collection variables. Log in as the student who owns the attempt. The on-site fixture checks a map area and a room code; obtain the current room code from the teacher request before testing an initial check. Requests create location-check records.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "password", "value": "Evalune2026Demo!" },
+    { "key": "examId", "value": "" },
+    { "key": "lobbyAttemptId", "value": "" },
+    { "key": "liveAttemptId", "value": "" },
+    { "key": "roomCode", "value": "" }
+  ],
+  "item": [
+    { "name": "1 - Log in as teacher", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"email\":\"teacher@fixtures.evalune.test\",\"password\":\"{{password}}\"}" }, "url": "{{baseUrl}}/auth/login" } },
+    { "name": "2 - Get room code as teacher", "request": { "method": "GET", "url": "{{baseUrl}}/exams/{{examId}}/room-code" } },
+    { "name": "3 - Log in as lobby student", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"email\":\"lobby@fixtures.evalune.test\",\"password\":\"{{password}}\"}" }, "url": "{{baseUrl}}/auth/login" } },
+    { "name": "4 - Initial check inside area", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"lat\":33.971588,\"lng\":-6.849813,\"accuracyM\":10,\"roomCode\":\"{{roomCode}}\"}" }, "url": "{{baseUrl}}/attempts/{{lobbyAttemptId}}/location-checks" } },
+    { "name": "5 - Initial check outside area", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"lat\":34.02,\"lng\":-6.849813,\"accuracyM\":10,\"roomCode\":\"{{roomCode}}\"}" }, "url": "{{baseUrl}}/attempts/{{lobbyAttemptId}}/location-checks" } },
+    { "name": "6 - Log in as live student", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"email\":\"live@fixtures.evalune.test\",\"password\":\"{{password}}\"}" }, "url": "{{baseUrl}}/auth/login" } },
+    { "name": "7 - Recheck inside area", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"lat\":33.971588,\"lng\":-6.849813,\"accuracyM\":10}" }, "url": "{{baseUrl}}/attempts/{{liveAttemptId}}/location-recheck" } }
+  ]
+}

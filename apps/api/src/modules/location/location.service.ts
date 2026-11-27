@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../access-control/audit.service";
-import { LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
+import { AttemptStatus, ExamStatus, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
 import { AppError } from "../../common/errors/app-error";
 import { AuthContext } from "../access-control/auth-context";
 import { LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
@@ -10,10 +10,10 @@ import { randomBytes } from "crypto";
 import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
 import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
 import { LocationCheckRequestDto, LocationRecheckRequestDto } from "./dto/location-check.dto";
-import { evaluateGeofence } from "./utils/geo-distance.util";
-import { evaluateNetworkCheck } from "./utils/ip-match.util";
 import { buildLocationChecks } from "./utils/build-location-checks";
-import { LocationCheckAttempt } from "./interface/interfaces";
+
+
+const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 
 
 @Injectable()
@@ -25,9 +25,12 @@ export class LocationService
     {
         const rule = await this.prisma.locationRule.findUnique({
             where: { examId },
+            include: { exam: { select: { title: true } } },
          })
         if (!rule) return null
-        return this.toResponse(rule)
+        const res  = this.toResponse(rule)
+        res.examTitle = rule.exam?.title ?? null
+        return res
   }
 
     async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse | null>
@@ -49,57 +52,69 @@ export class LocationService
         const radiusM = dto.mapEnabled ? dto.radiusM! : null
         const ipRanges = dto.networkEnabled && dto.ipRanges ? dto.ipRanges : []
 
-        let roomCodeSecret: string | null = null
-        if (dto.roomCodeEnabled)
-        {
-            let exist = await this.prisma.locationRule.findUnique(
-                {
-                    where : {examId : exam.id} ,
-                    select : { roomCodeSecret : true}
-                })
-           roomCodeSecret = exist?.roomCodeSecret ?  exist.roomCodeSecret : randomBytes(32).toString('hex');
-        }
+        
+        const result = await this.prisma.$transaction(async (tx) => {
 
-        const res = await this.prisma.locationRule.upsert({
-            where : {examId : exam.id},
-
-            create : {
-                examId : exam.id,
-                centerLat,
-                centerLng,
-                radiusM,
-                ipRanges,
-                roomCodeEnabled : dto.roomCodeEnabled,
-                mapEnabled : dto.mapEnabled,
-                networkEnabled : dto.networkEnabled,
-                roomCodeSecret
-            },
-            update : {
-                centerLat,
-                centerLng,
-                radiusM,
-                ipRanges,
-                roomCodeEnabled : dto.roomCodeEnabled,
-                mapEnabled : dto.mapEnabled,
-                networkEnabled : dto.networkEnabled,
-                roomCodeSecret
+            const [lockedExam] = await tx.$queryRaw<{id : string , status : ExamStatus}[]>`
+                SELECT id , status FROM "exams" WHERE id = ${exam.id}::uuid FOR UPDATE
+            `
+            if (!lockedExam)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.',)
+            if (lockedExam.status !== 'draft')
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
+            
+            let roomCodeSecret: string | null = null
+            if (dto.roomCodeEnabled)
+            {
+                let exist = await tx.locationRule.findUnique(
+                    {
+                        where : {examId : exam.id} ,
+                        select : { roomCodeSecret : true}
+                    })
+               roomCodeSecret = exist?.roomCodeSecret ?  exist.roomCodeSecret : randomBytes(32).toString('hex');
             }
-        })
-        await this.auditService.record(null,
-        {
-            actorId: auth.userId,
-            action: 'exam.location_rule_updated',
-            targetType: 'exam',
-            targetId: exam.id,
-            details: {
-                mapEnabled: res.mapEnabled,
-                networkEnabled: res.networkEnabled,
-                roomCodeEnabled: res.roomCodeEnabled,
+
+            const res = await tx.locationRule.upsert({
+                where : {examId : exam.id},
+    
+                create : {
+                    examId : exam.id,
+                    centerLat,
+                    centerLng,
+                    radiusM,
+                    ipRanges,
+                    roomCodeEnabled : dto.roomCodeEnabled,
+                    mapEnabled : dto.mapEnabled,
+                    networkEnabled : dto.networkEnabled,
+                    roomCodeSecret
                 },
-        })
+                update : {
+                    centerLat,
+                    centerLng,
+                    radiusM,
+                    ipRanges,
+                    roomCodeEnabled : dto.roomCodeEnabled,
+                    mapEnabled : dto.mapEnabled,
+                    networkEnabled : dto.networkEnabled,
+                    roomCodeSecret
+                }
+            })
+            await this.auditService.record(tx,
+            {
+                actorId: auth.userId,
+                action: 'exam.location_rule_updated',
+                targetType: 'exam',
+                targetId: exam.id,
+                details: {
+                    mapEnabled: res.mapEnabled,
+                    networkEnabled: res.networkEnabled,
+                    roomCodeEnabled: res.roomCodeEnabled,
+                    },
+            })
+            return res
+        });
 
-
-        return this.toResponse(res)
+        return this.toResponse(result)
     }
 
 
@@ -182,24 +197,51 @@ export class LocationService
         const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true} } } ,
+                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true, windowStartsAt: true , windowEndsAt: true} } } ,
             },)
 
         if (!attempt || attempt.studentId !== auth.userId) throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , "Attempt not found !")
-
+ 
         if (attempt.status !==  'invited') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the attempt is in the lobby.')
+        
+        if (attempt.exam.status !== 'open' &&  attempt.exam.status !== 'published') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the exam is open or published.')
 
+        const startsAt = attempt.exam.windowStartsAt
+        if (!startsAt)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled start time.')
+        const endsAt = attempt.exam.windowEndsAt
+        if (!endsAt)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled end time.')
+
+        const lobbyOpensAt = startsAt.getTime() - LOBBY_LEAD_TIME_MS
+        const loobyClosesAt = startsAt.getTime() + (1 * 60 * 1000) // 1 minutes after start time
+        if (Date.now() < lobbyOpensAt)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The location check opens 15 minutes before the exam starts.')
+        if (Date.now() > loobyClosesAt)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The location check is no longer available.')
         const rule = attempt.exam.locationRule
+        if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'The exam’s location verification is misconfigured.')
 
-        if (!rule || (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled) || attempt.exam.type === 'remote')
-            return { passed: true, checks: [] }
+        if (rule && (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
+            throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'The exam’s location verification is misconfigured.')
+        if (attempt.exam.type === 'remote')
+            return {passed : true , checks : []}
 
-        const howManyChecks = (rule.mapEnabled ? 1 : 0) + (rule.networkEnabled ? 1 : 0) + (rule.roomCodeEnabled ? 1 : 0)
+        const howManyChecks = (rule?.mapEnabled ? 1 : 0) + (rule?.networkEnabled ? 1 : 0) + (rule?.roomCodeEnabled ? 1 : 0)
         const checks : Prisma.LocationCheckUncheckedCreateInput[] = buildLocationChecks(attempt , dto , clientIp, 'initial' )
          if (checks.length !== howManyChecks)
             throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
-        const createdChecks = await this.prisma.$transaction(
-                             checks.map((data) => this.prisma.locationCheck.create({ data }))
+
+        const createdChecks = await this.prisma.$transaction(async (tx) =>
+        {
+            const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
+            if (!attempt_locked)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+            if (attempt_locked?.status !== 'invited')
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The initial location check is only available while the attempt is in the lobby.')
+
+            return await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
+        }
                             )
 
         const overallPassed = createdChecks.every((c) => c.passed)
@@ -211,7 +253,8 @@ export class LocationService
          const errorMessage = overallPassed ? null : failedReasons.join('; ')
 
          const formattedChecks: LocationCheckResponse[] = this.CheckToResponse(createdChecks)
-
+        
+         // if (overallPassed) ExamSessionsService.recordGateResult(attemptId, 'location', passed)
         return {
                 passed: overallPassed,
                 checks: formattedChecks,
@@ -228,28 +271,38 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true} } } ,
+                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true} } } ,
             },)
 
     if (!attempt || attempt.studentId !== auth.userId)  throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
-
     if (attempt.status !== 'in_progress') throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location recheck is only allowed while attempt is in progress.',)
-
+    if (attempt.exam.status !== 'open') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found !',)
 
     const rule = attempt.exam.locationRule
-
-    if (!rule  || attempt.exam.type === 'remote' || (!rule.mapEnabled && !rule.networkEnabled))
+    if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
+    
+    if (rule  &&  (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
+    if (attempt.exam.type === 'remote')
         return {passed : true , checks : []}
 
-    const howManyChecks = (rule.mapEnabled ? 1 : 0) + (rule.networkEnabled ? 1 : 0) + (rule.roomCodeEnabled ? 1 : 0)
+    const howManyChecks = (rule?.mapEnabled ? 1 : 0) + (rule?.networkEnabled ? 1 : 0) + (rule?.roomCodeEnabled ? 1 : 0)
     const checks  = buildLocationChecks(attempt , dto , clientIp, 'recheck')
 
-    if (checks.length !== howManyChecks - (rule.roomCodeEnabled ? 1 : 0)) // room code is not checked on recheck
+    if (checks.length !== howManyChecks - (rule?.roomCodeEnabled ? 1 : 0)) // room code is not checked on recheck
         throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
 
-     const createdChecks = await this.prisma.$transaction(
-            checks.map((data) => this.prisma.locationCheck.create({ data })),
-        )
+       const createdChecks = await this.prisma.$transaction(async (tx) =>
+        {
+             const [attempt_locked] = await tx.$queryRaw<{ id: string; status: AttemptStatus }[]
+                                        >`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
+                    if (!attempt_locked)
+                        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
+                    if (attempt_locked?.status !== 'in_progress')
+                        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location recheck is only allowed while attempt is in progress.',)
+           return  await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
+        })
+
         const overallPassed = createdChecks.every((c) => c.passed)
         const failedReasons = createdChecks
             .filter((c) => !c.passed && c.failureReason)
@@ -257,8 +310,9 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
         const errorMessage = overallPassed ? null : failedReasons.join('; ')
         const formattedChecks: LocationCheckResponse[] = this.CheckToResponse(createdChecks)
         
-        // if (kind === 'recheck' && !overallPassed)
-        //     lock() // memeber 2 
+        // if (failedReasons.length > 0 && checks.some((c) => c.kind.includes('map')))
+        //     ExamSessionsService.lock(...)
+
         return {
             passed: overallPassed,
             checks: formattedChecks,

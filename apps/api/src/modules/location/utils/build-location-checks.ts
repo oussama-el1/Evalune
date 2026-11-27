@@ -25,7 +25,7 @@ export function buildLocationChecks(attempt : LocationCheckAttempt, dto: Locatio
             {
                 const  geoResult =  evaluateGeofence(dto.lat ?? null , dto.lng ?? null , dto.accuracyM ?? null, Number(rule.centerLat), Number(rule.centerLng), rule.radiusM!)
                 // if (kind === 'recheck' && !geoResult.passed)
-                //     lock()
+                //     lock() or smiliar
                  checks.push(
                         {
                             attemptId : attempt.id ,

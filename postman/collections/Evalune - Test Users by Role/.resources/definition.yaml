@@ -1,0 +1,5 @@
+$kind: collection
+description: Local development accounts from apps/api/prisma/seed.ts. They are available only if that seed was successfully run and the accounts have not been changed. Import into Postman, send one login request, then send Current session. Postman's cookie jar shares the most recently signed-in account for the same host. These credentials are for local testing only.
+variables:
+  baseUrl: http://localhost:3000/api/v1
+  demoPassword: Evalune2026Demo!

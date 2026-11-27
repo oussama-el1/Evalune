@@ -738,4 +738,20 @@ pnpm --filter @evalune/api prisma:seed                  # on an empty database
 pnpm --filter @evalune/api exec prisma migrate reset    # start over (deletes all data), then seed again
 ```
 
-Passwords are empty until the auth module exists; Member 1 then adds a shared development password.
+The demo sign-ins use the development password `Evalune2026Demo!`.
+
+Apply the checked-in migrations before adding examples for empty tables in a local database.
+
+```bash
+pnpm --filter @evalune/api prisma:deploy &&
+  pnpm --filter @evalune/api prisma:seed:missing
+```
+
+The seed adds named access-control and location fixtures and prints the exam and attempt IDs.
+It also adds four types of integrity alerts and an escalated case to the admin dashboard.
+Use `teacher@fixtures.evalune.test` to try reading and writing the two draft exams in active and
+suspended organizations. For the open on-site exam, use `lobby@fixtures.evalune.test` or
+`live@fixtures.evalune.test` for location checks, and `denied@fixtures.evalune.test`,
+`revoked@fixtures.evalune.test`, or `uninvited@fixtures.evalune.test` to check the student 404s.
+The on-site exam's join window lasts 28 minutes from the first seed. The import and export samples
+write CSV files under the API's `UPLOADS_DIR` (default `uploads`).

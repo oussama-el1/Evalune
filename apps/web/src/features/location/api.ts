@@ -6,15 +6,15 @@ export { getLocationRule, updateLocationRule } from '@/features/exam-settings/ap
 
 
 // teacher asks for an exam room code
-export async function getRoomCode(examId: string): Promise<RoomCodeResponse> {
-  return api(`/exams/${examId}/room-code`)
+export async function getRoomCode(examId: string): Promise<RoomCodeResponse> { 
+  return await api(`/exams/${examId}/room-code`)
 }
 
 
 // student submit a location check
 export async function verifyLocationCheck(attemptId: string, body: LocationCheckRequest,): Promise<LocationVerificationResult>
 {
-  return api(`/attempts/${attemptId}/location-checks`, {
+  return await api(`/attempts/${attemptId}/location-checks`, {
     method: 'POST',
     body,
   })
@@ -24,7 +24,7 @@ export async function verifyLocationCheck(attemptId: string, body: LocationCheck
 // student location Recheck
 export async function recheckLocation(attemptId: string,body: LocationRecheckRequest,): Promise<LocationVerificationResult>
 {
-  return api(`/attempts/${attemptId}/location-recheck`, {
+  return await api(`/attempts/${attemptId}/location-recheck`, {
     method: 'POST',
     body,
   })

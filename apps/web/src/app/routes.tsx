@@ -39,12 +39,14 @@ import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
+import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherExamWizardLocation } from '@/features/exam-settings/TeacherExamWizardLocation'
 import { TeacherExamWizardSecurity } from '@/features/exam-settings/TeacherExamWizardSecurity'
+import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
@@ -80,6 +82,7 @@ function AdminSectionPlaceholder({
 }
 
 const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
+
 function TeacherExamLocationPage() {
   return <TeacherExamWizardLocation examId={'01a1dcdc-d1d7-700b-970d-1d523d8c1c5f'} />
 }
@@ -139,6 +142,22 @@ export const routes: RouteObject[] = [
               // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+              {
+                element: <RequireRole role="teacher" />,
+                children: [
+                  { path : 'teacher/exams/:examId/location', element: <TeacherExamLocationPage /> },
+                  { path : 'teacher/exams/:examId/security', element: <TeacherExamSecurityPage /> } , 
+                  { path : 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode/> } ,
+                  
+                ],
+              },
+              {
+                element: <RequireRole role="student" />,
+                children: [
+                  { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
+                  { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
+                ],
+              },
 
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
