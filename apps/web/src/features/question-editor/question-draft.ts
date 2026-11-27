@@ -12,6 +12,7 @@ type DraftFields = {
   pointsText: string
   tagsText: string
   difficulty: Difficulty
+  imageFileId: string | null
 }
 
 type ChoiceFields = {
@@ -32,7 +33,7 @@ export type QuestionDraft = ChoiceDraft | (DraftFields & {
 
 export type QuestionErrors = Record<string, string[]>
 
-export type QuestionPreview = Readonly<{ text: string; points: number | null }> & (
+export type QuestionPreview = Readonly<{ text: string; points: number | null; imageUrl?: string }> & (
   | Readonly<{ type: 'short' }>
   | Readonly<{ type: 'qcm_single' | 'qcm_multiple'; options: readonly Readonly<QuestionOption>[] }>
 )
@@ -50,6 +51,7 @@ export function newQuestionDraft(): QuestionDraft {
     pointsText: '1',
     tagsText: '',
     difficulty: Difficulty.medium,
+    imageFileId: null,
     type: QuestionType.qcm_single,
     options: [newOption(), newOption()],
     correctOptionIds: [],
@@ -62,6 +64,7 @@ export function draftFromQuestion(question: QuestionResponse): QuestionDraft {
     pointsText: String(question.points),
     tagsText: question.tags.map((tag) => tag.replace(/[\\,]/g, '\\$&')).join(', '),
     difficulty: question.difficulty,
+    imageFileId: question.imageFileId,
   }
   if (question.type === QuestionType.short) {
     return {
@@ -85,6 +88,7 @@ export function changeQuestionType(draft: QuestionDraft, type: QuestionType): Qu
     pointsText: draft.pointsText,
     tagsText: draft.tagsText,
     difficulty: draft.difficulty,
+    imageFileId: draft.imageFileId,
   }
   if (type === QuestionType.short) return { ...fields, type, referenceAnswer: '', gradingNotes: '' }
 
@@ -138,8 +142,12 @@ function parsePoints(text: string): number | null {
     : null
 }
 
-export function toQuestionPreview(draft: QuestionDraft): QuestionPreview {
-  const fields = { text: draft.text, points: parsePoints(draft.pointsText) }
+export function toQuestionPreview(draft: QuestionDraft, imageUrl?: string): QuestionPreview {
+  const fields = {
+    text: draft.text,
+    points: parsePoints(draft.pointsText),
+    ...(imageUrl ? { imageUrl } : {}),
+  }
   if (draft.type === QuestionType.short) return { ...fields, type: draft.type }
 
   return {
@@ -164,7 +172,12 @@ export function validateDraft(draft: QuestionDraft):
   else if (new Set(tags).size !== tags.length) errors.tags = ['Tags must be unique.']
   if (!Object.values(Difficulty).includes(draft.difficulty)) errors.difficulty = ['Choose a difficulty.']
 
-  const metadata = { text, tags, difficulty: draft.difficulty }
+  const metadata = {
+    text,
+    tags,
+    difficulty: draft.difficulty,
+    ...(draft.imageFileId === null ? {} : { imageFileId: draft.imageFileId }),
+  }
   switch (draft.type) {
     case QuestionType.short: {
       const referenceAnswer = draft.referenceAnswer.trim()
@@ -221,7 +234,9 @@ export function questionPatch(request: CreateQuestionRequest, current: QuestionR
   includeChanged('tags', request.tags)
   includeChanged('difficulty', request.difficulty)
 
-  // Merge on the server retains omitted values, including the existing image.
+  includeChanged('imageFileId', request.imageFileId ?? null)
+
+  // Merge on the server retains omitted values.
   if (request.type === QuestionType.short) {
     includeChanged('options', [])
     includeChanged('correctOptionIds', [])
@@ -258,6 +273,49 @@ export function hasDraftChanges(
   return !validation.ok || Object.keys(questionPatch(validation.request, question)).length > 0
 }
 
+/** Keep errors for unchanged inputs and follow answer options when their positions change. */
+export function retainQuestionErrors(
+  errors: QuestionErrors,
+  submitted: QuestionDraft,
+  current: QuestionDraft,
+): QuestionErrors {
+  const retained: QuestionErrors = {}
+  for (const [path, messages] of Object.entries(errors)) {
+    const option = /^options\.(\d+)(\.(?:id|text))?$/.exec(path)
+    if (option) {
+      if (submitted.type !== current.type || submitted.type === 'short' || current.type === 'short') continue
+      const before = submitted.options[Number(option[1])]
+      if (!before) continue
+      const index = current.options.findIndex(({ id }) => id === before.id)
+      const after = current.options[index]
+      if (after && (option[2] === '.id' || before.text === after.text)) {
+        retained[`options.${index}${option[2] ?? ''}`] = messages
+      }
+    } else if (sameValue(errorFieldValue(submitted, path), errorFieldValue(current, path))) {
+      retained[path] = messages
+    }
+  }
+  return retained
+}
+
+function errorFieldValue(draft: QuestionDraft, path: string): unknown {
+  switch (path) {
+    case 'points': return draft.pointsText
+    case 'tags': return draft.tagsText
+    case 'fileId': return draft.imageFileId
+    case 'options':
+      return draft.type === 'short' ? null : [draft.type, draft.options.map(({ id }) => id)]
+    case 'correctOptionIds':
+      return draft.type === 'short' ? null : [
+        draft.type, draft.correctOptionIds, draft.options.map(({ id }) => id).sort(),
+      ]
+    default: {
+      const fields: Record<string, unknown> = draft
+      return fields[path]
+    }
+  }
+}
+
 /** Replay only edits made after submission over the latest server response. */
 export function rebaseQuestionDraft(
   submitted: QuestionDraft,
@@ -271,6 +329,7 @@ export function rebaseQuestionDraft(
     pointsText: parsePoints(current.pointsText) === parsePoints(submitted.pointsText) ? saved.pointsText : current.pointsText,
     tagsText: sameValue(parseTags(current.tagsText), parseTags(submitted.tagsText)) ? saved.tagsText : current.tagsText,
     difficulty: current.difficulty === submitted.difficulty ? saved.difficulty : current.difficulty,
+    imageFileId: current.imageFileId === submitted.imageFileId ? saved.imageFileId : current.imageFileId,
   }
 
   if (current.type !== submitted.type) return { ...current, ...fields }
@@ -282,6 +341,7 @@ export function rebaseQuestionDraft(
       pointsText: submitted.pointsText,
       tagsText: submitted.tagsText,
       difficulty: submitted.difficulty,
+      imageFileId: submitted.imageFileId,
     }
     const before = validateDraft(submitted)
     const after = validateDraft(metadataReverted)

@@ -1,8 +1,8 @@
-import { useId, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Difficulty, QuestionType } from '@evalune/contracts'
 import { Button, Checkbox, Field, Icon, IconButton, Input, Segmented, Textarea, cx } from '@evalune/ui'
 import {
-  changeQuestionType, MAX_OPTIONS, MIN_OPTIONS, moveOption, newOption, removeOption,
+  changeQuestionType, MAX_OPTIONS, MIN_OPTIONS, moveOption, newOption, removeOption, validateDraft,
   type ChoiceDraft, type QuestionDraft, type QuestionErrors,
 } from './question-draft'
 
@@ -20,29 +20,50 @@ const difficulties = [
 
 const letter = (index: number) => String.fromCharCode(65 + index)
 
-export function QuestionForm({ draft, errors, readOnly, saving, saveDisabled, onChange, onSave }: {
+export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, saveDisabled, imageField, onChange, onSave }: {
   draft: QuestionDraft
   errors: QuestionErrors
   readOnly: boolean
   saving: boolean
   saveDisabled: boolean
+  imageField: ReactNode
   onChange: (draft: QuestionDraft) => void
   onSave: () => void
 }) {
   const typeErrorsId = useId()
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
+  const [attemptedSave, setAttemptedSave] = useState(false)
+  const validation = validateDraft(draft)
+  const clientErrors = !readOnly && !validation.ok ? validation.errors : {}
+  const serverControls = new Set(Object.keys(serverErrors).map(errorControl))
+  const visibleClientErrors = Object.fromEntries(Object.entries(clientErrors).filter(([path]) => {
+    const control = errorControl(path)
+    if (serverControls.has(control)) return false
+    const key = draft.type !== 'short' && control.startsWith('options.')
+      ? optionTouchKey(draft.options[Number(control.slice('options.'.length))]?.id ?? '')
+      : control
+    return attemptedSave || touched.has(key)
+  }))
+  const errors = { ...visibleClientErrors, ...serverErrors }
+
+  function touch(field: string) {
+    setTouched((previous) => previous.has(field) ? previous : new Set(previous).add(field))
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!readOnly && !saving && !saveDisabled) onSave()
+    if (readOnly || saving || saveDisabled) return
+    setAttemptedSave(true)
+    onSave()
   }
 
   return (
     <form noValidate onSubmit={submit} className="space-y-5">
-      {Object.keys(errors).length > 0 && (
+      {attemptedSave && Object.keys(visibleClientErrors).length > 0 && (
         <p role="alert" className="text-meta text-oxide">Check the highlighted fields before saving.</p>
       )}
       <fieldset disabled={readOnly} className="min-w-0 space-y-5">
-        <fieldset aria-describedby={errors.type ? typeErrorsId : undefined} className="min-w-0">
+        <fieldset aria-invalid={Boolean(errors.type?.length) || undefined} aria-describedby={errors.type ? typeErrorsId : undefined} className="min-w-0">
           <legend className="mb-1.5 text-[14px] font-medium text-ink">Type</legend>
           {readOnly ? (
             <p className="text-body text-ink">{types.find(({ value }) => value === draft.type)?.label}</p>
@@ -52,39 +73,43 @@ export function QuestionForm({ draft, errors, readOnly, saving, saveDisabled, on
               className="flex w-full flex-wrap"
               options={types}
               value={draft.type}
-              onChange={(type) => onChange(changeQuestionType(draft, type))}
+              onChange={(type) => {
+                touch('type')
+                onChange(changeQuestionType(draft, type))
+              }}
             />
           )}
           <Messages id={typeErrorsId} messages={errors.type} />
         </fieldset>
 
         <Field label="Question text" error={errors.text}>
-          <Textarea required value={draft.text} onChange={(event) => onChange({ ...draft, text: event.target.value })} />
+          <Textarea required value={draft.text} onBlur={() => touch('text')} onChange={(event) => onChange({ ...draft, text: event.target.value })} />
         </Field>
 
         {draft.type === QuestionType.short ? (
           <>
             <Field label="Reference answer" hint="Visible to teachers only." error={errors.referenceAnswer}>
-              <Textarea required value={draft.referenceAnswer} onChange={(event) => onChange({ ...draft, referenceAnswer: event.target.value })} />
+              <Textarea required value={draft.referenceAnswer} onBlur={() => touch('referenceAnswer')} onChange={(event) => onChange({ ...draft, referenceAnswer: event.target.value })} />
             </Field>
             <Field label="Grading notes" optional error={errors.gradingNotes}>
               <Textarea value={draft.gradingNotes} onChange={(event) => onChange({ ...draft, gradingNotes: event.target.value })} />
             </Field>
           </>
         ) : (
-          <ChoiceOptions draft={draft} errors={errors} readOnly={readOnly} onChange={onChange} />
+          <ChoiceOptions draft={draft} errors={errors} readOnly={readOnly} onTouch={touch} onChange={onChange} />
         )}
 
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Points" error={errors.points}>
-            <Input required inputMode="decimal" className="font-mono" value={draft.pointsText} onChange={(event) => onChange({ ...draft, pointsText: event.target.value })} />
+            <Input required inputMode="decimal" className="font-mono" value={draft.pointsText} onBlur={() => touch('points')} onChange={(event) => onChange({ ...draft, pointsText: event.target.value })} />
           </Field>
-          <DifficultyField value={draft.difficulty} errors={errors.difficulty} onChange={(difficulty) => onChange({ ...draft, difficulty })} />
+          <DifficultyField value={draft.difficulty} errors={errors.difficulty} onBlur={() => touch('difficulty')} onChange={(difficulty) => onChange({ ...draft, difficulty })} />
           <Field label="Tags" hint={'Separate tags with commas. Use \\, within a tag.'} error={errors.tags}>
-            <Input value={draft.tagsText} onChange={(event) => onChange({ ...draft, tagsText: event.target.value })} />
+            <Input value={draft.tagsText} onBlur={() => touch('tags')} onChange={(event) => onChange({ ...draft, tagsText: event.target.value })} />
           </Field>
         </div>
       </fieldset>
+      {imageField}
       {!readOnly && (
         <div className="flex justify-end pt-1">
           <Button type="submit" variant="primary" loading={saving} disabled={saveDisabled}>Save question</Button>
@@ -94,17 +119,23 @@ export function QuestionForm({ draft, errors, readOnly, saving, saveDisabled, on
   )
 }
 
-function ChoiceOptions({ draft, errors, readOnly, onChange }: {
+const optionTouchKey = (id: string) => `option:${id}`
+const errorControl = (path: string) => /^options\.\d+(?=\.|$)/.exec(path)?.[0] ?? path
+
+function ChoiceOptions({ draft, errors, readOnly, onTouch, onChange }: {
   draft: ChoiceDraft
   errors: QuestionErrors
   readOnly: boolean
+  onTouch: (field: string) => void
   onChange: (draft: ChoiceDraft) => void
 }) {
   const errorsId = useId()
   const single = draft.type === QuestionType.qcm_single
   const optionErrors = [...(errors.options ?? []), ...(errors.correctOptionIds ?? [])]
+  const keyInvalid = Boolean(errors.correctOptionIds?.length)
 
   function markCorrect(id: string) {
+    onTouch('correctOptionIds')
     if (single) {
       onChange({ ...draft, correctOptionIds: [id] })
       return
@@ -116,7 +147,7 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
   }
 
   return (
-    <fieldset aria-describedby={optionErrors.length ? errorsId : undefined} className="min-w-0">
+    <fieldset aria-invalid={optionErrors.length > 0 || undefined} aria-describedby={optionErrors.length ? errorsId : undefined} className="min-w-0">
       <legend className="mb-2 text-[14px] font-medium text-ink">
         Options <span className="font-normal text-muted">· Mark {single ? 'the correct answer' : 'every correct answer'} · Teacher only</span>
       </legend>
@@ -133,10 +164,12 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
                 aria-label={`Option ${label} is correct`}
                 aria-pressed={correct}
                 disabled={readOnly}
+                onBlur={() => onTouch('correctOptionIds')}
                 onClick={() => markCorrect(option.id)}
                 className={cx(
                   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border font-mono text-meta',
-                  correct ? 'border-leaf bg-leaf text-white' : 'border-line-strong text-muted enabled:hover:border-ink-2',
+                  keyInvalid ? 'border-oxide text-oxide'
+                    : correct ? 'border-leaf bg-leaf text-white' : 'border-line-strong text-muted enabled:hover:border-ink-2',
                 )}
               >
                 {correct ? <Icon name="check" size={16} /> : label}
@@ -146,6 +179,7 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
                   <Input
                     required
                     value={option.text}
+                    onBlur={() => onTouch(optionTouchKey(option.id))}
                     onChange={(event) => onChange({
                       ...draft,
                       options: draft.options.map((entry) => entry.id === option.id ? { ...entry, text: event.target.value } : entry),
@@ -157,7 +191,11 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
                 <div className="flex shrink-0 items-center pt-1">
                   <IconButton icon="chevronU" size="sm" label={`Move option ${label} up`} disabled={index === 0} onClick={() => onChange(moveOption(draft, index, -1))} />
                   <IconButton icon="chevronD" size="sm" label={`Move option ${label} down`} disabled={index === draft.options.length - 1} onClick={() => onChange(moveOption(draft, index, 1))} />
-                  <IconButton icon="trash" size="sm" label={`Remove option ${label}`} disabled={draft.options.length <= MIN_OPTIONS} onClick={() => onChange(removeOption(draft, option.id))} />
+                  <IconButton icon="trash" size="sm" label={`Remove option ${label}`} disabled={draft.options.length <= MIN_OPTIONS} onClick={() => {
+                    onTouch('options')
+                    if (correct) onTouch('correctOptionIds')
+                    onChange(removeOption(draft, option.id))
+                  }} />
                 </div>
               )}
             </li>
@@ -165,7 +203,10 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
         })}
       </ol>
       {!readOnly && draft.options.length < MAX_OPTIONS && (
-        <Button variant="tertiary" size="sm" icon="plus" className="mt-2" onClick={() => onChange({ ...draft, options: [...draft.options, newOption()] })}>
+        <Button variant="tertiary" size="sm" icon="plus" className="mt-2" onClick={() => {
+          onTouch('options')
+          onChange({ ...draft, options: [...draft.options, newOption()] })
+        }}>
           Add option {letter(draft.options.length)}
         </Button>
       )}
@@ -185,9 +226,10 @@ function ChoiceOptions({ draft, errors, readOnly, onChange }: {
   )
 }
 
-function DifficultyField({ value, errors, onChange }: {
+function DifficultyField({ value, errors, onBlur, onChange }: {
   value: Difficulty
   errors?: string[]
+  onBlur: () => void
   onChange: (difficulty: Difficulty) => void
 }) {
   const id = useId()
@@ -200,6 +242,7 @@ function DifficultyField({ value, errors, onChange }: {
         value={value}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${id}-error` : undefined}
+        onBlur={onBlur}
         onChange={(event) => {
           const difficulty = difficulties.find((option) => option.value === event.target.value)
           if (difficulty) onChange(difficulty.value)

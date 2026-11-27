@@ -1,25 +1,53 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Dialog, Field, Textarea } from '@evalune/ui'
 import type { QuestionPreview } from './question-draft'
 
-export function QuestionPreviewDialog({ question, onClose }: {
-  question: QuestionPreview
+export function QuestionPreviewDialog({ question, onClose, onImageError }: {
+  question: QuestionPreview | null
   onClose: () => void
+  onImageError: (url: string) => void
 }) {
-  const answerGroup = useId()
-  const points = question.points === null ? 'Points unavailable' : `${question.points} pt`
-
+  const points = question?.points == null ? 'Points unavailable' : `${question.points} pt`
   return (
     <Dialog
-      open
+      open={question !== null}
       onClose={onClose}
       title="Student preview"
       description={<span className="text-meta text-muted">{points} · Answers are for preview only.</span>}
       size="lg"
     >
+      {question && <PreviewContent question={question} onImageError={onImageError} />}
+    </Dialog>
+  )
+}
+
+function PreviewContent({ question, onImageError }: {
+  question: QuestionPreview
+  onImageError: (url: string) => void
+}) {
+  const answerGroup = useId()
+  const [imageFailed, setImageFailed] = useState(false)
+  const imageUrl = question.imageUrl
+
+  return (
+    <>
       <p className="mt-2 text-body font-medium whitespace-pre-wrap wrap-anywhere">
         {question.text.trim() ? question.text : 'Untitled question'}
       </p>
+      {imageUrl && (imageFailed ? (
+        <p role="status" className="mt-3 text-meta text-muted">Question image unavailable.</p>
+      ) : (
+        <img
+          src={imageUrl}
+          referrerPolicy="no-referrer"
+          alt="Question image"
+          className="mt-3 max-h-64 max-w-full rounded-lg object-contain"
+          onError={() => {
+            setImageFailed(true)
+            onImageError(imageUrl)
+          }}
+        />
+      ))}
       {question.type === 'short' ? (
         <div className="mt-4">
           <Field label="Your answer">
@@ -51,6 +79,6 @@ export function QuestionPreviewDialog({ question, onClose }: {
           })}
         </fieldset>
       )}
-    </Dialog>
+    </>
   )
 }

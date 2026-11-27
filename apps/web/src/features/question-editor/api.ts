@@ -1,4 +1,4 @@
-import type { CreateQuestionRequest, QuestionResponse, UpdateQuestionRequest } from '@evalune/contracts'
+import type { CreateQuestionRequest, FileInfo, QuestionResponse, UpdateQuestionRequest } from '@evalune/contracts'
 import { api } from '@/lib/api'
 
 const questionPath = (id: string) => `/questions/${encodeURIComponent(id)}`
@@ -13,4 +13,8 @@ export function getQuestion(id: string): Promise<QuestionResponse> {
 
 export function updateQuestion(id: string, body: UpdateQuestionRequest): Promise<QuestionResponse> {
   return api(questionPath(id), { method: 'PATCH', body })
+}
+
+export function getQuestionImage(id: string): Promise<FileInfo> {
+  return api(`/files/${encodeURIComponent(id)}`)
 }
