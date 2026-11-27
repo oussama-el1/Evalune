@@ -5,8 +5,11 @@ import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { ExamOwnerGuard } from '../access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../access-control/guards/roles.guard'
+import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
+import type { SessionUser } from '../auth/session/session.types'
 import { CurrentExam } from '../exams/decorators/current-exam.decorator'
 import type { ExamAccessInfo } from '../exams/exams.service'
+import { InviteStudentContactsDto } from './dto/invite-student-contacts.dto'
 import { InviteStudentsDto } from './dto/invite-students.dto'
 import { UpdateJoinLinkDto } from './dto/update-join-link.dto'
 import { ExamInvitationsService } from './exam-invitations.service'
@@ -30,6 +33,16 @@ export class ExamInvitationsController {
   @HttpCode(HttpStatus.OK)
   invite(@CurrentExam() exam: ExamAccessInfo, @Body() dto: InviteStudentsDto): Promise<InviteStudentsResult> {
     return this.invitations.invite(exam, dto.emails)
+  }
+
+  @Post('invitations/contacts')
+  @HttpCode(HttpStatus.OK)
+  inviteContacts(
+    @SignedIn() user: SessionUser,
+    @CurrentExam() exam: ExamAccessInfo,
+    @Body() dto: InviteStudentContactsDto,
+  ): Promise<InviteStudentsResult> {
+    return this.invitations.inviteContacts(exam, user.userId, dto.userIds)
   }
 
   @Get('join-link')

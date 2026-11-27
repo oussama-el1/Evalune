@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { ExamsService, type ExamAccessInfo, type ExamSummary } from '../exams/exams.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { ContactsService } from '../users/contacts/contacts.service'
 import { UsersService } from '../users/users.service'
 import { InvitationDeliveryService } from './invitation-delivery.service'
 import {
@@ -49,6 +50,7 @@ export class ExamInvitationsService {
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
     private readonly delivery: InvitationDeliveryService,
+    private readonly contacts: ContactsService,
   ) {}
 
   async list(exam: ExamAccessInfo): Promise<ExamInvitationList> {
@@ -57,7 +59,7 @@ export class ExamInvitationsService {
       where: { examId: exam.id },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     })
-    return { exam: toInvitationExam(summary), items: await this.present(rows) }
+    return { exam: toInvitationExam(summary, exam.organizationId), items: await this.present(rows) }
   }
 
   async invite(exam: ExamAccessInfo, emails: string[]): Promise<InviteStudentsResult> {
@@ -81,6 +83,11 @@ export class ExamInvitationsService {
       invited: await this.present(invited),
       alreadyInvited: addresses.filter((email) => !invitedEmails.has(email)),
     }
+  }
+
+  async inviteContacts(exam: ExamAccessInfo, teacherId: string, userIds: string[]): Promise<InviteStudentsResult> {
+    const emails = await this.contacts.invitableEmails(teacherId, userIds, 'student')
+    return this.invite(exam, emails)
   }
 
   async approve(exam: ExamAccessInfo, invitationId: string): Promise<ExamInvitation> {

@@ -53,12 +53,33 @@ export class UsersService {
     }
   }
 
+  async hasPassword(userId: string): Promise<boolean> {
+    const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } })
+    return !!row?.passwordHash
+  }
+
   async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash }, select: { id: true } })
   }
 
   async replacePendingRegistration(userId: string, data: { name: string; passwordHash: string }): Promise<boolean> {
     const { count } = await this.prisma.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data })
+    return count === 1
+  }
+
+  async createFromOAuth(tx: Prisma.TransactionClient, data: { email: string; name: string }): Promise<string> {
+    const row = await tx.user.create({
+      data: { email: normalizeEmail(data.email), name: data.name, passwordHash: null, emailVerifiedAt: new Date() },
+      select: { id: true },
+    })
+    return row.id
+  }
+
+  async takeOverUnverified(tx: Prisma.TransactionClient, userId: string, name: string): Promise<boolean> {
+    const { count } = await tx.user.updateMany({
+      where: { id: userId, emailVerifiedAt: null, deletedAt: null },
+      data: { name, passwordHash: null, emailVerifiedAt: new Date() },
+    })
     return count === 1
   }
 
@@ -118,6 +139,15 @@ export class UsersService {
       if (previous) await this.discardFile(userId, previous)
     }
     return this.requireUser(userId)
+  }
+
+  async importAvatar(userId: string, bytes: Buffer, originalName: string): Promise<void> {
+    const fileId = await this.files.importAvatar(userId, bytes, originalName)
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, deletedAt: null, avatarFileId: null },
+      data: { avatarFileId: fileId },
+    })
+    if (count === 0) await this.discardFile(userId, fileId)
   }
 
   async removeAvatar(userId: string): Promise<CurrentUser> {
@@ -209,6 +239,7 @@ async delete(userId: string): Promise<AdminDeleteUserResponse>
         },
       }),
       this.prisma.contact.deleteMany({ where: { OR: [{ userId }, { contactId: userId }] } }),
+      this.prisma.oAuthIdentity.deleteMany({ where: { userId } }),
     ])
     // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
     if (previousAvatar) await this.discardFile(userId, previousAvatar)

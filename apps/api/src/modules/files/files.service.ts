@@ -6,7 +6,7 @@ import { AppError } from '../../common/errors/app-error'
 import { isForeignKeyViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
-import { FileInspector } from './file-inspector.service'
+import { FileInspector, type InspectedFile } from './file-inspector.service'
 import { FileLinks } from './file-links.service'
 import { canUpload, extensionOf, isAllowedExtension, UploadRules } from './file-rules'
 import { FileStorage } from './file-storage.service'
@@ -65,14 +65,28 @@ export class FilesService {
     }
 
     const inspected = await this.inspector.inspect(purpose, extension, file.buffer)
+    const row = await this.save(auth.userId, purpose, displayName(file.originalname), inspected)
+    return toFileInfo(row, this.links.url(row.id))
+  }
+
+  async importAvatar(ownerId: string, bytes: Buffer, originalName: string): Promise<string> {
+    if (bytes.length === 0 || bytes.length > UploadRules.avatar.maxBytes) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'FILE_TOO_LARGE', `The picture is ${bytes.length} bytes.`)
+    }
+    const inspected = await this.inspector.inspectAvatar(bytes)
+    const row = await this.save(ownerId, 'avatar', originalName, inspected)
+    return row.id
+  }
+
+  private async save(ownerId: string, purpose: UploadPurpose, originalName: string, inspected: InspectedFile) {
     const storageKey = this.storage.newKey(purpose, inspected.extension)
     await this.storage.write(storageKey, inspected.data)
     try {
-      const row = await this.prisma.file.create({
+      return await this.prisma.file.create({
         data: {
-          ownerId: auth.userId,
+          ownerId,
           purpose,
-          originalName: displayName(file.originalname),
+          originalName,
           mimeType: inspected.mimeType,
           sizeBytes: inspected.data.length,
           storageKey,
@@ -80,7 +94,6 @@ export class FilesService {
         },
         select: fileInfoSelect,
       })
-      return toFileInfo(row, this.links.url(row.id))
     } catch (error) {
       await this.storage.remove(storageKey)
       throw error

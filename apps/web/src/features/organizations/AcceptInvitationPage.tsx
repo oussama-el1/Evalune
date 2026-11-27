@@ -7,6 +7,7 @@ import { landingPath } from '@/features/auth/landing'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError, type ApiErrorCode } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { chooseOrganization } from './current-organization'
 import { organizationsApi } from './organizations-api'
 import { forgetInvitationToken, rememberedInvitationToken, rememberInvitationToken } from './pending-invitation'
 
@@ -51,6 +52,7 @@ export function AcceptInvitationPage() {
     setView({ kind: 'joining' })
     try {
       const organization = await organizationsApi.acceptInvitation(token)
+      chooseOrganization(organization.id)
       forgetInvitationToken()
       await refresh()
       setView({ kind: 'joined', organization })

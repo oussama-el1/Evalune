@@ -29,6 +29,15 @@ export const ErrorCode = {
   ALREADY_ONBOARDED: 'ALREADY_ONBOARDED', // 409: the role was already chosen
   EMAIL_TAKEN: 'EMAIL_TAKEN', // 409: thrown by UsersService.create; sign-up never shows it (F2)
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
+  OAUTH_CONFIRM_EXPIRED: 'OAUTH_CONFIRM_EXPIRED', // 409: no password confirmation waiting for this browser; start again (A43)
+  OAUTH_LAST_SIGN_IN_METHOD: 'OAUTH_LAST_SIGN_IN_METHOD', // 409: unlinking would leave no way to sign in (A45)
+  // Google and 42 sign-in: never an HTTP body, only `?code=` on the web page /oauth/{provider}/error (A41)
+  OAUTH_STATE_MISMATCH: 'OAUTH_STATE_MISMATCH', // the callback was not started by this browser, or the flow expired or was used
+  OAUTH_PROVIDER_ERROR: 'OAUTH_PROVIDER_ERROR', // the provider failed, timed out or answered something invalid
+  OAUTH_EMAIL_NOT_VERIFIED: 'OAUTH_EMAIL_NOT_VERIFIED', // the provider says the email is not verified (A38)
+  OAUTH_USE_OTHER_PROVIDER: 'OAUTH_USE_OTHER_PROVIDER', // the account with this email signs in with the other provider (A37)
+  OAUTH_NOT_CONFIGURED: 'OAUTH_NOT_CONFIGURED', // this server has no credentials for the provider
+  OAUTH_ALREADY_LINKED: 'OAUTH_ALREADY_LINKED', // linking from the profile: that provider account is someone else's, or mine already has one (A45)
 
   // Organizations (Member 1)
   ORGANIZATION_SUSPENDED: 'ORGANIZATION_SUSPENDED', // 409: a suspended organization is read-only

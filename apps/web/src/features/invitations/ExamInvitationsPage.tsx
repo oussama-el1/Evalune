@@ -5,11 +5,13 @@ import { Button, ConfirmDialog, Notice, Spinner } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
+import { ContactPickerDialog } from '@/features/contacts/ContactPickerDialog'
 import { useNotifications } from '@/features/notifications/NotificationsProvider'
 import { NotFoundPage } from '@/features/public/SystemPages'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { MAX_PER_SEND } from './email-paste'
 import { examAcceptsChanges } from './invitation-rows'
 import { invitationsApi } from './invitations-api'
 import { InviteByEmailPanel } from './InviteByEmailPanel'
@@ -45,6 +47,7 @@ function Invitations({ examId }: { examId: string }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [suspended, setSuspended] = useState(false)
   const [revoking, setRevoking] = useState<ExamInvitation[] | null>(null)
+  const [picking, setPicking] = useState(false)
 
   const latestRequest = useRef(0)
 
@@ -145,6 +148,14 @@ function Invitations({ examId }: { examId: string }) {
     return outcome.ok
   }
 
+  async function sendToContacts(userIds: string[]): Promise<boolean> {
+    const outcome = await attempt(() => invitationsApi.inviteContacts(examId, userIds))
+    if (outcome.ok) toast.show({ tone: 'success', ...inviteSummary(outcome.value, isDraft) })
+    showFailure("The invitations weren't sent", outcome)
+    await reload()
+    return outcome.ok
+  }
+
   async function saveLink(settings: UpdateExamJoinLinkRequest) {
     await runOne(() => invitationsApi.saveJoinLink(examId, settings), 'Link settings saved', "The link settings weren't saved")
   }
@@ -163,10 +174,19 @@ function Invitations({ examId }: { examId: string }) {
       <ExamHeader exam={list.exam} active="invitations" />
       <StateNotice isDraft={isDraft} suspended={suspended} locked={locked} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        {!locked && <InviteByEmailPanel rows={list.items} onSend={send} />}
+        {!locked && <InviteByEmailPanel rows={list.items} onSend={send} onFromContacts={() => setPicking(true)} />}
         <OpenLinkPanel key={JSON.stringify(link)} link={link} locked={locked} onSave={saveLink} />
       </div>
       <StudentsPanel rows={list.items} isDraft={isDraft} actions={locked ? null : actions} />
+      <ContactPickerDialog
+        open={picking && !locked}
+        onClose={() => setPicking(false)}
+        role="student"
+        title="Invite from contacts"
+        description="Your contacts who are students. They get the same invitation as a pasted address."
+        max={MAX_PER_SEND}
+        onInvite={sendToContacts}
+      />
       <ConfirmDialog
         open={revoking !== null}
         onClose={() => setRevoking(null)}

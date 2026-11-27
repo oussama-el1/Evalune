@@ -4,6 +4,7 @@ import type { ExamStatus, ExamType } from '@evalune/contracts'
 import { cx, Icon, IconButton, Menu, PageHeader, type MenuItem } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
+import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { formatWindow } from './exam-dates'
 import { ExamStatusChip } from './ExamStatusChip'
 import { EXAM_TABS, examTabPath, isTabBuilt, tabUnavailableReason, type ExamTabId } from './exam-tabs'
@@ -16,6 +17,7 @@ export interface ExamHeaderExam {
   code: string | null
   windowStartsAt: string | null
   windowEndsAt: string | null
+  organizationId?: string
 }
 
 /**
@@ -28,6 +30,7 @@ export function ExamHeader({ exam, active, actions, menuItems = [] }: {
   menuItems?: MenuItem[]
 }) {
   const toast = useToast()
+  useFollowOrganization(exam.organizationId)
 
   async function copyLink(code: string) {
     try {

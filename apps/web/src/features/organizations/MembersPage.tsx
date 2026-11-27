@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate } from 'react-router'
-import type { InviteTeachersResult, OrganizationInvitation, OrganizationMember, OrganizationMembers, UserOrganization } from '@evalune/contracts'
+import {
+  MAX_INVITES_PER_REQUEST,
+  type InviteTeachersResult,
+  type OrganizationInvitation,
+  type OrganizationMember,
+  type OrganizationMembers,
+  type UserOrganization,
+} from '@evalune/contracts'
 import { Button, ConfirmDialog, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { landingPath } from '@/features/auth/landing'
+import { ContactPickerDialog } from '@/features/contacts/ContactPickerDialog'
 import { useNotifications } from '@/features/notifications/NotificationsProvider'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { currentOrganization } from './current-organization'
+import { useCurrentOrganization } from './current-organization'
 import { InviteTeachersDialog } from './InviteTeachersDialog'
 import { MembersTable, type MemberActions } from './MembersTable'
 import { organizationsApi } from './organizations-api'
@@ -19,12 +27,12 @@ type Pending = { kind: 'remove'; member: OrganizationMember } | { kind: 'transfe
 /** /teacher/organization/members. */
 export function MembersPage() {
   const { state } = useSession()
+  const organization = useCurrentOrganization()
   if (state.status !== 'signed-in') return null
 
   const { user } = state.session
   if (user.role !== 'teacher') return <Navigate to={landingPath(user)} replace />
 
-  const organization = currentOrganization(state)
   if (!organization) return <Navigate to="/teacher/onboarding" replace />
 
   return <Members key={organization.id} organization={organization} />
@@ -36,6 +44,7 @@ function Members({ organization }: { organization: UserOrganization }) {
   const toast = useToast()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [inviting, setInviting] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [pending, setPending] = useState<Pending>(null)
   const isOwner = organization.role === 'owner'
 
@@ -106,6 +115,22 @@ function Members({ organization }: { organization: UserOrganization }) {
     void reload()
   }
 
+  function pickFromContacts() {
+    setInviting(false)
+    setPicking(true)
+  }
+
+  async function inviteContacts(userIds: string[]): Promise<boolean> {
+    try {
+      onInvited(await organizationsApi.inviteContacts(organization.id, userIds))
+      return true
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e
+      if (e.status !== 401) toast.show({ tone: 'error', title: "The invites weren't sent", body: e.message })
+      return false
+    }
+  }
+
   return (
     <>
       <title>Members · Evalune</title>
@@ -125,7 +150,24 @@ function Members({ organization }: { organization: UserOrganization }) {
       </Panel>
 
       {isOwner && (
-        <InviteTeachersDialog organizationId={organization.id} open={inviting} onClose={() => setInviting(false)} onInvited={onInvited} />
+        <>
+          <InviteTeachersDialog
+            organizationId={organization.id}
+            open={inviting}
+            onClose={() => setInviting(false)}
+            onInvited={onInvited}
+            onFromContacts={pickFromContacts}
+          />
+          <ContactPickerDialog
+            open={picking}
+            onClose={() => setPicking(false)}
+            role="teacher"
+            title="Invite teachers from contacts"
+            description="Your contacts who are teachers. They join as Members once they accept."
+            max={MAX_INVITES_PER_REQUEST}
+            onInvite={inviteContacts}
+          />
+        </>
       )}
       <ConfirmDialog
         open={pending?.kind === 'remove'}

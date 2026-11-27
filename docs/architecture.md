@@ -11,7 +11,7 @@ modules.
 | Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
 | AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
-| Email | SMTP; Mailpit in development and evaluation |
+| Email | SMTP; Mailpit in development and evaluation; a real service (for example Gmail) through `SMTP_USER` and `SMTP_PASSWORD` (N7) |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
 
@@ -208,8 +208,15 @@ session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gat
 `AuthGuard` and puts it in the rooms `user:<id>` and `session:<sid>`.
 
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
-an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
-queue, only its inside changes (decisions.md B7).
+an email (SMTP; Mailpit in development). It sends directly, with no queue: a failed send is logged,
+and the person can ask for the email again (Resend).
+
+**Sending real email (N7).** Mailpit needs no login. A real service does: set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD` in `.env` (root `.env` for Docker, `apps/api/.env` for
+`pnpm dev:api`). With a login the connection must be encrypted, or nothing is sent: `SMTP_SECURE=true`
+for port 465, `false` for port 587 (upgraded with STARTTLS). For Gmail: a team Gmail account with
+2-Step Verification and an **app password**, `smtp.gmail.com`, port 587, and `MAIL_FROM` with that same
+address. A free Gmail account sends about 500 emails a day. The password lives only in `.env`, never in git.
 
 **`files`**: `FilesService`
 
@@ -429,8 +436,11 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
   notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
   Pictures and examples of all of them: [ui-components.md](ui-components.md).
-- OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
-  server configuration only. Never commit real OAuth credentials.
+- OAuth providers are `google` and `42`, using PKCE and `state` (A35 to A44). The API runs the whole
+  flow; the web app only links to `/api/v1/auth/oauth/{provider}/start` and shows the page the
+  callback sends it to. The redirect URI is `APP_URL` + `/api/v1/auth/oauth/{provider}/callback`, so
+  register one per way of running the app (development and production-style). Client ids and
+  secrets are server configuration only (`OAUTH_*` in `.env`). Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
 
 ## Implementation order
