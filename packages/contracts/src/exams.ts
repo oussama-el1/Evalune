@@ -144,6 +144,24 @@ export const ExamType = {
 } as const
 export type ExamType = (typeof ExamType)[keyof typeof ExamType]
 
+export interface CreateDraftExamRequest {
+  title: string
+  description?: string | null
+  group?: string | null
+  type?: ExamType
+}
+
+export interface CreateDraftExamResponse {
+  id: string
+  organizationId: string
+  title: string
+  description: string | null
+  group: string | null
+  type: ExamType
+  status: 'draft'
+  updatedAt: string
+}
+
 export const ExamStatus = {
   draft: 'draft',
   published: 'published',

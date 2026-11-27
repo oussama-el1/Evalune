@@ -2554,27 +2554,42 @@ paths:
       - Exams
       operationId: postOrganizationsByOrganizationIdExams
       summary: Create draft exam
-      description: 'Screens: TeacherExamWizard.'
+      description: >-
+        Screens: TeacherExamWizard. A teacher who belongs to the organization creates an exam
+        they own in draft status. The exam is unpublished, with no public join code, publication
+        or freeze timestamps, or question associations. Scheduling and duration may be unset.
+        The question pool is unset (drawCount is null), both shuffle settings default to true,
+        and results visibility defaults to score_only.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-17
       parameters:
-      - name: organizationId
-        in: path
+      - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam basics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Organization not found. The same response covers a malformed ID, an
+            unknown or deleted organization, and an organization the teacher does not belong to.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -7500,6 +7515,64 @@ components:
       - $ref: '#/components/schemas/ShortAnswerQuestion'
       discriminator:
         propertyName: type
+    CreateDraftExamRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+          default: remote
+    CreateDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false
