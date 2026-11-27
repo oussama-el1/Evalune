@@ -58,6 +58,31 @@ export class QuestionsService {
     return toQuestionResponse(question)
   }
 
+  /** Verify that a draft exam may select every requested question without exposing question content. */
+  async assertSelectableForExam(
+    tx: Prisma.TransactionClient,
+    input: {
+      questionIds: readonly string[]
+      organizationId: string
+      ownerId: string
+    },
+  ): Promise<void> {
+    if (input.questionIds.length === 0) return
+
+    const questionIds = [...new Set(input.questionIds)]
+    const questions = await tx.question.findMany({
+      where: {
+        id: { in: questionIds },
+        organizationId: input.organizationId,
+        ownerId: input.ownerId,
+      },
+      select: { id: true, archivedAt: true },
+    })
+
+    if (questions.length !== questionIds.length) throw questionNotFound()
+    if (questions.some((question) => question.archivedAt !== null)) throw archivedQuestionSelectionConflict()
+  }
+
   /** Edit an owned, active question using a compare-and-set on its last observed update time. */
   async updateOwned(
     questionId: string,
@@ -243,6 +268,10 @@ function questionNotFound(): AppError {
 
 function archivedQuestionConflict(): AppError {
   return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived questions cannot be changed.')
+}
+
+function archivedQuestionSelectionConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived questions cannot be selected.')
 }
 
 function questionChangedConflict(): AppError {
