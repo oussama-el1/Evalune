@@ -52,10 +52,10 @@ export function TeacherExamWizardLocation({
                 const rules = await getLocationRule(examId);
                 if (rules)
                 {
-                    if (rules.centerLat) setCenterLat(rules.centerLat)
-                    if (rules.centerLng) setCenterLng(rules.centerLng)
+                    if (rules.centerLat != null) setCenterLat(rules.centerLat)
+                    if (rules.centerLng != null) setCenterLng(rules.centerLng)
                     setMapEnabled(Boolean(rules.mapEnabled))
-                    if (rules.radiusM !== null) setRadiusM(rules.radiusM)
+                    if (rules.radiusM != null) setRadiusM(rules.radiusM)
                     setNetworkEnabled(Boolean(rules.networkEnabled))
                     if (rules.ipRanges && rules.ipRanges.length > 0) setIpRange(rules.ipRanges.join(', '))
                     setRoomCodeEnabled(Boolean(rules.roomCodeEnabled))
@@ -89,7 +89,7 @@ export function TeacherExamWizardLocation({
   if (!mapEnabled && !networkEnabled && !roomCodeEnabled)
     validationErrors.push('Choose at least one location method.')
 
-  if (mapEnabled && (centerLat === null || centerLng === null))
+  if (mapEnabled && (centerLat == null || centerLng == null))
       validationErrors.push('Please capture the exam location coordinates.')
 
   // valid ip
