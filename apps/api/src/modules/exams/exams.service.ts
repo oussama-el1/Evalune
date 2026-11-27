@@ -1,7 +1,8 @@
 // Owner: Member 2
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
-import type { ExamStatus, ExamType } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
 
 export interface ExamAccessInfo {
@@ -38,6 +39,39 @@ export interface ExamJoinInfo extends ExamAccessInfo {
 @Injectable()
 export class ExamsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Insert a draft for an authorized teacher using the caller's transaction. */
+  async createDraft(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    ownerId: string,
+    input: CreateDraftExamRequest,
+  ): Promise<CreateDraftExamResponse> {
+    const exam = await tx.exam.create({
+      data: {
+        organizationId,
+        ownerId,
+        title: input.title,
+        status: 'draft',
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.group !== undefined && { group: input.group }),
+        ...(input.type !== undefined && { type: input.type }),
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        title: true,
+        description: true,
+        group: true,
+        type: true,
+        status: true,
+        updatedAt: true,
+      },
+    })
+    if (exam.status !== 'draft') throw new Error('Expected a newly created draft exam.')
+
+    return { ...exam, status: exam.status, updatedAt: exam.updatedAt.toISOString() }
+  }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */
   async countActive(filter: { organizationId: string; ownerId?: string }): Promise<number> {
