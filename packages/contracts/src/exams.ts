@@ -123,6 +123,21 @@ export type QuestionResponse = QuestionInput & {
   updatedAt: string
 }
 
+/** Complete ordered replacement of the questions selected for one draft exam. */
+export interface ReplaceExamQuestionsRequest {
+  /** Array order becomes the persisted exam-question order; an empty draft selection is valid. */
+  questionIds: string[]
+}
+
+/** The persisted ordered selection after replacement. */
+export interface ExamQuestionSelectionResponse {
+  examId: string
+  /** Question ids in persisted ExamQuestion.position order. */
+  questionIds: string[]
+  /** ISO timestamp representing the parent Exam's optimistic-concurrency token. */
+  updatedAt: string
+}
+
 export const ExamType = {
   remote: 'remote',
   on_site: 'on_site',

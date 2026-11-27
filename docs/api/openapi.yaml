@@ -2264,7 +2264,9 @@ paths:
       - Exams
       operationId: putExamsByExamIdQuestions
       summary: Replace/reorder exam question selection
-      description: 'Screens: Wizard.'
+      description: >-
+        Screens: Wizard. Completely replaces the draft exam's question selection. The questionIds
+        array order is the persisted exam order; an empty array is valid while the draft is unfinished.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2277,9 +2279,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceExamQuestionsRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted ordered question selection and the exam concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamQuestionSelectionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -6758,6 +6770,43 @@ components:
       - $ref: '#/components/schemas/ShortAnswerQuestion'
       discriminator:
         propertyName: type
+    ReplaceExamQuestionsRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Complete replacement of a draft exam's question selection. Array order becomes
+        ExamQuestion.position order. An empty array clears the unfinished draft selection.
+      required:
+      - questionIds
+      properties:
+        questionIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    ExamQuestionSelectionResponse:
+      type: object
+      additionalProperties: false
+      description: Ordered question selection persisted for the draft exam.
+      required:
+      - examId
+      - questionIds
+      - updatedAt
+      properties:
+        examId:
+          type: string
+          format: uuid
+        questionIds:
+          type: array
+          description: Question ids ordered by persisted ExamQuestion.position.
+          items:
+            type: string
+            format: uuid
+        updatedAt:
+          type: string
+          format: date-time
+          description: ISO timestamp used as the parent Exam's optimistic-concurrency token.
     StudentQuestion:
       type: object
       description: 'A question during the exam: frozen copy, this student''s order, no answer key.'
