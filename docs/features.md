@@ -249,7 +249,7 @@ Rules:
   A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider is
   done from the profile (A45).
 - A provider whose client id and secret are not set on the server is off: its button leads to the
-  error page (A42).
+  error page.
 
 ## Profile
 

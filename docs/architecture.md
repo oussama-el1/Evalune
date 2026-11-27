@@ -208,8 +208,8 @@ session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gat
 `AuthGuard` and puts it in the rooms `user:<id>` and `session:<sid>`.
 
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
-an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
-queue, only its inside changes (decisions.md B7).
+an email (SMTP; Mailpit in development). It sends directly, with no queue: a failed send is logged,
+and the person can ask for the email again (Resend).
 
 **Sending real email (N7).** Mailpit needs no login. A real service does: set `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD` in `.env` (root `.env` for Docker, `apps/api/.env` for

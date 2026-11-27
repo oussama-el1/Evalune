@@ -36,7 +36,7 @@ export const ErrorCode = {
   OAUTH_PROVIDER_ERROR: 'OAUTH_PROVIDER_ERROR', // the provider failed, timed out or answered something invalid
   OAUTH_EMAIL_NOT_VERIFIED: 'OAUTH_EMAIL_NOT_VERIFIED', // the provider says the email is not verified (A38)
   OAUTH_USE_OTHER_PROVIDER: 'OAUTH_USE_OTHER_PROVIDER', // the account with this email signs in with the other provider (A37)
-  OAUTH_NOT_CONFIGURED: 'OAUTH_NOT_CONFIGURED', // this server has no credentials for the provider (A42)
+  OAUTH_NOT_CONFIGURED: 'OAUTH_NOT_CONFIGURED', // this server has no credentials for the provider
   OAUTH_ALREADY_LINKED: 'OAUTH_ALREADY_LINKED', // linking from the profile: that provider account is someone else's, or mine already has one (A45)
 
   // Organizations (Member 1)

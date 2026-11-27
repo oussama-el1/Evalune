@@ -309,8 +309,7 @@ paths:
       description: 'Screens: AuthSignIn, AuthSignUp (the two buttons are links to this route, not `fetch`
         calls). Makes a random `state`, a PKCE verifier and, for Google, a `nonce`; keeps them in Redis
         for 10 minutes behind the `evalune.oauth` cookie; sends the browser to the provider (A35). A
-        provider without credentials sends the browser to `/oauth/{provider}/error?code=OAUTH_NOT_CONFIGURED`
-        (A42).'
+        provider without credentials sends the browser to `/oauth/{provider}/error?code=OAUTH_NOT_CONFIGURED`.'
       x-owner: Member 1
       x-scope: stretch
       x-module: auth
