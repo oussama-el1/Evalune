@@ -32,6 +32,11 @@ export type QuestionDraft = ChoiceDraft | (DraftFields & {
 
 export type QuestionErrors = Record<string, string[]>
 
+export type QuestionPreview = Readonly<{ text: string; points: number | null }> & (
+  | Readonly<{ type: 'short' }>
+  | Readonly<{ type: 'qcm_single' | 'qcm_multiple'; options: readonly Readonly<QuestionOption>[] }>
+)
+
 export const MIN_OPTIONS = 2
 export const MAX_OPTIONS = 6
 
@@ -131,6 +136,17 @@ function parsePoints(text: string): number | null {
   return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(input) && points >= 0.01 && points <= 9999.99
     ? points
     : null
+}
+
+export function toQuestionPreview(draft: QuestionDraft): QuestionPreview {
+  const fields = { text: draft.text, points: parsePoints(draft.pointsText) }
+  if (draft.type === QuestionType.short) return { ...fields, type: draft.type }
+
+  return {
+    ...fields,
+    type: draft.type,
+    options: draft.options.map(({ id, text }) => ({ id, text })),
+  }
 }
 
 export function validateDraft(draft: QuestionDraft):

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import type { QuestionResponse } from '@evalune/contracts'
-import { Button, ConfirmDialog, Dialog, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
+import { Button, ConfirmDialog, Dialog, IconButton, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { createQuestion, getQuestion, updateQuestion } from './api'
 import { QuestionForm } from './QuestionForm'
+import { QuestionPreviewDialog } from './QuestionPreviewDialog'
 import {
   draftFromQuestion, hasDraftChanges, newQuestionDraft, questionPatch, rebaseQuestionDraft, sameDraft, validateDraft,
-  type QuestionDraft, type QuestionErrors,
+  toQuestionPreview, type QuestionDraft, type QuestionErrors, type QuestionPreview,
 } from './question-draft'
 
 type CreatedQuestion = { question: QuestionResponse; draft: QuestionDraft }
@@ -52,6 +53,7 @@ function QuestionEditor({ questionId, initial, onCreated }: {
     return questionId ? null : newQuestionDraft()
   })
   const [draft, setDraft] = useState(() => initial?.draft ?? baseline)
+  const [preview, setPreview] = useState<QuestionPreview | null>(null)
   const latestDraft = useRef(draft)
   const [loading, setLoading] = useState(Boolean(questionId && !initial))
   const [loadError, setLoadError] = useState<ApiError | null>(null)
@@ -259,7 +261,10 @@ function QuestionEditor({ questionId, initial, onCreated }: {
             </Notice>
           )}
           {draft && (
-            <Panel title="Question">
+            <Panel
+              title="Question"
+              actions={<IconButton icon="eye" label="Preview as student" onClick={() => setPreview(toQuestionPreview(draft))} />}
+            >
               <QuestionForm
                 draft={draft}
                 errors={errors}
@@ -273,6 +278,8 @@ function QuestionEditor({ questionId, initial, onCreated }: {
           )}
         </div>
       )}
+
+      {preview && <QuestionPreviewDialog question={preview} onClose={() => setPreview(null)} />}
 
       <Dialog
         open={shouldProtectDraft && blocker.state === 'blocked'}
