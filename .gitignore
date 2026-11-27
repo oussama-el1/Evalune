@@ -18,7 +18,8 @@ infra/nginx/certs/*
 .idea/
 AGENTS.md
 CLAUDE.md
-postman-evalune-roles.json
-.postman
+# Postman files
 postman-evalune-roles.json
 postman-location-checks.json
+.postman/
+postman/
