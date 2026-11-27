@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  HttpCode,
   HttpStatus,
   Param,
   Post,
@@ -39,6 +40,7 @@ export class AttemptLocationController
   constructor(private readonly locationService: LocationService) {}
 
   @Post(':attemptId/location-checks')
+  @HttpCode(HttpStatus.OK)
   async verifyLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationCheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext,): Promise<LocationVerificationResult>
   {
     const clientIp = req.ip ?? req.socket.remoteAddress ?? ''
@@ -55,6 +57,7 @@ export class AttemptLocationController
 
 
   @Post(':attemptId/location-recheck')
+  @HttpCode(HttpStatus.OK)
   async recheckLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationRecheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext,): Promise<LocationVerificationResult>
   {
     const clientIp = req.ip ?? req.socket.remoteAddress ?? ''
