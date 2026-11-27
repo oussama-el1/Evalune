@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { createTransport, type Transporter } from 'nodemailer'
+import { LOGO_CID } from './email-layout'
+import { EVALUNE_MARK_PNG } from './email-logo'
 
 export interface SmtpSettings {
   host: string
@@ -36,7 +38,7 @@ export class MailService implements OnModuleDestroy {
 
   async send(message: MailMessage): Promise<void> {
     try {
-      await this.transporter.sendMail({ from: this.from, ...message })
+      await this.transporter.sendMail({ from: this.from, ...message, attachments: inlineImagesFor(message) })
     } catch (error) {
       const { code, message: reason } = error as { code?: string; message?: string }
       this.logger.error(`Could not send "${message.subject}": ${[code, reason].filter(Boolean).join(' ')}`)
@@ -69,4 +71,9 @@ function readSecure(value: string | undefined): boolean {
   if (!text || text === 'false') return false
   if (text === 'true') return true
   throw new Error('SMTP_SECURE must be true or false.')
+}
+
+function inlineImagesFor(message: MailMessage) {
+  if (!message.html?.includes(`cid:${LOGO_CID}`)) return []
+  return [{ filename: 'evalune.png', content: EVALUNE_MARK_PNG, contentType: 'image/png', cid: LOGO_CID }]
 }
