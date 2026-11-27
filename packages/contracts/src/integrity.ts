@@ -78,3 +78,28 @@ export interface UpdateIntegrityPolicyDto
   violationRule: ViolationRule | undefined
   violationThreshold: number | null | undefined
 }
+
+export interface SystemCheckItem {
+  check: string
+  passed: boolean
+  fix: string | null
+}
+
+export interface SystemCheckRequest {
+  results: SystemCheckItem[]
+}
+
+export interface SystemCheckResponse {
+  id: string
+  attemptId: string
+  passed: boolean
+  results: SystemCheckItem[]
+  createdAt: string
+}
+
+export interface SystemCheckPolicyResponse {
+  examId: string
+  requireChrome: boolean
+  requireFullscreen: boolean
+  requireSingleDisplay: boolean
+}
