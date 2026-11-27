@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
+import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
@@ -143,6 +144,19 @@ export const routes: RouteObject[] = [
               { path: 'teacher/organization', element: <SettingsPage /> },
               { path: 'teacher/organization/members', element: <MembersPage /> },
               { path: 'teacher/exams/:examId/invitations', element: <ExamInvitationsPage /> },
+
+              {
+                element: <RequireRole role="teacher" />,
+                children: [
+                  {
+                    element: <QuestionEditorPage />,
+                    children: [
+                      { path: 'teacher/questions/new', element: null },
+                      { path: 'teacher/questions/:questionId/edit', element: null },
+                    ],
+                  },
+                ],
+              },
 
               // Admin Routes (rendered directly into AppLayout)
               {

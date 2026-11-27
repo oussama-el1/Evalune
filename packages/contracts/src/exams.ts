@@ -14,6 +14,130 @@ export const Difficulty = {
 } as const
 export type Difficulty = (typeof Difficulty)[keyof typeof Difficulty]
 
+/** One answer choice. The id stays stable while its text is edited or options are reordered. */
+export interface QuestionOption {
+  id: string
+  text: string
+}
+
+export interface QuestionMetadata {
+  text: string
+  points: number
+  tags: string[]
+  difficulty: Difficulty
+  imageFileId: string | null
+}
+
+/** Canonical content stored for a single-answer QCM. */
+export interface SingleChoiceQuestionContent {
+  type: typeof QuestionType.qcm_single
+  options: QuestionOption[]
+  correctOptionIds: [string]
+  partialCredit: false
+  referenceAnswer: null
+  gradingNotes: null
+}
+
+/** Canonical content stored for a multiple-answer QCM. */
+export interface MultipleChoiceQuestionContent {
+  type: typeof QuestionType.qcm_multiple
+  options: QuestionOption[]
+  correctOptionIds: [string, ...string[]]
+  partialCredit: boolean
+  referenceAnswer: null
+  gradingNotes: null
+}
+
+/** Canonical content stored for a short-answer question. */
+export interface ShortAnswerQuestionContent {
+  type: typeof QuestionType.short
+  options: []
+  correctOptionIds: []
+  partialCredit: false
+  referenceAnswer: string
+  gradingNotes: string | null
+}
+
+export type QuestionContent =
+  | SingleChoiceQuestionContent
+  | MultipleChoiceQuestionContent
+  | ShortAnswerQuestionContent
+
+/** A complete, validated question before database-owned fields are added. */
+export type QuestionInput = QuestionMetadata & QuestionContent
+
+interface CreateQuestionMetadata {
+  text: string
+  points?: number
+  tags?: string[]
+  difficulty?: Difficulty
+  imageFileId?: string | null
+}
+
+export type CreateQuestionRequest = CreateQuestionMetadata & (
+  | {
+      type: typeof QuestionType.qcm_single
+      options: QuestionOption[]
+      correctOptionIds: [string]
+      partialCredit?: false
+    }
+  | {
+      type: typeof QuestionType.qcm_multiple
+      options: QuestionOption[]
+      correctOptionIds: [string, ...string[]]
+      partialCredit?: boolean
+    }
+  | {
+      type: typeof QuestionType.short
+      referenceAnswer: string
+      gradingNotes?: string | null
+    }
+)
+
+/**
+ * PATCH fields are optional because their validity depends on the stored question. The API merges
+ * these fields with that question, then validates the complete QuestionInput. Explicit null is
+ * supported only by nullable Prisma fields.
+ */
+export interface UpdateQuestionRequest {
+  type?: QuestionType
+  text?: string
+  options?: QuestionOption[]
+  correctOptionIds?: string[]
+  partialCredit?: boolean
+  referenceAnswer?: string | null
+  gradingNotes?: string | null
+  points?: number
+  tags?: string[]
+  difficulty?: Difficulty
+  imageFileId?: string | null
+}
+
+/** Owner view. The image id is a reference resolved through the Files module. */
+export type QuestionResponse = QuestionInput & {
+  id: string
+  organizationId: string
+  ownerId: string
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** Complete ordered replacement of the questions selected for one draft exam. */
+export interface ReplaceExamQuestionsRequest {
+  /** Array order becomes the persisted exam-question order; an empty draft selection is valid. */
+  questionIds: string[]
+}
+
+/** The persisted ordered selection after replacement. */
+export interface ExamQuestionSelectionResponse {
+  examId: string
+  /** Question ids in persisted ExamQuestion.position order. */
+  questionIds: string[]
+  /** ISO timestamp representing the parent Exam's optimistic-concurrency token. */
+  updatedAt: string
+}
+
 export const ExamType = {
   remote: 'remote',
   on_site: 'on_site',
