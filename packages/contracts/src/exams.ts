@@ -178,3 +178,29 @@ export const ResultsVisibility = {
   score_and_corrections: 'score_and_corrections',
 } as const
 export type ResultsVisibility = (typeof ResultsVisibility)[keyof typeof ResultsVisibility]
+
+export interface PatchDraftExamRequest {
+  title?: string
+  description?: string | null
+  group?: string | null
+  type?: ExamType
+  windowStartsAt?: string | null
+  windowEndsAt?: string | null
+  durationMinutes?: number | null
+  lateJoinMinutes?: number | null
+  shuffleQuestions?: boolean
+  shuffleOptions?: boolean
+  drawCount?: number | null
+  resultsVisibility?: ResultsVisibility
+}
+
+export interface PatchDraftExamResponse extends CreateDraftExamResponse {
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  durationMinutes: number | null
+  lateJoinMinutes: number | null
+  shuffleQuestions: boolean
+  shuffleOptions: boolean
+  drawCount: number | null
+  resultsVisibility: ResultsVisibility
+}

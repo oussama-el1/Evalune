@@ -2626,8 +2626,29 @@ paths:
       tags:
       - Exams
       operationId: patchExamsByExamId
-      summary: Save draft basics, schedule, delivery, security references and visibility
-      description: 'Screens: Wizard.'
+      summary: Save draft basics, schedule, delivery and results visibility
+      description: >-
+        Only the teacher who owns an active draft and belongs to its writable organization
+        can update it. An archived or non-draft exam cannot be changed. Omitted fields are
+        unchanged except for the schedule adjustments below. Explicit null clears nullable
+        fields where they are editable. An empty object is valid. Incomplete schedules,
+        missing duration, empty question selections, and a draw count larger than the current
+        selection are allowed in drafts. Publication checks readiness separately.
+
+        For remote exams the window bounds are independently editable. If both are set,
+        the end must follow the start. The window controls when students may start, so an
+        attempt may continue beyond the window. Remote exams cannot have a non-null
+        lateJoinMinutes.
+
+        For on-site exams the server derives the end from the fixed start plus the effective
+        late-join allowance. A null allowance uses 15 minutes, and no start means a null
+        derived end. The request must omit windowEndsAt, including when switching to on-site.
+        Switching to on-site derives a fresh end. An on-site draft recomputes its end when
+        the start or allowance changes. Switching to remote clears the on-site override and
+        clears the derived end unless the request supplies a new remote end.
+
+        IntegrityPolicy and LocationRule have separate endpoints. This operation changes
+        only Exam settings. A malformed examId returns 422.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2639,9 +2660,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam settings and the current Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatchDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -7573,6 +7604,108 @@ components:
         updatedAt:
           type: string
           format: date-time
+    PatchDraftExamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+          description: Editable for remote exams only. Omit this property for on-site exams.
+        durationMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+        lateJoinMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: On-site override. Null uses the default 15-minute allowance for on-site exams.
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: Null draws all selected questions.
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
+    PatchDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+        durationMinutes:
+          type: [integer, 'null']
+        lateJoinMinutes:
+          type: [integer, 'null']
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false
