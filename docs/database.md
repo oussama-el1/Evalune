@@ -738,7 +738,7 @@ pnpm --filter @evalune/api prisma:seed                  # on an empty database
 pnpm --filter @evalune/api exec prisma migrate reset    # start over (deletes all data), then seed again
 ```
 
-The demo sign-ins use the development password `Evalune2026Demo!`.
+Set `EVALUNE_FIXTURE_PASSWORD` in your ignored `apps/api/.env` before running a seed. For Postman, set `demoPassword` as a private local value. Changing the environment variable only affects hashes that a seed writes. Reset existing affected accounts separately.
 
 Apply the checked-in migrations before adding examples for empty tables in a local database.
 

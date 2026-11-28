@@ -2,12 +2,11 @@ import 'dotenv/config'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import * as argon2 from 'argon2'
+import { hashFixturePassword } from './fixture-password'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient, type Prisma } from '../src/generated/prisma/client'
 
 const email = (name: string) => `${name}@fixtures.evalune.test`
-const password = 'Evalune2026Demo!'
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex')
 const examCode = () => randomBytes(3).toString('hex').toUpperCase()
 
@@ -15,12 +14,6 @@ const examCode = () => randomBytes(3).toString('hex').toUpperCase()
 function fixtureId(name: string): string {
   const hex = sha256(`evalune/seed-missing/${name}`)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-
-function hashFixturePassword() {
-  return argon2.hash(password, {
-    type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1,
-  })
 }
 
 function seedUser(
@@ -455,13 +448,13 @@ async function main() {
   try {
     if (process.argv.includes('--teacher-owner')) {
       console.table(await seedTeacherOwner(prisma))
-      console.log(`Demo password: ${password}`)
+
       return
     }
     const { filledTables, ...fixtures } = await seedMissing(prisma, process.env.UPLOADS_DIR ?? 'uploads')
     console.log(`Filled previously empty tables: ${filledTables.join(', ') || 'none'}`)
     console.table(fixtures)
-    console.log(`Sign in with admin, teacher, lobby, live, denied, revoked, or uninvited at @fixtures.evalune.test. Password: ${password}`)
+    console.log(`Sign in with admin, teacher, lobby, live, denied, revoked, or uninvited at @fixtures.evalune.test.`)
   } finally {
     await prisma.$disconnect()
   }
