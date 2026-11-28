@@ -4,7 +4,7 @@ import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
-import { ExamBuilderPage, examBasicsRoutes } from '@/features/exam-settings/ExamBasicsPage'
+import { ExamBuilderPage, examBuilderRoutes } from '@/features/exam-settings/ExamBuilderPage'
 import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
@@ -151,7 +151,7 @@ export const routes: RouteObject[] = [
                 children: [
                   {
                     element: <ExamBuilderPage />,
-                    children: examBasicsRoutes,
+                    children: examBuilderRoutes,
                   },
                   {
                     element: <QuestionEditorPage />,

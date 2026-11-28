@@ -1,6 +1,7 @@
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamResponse } from '@evalune/contracts'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
+import type { SchedulePatch } from './schedule-draft'
 
 const examPath = (id: string) => `/exams/${encodeURIComponent(id)}`
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
@@ -70,8 +71,7 @@ export async function createDraftExam(organizationId: string, body: CreateDraftE
   return confirmBasics(response, { organizationId })
 }
 
-export async function getDraftExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse> {
-  const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id), { signal }), { id })
+function confirmDraftSettings(exam: PatchDraftExamResponse): PatchDraftExamResponse {
   if (Object.keys(exam).some((key) => !Object.hasOwn(draftExamResponseKeys, key)) || !isIsoTimestamp(exam.updatedAt) ||
     (exam.windowStartsAt !== null && !isIsoTimestamp(exam.windowStartsAt)) ||
     (exam.windowEndsAt !== null && !isIsoTimestamp(exam.windowEndsAt)) ||
@@ -83,6 +83,11 @@ export async function getDraftExam(id: string, signal?: AbortSignal): Promise<Pa
     throw new DraftExamResponseError('malformed', 'exam')
   }
   return exam
+}
+
+export async function getDraftExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse> {
+  const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id), { signal }), { id })
+  return confirmDraftSettings(exam)
 }
 
 export async function getDraftExamSelection(id: string, signal?: AbortSignal): Promise<ExamQuestionSelectionResponse> {
@@ -99,6 +104,36 @@ export async function getDraftExamSelection(id: string, signal?: AbortSignal): P
 }
 
 export async function updateDraftBasics(draft: CreateDraftExamResponse, body: BasicsPatch): Promise<PatchDraftExamResponse> {
+  return patchDraft(draft, body)
+}
+
+export async function updateDraftSchedule(draft: CreateDraftExamResponse, body: SchedulePatch): Promise<PatchDraftExamResponse> {
+  return confirmDraftSettings(await patchDraft(draft, body))
+}
+
+async function patchDraft(draft: CreateDraftExamResponse, body: BasicsPatch | SchedulePatch): Promise<PatchDraftExamResponse> {
   const response = await api<PatchDraftExamResponse>(examPath(draft.id), { method: 'PATCH', body })
   return confirmBasics(response, { id: draft.id, organizationId: draft.organizationId })
+}
+
+export type DraftSaveFailure<Draft> = {
+  kind: 'rejected' | 'uncertain' | 'conflict' | 'locked'
+  message: string
+  fieldErrors: Record<string, string[]>
+  submitted: Draft
+}
+
+export function classifyDraftSaveFailure<Draft>(error: unknown, submitted: Draft): DraftSaveFailure<Draft> {
+  if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500 || error.status === 408) {
+    return { kind: 'uncertain', message: '', fieldErrors: {}, submitted }
+  }
+  if (error.code === 'ORGANIZATION_SUSPENDED' || error.status === 403 || error.status === 404) {
+    return { kind: 'locked', message: error.message, fieldErrors: {}, submitted }
+  }
+  return {
+    kind: error.status === 409 ? 'conflict' : 'rejected',
+    message: error.message,
+    fieldErrors: error.status === 422 ? error.fieldErrors : {},
+    submitted,
+  }
 }

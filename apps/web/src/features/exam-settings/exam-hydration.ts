@@ -23,6 +23,10 @@ type SettledHydration =
 export type ExamHydrationResult = SettledHydration | { status: 'stale'; examId: string }
 export type ExamHydrationState = SettledHydration | { status: 'loading' | 'invalidated'; examId: string }
 
+export type PersistedExamEditor = Pick<ReturnType<typeof useExamHydration>, 'state' | 'retry'> & {
+  write: <T>(request: () => Promise<T>) => Promise<T>
+}
+
 function readFailure(error: unknown): ExamHydrationFailure {
   if (error instanceof DraftExamResponseError) return { kind: error.kind, error }
   if (error instanceof ApiError) {
