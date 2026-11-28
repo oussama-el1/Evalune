@@ -38,6 +38,14 @@ export class DraftExamsService {
     })
   }
 
+  async getOwned(examId: string, ownerId: string): Promise<PatchDraftExamResponse> {
+    const exam = await this.exams.findOwnedDraftSettings(examId, ownerId)
+    if (!exam || exam.status !== 'draft' || exam.archivedAt !== null) throw examNotFound()
+    if (!(await this.organizations.getMembership(exam.organizationId, ownerId))) throw examNotFound()
+
+    return toPatchDraftExamResponse(exam)
+  }
+
   async patchOwned(
     examId: string,
     ownerId: string,
