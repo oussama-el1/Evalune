@@ -1,0 +1,355 @@
+import { HttpStatus, Injectable } from '@nestjs/common'
+import type { MembershipRole, QuestionInput, QuestionResponse } from '@evalune/contracts'
+import { AppError } from '../../common/errors/app-error'
+import type { Prisma } from '../../generated/prisma/client'
+import { isForeignKeyViolation } from '../../prisma/prisma-errors'
+import { PrismaService } from '../../prisma/prisma.service'
+import { AuditService } from '../access-control/audit.service'
+import { FilesService } from '../files/files.service'
+import { OrganizationsService } from '../organizations/organizations.service'
+import type { UpdateQuestionDto } from './dto/question.dto'
+import { mergeQuestionPatch } from './question-validation'
+import { questionResponseSelect, toQuestionInput, toQuestionResponse } from './questions.mapper'
+
+const QUESTION_WRITER_ROLES: readonly MembershipRole[] = ['owner', 'member']
+const QUESTION_PATCH_FIELDS = [
+  'type',
+  'text',
+  'options',
+  'correctOptionIds',
+  'partialCredit',
+  'referenceAnswer',
+  'gradingNotes',
+  'points',
+  'tags',
+  'difficulty',
+  'imageFileId',
+] as const satisfies readonly (keyof UpdateQuestionDto)[]
+
+const QUESTION_REFERENCE_CONSTRAINTS = new Set([
+  'exam_questions_question_id_fkey',
+  'answers_question_id_fkey',
+  'answer_grades_question_id_fkey',
+  'similarity_pairs_question_id_fkey',
+])
+
+class QuestionReferenceDeleteBlocked extends Error {}
+
+@Injectable()
+export class QuestionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly organizations: OrganizationsService,
+    private readonly files: FilesService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Load an owner-facing question while hiding missing and inaccessible resources alike. */
+  async getOwned(questionId: string, ownerId: string): Promise<QuestionResponse> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: questionResponseSelect,
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    return toQuestionResponse(question)
+  }
+
+  /** Verify that a draft exam may select every requested question without exposing question content. */
+  async assertSelectableForExam(
+    tx: Prisma.TransactionClient,
+    input: {
+      questionIds: readonly string[]
+      organizationId: string
+      ownerId: string
+    },
+  ): Promise<void> {
+    if (input.questionIds.length === 0) return
+
+    const questionIds = [...new Set(input.questionIds)]
+    const questions = await tx.question.findMany({
+      where: {
+        id: { in: questionIds },
+        organizationId: input.organizationId,
+        ownerId: input.ownerId,
+      },
+      select: { id: true, archivedAt: true },
+    })
+
+    if (questions.length !== questionIds.length) throw questionNotFound()
+    if (questions.some((question) => question.archivedAt !== null)) throw archivedQuestionSelectionConflict()
+  }
+
+  /** Edit an owned, active question using a compare-and-set on its last observed update time. */
+  async updateOwned(
+    questionId: string,
+    ownerId: string,
+    patch: UpdateQuestionDto,
+  ): Promise<QuestionResponse> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: questionResponseSelect,
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    await this.organizations.requireWritable(question.organizationId)
+    if (question.archivedAt !== null) throw archivedQuestionConflict()
+
+    const current = toQuestionInput(question)
+    const updated = mergeQuestionPatch(current, patch)
+    const changedFields = changedQuestionFields(current, updated, patch)
+    if (changedFields.length === 0) return toQuestionResponse(question)
+
+    if (updated.imageFileId !== current.imageFileId && updated.imageFileId !== null) {
+      await this.files.assertUsable(updated.imageFileId, ownerId, 'question_image')
+    }
+
+    const updatedAt = nextUpdatedAt(question.updatedAt)
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.question.updateMany({
+        where: {
+          id: questionId,
+          ownerId,
+          updatedAt: question.updatedAt,
+          archivedAt: null,
+        },
+        data: questionUpdateData(updated, updatedAt),
+      })
+      if (result.count === 0) throw questionChangedConflict()
+
+      const saved = await tx.question.findFirst({
+        where: { id: questionId, ownerId },
+        select: questionResponseSelect,
+      })
+      if (!saved) throw questionChangedConflict()
+
+      await this.audit.record(tx, {
+        actorId: ownerId,
+        action: 'question.updated',
+        targetType: 'question',
+        targetId: questionId,
+        organizationId: question.organizationId,
+        details: { changedFields },
+      })
+
+      return toQuestionResponse(saved)
+    })
+  }
+
+  /** Hard-delete an unused owned question, or archive it when protected history references it. */
+  async removeOwned(questionId: string, ownerId: string): Promise<void> {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, ownerId },
+      select: { organizationId: true, archivedAt: true, updatedAt: true },
+    })
+    if (!question) throw questionNotFound()
+
+    const membership = await this.organizations.getMembership(question.organizationId, ownerId)
+    if (!membership) throw questionNotFound()
+
+    await this.organizations.requireWritable(question.organizationId)
+    if (question.archivedAt !== null) return
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        let result: Prisma.BatchPayload
+        try {
+          result = await tx.question.deleteMany({
+            where: {
+              id: questionId,
+              ownerId,
+              updatedAt: question.updatedAt,
+              archivedAt: null,
+            },
+          })
+        } catch (error) {
+          // This catch deliberately surrounds only the Question deletion. A failed audit must not
+          // be mistaken for a historical reference and retried as an archive.
+          if (isQuestionReferenceDeleteViolation(error)) throw new QuestionReferenceDeleteBlocked()
+          throw error
+        }
+        if (result.count === 0) throw questionChangedConflict()
+
+        await this.audit.record(tx, {
+          actorId: ownerId,
+          action: 'question.deleted',
+          targetType: 'question',
+          targetId: questionId,
+          organizationId: question.organizationId,
+        })
+      })
+      return
+    } catch (error) {
+      if (!(error instanceof QuestionReferenceDeleteBlocked)) throw error
+    }
+
+    const archivedAt = nextUpdatedAt(question.updatedAt)
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.question.updateMany({
+        where: {
+          id: questionId,
+          ownerId,
+          updatedAt: question.updatedAt,
+          archivedAt: null,
+        },
+        data: { archivedAt, updatedAt: archivedAt },
+      })
+      if (result.count === 0) throw questionChangedConflict()
+
+      await this.audit.record(tx, {
+        actorId: ownerId,
+        action: 'question.archived',
+        targetType: 'question',
+        targetId: questionId,
+        organizationId: question.organizationId,
+      })
+    })
+  }
+
+  /** Persist a validated manual question owned by the authenticated organization member. */
+  async create(organizationId: string, ownerId: string, input: QuestionInput): Promise<QuestionResponse> {
+    const membership = await this.organizations.getMembership(organizationId, ownerId)
+    if (!membership) throw organizationNotFound()
+    if (!QUESTION_WRITER_ROLES.includes(membership.role)) throw forbidden()
+
+    await this.organizations.requireWritable(organizationId)
+
+    if (input.imageFileId !== null) {
+      await this.files.assertUsable(input.imageFileId, ownerId, 'question_image')
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const question = await tx.question.create({
+        data: {
+          organizationId,
+          ownerId,
+          type: input.type,
+          text: input.text,
+          options: input.options.map(({ id, text }) => ({ id, text })),
+          correctOptionIds: input.correctOptionIds,
+          partialCredit: input.partialCredit,
+          referenceAnswer: input.referenceAnswer,
+          gradingNotes: input.gradingNotes,
+          points: input.points,
+          tags: input.tags,
+          difficulty: input.difficulty,
+          imageFileId: input.imageFileId,
+        },
+        select: questionResponseSelect,
+      })
+
+      await this.audit.record(tx, {
+        actorId: ownerId,
+        action: 'question.created',
+        targetType: 'question',
+        targetId: question.id,
+        organizationId,
+        details: { type: input.type },
+      })
+
+      return toQuestionResponse(question)
+    })
+  }
+}
+
+function organizationNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Organization not found.')
+}
+
+function questionNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found.')
+}
+
+function archivedQuestionConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived questions cannot be changed.')
+}
+
+function archivedQuestionSelectionConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived questions cannot be selected.')
+}
+
+function questionChangedConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This question changed. Reload it and try again.')
+}
+
+function forbidden(): AppError {
+  return new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You don't have permission to access this resource.")
+}
+
+function questionUpdateData(input: QuestionInput, updatedAt: Date): Prisma.QuestionUncheckedUpdateManyInput {
+  return {
+    type: input.type,
+    text: input.text,
+    options: input.options.map(({ id, text }) => ({ id, text })),
+    correctOptionIds: input.correctOptionIds,
+    partialCredit: input.partialCredit,
+    referenceAnswer: input.referenceAnswer,
+    gradingNotes: input.gradingNotes,
+    points: input.points,
+    tags: input.tags,
+    difficulty: input.difficulty,
+    imageFileId: input.imageFileId,
+    updatedAt,
+  }
+}
+
+function nextUpdatedAt(current: Date): Date {
+  return new Date(Math.max(Date.now(), current.getTime() + 1))
+}
+
+/**
+ * PostgreSQL's adapter exposes a named constraint when it can. Prisma may instead provide only
+ * generic P2003 metadata, so this classifier is intentionally valid only inside Question.deleteMany.
+ */
+function isQuestionReferenceDeleteViolation(error: unknown): boolean {
+  if (!isForeignKeyViolation(error)) return false
+
+  const meta = (error as { meta?: Record<string, unknown> }).meta
+  const namedConstraints = constraintMetadata(meta).filter((value) => value.includes('_fkey'))
+  return namedConstraints.length === 0
+    || namedConstraints.some((constraint) => QUESTION_REFERENCE_CONSTRAINTS.has(constraint))
+}
+
+function constraintMetadata(meta: Record<string, unknown> | undefined): string[] {
+  if (!meta) return []
+  const values = [meta.constraint, meta.field_name, meta.constraint_name, meta.target]
+  return values.flatMap((value) => {
+    if (typeof value === 'string') return [value]
+    if (typeof value !== 'object' || value === null) return []
+    const constraint = value as Record<string, unknown>
+    return [constraint.index, constraint.name].filter((entry): entry is string => typeof entry === 'string')
+  })
+}
+
+function changedQuestionFields(
+  current: QuestionInput,
+  updated: QuestionInput,
+  patch: UpdateQuestionDto,
+): string[] {
+  const currentFields = current as unknown as Record<string, unknown>
+  const updatedFields = updated as unknown as Record<string, unknown>
+  return QUESTION_PATCH_FIELDS.filter((field) => (
+    patch[field] !== undefined && !questionValuesEqual(currentFields[field], updatedFields[field])
+  ))
+}
+
+function questionValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => questionValuesEqual(value, right[index]))
+  }
+  if (typeof left === 'object' && left !== null && typeof right === 'object' && right !== null) {
+    const leftFields = left as Record<string, unknown>
+    const rightFields = right as Record<string, unknown>
+    const keys = Object.keys(leftFields)
+    return keys.length === Object.keys(rightFields).length
+      && keys.every((key) => Object.hasOwn(rightFields, key) && questionValuesEqual(leftFields[key], rightFields[key]))
+  }
+  return false
+}

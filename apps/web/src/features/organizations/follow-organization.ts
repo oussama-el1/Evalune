@@ -3,8 +3,10 @@ import { useToast } from '@/components/toast/ToastProvider'
 import { useSession } from '@/lib/session'
 import { chooseOrganization, useCurrentOrganization } from './current-organization'
 
-/**  */
-export function useFollowOrganization(organizationId: string | undefined): void {
+type FollowedItem = 'exam' | 'question'
+
+/** Makes the item's organization current when it is another of my organizations, and says so. */
+export function useFollowOrganization(organizationId: string | undefined, item: FollowedItem = 'exam'): void {
   const { state } = useSession()
   const current = useCurrentOrganization()
   const toast = useToast()
@@ -18,6 +20,6 @@ export function useFollowOrganization(organizationId: string | undefined): void 
     followed.current = target.id
     if (target.id === current?.id) return
     chooseOrganization(target.id)
-    toast.show({ tone: 'info', title: `Switched to ${target.name}`, body: 'This exam belongs to that organization.' })
-  }, [target, current?.id, toast])
+    toast.show({ tone: 'info', title: `Switched to ${target.name}`, body: `This ${item} belongs to that organization.` })
+  }, [target, current?.id, toast, item])
 }
