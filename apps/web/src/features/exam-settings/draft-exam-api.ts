@@ -70,8 +70,8 @@ export async function createDraftExam(organizationId: string, body: CreateDraftE
   return confirmBasics(response, { organizationId })
 }
 
-export async function getDraftExam(id: string): Promise<PatchDraftExamResponse> {
-  const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id)), { id })
+export async function getDraftExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse> {
+  const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id), { signal }), { id })
   if (Object.keys(exam).some((key) => !Object.hasOwn(draftExamResponseKeys, key)) || !isIsoTimestamp(exam.updatedAt) ||
     (exam.windowStartsAt !== null && !isIsoTimestamp(exam.windowStartsAt)) ||
     (exam.windowEndsAt !== null && !isIsoTimestamp(exam.windowEndsAt)) ||
@@ -85,8 +85,8 @@ export async function getDraftExam(id: string): Promise<PatchDraftExamResponse> 
   return exam
 }
 
-export async function getDraftExamSelection(id: string): Promise<ExamQuestionSelectionResponse> {
-  const selection = await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`)
+export async function getDraftExamSelection(id: string, signal?: AbortSignal): Promise<ExamQuestionSelectionResponse> {
+  const selection = await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`, { signal })
   if (!selection || Object.keys(selection).some((key) => !Object.hasOwn(selectionResponseKeys, key)) ||
     !isUuid(selection.examId) || !Array.isArray(selection.questionIds) ||
     !selection.questionIds.every(isUuid) || !isIsoTimestamp(selection.updatedAt)) {

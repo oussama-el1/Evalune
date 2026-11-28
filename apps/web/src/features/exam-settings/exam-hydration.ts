@@ -35,7 +35,7 @@ function readFailure(error: unknown): ExamHydrationFailure {
 export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Promise<ExamHydrationResult> {
   const stale = { status: 'stale', examId } as const
   async function readPair() {
-    const [exam, selection] = await Promise.all([getDraftExam(examId), getDraftExamSelection(examId)])
+    const [exam, selection] = await Promise.all([getDraftExam(examId, signal), getDraftExamSelection(examId, signal)])
     return { exam, selection }
   }
 
@@ -79,7 +79,6 @@ export function useExamHydration(examId: string): { state: ExamHydrationState; r
       if (!controller.signal.aborted && result.status !== 'stale') setSettled({ request, result })
     })
     return () => {
-      // The shared client owns transport and session handling. Abort only invalidates this read.
       controller.abort()
       if (active.current === controller) active.current = null
     }

@@ -202,8 +202,8 @@ function ProblemView({ problem, user }: { problem: Problem; user: CurrentUser | 
   const home = user ? { to: landingPath(user), label: 'Go to your dashboard' } : { to: '/', label: 'Go home' }
 
   async function switchAccount() {
-    await signOut()
-    navigate(SIGN_IN_AND_RETURN, { replace: true })
+    const result = await signOut()
+    if (result.status === 'signed-out' && result.isCurrent()) navigate(SIGN_IN_AND_RETURN, { replace: true })
   }
 
   const actions: ReactNode =
