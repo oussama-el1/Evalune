@@ -4,6 +4,7 @@ import type { FileInfo, QuestionResponse } from '@evalune/contracts'
 import { Button, ConfirmDialog, Dialog, IconButton, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { createQuestion, getQuestion, updateQuestion } from './api'
@@ -57,6 +58,7 @@ function QuestionEditor({ questionId, initial, onCreated }: {
   const { state: session } = useSession()
   const [creationOrganization] = useState(() => organization)
   const [question, setQuestion] = useState(() => initial?.question ?? null)
+  useFollowOrganization(question?.organizationId, 'question')
   const [baseline, setBaseline] = useState(() => {
     if (initial) return draftFromQuestion(initial.question)
     return questionId ? null : newQuestionDraft()
