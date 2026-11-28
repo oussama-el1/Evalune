@@ -2367,9 +2367,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuestionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Question created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2400,13 +2410,19 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Owner view of the question, including its answer key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     patch:
       tags:
       - Questions
@@ -2424,9 +2440,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateQuestionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Updated owner view of the question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2455,8 +2481,8 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '204':
+          description: Question physically deleted when unused, or archived when protected history references it. No response body.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2699,7 +2725,9 @@ paths:
       - Exams
       operationId: putExamsByExamIdQuestions
       summary: Replace/reorder exam question selection
-      description: 'Screens: Wizard.'
+      description: >-
+        Screens: Wizard. Completely replaces the draft exam's question selection. The questionIds
+        array order is the persisted exam order; an empty array is valid while the draft is unfinished.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2712,9 +2740,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceExamQuestionsRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted ordered question selection and the exam concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamQuestionSelectionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -7146,28 +7184,194 @@ components:
             minutes.
     QuestionOption:
       type: object
+      additionalProperties: false
       required:
       - id
       - text
       properties:
         id:
           type: string
+          minLength: 1
+          description: Stable inside the question when option text or order changes.
         text:
           type: string
-    Question:
+          minLength: 1
+    QuestionCreateMetadata:
       type: object
-      description: A question as its owner sees it, with the answer key.
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+        points:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 9999.99
+          multipleOf: 0.01
+          default: 1
+          description: PostgreSQL Decimal(6,2), sent as a JSON number.
+        tags:
+          type: array
+          uniqueItems: true
+          default: []
+          items:
+            type: string
+            minLength: 1
+        difficulty:
+          allOf:
+          - $ref: '#/components/schemas/Difficulty'
+          default: medium
+        imageFileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          default: null
+          description: An owned File with purpose `question_image`; resolved through the Files module.
+    CreateSingleChoiceQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionCreateMetadata'
+      - type: object
+        required:
+        - type
+        - options
+        - correctOptionIds
+        properties:
+          type:
+            const: qcm_single
+          options:
+            type: array
+            minItems: 2
+            maxItems: 6
+            items:
+              $ref: '#/components/schemas/QuestionOption'
+          correctOptionIds:
+            type: array
+            minItems: 1
+            maxItems: 1
+            uniqueItems: true
+            items:
+              type: string
+              minLength: 1
+          partialCredit:
+            type: boolean
+            const: false
+            default: false
+      unevaluatedProperties: false
+    CreateMultipleChoiceQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionCreateMetadata'
+      - type: object
+        required:
+        - type
+        - options
+        - correctOptionIds
+        properties:
+          type:
+            const: qcm_multiple
+          options:
+            type: array
+            minItems: 2
+            maxItems: 6
+            items:
+              $ref: '#/components/schemas/QuestionOption'
+          correctOptionIds:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              type: string
+              minLength: 1
+          partialCredit:
+            type: boolean
+            default: false
+      unevaluatedProperties: false
+    CreateShortAnswerQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionCreateMetadata'
+      - type: object
+        required:
+        - type
+        - referenceAnswer
+        properties:
+          type:
+            const: short
+          referenceAnswer:
+            type: string
+            minLength: 1
+          gradingNotes:
+            type:
+            - string
+            - 'null'
+            default: null
+      unevaluatedProperties: false
+    CreateQuestionRequest:
+      oneOf:
+      - $ref: '#/components/schemas/CreateSingleChoiceQuestion'
+      - $ref: '#/components/schemas/CreateMultipleChoiceQuestion'
+      - $ref: '#/components/schemas/CreateShortAnswerQuestion'
+      discriminator:
+        propertyName: type
+    UpdateQuestionRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Omitted fields keep their stored value. Null is accepted only for referenceAnswer,
+        gradingNotes and imageFileId. The server validates the complete question after merging, so a
+        type change must also clear incompatible fields and provide newly required fields.
+      properties:
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+          minLength: 1
+        options:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        correctOptionIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+        partialCredit:
+          type: boolean
+        referenceAnswer:
+          type:
+          - string
+          - 'null'
+        gradingNotes:
+          type:
+          - string
+          - 'null'
+        points:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 9999.99
+          multipleOf: 0.01
+        tags:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        imageFileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    QuestionRecord:
+      type: object
       required:
       - id
       - organizationId
       - ownerId
-      - type
       - text
-      - options
-      - correctOptionIds
-      - partialCredit
-      - referenceAnswer
-      - gradingNotes
       - points
       - tags
       - difficulty
@@ -7185,31 +7389,11 @@ components:
         ownerId:
           type: string
           format: uuid
-        type:
-          $ref: '#/components/schemas/QuestionType'
         text:
           type: string
-        options:
-          type: array
-          items:
-            $ref: '#/components/schemas/QuestionOption'
-        correctOptionIds:
-          type: array
-          items:
-            type: string
-        partialCredit:
-          type: boolean
-        referenceAnswer:
-          type:
-          - string
-          - 'null'
-        gradingNotes:
-          type:
-          - string
-          - 'null'
         points:
           type: number
-          description: Decimal with 2 decimals (points or score).
+          description: PostgreSQL Decimal(6,2), sent as a JSON number.
         tags:
           type: array
           items:
@@ -7221,6 +7405,7 @@ components:
           - string
           - 'null'
           format: uuid
+          description: Linked question-image file reference, or null.
         archivedAt:
           type:
           - string
@@ -7232,6 +7417,148 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SingleChoiceQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionRecord'
+      - type: object
+        required:
+        - type
+        - options
+        - correctOptionIds
+        - partialCredit
+        - referenceAnswer
+        - gradingNotes
+        properties:
+          type:
+            const: qcm_single
+          options:
+            type: array
+            minItems: 2
+            maxItems: 6
+            items:
+              $ref: '#/components/schemas/QuestionOption'
+          correctOptionIds:
+            type: array
+            minItems: 1
+            maxItems: 1
+            uniqueItems: true
+            items:
+              type: string
+          partialCredit:
+            const: false
+          referenceAnswer:
+            type: 'null'
+          gradingNotes:
+            type: 'null'
+      unevaluatedProperties: false
+    MultipleChoiceQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionRecord'
+      - type: object
+        required:
+        - type
+        - options
+        - correctOptionIds
+        - partialCredit
+        - referenceAnswer
+        - gradingNotes
+        properties:
+          type:
+            const: qcm_multiple
+          options:
+            type: array
+            minItems: 2
+            maxItems: 6
+            items:
+              $ref: '#/components/schemas/QuestionOption'
+          correctOptionIds:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              type: string
+          partialCredit:
+            type: boolean
+          referenceAnswer:
+            type: 'null'
+          gradingNotes:
+            type: 'null'
+      unevaluatedProperties: false
+    ShortAnswerQuestion:
+      allOf:
+      - $ref: '#/components/schemas/QuestionRecord'
+      - type: object
+        required:
+        - type
+        - options
+        - correctOptionIds
+        - partialCredit
+        - referenceAnswer
+        - gradingNotes
+        properties:
+          type:
+            const: short
+          options:
+            type: array
+            maxItems: 0
+          correctOptionIds:
+            type: array
+            maxItems: 0
+          partialCredit:
+            const: false
+          referenceAnswer:
+            type: string
+            minLength: 1
+          gradingNotes:
+            type:
+            - string
+            - 'null'
+      unevaluatedProperties: false
+    Question:
+      description: A question as its owner sees it, with the answer key.
+      oneOf:
+      - $ref: '#/components/schemas/SingleChoiceQuestion'
+      - $ref: '#/components/schemas/MultipleChoiceQuestion'
+      - $ref: '#/components/schemas/ShortAnswerQuestion'
+      discriminator:
+        propertyName: type
+    ReplaceExamQuestionsRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Complete replacement of a draft exam's question selection. Array order becomes
+        ExamQuestion.position order. An empty array clears the unfinished draft selection.
+      required:
+      - questionIds
+      properties:
+        questionIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    ExamQuestionSelectionResponse:
+      type: object
+      additionalProperties: false
+      description: Ordered question selection persisted for the draft exam.
+      required:
+      - examId
+      - questionIds
+      - updatedAt
+      properties:
+        examId:
+          type: string
+          format: uuid
+        questionIds:
+          type: array
+          description: Question ids ordered by persisted ExamQuestion.position.
+          items:
+            type: string
+            format: uuid
+        updatedAt:
+          type: string
+          format: date-time
+          description: ISO timestamp used as the parent Exam's optimistic-concurrency token.
     StudentQuestion:
       type: object
       description: 'A question during the exam: frozen copy, this student''s order, no answer key.'

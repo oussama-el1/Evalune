@@ -422,7 +422,9 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
 - A GET never changes data: `POST`, `PUT`, `PATCH` and `DELETE` from another origin are refused
   (`403 ORIGIN_NOT_ALLOWED`), which is our CSRF protection (B3). `APP_URL` must be the exact address
   users open.
-- In `apps/api`, import from `@evalune/contracts` with `import type` only (B6).
+- `@evalune/contracts` is compiled to CommonJS in `packages/contracts/dist/`, so `apps/api` and `apps/web` can
+  import its values (enums, constants) as well as its types. The root `dev:*`, `build`, `typecheck` and `test`
+  scripts build it first; after changing a contract, restart a running dev server (B6).
 - **Web app:** `useSession()` (`apps/web/src/lib/session.tsx`) gives every page the signed-in user, or
   why nobody is signed in. Put a page that needs a signed-in user with a chosen role under the
   `RequireSession` layout route in `apps/web/src/app/routes.tsx`: visitors go to sign-in, an expired

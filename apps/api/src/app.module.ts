@@ -11,6 +11,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { FilesModule } from './modules/files/files.module'
 import { QuestionsModule } from './modules/questions/questions.module'
 import { ExamsModule } from './modules/exams/exams.module'
+import { ExamQuestionsModule } from './modules/exams/exam-questions.module'
 import { ExamSessionsModule } from './modules/exam-sessions/exam-sessions.module'
 import { ImportModule } from './modules/import/import.module'
 import { GradingModule } from './modules/grading/grading.module'
@@ -37,7 +38,7 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
     // Member 1
     AuthModule, UsersModule, ContactsModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
-    QuestionsModule, ExamsModule, ExamSessionsModule,
+    QuestionsModule, ExamsModule, ExamQuestionsModule, ExamSessionsModule,
     // Member 3
     ImportModule, GradingModule, AnalyticsModule, AiClientModule,
     // Member 4

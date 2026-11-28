@@ -1,0 +1,69 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
+import type { QuestionResponse } from '@evalune/contracts'
+import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
+import { Roles } from '../access-control/decorators/roles.decorators'
+import { RolesGuard } from '../access-control/guards/roles.guard'
+import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
+import type { SessionUser } from '../auth/session/session.types'
+import { CreateQuestionDto, UpdateQuestionDto } from './dto/question.dto'
+import { toCreateQuestionInput } from './question-validation'
+import { QuestionsService } from './questions.service'
+
+@Controller()
+@Roles('teacher')
+@UseGuards(RolesGuard)
+export class QuestionsController {
+  constructor(private readonly questions: QuestionsService) {}
+
+  /** Create one manual question in the signed-in teacher's bank. */
+  @Post('organizations/:organizationId/questions')
+  @HttpCode(HttpStatus.OK)
+  create(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId', ParseUuidPipe) organizationId: string,
+    @Body() dto: CreateQuestionDto,
+  ): Promise<QuestionResponse> {
+    return this.questions.create(organizationId, user.userId, toCreateQuestionInput(dto))
+  }
+
+  /** Load one question from the signed-in teacher's bank. */
+  @Get('questions/:questionId')
+  getOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+  ): Promise<QuestionResponse> {
+    return this.questions.getOwned(questionId, user.userId)
+  }
+
+  /** Edit one question in the signed-in teacher's bank. */
+  @Patch('questions/:questionId')
+  @HttpCode(HttpStatus.OK)
+  updateOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+    @Body() dto: UpdateQuestionDto,
+  ): Promise<QuestionResponse> {
+    return this.questions.updateOwned(questionId, user.userId, dto)
+  }
+
+  /** Delete an unused question, or archive it when database history still references it. */
+  @Delete('questions/:questionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeOwned(
+    @SignedIn() user: SessionUser,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+  ): Promise<void> {
+    return this.questions.removeOwned(questionId, user.userId)
+  }
+}
