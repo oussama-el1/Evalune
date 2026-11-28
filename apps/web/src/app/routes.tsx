@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
+import { ExamBasicsPage, examBasicsRoutes } from '@/features/exam-settings/ExamBasicsPage'
 import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
@@ -79,7 +80,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams/new']
 
 export const routes: RouteObject[] = [
   {
@@ -148,6 +149,10 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  {
+                    element: <ExamBasicsPage />,
+                    children: examBasicsRoutes,
+                  },
                   {
                     element: <QuestionEditorPage />,
                     children: [
