@@ -4,7 +4,7 @@ import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
-import { ExamBasicsPage, examBasicsRoutes } from '@/features/exam-settings/ExamBasicsPage'
+import { ExamBuilderPage, examBasicsRoutes } from '@/features/exam-settings/ExamBasicsPage'
 import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
@@ -150,7 +150,7 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="teacher" />,
                 children: [
                   {
-                    element: <ExamBasicsPage />,
+                    element: <ExamBuilderPage />,
                     children: examBasicsRoutes,
                   },
                   {

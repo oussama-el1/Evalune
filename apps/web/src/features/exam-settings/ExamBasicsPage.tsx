@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, matchRoutes, useBlocker, useNavigate, useParams } from 'react-router'
+import { matchRoutes, useBlocker, useNavigate, useParams } from 'react-router'
 import type { CreateDraftExamResponse, UserOrganization } from '@evalune/contracts'
-import { Button, ConfirmDialog, Icon, Notice, PageHeader, Spinner } from '@evalune/ui'
+import { Button, ConfirmDialog, Notice, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
-import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { useToast } from '@/components/toast/ToastProvider'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { ExamBasicsForm } from './ExamBasicsForm'
-import { createDraftExam, getDraftExam, updateDraftBasics } from './draft-exam-api'
+import { ExamBuilderLayout, examBasicsPath } from './ExamBuilderLayout'
+import { createDraftExam, updateDraftBasics } from './draft-exam-api'
 import {
   createExamRequest, currentBasicsErrors, emptyBasics, examBasics, patchExamRequest, rebaseBasics, validateBasics,
   type BasicsDraft,
 } from './exam-draft'
+import { useExamHydration, type ExamHydrationFailure } from './exam-hydration'
 
 type SavedBasics = { saved: CreateDraftExamResponse; draft: BasicsDraft }
 type SaveFailure = {
@@ -43,36 +44,45 @@ function classifyFailure(error: unknown, submitted: BasicsDraft): SaveFailure {
   }
 }
 
-export function ExamBasicsPage() {
+export function ExamBuilderPage() {
   const { examId } = useParams<'examId'>()
   const [created, setCreated] = useState<SavedBasics | null>(null)
   const initial = examId && created?.saved.id === examId ? created : null
 
-  // The canonical editor consumes the in-memory handoff once. Refreshes load from the API.
   useEffect(() => {
     if (examId && created) setCreated(null)
   }, [examId, created])
 
-  return <ExamBasicsEditor key={examId ? `edit:${examId}` : 'new'} examId={examId} initial={initial} onCreated={setCreated} />
+  return examId
+    ? <PersistedExamBasics key={examId} examId={examId} initial={initial} />
+    : <ExamBasicsEditor onCreated={setCreated} />
 }
 
-function ExamBasicsEditor({ examId, initial, onCreated }: {
-  examId: string | undefined
-  initial: SavedBasics | null
-  onCreated: (result: SavedBasics) => void
-}) {
+function PersistedExamBasics({ examId, initial }: { examId: string; initial: SavedBasics | null }) {
+  const hydration = useExamHydration(examId)
+  return <ExamBasicsEditor examId={examId} initial={initial} hydration={hydration} />
+}
+
+type ExamBasicsEditorProps =
+  | { examId?: undefined; initial?: undefined; onCreated: (result: SavedBasics) => void; hydration?: undefined }
+  | { examId: string; initial: SavedBasics | null; onCreated?: undefined; hydration: ReturnType<typeof useExamHydration> }
+
+function ExamBasicsEditor({ examId, initial, onCreated, hydration }: ExamBasicsEditorProps) {
   const navigate = useNavigate()
   const toast = useToast()
   const currentOrganization = useCurrentOrganization()
   const { state: session } = useSession()
   const [pinnedOrganization, setPinnedOrganization] = useState<UserOrganization | null>(null)
   const creationOrganization = pinnedOrganization ?? currentOrganization
-  const [editor, setEditor] = useState(() => ({ saved: initial?.saved ?? null, draft: initial?.draft ?? emptyBasics, failure: null as SaveFailure | null }))
+  const [editor, setEditor] = useState(() => ({
+    saved: initial?.saved ?? null,
+    draft: initial?.draft ?? emptyBasics,
+    failure: null as SaveFailure | null,
+    lastHydratedExam: null as Readonly<CreateDraftExamResponse> | null,
+  }))
   const { draft, saved, failure } = editor
-  const [loading, setLoading] = useState(Boolean(examId && !initial))
-  const [loadError, setLoadError] = useState<{ message: string; unavailable: boolean } | null>(null)
-  const [loadAttempt, setLoadAttempt] = useState(0)
-  const [fromCreate] = useState(Boolean(initial))
+  const loading = hydration?.state.status === 'loading'
+  const loadFailure = hydration?.state.status === 'error' ? hydration.state.failure : null
   const [saving, setSaving] = useState(false)
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   const [validationFeedback, setValidationFeedback] = useState<'client' | 'server' | null>(null)
@@ -89,7 +99,9 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
   const uncertain = uncertainCreate || failure?.kind === 'uncertain'
   const protect = dirty || saving || uncertain
   const needsRefresh = Boolean(examId && (uncertain || failure?.kind === 'conflict'))
-  const readOnly = failure?.kind === 'locked' || Boolean(loadError?.unavailable)
+  const accessLost = loadFailure?.kind === 'access' || loadFailure?.kind === 'unavailable' ||
+    (loadFailure?.kind === 'api' && loadFailure.error instanceof ApiError && loadFailure.error.status === 422)
+  const readOnly = failure?.kind === 'locked' || accessLost
   const clientErrors = attemptedSubmit ? validateBasics(draft) : {}
   const serverErrors = failure ? currentBasicsErrors(failure.fieldErrors, failure.submitted, draft) : {}
   const errors = { ...serverErrors, ...clientErrors }
@@ -127,54 +139,25 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
     return () => { mounted.current = false }
   }, [])
 
-  useEffect(() => {
-    if (!examId || (fromCreate && loadAttempt === 0)) return
-    let active = true
-    const id = examId
-
-    async function load() {
-      try {
-        const response = await getDraftExam(id)
-        if (!active) return
-        const latest = examBasics(response)
-        setEditor((current) => {
-          if (!current.saved) return { saved: response, draft: latest, failure: null }
-          let rebased = rebaseBasics(latest, examBasics(current.saved), current.draft)
-          if (current.failure?.kind === 'uncertain') {
-            // An uncertain PATCH may have saved the submitted values, including values since changed back locally.
-            rebased = rebaseBasics(rebased, current.failure.submitted, current.draft)
-          }
-          return { saved: response, draft: rebased, failure: null }
-        })
-      } catch (error) {
-        if (!active || (error instanceof ApiError && error.status === 401)) return
-        const unavailable = error instanceof ApiError && [403, 404, 422].includes(error.status)
-        setLoadError({
-          unavailable,
-          message: error instanceof Error ? error.message : 'The draft could not be loaded.',
-        })
-      } finally {
-        if (active) setLoading(false)
-      }
+  if (hydration?.state.status === 'ready' && hydration.state.snapshot.exam !== editor.lastHydratedExam) {
+    // Install each accepted pair before its controls become actionable.
+    const snapshot = hydration.state.snapshot
+    const latest = examBasics(snapshot.exam)
+    let rebased = saved ? rebaseBasics(latest, examBasics(saved), draft) : latest
+    if (failure?.kind === 'uncertain') {
+      // An uncertain PATCH may have saved submitted fields that were later changed back locally.
+      rebased = rebaseBasics(rebased, failure.submitted, draft)
     }
-
-    void load()
-    return () => { active = false }
-  }, [examId, fromCreate, loadAttempt])
+    setEditor({ saved: snapshot.exam, draft: rebased, failure: null, lastHydratedExam: snapshot.exam })
+  }
 
   useEffect(() => {
-    if (examId || !saved || canonical.current || acceptedLeave.current) return
-    const path = `/teacher/exams/${encodeURIComponent(saved.id)}/edit/basics`
+    if (!onCreated || !saved || canonical.current || acceptedLeave.current) return
+    const path = examBasicsPath(saved.id)
     canonical.current = path
     onCreated({ saved, draft })
     void navigate(path, { replace: true })
-  }, [draft, examId, navigate, onCreated, saved])
-
-  function reload() {
-    setLoadError(null)
-    setLoading(true)
-    setLoadAttempt((attempt) => attempt + 1)
-  }
+  }, [draft, navigate, onCreated, saved])
 
   function change(changes: Partial<BasicsDraft>) {
     if (!examId && !pinnedOrganization && currentOrganization) setPinnedOrganization(currentOrganization)
@@ -194,7 +177,7 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
   }
 
   async function save(retryUncertain = false) {
-    if (acceptedLeave.current || pending.current || creationConfirmed.current || loading || readOnly || needsRefresh || (examId ? !saved || !dirty : !creationOrganization)) return
+    if (acceptedLeave.current || pending.current || creationConfirmed.current || loading || loadFailure || readOnly || needsRefresh || (examId ? !saved || !dirty : !creationOrganization)) return
     if (!examId && !pinnedOrganization) setPinnedOrganization(creationOrganization)
     setAttemptedSubmit(true)
     if (validateBasics(draft).title) {
@@ -215,9 +198,12 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
         ? await updateDraftBasics(saved, patch)
         : await createDraftExam(creationOrganization!.id, createExamRequest(submitted))
       if (!mounted.current || acceptedLeave.current) return
-      if (!saved) creationConfirmed.current = true
+      // Basics can use the PATCH acknowledgment immediately. A later step must read a fresh pair.
+      if (saved) hydration?.invalidate()
+      else creationConfirmed.current = true
       setUncertainCreate(false)
       setEditor((current) => ({
+        ...current,
         saved: response,
         draft: rebaseBasics(examBasics(response), submitted, current.draft),
         failure: null,
@@ -238,40 +224,21 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
 
   const submitLabel = examId ? 'Save changes' : uncertain ? 'Retry creation' : 'Create draft'
   const showForm = !examId || Boolean(saved)
-  const pageTitle = draft.title.trim() || (examId ? 'Exam basics' : 'New exam')
+  const pageTitle = draft.title.trim() || saved?.title || (examId ? 'Exam basics' : 'New exam')
 
   return (
-    <div className="mx-auto max-w-5xl wrap-anywhere">
-      <PageHeader
-        title={pageTitle}
-        breadcrumb={(
-          <nav aria-label="Breadcrumb" className="mb-2 text-meta text-muted">
-            <ol className="flex items-center gap-1.5">
-              <li><Link to="/teacher/exams" className="hover:text-ink">Exams</Link></li>
-              <li aria-hidden="true"><Icon name="chevronR" size={12} /></li>
-              <li aria-current="page" className="text-ink-2">{examId ? 'Basics' : 'New exam'}</li>
-            </ol>
-          </nav>
-        )}
-        description={saved && (
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <ExamStatusChip status={saved.status} />
-            {dirty && <span>Unsaved changes</span>}
-          </span>
-        )}
-        actions={<LinkButton to="/teacher/exams" variant="tertiary">Exit</LinkButton>}
-      />
-
+    <ExamBuilderLayout examId={examId} saved={saved} title={pageTitle} dirty={dirty}>
       <div className="space-y-4">
         {!examId && !creationOrganization && (
           <Notice tone="info" title="Choose an organization to create an exam" action={<LinkButton to="/teacher/onboarding?new=1">Create organization</LinkButton>}>
             Your draft will belong to the organization you work in.
           </Notice>
         )}
-        {loadError && (
-          <Notice tone="error" title={loadError.unavailable ? 'Draft unavailable' : 'Could not load the draft'}
-            action={!loadError.unavailable && <Button onClick={reload}>Retry loading</Button>}>
-            {loadError.message}
+        {loadFailure && (
+          <Notice tone="error" title={accessLost ? 'Draft unavailable' : 'Could not load the draft'}
+            action={<Button onClick={hydration?.retry}>Retry loading</Button>}>
+            {hydrationMessage(loadFailure)}
+            {saved && <p className="mt-1">The editor is showing its last known values and any local edits. Retry to check the saved draft.</p>}
           </Notice>
         )}
         {loading && (
@@ -279,13 +246,13 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
         )}
         {uncertain && (
           <Notice tone="warning" title={examId ? 'Save outcome unknown' : 'Creation outcome unknown'}
-            action={examId && !loading && !loadError && <Button onClick={reload}>Check saved draft</Button>}>
+            action={examId && !loading && !loadFailure && <Button onClick={hydration?.retry}>Check saved draft</Button>}>
             {examId ? 'Your changes may already be saved. Check the saved draft before trying again.' : 'The exam may already exist. Creating it again could make a duplicate.'}
           </Notice>
         )}
         {genericFailure && (
           <Notice tone="error" title={readOnly ? 'Draft is read-only' : examId ? 'Could not save changes' : 'Could not create the draft'}
-            action={needsRefresh && !loading && !loadError && <Button onClick={reload}>Reload saved draft</Button>}>
+            action={needsRefresh && !loading && !loadFailure && <Button onClick={hydration?.retry}>Reload saved draft</Button>}>
             {failure.message}
           </Notice>
         )}
@@ -293,7 +260,7 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
 
         {showForm && (
           <ExamBasicsForm draft={draft} organizationName={organizationName} errors={errors} readOnly={readOnly}
-            saving={saving} saveDisabled={loading || needsRefresh || (examId ? !dirty : !creationOrganization || Boolean(saved))}
+            saving={saving} saveDisabled={loading || Boolean(loadFailure) || needsRefresh || (examId ? !dirty : !creationOrganization || Boolean(saved))}
             submitLabel={submitLabel} onChange={change} onSubmit={() => void save()} />
         )}
       </div>
@@ -304,6 +271,24 @@ function ExamBasicsEditor({ examId, initial, onCreated }: {
       <ConfirmDialog open={confirmRetry && blocker.state !== 'blocked'} title="Try creating another draft?"
         body="The previous request may already have created this exam. Continuing could create a duplicate."
         confirmLabel="Create anyway" onConfirm={() => { void save(true) }} onClose={() => setConfirmRetry(false)} />
-    </div>
+    </ExamBuilderLayout>
   )
+}
+
+function hydrationMessage(failure: ExamHydrationFailure): string {
+  switch (failure.kind) {
+    case 'unavailable':
+      return 'This exam is missing or is no longer an accessible draft.'
+    case 'access':
+      return 'You do not have access to this draft.'
+    case 'identity':
+    case 'malformed':
+      return 'The server returned invalid draft data.'
+    case 'mismatch':
+      return 'The saved settings and question selection have different versions. Retry to load them together.'
+    case 'api':
+      return failure.error instanceof ApiError
+        ? failure.error.message
+        : 'The settings and question selection could not be loaded.'
+  }
 }

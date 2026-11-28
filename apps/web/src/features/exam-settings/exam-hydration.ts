@@ -21,7 +21,7 @@ type SettledHydration =
   | { status: 'error'; examId: string; failure: ExamHydrationFailure }
 
 export type ExamHydrationResult = SettledHydration | { status: 'stale'; examId: string }
-export type ExamHydrationState = SettledHydration | { status: 'loading'; examId: string }
+export type ExamHydrationState = SettledHydration | { status: 'loading' | 'invalidated'; examId: string }
 
 function readFailure(error: unknown): ExamHydrationFailure {
   if (error instanceof DraftExamResponseError) return { kind: error.kind, error }
@@ -61,9 +61,11 @@ export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Pr
 }
 
 /** Owns read status for one mounted wizard. The consumer owns any editable fields. */
-export function useExamHydration(examId: string): { state: ExamHydrationState; retry: () => void } {
+export function useExamHydration(examId: string) {
   const [attempt, setAttempt] = useState(0)
   const request = useMemo(() => ({ examId, attempt }), [examId, attempt])
+  const [invalidated, setInvalidated] = useState<typeof request | null>(null)
+  const pairInvalidated = invalidated === request
   const active = useRef<AbortController | null>(null)
   const [settled, setSettled] = useState<{ request: typeof request; result: SettledHydration } | null>(null)
 
@@ -72,17 +74,30 @@ export function useExamHydration(examId: string): { state: ExamHydrationState; r
     setAttempt((current) => current + 1)
   }, [])
 
+  const invalidate = useCallback(() => {
+    active.current?.abort()
+    setSettled(null)
+    setInvalidated(request)
+  }, [request])
+
   useEffect(() => {
+    if (pairInvalidated) return
     const controller = new AbortController()
     active.current = controller
-    void hydrateExamDraft(request.examId, controller.signal).then((result) => {
-      if (!controller.signal.aborted && result.status !== 'stale') setSettled({ request, result })
+    // Let React's development-only effect replay cancel the first setup before it starts a GET.
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return
+      void hydrateExamDraft(request.examId, controller.signal).then((result) => {
+        if (!controller.signal.aborted && result.status !== 'stale') setSettled({ request, result })
+      })
     })
     return () => {
       controller.abort()
       if (active.current === controller) active.current = null
     }
-  }, [request])
+  }, [pairInvalidated, request])
 
-  return { state: settled?.request === request ? settled.result : { status: 'loading', examId }, retry }
+  const state: ExamHydrationState = pairInvalidated ? { status: 'invalidated', examId }
+    : settled?.request === request ? settled.result : { status: 'loading', examId }
+  return { state, retry, invalidate }
 }
