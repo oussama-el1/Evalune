@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { matchRoutes, useBlocker } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 
-export type ExamEditorStep = 'basics' | 'schedule'
+export type ExamEditorStep = 'basics' | 'schedule' | 'delivery'
 
 export const examStepPattern = (step: ExamEditorStep) => `/teacher/exams/:examId/edit/${step}`
 export const examStepPath = (examId: string, step: ExamEditorStep) =>
@@ -81,7 +81,7 @@ export function ExamEditorLeaveDialog({ step, navigation, uncertain }: {
   if (navigation.waiting) return <Notice tone="info" title="Waiting for the save request before leaving" />
 
   return (
-    <ConfirmDialog open={navigation.blocked} title={step === 'basics' ? 'Leave exam basics?' : 'Leave exam schedule?'}
+    <ConfirmDialog open={navigation.blocked} title={`Leave exam ${step}?`}
       body={uncertain ? 'The last request may already have reached the server. If you leave, unsaved edits will be discarded and the save outcome may still be unknown.' : 'Your unsaved changes will be lost.'}
       confirmLabel="Leave" cancelLabel="Keep editing" onConfirm={navigation.confirmLeave} onClose={navigation.cancelLeave} danger />
   )

@@ -2,6 +2,7 @@ import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelec
 import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 import type { SchedulePatch } from './schedule-draft'
+import { MAX_DRAW_COUNT, type DeliveryPatch } from './delivery-draft'
 
 const examPath = (id: string) => `/exams/${encodeURIComponent(id)}`
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
@@ -77,7 +78,7 @@ function confirmDraftSettings(exam: PatchDraftExamResponse): PatchDraftExamRespo
     (exam.windowEndsAt !== null && !isIsoTimestamp(exam.windowEndsAt)) ||
     (exam.durationMinutes !== null && !Number.isInteger(exam.durationMinutes)) ||
     (exam.lateJoinMinutes !== null && !Number.isInteger(exam.lateJoinMinutes)) ||
-    (exam.drawCount !== null && !Number.isInteger(exam.drawCount)) ||
+    (exam.drawCount !== null && (!Number.isInteger(exam.drawCount) || exam.drawCount < 1 || exam.drawCount > MAX_DRAW_COUNT)) ||
     typeof exam.shuffleQuestions !== 'boolean' || typeof exam.shuffleOptions !== 'boolean' ||
     (exam.resultsVisibility !== 'score_only' && exam.resultsVisibility !== 'score_and_corrections')) {
     throw new DraftExamResponseError('malformed', 'exam')
@@ -111,7 +112,11 @@ export async function updateDraftSchedule(draft: CreateDraftExamResponse, body: 
   return confirmDraftSettings(await patchDraft(draft, body))
 }
 
-async function patchDraft(draft: CreateDraftExamResponse, body: BasicsPatch | SchedulePatch): Promise<PatchDraftExamResponse> {
+export async function updateDraftDelivery(draft: CreateDraftExamResponse, body: DeliveryPatch): Promise<PatchDraftExamResponse> {
+  return confirmDraftSettings(await patchDraft(draft, body))
+}
+
+async function patchDraft(draft: CreateDraftExamResponse, body: BasicsPatch | SchedulePatch | DeliveryPatch): Promise<PatchDraftExamResponse> {
   const response = await api<PatchDraftExamResponse>(examPath(draft.id), { method: 'PATCH', body })
   return confirmBasics(response, { id: draft.id, organizationId: draft.organizationId })
 }

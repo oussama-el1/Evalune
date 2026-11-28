@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMatch, useParams } from 'react-router'
 import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
+import { ExamDeliveryPage } from './ExamDeliveryPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
 import { examStepPattern, type ExamEditorStep } from './exam-editor-navigation'
 import { useExamHydration, type PersistedExamEditor } from './exam-hydration'
@@ -9,11 +10,13 @@ export const examBuilderRoutes = [
   { path: 'teacher/exams/new', element: null },
   { path: examStepPattern('basics').slice(1), element: null },
   { path: examStepPattern('schedule').slice(1), element: null },
+  { path: examStepPattern('delivery').slice(1), element: null },
 ]
 
 export function ExamBuilderPage() {
   const { examId } = useParams<'examId'>()
-  const step = useMatch(examStepPattern('schedule')) ? 'schedule' : 'basics'
+  const routeStep = useMatch('/teacher/exams/:examId/edit/:step')?.params.step?.toLowerCase()
+  const step = routeStep === 'schedule' || routeStep === 'delivery' ? routeStep : 'basics'
   const [created, setCreated] = useState<SavedBasics | null>(null)
   const initial = examId && created?.saved.id === examId ? created : null
 
@@ -59,7 +62,7 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
     },
   }
 
-  return step === 'schedule'
-    ? <ExamSchedulePage examId={examId} hydration={hydration} />
-    : <ExamBasicsEditor examId={examId} initial={initial} hydration={hydration} />
+  if (step === 'delivery') return <ExamDeliveryPage examId={examId} hydration={hydration} />
+  if (step === 'schedule') return <ExamSchedulePage examId={examId} hydration={hydration} />
+  return <ExamBasicsEditor examId={examId} initial={initial} hydration={hydration} />
 }

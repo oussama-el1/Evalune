@@ -40,7 +40,7 @@ export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType,
             <ol className="flex items-center gap-1.5">
               <li><Link to="/teacher/exams" className="hover:text-ink">Exams</Link></li>
               <li aria-hidden="true"><Icon name="chevronR" size={12} /></li>
-              <li aria-current="page" className="text-ink-2">{examId ? (step === 'schedule' ? 'Schedule' : 'Basics') : 'New exam'}</li>
+              <li aria-current="page" className="text-ink-2">{examId ? steps.find(([id]) => id === step)?.[1] : 'New exam'}</li>
             </ol>
           </nav>
         )}
@@ -68,7 +68,7 @@ function ExamBuilderSteps({ examId, step, showLocation }: { examId?: string; ste
       <ol className="grid grid-cols-2 gap-1 lg:grid-cols-3 xl:grid-cols-1">
         {visibleSteps.map(([id, label], index) => {
           const current = id === step
-          const to = examId && (id === 'basics' || id === 'schedule') ? examStepPath(examId, id) : undefined
+          const to = examId && (id === 'basics' || id === 'schedule' || id === 'delivery') ? examStepPath(examId, id) : undefined
           const ariaCurrent = current ? 'step' : undefined
           const className = cx('flex min-h-10 items-center gap-3 rounded-r-md border-l-2 px-3 text-sm',
             current ? 'border-ever font-semibold text-ink' : 'border-transparent',
