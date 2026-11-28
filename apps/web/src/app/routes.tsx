@@ -41,6 +41,10 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 
+
+import { ImportUploadPage } from '@/features/import/pages/ImportUploadPage'
+import { ImportPreviewPage } from '@/features/import/pages/ImportPreviewPage'
+
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -128,7 +132,14 @@ export const routes: RouteObject[] = [
               // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
-
+              {
+                  path: 'teacher/exams/new/upload',
+                  element: <ImportUploadPage />,
+              },
+              {
+                  path: 'teacher/exams/new/preview',
+                  element: <ImportPreviewPage />,
+              },
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
               { path: 'notifications', element: <NotificationsPage /> },

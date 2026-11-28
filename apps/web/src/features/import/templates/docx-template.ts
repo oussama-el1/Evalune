@@ -1,9 +1,4 @@
-import {
-    Document,
-    Packer,
-    Paragraph,
-    TextRun,
-} from 'docx'
+import {Document, Packer, Paragraph, TextRun} from 'docx'
 
 function createLine(text: string): Paragraph {
     return new Paragraph({
@@ -30,10 +25,14 @@ export async function downloadDocxTemplate(): Promise<void> {
 
                     createLine(''),
                     createLine('1. What is the capital of Morocco? [2 points]'),
+                    createLine('Type: qcm_single'),
                     createLine('A) Casablanca'),
                     createLine('B) Rabat'),
                     createLine('C) Marrakech'),
                     createLine('Answer: B'),
+                    createLine('Difficulty: easy'),
+                    createLine('Partial credit: false'),
+                    createLine('Tag: geography'),
 
                     createLine(''),
                     createLine('2. Which of these are programming languages? [3 points]'),
@@ -43,6 +42,9 @@ export async function downloadDocxTemplate(): Promise<void> {
                     createLine('C) HTML'),
                     createLine('D) TypeScript'),
                     createLine('Answer: A|B|D'),
+                    createLine('Difficulty: medium'),
+                    createLine('Partial credit: true'),
+                    createLine('Tag: programming'),
 
                     createLine(''),
                     createLine('3. Explain why the sky is blue. [4 points]'),
@@ -53,6 +55,9 @@ export async function downloadDocxTemplate(): Promise<void> {
                     createLine(
                         'Grading notes: Award full points when the answer explains that blue light is scattered more than other colours.',
                     ),
+                    createLine('Difficulty: medium'),
+                    createLine('Partial credit: false'),
+                    createLine('Tag: science'),
                 ],
             },
         ],
@@ -65,9 +70,7 @@ export async function downloadDocxTemplate(): Promise<void> {
     link.href = url
     link.download = 'evalune-questions-template.docx'
 
-    document.body.appendChild(link)
     link.click()
-    link.remove()
 
     URL.revokeObjectURL(url)
 }

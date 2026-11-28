@@ -149,6 +149,36 @@
     font-size: 13px;
 }
 
+.import-upload-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.import-upload-progress__track {
+    height: 4px;
+    flex: 1;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--line);
+}
+
+.import-upload-progress__bar {
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--evergreen);
+    transition: width 100ms linear;
+}
+
+.import-upload-progress > span {
+    width: 38px;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
 .import-upload-retry-button,
 .import-upload-remove-button {
     flex-shrink: 0;
@@ -223,6 +253,54 @@
     margin: 0;
     color: var(--muted);
     font-size: 13px;
+}
+
+
+.import-upload-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 32px;
+}
+
+.import-upload-review-button {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    background-color: var(--evergreen);
+    color: white;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    transition:
+        background-color 150ms ease,
+        opacity 150ms ease;
+}
+
+.import-upload-review-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.import-upload-review-button:hover:not(:disabled) {
+    background-color: var(--evergreen-700);
+}
+
+.import-upload-review-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.import-upload-review-button:disabled {
+    background-color: var(--muted);
+    color: white;
+    cursor: not-allowed;
+    opacity: 0.65;
 }
 
 @media (max-width: 640px) {

@@ -1,0 +1,909 @@
+.import-preview-page {
+    width: 100%;
+}
+
+.import-preview-step {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.import-preview-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+
+    padding: 14px 16px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #D9E0DC;
+    border-radius: 9px;
+}
+
+.import-preview-filters {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    padding: 3px;
+
+    background-color: #F3F5F4;
+    border: 1px solid #C8D2CE;
+    border-radius: 8px;
+}
+
+.import-preview-filters button {
+    min-height: 34px;
+    padding: 7px 13px;
+
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #576C63;
+
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s,
+        color 0.2s;
+}
+
+.import-preview-filters button:hover {
+    color: #17211E;
+}
+
+.import-preview-filters button.active {
+    background-color: #FFFFFF;
+    border-color: #D2DBD6;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    color: #17211E;
+}
+
+.import-preview-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+
+    font-size: 13px;
+    color: #6D7873;
+}
+
+.import-preview-summary__ok {
+    color: #22845B;
+    font-weight: 600;
+}
+
+.import-preview-summary__error {
+    color: #C44747;
+    font-weight: 600;
+}
+
+.import-preview-add-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    margin-left: auto;
+    min-height: 36px;
+    padding: 8px 14px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #C8D2CE;
+    border-radius: 7px;
+    color: #17211E;
+
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    transition: background-color 0.2s;
+}
+
+.import-preview-add-button:hover:not(:disabled) {
+    background-color: #F3F5F4;
+}
+
+.import-preview-add-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.import-preview-add-button svg {
+    width: 18px;
+    height: 18px;
+}
+
+.import-preview-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    min-height: 180px;
+}
+
+.import-preview-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 200px;
+    margin: 0;
+    padding: 30px;
+
+    background-color: #FFFFFF;
+    border: 1px dashed #C8D2CE;
+    border-radius: 9px;
+    color: #6D7873;
+
+    text-align: center;
+    font-size: 14px;
+}
+
+.import-preview-card {
+    padding: 16px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #D9E0DC;
+    border-radius: 9px;
+}
+
+.import-preview-card--ok {
+    border-color: #D9E0DC;
+}
+
+.import-preview-card--error {
+    border-color: #E8A6A0;
+}
+
+.import-preview-card__header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+
+    margin-bottom: 10px;
+}
+
+.import-preview-card__number {
+    min-width: 20px;
+
+    font-size: 13px;
+    color: #64748B;
+}
+
+.import-preview-card__type,
+.import-preview-card__points {
+    font-size: 13px;
+    color: #64748B;
+}
+
+.import-preview-card__status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    padding: 4px 9px;
+
+    border: 1px solid transparent;
+    border-radius: 5px;
+
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.import-preview-card__status--ok {
+    background-color: #E4F2EA;
+    border-color: #B6DCCA;
+    color: #217B54;
+}
+
+.import-preview-card__status--error {
+    background-color: #FCE8E6;
+    border-color: #E9B5AF;
+    color: #BE4035;
+}
+
+.import-preview-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+
+    margin-left: auto;
+}
+
+.import-preview-card__actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 32px;
+    height: 32px;
+    padding: 0;
+
+    border: none;
+    border-radius: 6px;
+
+    background: transparent;
+    color: #34443E;
+    cursor: pointer;
+}
+
+.import-preview-card__actions button:hover {
+    background-color: #F1F4F2;
+}
+
+.import-preview-card__actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.import-preview-card__delete:hover {
+    background-color: #FDEAEA;
+    color: #B64035;
+}
+
+.import-preview-card__actions svg {
+    width: 15px;
+    height: 15px;
+}
+
+.import-preview-card__content {
+    margin-left: 29px;
+}
+
+.import-preview-card__text {
+    margin: 0 0 12px 0;
+
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.55;
+    color: #14201B;
+}
+
+.import-preview-card__image {
+    display: block;
+    max-width: min(100%, 420px);
+    max-height: 240px;
+    margin: 0 0 12px;
+
+    border: 1px solid #D9E0DC;
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+.import-preview-card__options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 20px;
+
+    margin-bottom: 12px;
+}
+
+.import-preview-card__option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+
+    font-size: 13px;
+    line-height: 1.5;
+    color: #35443E;
+}
+
+.import-preview-card__option-letter {
+    flex-shrink: 0;
+    min-width: 16px;
+
+    font-size: 12px;
+    color: #64748B;
+}
+
+.import-preview-card__option--correct {
+    color: #1D8054;
+    font-weight: 600;
+}
+
+.import-preview-card__option--correct .import-preview-card__option-letter {
+    color: #1D8054;
+}
+
+.import-preview-card__reference {
+    margin: 8px 0;
+
+    font-size: 13px;
+    line-height: 1.5;
+    color: #52635C;
+}
+
+.import-preview-card__issues {
+    margin-top: 12px;
+
+    font-size: 13px;
+    color: #C44747;
+}
+
+.import-preview-card__issues ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.import-preview-card__issues li {
+    margin-bottom: 5px;
+}
+
+.import-preview-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    padding: 14px 16px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #D9E0DC;
+    border-radius: 9px;
+}
+
+.import-preview-footer p {
+    margin: 0;
+
+    color: #6D7873;
+    font-size: 13px;
+}
+
+.import-preview-save-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    min-height: 40px;
+    padding: 10px 16px;
+
+    background-color: #104B3D;
+    border: none;
+    border-radius: 7px;
+    color: #FFFFFF;
+
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.import-preview-save-button:hover:not(:disabled) {
+    background-color: #0B382E;
+}
+
+.import-preview-save-button:disabled {
+    background-color: #829A95;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.import-preview-save-button svg {
+    width: 17px;
+    height: 17px;
+}
+
+.import-preview-editor {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+
+    display: flex;
+    justify-content: flex-end;
+
+    background-color: rgba(0, 0, 0, 0.30);
+}
+
+.import-preview-editor__panel {
+    display: flex;
+    flex-direction: column;
+
+    width: min(100%, 488px);
+    height: 100dvh;
+
+    background-color: #FFFFFF;
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+
+.import-preview-editor__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+
+    padding: 16px 24px;
+    border-bottom: 1px solid #E2E7E4;
+}
+
+.import-preview-editor__header h2 {
+    margin: 0;
+
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #101817;
+}
+
+.import-preview-editor__header p {
+    margin: 2px 0 0;
+
+    font-size: 13px;
+    color: #64748B;
+}
+
+.import-preview-editor__close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 32px;
+    height: 32px;
+    padding: 0;
+
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #586762;
+
+    font-size: 26px;
+    cursor: pointer;
+}
+
+.import-preview-editor__close:hover {
+    background-color: #F3F5F4;
+}
+
+.import-preview-editor__form {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.import-preview-editor__fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 24px;
+    min-height: 0;
+
+    padding: 24px;
+    overflow-y: auto;
+}
+
+.import-preview-editor__field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+}
+
+.import-preview-editor__field > label,
+.import-preview-editor__label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #17211E;
+}
+
+.import-preview-editor__field label span,
+.import-preview-editor__label span {
+    color: #718078;
+    font-weight: 400;
+}
+
+.import-preview-editor__form input[type="text"],
+.import-preview-editor__form input[type="number"],
+.import-preview-editor__form textarea,
+.import-preview-editor__form select {
+    width: 100%;
+    padding: 11px 12px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #C8D2CE;
+    border-radius: 7px;
+    color: #17211E;
+
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.import-preview-editor__form textarea {
+    min-height: 96px;
+    resize: vertical;
+}
+
+.import-preview-editor__hint {
+    margin: -3px 0 0;
+    color: #718078;
+    font-size: 13px;
+}
+
+.import-preview-editor__form input:focus,
+.import-preview-editor__form textarea:focus,
+.import-preview-editor__form select:focus {
+    border-color: #2E705D;
+    outline: 2px solid rgba(46, 112, 93, 0.15);
+}
+
+.import-preview-editor__types {
+    display: flex;
+    align-items: center;
+    padding: 3px;
+
+    background-color: #F3F5F4;
+    border: 1px solid #C8D2CE;
+    border-radius: 8px;
+}
+
+.import-preview-editor__types button {
+    flex: 1;
+    min-height: 34px;
+    padding: 7px 8px;
+
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #536A61;
+
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.import-preview-editor__types button.active {
+    background-color: #FFFFFF;
+    border-color: #D6DEDA;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    color: #101817;
+}
+
+.import-preview-editor__options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.import-preview-editor__option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.import-preview-editor__option-selector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    width: 40px;
+    height: 40px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #C8D2CE;
+    border-radius: 7px;
+    color: #64748B;
+
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.import-preview-editor__option-selector.selected {
+    background-color: #2F765F;
+    border-color: #2F765F;
+    color: #FFFFFF;
+}
+
+.import-preview-editor__form .import-preview-editor__option input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 9px 12px;
+}
+
+.import-preview-editor__remove-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    width: 34px;
+    height: 40px;
+
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #34443E;
+
+    font-size: 19px;
+    cursor: pointer;
+}
+
+.import-preview-editor__remove-option:hover {
+    background-color: #FCEAEA;
+    color: #C44747;
+}
+
+.import-preview-editor__remove-option svg {
+    width: 17px;
+    height: 17px;
+}
+
+.import-preview-editor__add-option {
+    align-self: flex-start;
+    padding: 5px 12px;
+
+    background: transparent;
+    border: none;
+    color: #164F40;
+
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.import-preview-editor__add-option:hover {
+    text-decoration: underline;
+}
+
+.import-preview-editor__checkbox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    font-size: 13px;
+    color: #17211E;
+    cursor: pointer;
+}
+
+.import-preview-editor__checkbox input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: #174C3D;
+}
+
+.import-preview-editor__short-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.import-preview-editor__existing-image {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+
+    border: 1px solid #D9E0DC;
+    border-radius: 8px;
+}
+
+.import-preview-editor__existing-image img {
+    width: 72px;
+    height: 72px;
+
+    border: 1px solid #D9E0DC;
+    border-radius: 7px;
+    object-fit: cover;
+}
+
+.import-preview-editor__existing-image p {
+    margin: 0 0 6px;
+
+    color: #17211E;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.import-preview-editor__image-error {
+    margin: 0;
+
+    color: #C44747;
+    font-size: 13px;
+}
+
+.import-preview-editor__metadata {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+
+.import-preview-editor__errors {
+    padding: 12px;
+
+    background-color: #FFF5F4;
+    border: 1px solid #F1CECA;
+    border-radius: 7px;
+    color: #C44747;
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.import-preview-editor__errors ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.import-preview-editor__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+
+    padding: 16px 24px;
+
+    background-color: #FFFFFF;
+    border-top: 1px solid #E2E7E4;
+}
+
+.import-preview-editor__actions button {
+    min-height: 40px;
+    padding: 9px 16px;
+
+    border-radius: 7px;
+
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.import-preview-editor__actions button:first-child {
+    background-color: #FFFFFF;
+    border: 1px solid #C8D2CE;
+    color: #17211E;
+}
+
+.import-preview-editor__actions button:last-child {
+    background-color: #104B3D;
+    border: 1px solid #104B3D;
+    color: #FFFFFF;
+}
+
+.import-preview-editor__actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.import-preview-delete-dialog {
+    width: min(90%, 480px);
+    max-height: 90vh;
+    margin: auto;
+    padding: 0;
+
+    background-color: #FFFFFF;
+    border: 1px solid #E6EAE8;
+    border-radius: 12px;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.12);
+    color: #171B1A;
+}
+
+.import-preview-delete-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.import-preview-delete-dialog__content {
+    padding: 24px;
+}
+
+.import-preview-delete-dialog__content h2 {
+    margin: 0 0 20px;
+
+    font-size: 22px;
+    font-weight: 600;
+    color: #BE4035;
+}
+
+.import-preview-delete-dialog__content p {
+    margin: 0;
+
+    font-size: 14px;
+    line-height: 1.6;
+    color: #586762;
+}
+
+.import-preview-delete-dialog__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+
+    margin-top: 24px;
+    padding-top: 16px;
+
+    border-top: 1px solid #D9E0DC;
+}
+
+.import-preview-delete-dialog__actions button {
+    min-height: 40px;
+    padding: 9px 16px;
+
+    border-radius: 7px;
+
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.import-preview-delete-dialog__actions button:first-child {
+    background-color: #FFFFFF;
+    border: 1px solid #C8D2CE;
+    color: #17211E;
+}
+
+.import-preview-delete-dialog__actions button:first-child:hover {
+    background-color: #F3F5F4;
+}
+
+.import-preview-delete-dialog__actions button:last-child {
+    background-color: #B94336;
+    border: 1px solid #B94336;
+    color: #FFFFFF;
+}
+
+.import-preview-delete-dialog__actions button:last-child:hover {
+    background-color: #99352C;
+}
+
+@media (max-width: 768px) {
+    .import-preview-card {
+        padding: 14px;
+    }
+
+    .import-preview-editor__panel {
+        width: min(100%, 488px);
+    }
+}
+
+@media (max-width: 520px) {
+    .import-preview-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .import-preview-filters {
+        flex-wrap: wrap;
+    }
+
+    .import-preview-add-button {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .import-preview-card__header {
+        flex-wrap: wrap;
+    }
+
+    .import-preview-card__options {
+        grid-template-columns: 1fr;
+    }
+
+    .import-preview-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .import-preview-save-button {
+        width: 100%;
+    }
+
+    .import-preview-editor__panel {
+        width: 100%;
+    }
+
+    .import-preview-editor__metadata {
+        grid-template-columns: 1fr;
+    }
+}
