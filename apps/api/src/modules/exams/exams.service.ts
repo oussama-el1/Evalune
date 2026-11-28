@@ -4,6 +4,29 @@ import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
+import type { DraftSettings } from './draft-exam-settings'
+
+const draftSettingsSelect = {
+  id: true,
+  organizationId: true,
+  status: true,
+  archivedAt: true,
+  updatedAt: true,
+  title: true,
+  description: true,
+  group: true,
+  type: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+  durationMinutes: true,
+  lateJoinMinutes: true,
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  drawCount: true,
+  resultsVisibility: true,
+} satisfies Prisma.ExamSelect
+
+type DraftSettingsRow = Prisma.ExamGetPayload<{ select: typeof draftSettingsSelect }>
 
 export interface ExamAccessInfo {
   id: string
@@ -71,6 +94,33 @@ export class ExamsService {
     if (exam.status !== 'draft') throw new Error('Expected a newly created draft exam.')
 
     return { ...exam, status: exam.status, updatedAt: exam.updatedAt.toISOString() }
+  }
+
+  findOwnedDraftSettings(examId: string, ownerId: string, tx?: Prisma.TransactionClient): Promise<DraftSettingsRow | null> {
+    return (tx ?? this.prisma).exam.findFirst({
+      where: { id: examId, ownerId },
+      select: draftSettingsSelect,
+    })
+  }
+
+  async updateDraftSettings(
+    tx: Prisma.TransactionClient,
+    observed: Pick<DraftSettingsRow, 'id' | 'organizationId' | 'updatedAt'>,
+    ownerId: string,
+    changes: Partial<DraftSettings>,
+  ): Promise<DraftSettingsRow | null> {
+    const { count } = await tx.exam.updateMany({
+      where: {
+        id: observed.id,
+        ownerId,
+        organizationId: observed.organizationId,
+        status: 'draft',
+        archivedAt: null,
+        updatedAt: observed.updatedAt,
+      },
+      data: { ...changes, updatedAt: new Date(Math.max(Date.now(), observed.updatedAt.getTime() + 1)) },
+    })
+    return count === 1 ? this.findOwnedDraftSettings(observed.id, ownerId, tx) : null
   }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */
