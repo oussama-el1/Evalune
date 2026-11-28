@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PatchDraftExamResponse } from '@evalune/contracts'
+import { ApiError } from '@/lib/api'
+import { DraftExamResponseError, getDraftExam, getDraftExamSelection } from './draft-exam-api'
+
+export type ExamDraftSnapshot = Readonly<{
+  examId: string
+  exam: Readonly<PatchDraftExamResponse>
+  questionIds: readonly string[]
+  updatedAt: string
+}>
+
+export type ExamHydrationFailure =
+  | { kind: 'unavailable' | 'access'; error: ApiError }
+  | { kind: 'api'; error: unknown }
+  | { kind: 'identity' | 'malformed'; error: DraftExamResponseError }
+  | { kind: 'mismatch'; examUpdatedAt: string; selectionUpdatedAt: string }
+
+type SettledHydration =
+  | { status: 'ready'; snapshot: ExamDraftSnapshot }
+  | { status: 'error'; examId: string; failure: ExamHydrationFailure }
+
+export type ExamHydrationResult = SettledHydration | { status: 'stale'; examId: string }
+export type ExamHydrationState = SettledHydration | { status: 'loading'; examId: string }
+
+function readFailure(error: unknown): ExamHydrationFailure {
+  if (error instanceof DraftExamResponseError) return { kind: error.kind, error }
+  if (error instanceof ApiError) {
+    if (error.status === 404) return { kind: 'unavailable', error }
+    if (error.status === 401 || error.status === 403) return { kind: 'access', error }
+  }
+  return { kind: 'api', error }
+}
+
+export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Promise<ExamHydrationResult> {
+  const stale = { status: 'stale', examId } as const
+  async function readPair() {
+    const [exam, selection] = await Promise.all([getDraftExam(examId), getDraftExamSelection(examId)])
+    return { exam, selection }
+  }
+
+  try {
+    if (signal?.aborted) return stale
+    const first = await readPair()
+    if (signal?.aborted) return stale
+    const { exam, selection } = first.exam.updatedAt === first.selection.updatedAt ? first : await readPair()
+    if (signal?.aborted) return stale
+    if (exam.updatedAt !== selection.updatedAt) {
+      return {
+        status: 'error', examId,
+        failure: { kind: 'mismatch', examUpdatedAt: exam.updatedAt, selectionUpdatedAt: selection.updatedAt },
+      }
+    }
+    return {
+      status: 'ready',
+      snapshot: { examId, exam, questionIds: [...selection.questionIds], updatedAt: exam.updatedAt },
+    }
+  } catch (error) {
+    return signal?.aborted ? stale : { status: 'error', examId, failure: readFailure(error) }
+  }
+}
+
+/** Owns read status for one mounted wizard. The consumer owns any editable fields. */
+export function useExamHydration(examId: string): { state: ExamHydrationState; retry: () => void } {
+  const [attempt, setAttempt] = useState(0)
+  const request = useMemo(() => ({ examId, attempt }), [examId, attempt])
+  const active = useRef<AbortController | null>(null)
+  const [settled, setSettled] = useState<{ request: typeof request; result: SettledHydration } | null>(null)
+
+  const retry = useCallback(() => {
+    active.current?.abort()
+    setAttempt((current) => current + 1)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    active.current = controller
+    void hydrateExamDraft(request.examId, controller.signal).then((result) => {
+      if (!controller.signal.aborted && result.status !== 'stale') setSettled({ request, result })
+    })
+    return () => {
+      // The shared client owns transport and session handling. Abort only invalidates this read.
+      controller.abort()
+      if (active.current === controller) active.current = null
+    }
+  }, [request])
+
+  return { state: settled?.request === request ? settled.result : { status: 'loading', examId }, retry }
+}

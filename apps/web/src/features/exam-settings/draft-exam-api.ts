@@ -1,22 +1,66 @@
-import type { CreateDraftExamRequest, CreateDraftExamResponse, PatchDraftExamResponse } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamResponse } from '@evalune/contracts'
 import { api } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 
 const examPath = (id: string) => `/exams/${encodeURIComponent(id)}`
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
+const draftExamResponseKeys = {
+  id: true,
+  organizationId: true,
+  title: true,
+  description: true,
+  group: true,
+  type: true,
+  status: true,
+  updatedAt: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+  durationMinutes: true,
+  lateJoinMinutes: true,
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  drawCount: true,
+  resultsVisibility: true,
+} satisfies Record<keyof PatchDraftExamResponse, true>
+
+const selectionResponseKeys = {
+  examId: true,
+  questionIds: true,
+  updatedAt: true,
+} satisfies Record<keyof ExamQuestionSelectionResponse, true>
+
+export class DraftExamResponseError extends Error {
+  constructor(readonly kind: 'identity' | 'malformed', readonly resource: 'exam' | 'selection') {
+    super(resource === 'exam' ? 'The server did not return a usable draft exam.' : 'The server did not return a usable question selection.')
+    this.name = 'DraftExamResponseError'
+  }
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && uuid.test(value)
+}
+
+function isIsoTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const time = Date.parse(value)
+  // Both GET mappers serialize dates with toISOString().
+  return Number.isFinite(time) && new Date(time).toISOString() === value
+}
+
 // The shared client decodes JSON, but its result type does not validate the response at runtime.
 function confirmBasics<T extends CreateDraftExamResponse>(response: T, identity: { id?: string; organizationId?: string }): T {
-  if (!response || typeof response.id !== 'string' || !uuid.test(response.id) ||
-    (identity.id && response.id.toLowerCase() !== identity.id.toLowerCase()) ||
-    typeof response.organizationId !== 'string' || !uuid.test(response.organizationId) ||
-    (identity.organizationId && response.organizationId !== identity.organizationId) ||
+  if (!response || !isUuid(response.id) || !isUuid(response.organizationId) ||
     response.status !== 'draft' || typeof response.title !== 'string' || !response.title.trim() ||
     (response.description !== null && typeof response.description !== 'string') ||
     (response.group !== null && typeof response.group !== 'string') ||
     (response.type !== 'remote' && response.type !== 'on_site') ||
     typeof response.updatedAt !== 'string' || !Number.isFinite(Date.parse(response.updatedAt))) {
-    throw new Error('The server did not return a usable draft exam.')
+    throw new DraftExamResponseError('malformed', 'exam')
+  }
+  if ((identity.id !== undefined && response.id.toLowerCase() !== identity.id.toLowerCase()) ||
+    (identity.organizationId !== undefined && response.organizationId !== identity.organizationId)) {
+    throw new DraftExamResponseError('identity', 'exam')
   }
   return response
 }
@@ -27,7 +71,31 @@ export async function createDraftExam(organizationId: string, body: CreateDraftE
 }
 
 export async function getDraftExam(id: string): Promise<PatchDraftExamResponse> {
-  return confirmBasics(await api<PatchDraftExamResponse>(examPath(id)), { id })
+  const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id)), { id })
+  if (Object.keys(exam).some((key) => !Object.hasOwn(draftExamResponseKeys, key)) || !isIsoTimestamp(exam.updatedAt) ||
+    (exam.windowStartsAt !== null && !isIsoTimestamp(exam.windowStartsAt)) ||
+    (exam.windowEndsAt !== null && !isIsoTimestamp(exam.windowEndsAt)) ||
+    (exam.durationMinutes !== null && !Number.isInteger(exam.durationMinutes)) ||
+    (exam.lateJoinMinutes !== null && !Number.isInteger(exam.lateJoinMinutes)) ||
+    (exam.drawCount !== null && !Number.isInteger(exam.drawCount)) ||
+    typeof exam.shuffleQuestions !== 'boolean' || typeof exam.shuffleOptions !== 'boolean' ||
+    (exam.resultsVisibility !== 'score_only' && exam.resultsVisibility !== 'score_and_corrections')) {
+    throw new DraftExamResponseError('malformed', 'exam')
+  }
+  return exam
+}
+
+export async function getDraftExamSelection(id: string): Promise<ExamQuestionSelectionResponse> {
+  const selection = await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`)
+  if (!selection || Object.keys(selection).some((key) => !Object.hasOwn(selectionResponseKeys, key)) ||
+    !isUuid(selection.examId) || !Array.isArray(selection.questionIds) ||
+    !selection.questionIds.every(isUuid) || !isIsoTimestamp(selection.updatedAt)) {
+    throw new DraftExamResponseError('malformed', 'selection')
+  }
+  if (selection.examId.toLowerCase() !== id.toLowerCase()) {
+    throw new DraftExamResponseError('identity', 'selection')
+  }
+  return selection
 }
 
 export async function updateDraftBasics(draft: CreateDraftExamResponse, body: BasicsPatch): Promise<PatchDraftExamResponse> {
