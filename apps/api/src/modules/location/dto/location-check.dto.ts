@@ -30,7 +30,7 @@ export class LocationCheckRequestDto {
   @IsOptional()
   @IsNumber({}, { message: 'accuracyM must be a valid number' })
   @Min(0, { message: 'accuracyM cannot be negative' })
-  @Max(1000, { message: 'accuracyM cannot be greater than 1000' })
+  @Max(1000000, { message: 'accuracyM is too large' })
   accuracyM?: number | null
 
   @IsOptional()
@@ -57,6 +57,6 @@ export class LocationRecheckRequestDto {
   @IsOptional()
   @IsNumber({}, { message: 'accuracyM must be a valid number' })
   @Min(0, { message: 'accuracyM cannot be negative' })
-  @Max(1000, { message: 'accuracyM cannot be greater than 1000' })
+  @Max(1000000, { message: 'accuracyM is too large' })
   accuracyM?: number | null
 }

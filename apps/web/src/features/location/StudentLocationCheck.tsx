@@ -515,7 +515,6 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                       placeholder="000 000"
                       required
                       pattern="[0-9]{6}"
-                      maxLength={6}
                       value={roomCode}
                       disabled={busy}
                       aria-invalid={roomCodeError ? 'true' : undefined}
