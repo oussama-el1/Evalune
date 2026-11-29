@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { matchRoutes, useBlocker, useNavigate } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 import { adjacentExamStep, examStepPath, examStepPattern, type ExamEditorStep } from './exam-builder-steps'
 
-export function useExamEditorNavigation({ examId, step, protect, pending, canonical, reviewAfterSave = false }: {
+export function useExamEditorNavigation({ examId, step, protect, pending, canonical, reviewAfterSave = false,
+  allowWhenProtected, hasOtherPendingWrite }: {
   examId?: string
   step: ExamEditorStep
   protect: boolean
   pending: RefObject<boolean>
   canonical?: RefObject<string | null>
   reviewAfterSave?: boolean
+  allowWhenProtected?: (pathname: string) => boolean
+  hasOtherPendingWrite?: () => boolean
 }) {
   const mounted = useRef(false)
   const acceptedLeave = useRef(false)
@@ -17,14 +20,21 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
   const [waiting, setWaiting] = useState(false)
   const [advanceRequested, setAdvanceRequested] = useState<'clean' | 'saved' | null>(null)
   const navigate = useNavigate()
+  const hasPendingWrite = () => pending.current || Boolean(hasOtherPendingWrite?.())
   const blocker = useBlocker(({ historyAction, nextLocation: { pathname } }) => {
     if (deferredProceed.current) return true
-    if (!mounted.current || (!protect && !pending.current)) return false
+    if (!mounted.current || (!protect && !hasPendingWrite())) return false
     if (historyAction === 'REPLACE' && pathname === canonical?.current) return false
+    if (!hasPendingWrite() && allowWhenProtected?.(pathname)) return false
     const path = examId ? examStepPattern(step) : '/teacher/exams/new'
     const next = matchRoutes([{ path }], pathname)?.[0]
     return !next || next.params.examId !== examId
   })
+
+  useLayoutEffect(() => {
+    acceptedLeave.current = false
+    setWaiting(false)
+  }, [step])
 
   useEffect(() => {
     if (!protect && !acceptedLeave.current && blocker.state === 'blocked') blocker.reset()
@@ -58,7 +68,7 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
     if (blocker.state !== 'blocked' || acceptedLeave.current) return
     // ConfirmDialog also calls onClose after confirming, while a browser POP may still be replaying.
     acceptedLeave.current = true
-    if (examId && pending.current) {
+    if (examId && hasPendingWrite()) {
       // Keep the confirmed history action even if another navigation is attempted while waiting.
       deferredProceed.current = blocker.proceed
       setWaiting(true)
@@ -78,22 +88,24 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
   }
 
   return {
-    mounted, acceptedLeave, blocked: blocker.state === 'blocked' && !waiting, waiting, confirmLeave, cancelLeave, finishWrite,
+    mounted, acceptedLeave, blocked: blocker.state === 'blocked' && !waiting, blockedPath: blocker.location?.pathname,
+    waiting, confirmLeave, cancelLeave, finishWrite,
     requestAdvance: (reason: 'clean' | 'saved') => setAdvanceRequested(reason),
   }
 }
 
-export function ExamEditorLeaveDialog({ step, title = `Leave exam ${step}?`, navigation, uncertain }: {
+export function ExamEditorLeaveDialog({ step, title = `Leave exam ${step}?`, navigation, uncertain, body }: {
   step: ExamEditorStep
   title?: string
   navigation: ReturnType<typeof useExamEditorNavigation>
   uncertain: boolean
+  body?: string
 }) {
   if (navigation.waiting) return <Notice tone="info" title="Waiting for the save request before leaving" />
 
   return (
     <ConfirmDialog open={navigation.blocked} title={title}
-      body={uncertain ? 'The last request may already have reached the server. If you leave, unsaved edits will be discarded and the save outcome may still be unknown.' : 'Your unsaved changes will be lost.'}
+      body={body ?? (uncertain ? 'The last request may already have reached the server. If you leave, unsaved edits will be discarded and the save outcome may still be unknown.' : 'Your unsaved changes will be lost.')}
       confirmLabel="Leave" cancelLabel="Keep editing" onConfirm={navigation.confirmLeave} onClose={navigation.cancelLeave} danger />
   )
 }

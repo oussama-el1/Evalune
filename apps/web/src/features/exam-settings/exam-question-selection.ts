@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { QuestionType } from '@evalune/contracts'
 import { getQuestion } from '@/features/question-editor/api'
 
+export const questionTypeLabels = { qcm_single: 'Single choice', qcm_multiple: 'Multiple choice', short: 'Short answer' }
+
 export const questionIdPattern = /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i
 
 export function sameQuestionOrder(left: readonly string[], right: readonly string[]) {
@@ -9,13 +11,14 @@ export function sameQuestionOrder(left: readonly string[], right: readonly strin
 }
 
 type QuestionSummary = {
+  ownerId: string
   text: string
   type: QuestionType
   points: number
   archived: boolean
 }
 
-type QuestionDetails = { status: 'available'; question: QuestionSummary } | { status: 'unavailable' }
+export type QuestionDetails = { status: 'available'; question: QuestionSummary } | { status: 'unavailable' }
 
 export async function readSelectionQuestion(id: string, organizationId: string, signal: AbortSignal): Promise<QuestionSummary | null> {
   const question = await getQuestion(id, signal)
@@ -23,7 +26,7 @@ export async function readSelectionQuestion(id: string, organizationId: string, 
     typeof question.text !== 'string' || !question.text.trim() || !Number.isFinite(question.points) ||
     (question.type !== 'qcm_single' && question.type !== 'qcm_multiple' && question.type !== 'short') ||
     (question.archivedAt !== null && (typeof question.archivedAt !== 'string' || !Number.isFinite(Date.parse(question.archivedAt))))) return null
-  return { text: question.text, type: question.type, points: question.points, archived: question.archivedAt !== null }
+  return { ownerId: question.ownerId, text: question.text, type: question.type, points: question.points, archived: question.archivedAt !== null }
 }
 
 export function useSelectionQuestionDetails(ids: readonly string[], organizationId: string | undefined) {
@@ -47,7 +50,8 @@ export function useSelectionQuestionDetails(ids: readonly string[], organization
         const id = remaining[index++]!
         const question = await readSelectionQuestion(id, orgId, controller.signal).catch(() => null)
         if (controller.signal.aborted) return
-        remember(id, question)
+        // A confirmed editor write may have supplied newer metadata while this read was pending.
+        if (!entries.current.has(id)) remember(id, question)
       }
     }
 

@@ -19,10 +19,14 @@ export type QuestionEditorSeed = {
 type PreviewSnapshot = { question: QuestionPreview; image: FileInfo | null }
 
 /** The host keys the editing session by its active target. Creating a Question updates that session in place. */
-export function useQuestionEditor({ questionId, creationOrganizationId, initial = null }: {
+export function useQuestionEditor({ questionId, creationOrganizationId, initial = null, validateResponse, writeLocked = false,
+  onOrganizationSuspended }: {
   questionId?: string
   creationOrganizationId?: string
   initial?: QuestionEditorSeed | null
+  validateResponse?: (response: QuestionResponse, expectedId?: string) => boolean
+  writeLocked?: boolean
+  onOrganizationSuspended?: (message: string) => void
 }) {
   const toast = useToast()
   const [question, setQuestion] = useState(() => initial?.question ?? null)
@@ -52,7 +56,7 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
   const suspended = suspensionMessage !== null
   const conflict = saveError?.status === 409
   const accessLost = saveError?.status === 404 || saveError?.code === 'FORBIDDEN'
-  const readOnly = archived || suspended || accessLost
+  const readOnly = archived || suspended || accessLost || writeLocked
   const savedImageId = question?.imageFileId ?? null
   const draftImageId = draft?.imageFileId ?? null
   const stagedImageId = draftImageId === savedImageId ? null : draftImageId
@@ -82,11 +86,15 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
     if (!questionId || (loadedFromCreate && loadAttempt === 0)) return
     // A discarded load may finish, but its result cannot update this editor.
     let active = true
+    const controller = validateResponse ? new AbortController() : undefined
 
     async function load(id: string) {
       try {
-        const loaded = await getQuestion(id)
+        const loaded = await getQuestion(id, controller?.signal)
         if (!active) return
+        if (validateResponse && !validateResponse(loaded, id)) {
+          throw new ApiError(404, 'NOT_FOUND', 'This question is unavailable.')
+        }
         const clean = draftFromQuestion(loaded)
         setQuestion(loaded)
         setBaseline(clean)
@@ -101,9 +109,13 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
       }
     }
 
-    void load(questionId)
-    return () => { active = false }
-  }, [questionId, loadAttempt, loadedFromCreate])
+    if (controller) queueMicrotask(() => { if (active) void load(questionId) })
+    else void load(questionId)
+    return () => {
+      active = false
+      controller?.abort()
+    }
+  }, [questionId, loadAttempt, loadedFromCreate, validateResponse])
 
   function openPreview() {
     if (!draft) return
@@ -140,7 +152,7 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
     if (latestDraft.current) changeDraft({ ...latestDraft.current, imageFileId: id })
   }
 
-  async function save() {
+  async function save({ notify = true } = {}) {
     const submitted = latestDraft.current
     if (!submitted || pendingSave.current || upload.isPending() || loading || readOnly || saveDisabled) return
     if (!question && (questionId || !creationOrganizationId)) return
@@ -165,6 +177,9 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
         ? await updateQuestion(question.id, patch)
         : await createQuestion(creationOrganizationId!, request)
       if (!mounted.current) return
+      if (validateResponse && (!validateResponse(saved, question?.id) || saved.archivedAt !== null)) {
+        throw new ApiError(500, 'INTERNAL_ERROR', 'The server returned an invalid question acknowledgment.')
+      }
 
       const clean = draftFromQuestion(saved)
       const current = latestDraft.current
@@ -173,13 +188,14 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
       setBaseline(clean)
       latestDraft.current = next
       setDraft(next)
-      toast.show({ tone: 'success', title: 'Question saved' })
+      if (notify) toast.show({ tone: 'success', title: 'Question saved' })
       return saved
     } catch (error) {
       if (!mounted.current) return
       const failure = asApiError(error)
       if (failure.code === 'ORGANIZATION_SUSPENDED') {
         setSuspensionMessage(failure.message)
+        onOrganizationSuspended?.(failure.message)
       } else {
         setSaveError(failure)
       }

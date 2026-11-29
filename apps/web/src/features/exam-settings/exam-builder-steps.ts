@@ -3,7 +3,7 @@ export const examBuilderSteps = [
   { id: 'source', label: 'Add questions', implemented: true },
   { id: 'upload', label: 'Import upload' },
   { id: 'preview', label: 'Import preview' },
-  { id: 'manual', label: 'Question editor' },
+  { id: 'manual', label: 'Question editor', implemented: true },
   { id: 'schedule', label: 'Schedule', implemented: true },
   { id: 'delivery', label: 'Question delivery', implemented: true },
   { id: 'security', label: 'Security' },
@@ -25,5 +25,7 @@ export const examStepPath = (examId: string, step: ExamEditorStep) =>
 
 export function adjacentExamStep(step: ExamEditorStep, offset: -1 | 1): ExamEditorStep | undefined {
   const index = implementedExamSteps.findIndex((item) => item.id === step)
-  return implementedExamSteps[index + offset]?.id
+  const adjacent = implementedExamSteps[index + offset]?.id
+  // Manual authoring is optional. The main settings flow continues directly to Schedule.
+  return adjacent === 'manual' ? implementedExamSteps[index + 2 * offset]?.id : adjacent
 }

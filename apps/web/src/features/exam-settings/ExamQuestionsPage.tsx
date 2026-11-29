@@ -1,17 +1,23 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Button, ConfirmDialog, Field, IconButton, Input, Menu, Notice, Panel, cx } from '@evalune/ui'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { matchPath } from 'react-router'
+import type { QuestionResponse } from '@evalune/contracts'
+import { Button, ConfirmDialog, Field, IconButton, Input, Notice, Panel, cx } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
+import { LinkButton } from '@/components/LinkButton'
 import { ApiError } from '@/lib/api'
+import { useSession } from '@/lib/session'
 import { replaceDraftExamSelection } from './draft-exam-api'
 import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
 import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { ExamDraftSnapshot, PersistedExamEditor } from './exam-hydration'
-import { questionIdPattern, readSelectionQuestion, sameQuestionOrder, useSelectionQuestionDetails } from './exam-question-selection'
+import { questionIdPattern, questionTypeLabels, readSelectionQuestion, sameQuestionOrder, useSelectionQuestionDetails } from './exam-question-selection'
 import { useQuestionReorder } from './use-question-reorder'
+import { ExamQuestionDropMarker, ExamQuestionReorderHandle } from './ExamQuestionReorderHandle'
+import { examStepPath, examStepPattern } from './exam-builder-steps'
+import { ExamManualQuestionsPage, type QuestionAssociation, type QuestionWork, validateExamQuestion } from './ExamManualQuestionsPage'
 
 const emptySelection: readonly string[] = []
-const questionTypes = { qcm_single: 'Single choice', qcm_multiple: 'Multiple choice', short: 'Short answer' }
 
 type SelectionEditor = {
   exam: ExamDraftSnapshot['exam']
@@ -26,11 +32,16 @@ type Recovery =
   | { kind: 'review'; snapshot: ExamDraftSnapshot; message: string; submitted?: readonly string[] }
 
 type Check =
-  | { kind: 'save'; key: symbol; intent: 'draft' | 'next'; submitted: readonly string[] }
+  | { kind: 'save'; key: symbol; intent: 'draft' | 'next'; submitted: readonly string[]; association?: true }
   | { kind: 'recover'; key: symbol }
 
-export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydration: PersistedExamEditor }) {
+export function ExamQuestionWorkflow({ examId, step, hydration }: {
+  examId: string
+  step: 'source' | 'manual'
+  hydration: PersistedExamEditor
+}) {
   const toast = useToast()
+  const { state: session } = useSession()
   const [editor, setEditor] = useState<SelectionEditor | null>(null)
   const [candidate, setCandidate] = useState('')
   const [candidateError, setCandidateError] = useState('')
@@ -41,6 +52,9 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
   const pending = useRef(false)
   const [checking, setChecking] = useState(false)
   const check = useRef<Check | null>(null)
+  const associationPending = useRef(false)
+  const [creating, setCreating] = useState(false)
+  const [association, setAssociation] = useState<QuestionAssociation | null>(null)
   const [saveError, setSaveError] = useState('')
   const [locked, setLocked] = useState('')
   const [recovery, setRecovery] = useState<Recovery | null>(null)
@@ -49,24 +63,32 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
   const dirty = Boolean(editor && !sameQuestionOrder(editor.saved, editor.draft))
   const submittedForRecovery = recovery?.kind === 'uncertain' || recovery?.kind === 'review' ? recovery.submitted : undefined
   const uncertain = submittedForRecovery !== undefined
+  const [questionWork, setQuestionWork] = useState<QuestionWork | null>(null)
+  const reportQuestionWork = useCallback((work: QuestionWork | null) => setQuestionWork(work), [])
+  const questionProtected = step === 'manual' && Boolean(questionWork?.protect)
+  const staysInWorkflow = (pathname: string) =>
+    matchPath(examStepPattern(step === 'source' ? 'manual' : 'source'), pathname)?.params.examId === examId
   const navigation = useExamEditorNavigation({
-    examId, step: 'source', protect: dirty || saving || checking || uncertain, pending, reviewAfterSave: confirmClear,
+    examId, step, protect: dirty || saving || checking || uncertain || questionProtected || creating || association?.status === 'adding', pending, reviewAfterSave: confirmClear,
+    allowWhenProtected: (pathname) => !questionProtected && staysInWorkflow(pathname),
+    hasOtherPendingWrite: () => step === 'manual' && Boolean(questionWork?.pending.current || associationPending.current),
   })
   const proposedIds = editor?.draft ?? emptySelection
   const metadataIds = recovery?.kind === 'review'
     ? [...proposedIds, ...recovery.snapshot.questionIds, ...(recovery.submitted ?? emptySelection)]
     : proposedIds
   const metadata = useSelectionQuestionDetails(metadataIds, editor?.exam.organizationId)
-  const archived = editor?.draft.some((id) => {
+  const isArchived = (id: string) => {
     const details = metadata.details.get(id.toLowerCase())
     return details?.status === 'available' && details.question.archived
-  })
+  }
+  const archived = editor?.draft.some(isArchived)
   const readOnly = Boolean(locked) || hydrationAccessLost(loadFailure)
   const saveBlocked = checking || adding || hydration.state.status === 'loading' || Boolean(loadFailure || recovery) || readOnly
-  const editDisabled = readOnly || checking || navigation.waiting
+  const editDisabled = readOnly || (checking && !associationPending.current) || navigation.waiting
   const [reorderStatus, setReorderStatus] = useState('')
   const reorderHint = useId()
-  const reorder = useQuestionReorder(proposedIds, editDisabled, (id, target) => move(id, target.id, target.edge))
+  const reorder = useQuestionReorder(proposedIds, editDisabled || step !== 'source', (id, target) => move(id, target.id, target.edge))
 
   if (!editor && snapshot) {
     setEditor({ exam: snapshot.exam, saved: snapshot.questionIds, version: snapshot.updatedAt, draft: snapshot.questionIds })
@@ -75,26 +97,50 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
   useEffect(() => () => addRequest.current?.abort(), [])
 
   function startCheck(kind: 'recover' | 'initial') {
-    if (check.current || pending.current || navigation.acceptedLeave.current) return
+    if (check.current || pending.current || associationPending.current || navigation.acceptedLeave.current) return
     if (kind === 'recover') {
       check.current = { kind: 'recover', key: hydration.retry() }
       setChecking(true)
     } else hydration.retry()
   }
 
+  function finishAssociation(status: QuestionAssociation['status']) {
+    associationPending.current = false
+    if (navigation.mounted.current) {
+      setCreating(false)
+      setAssociation((current) => current && { ...current, status })
+    }
+    navigation.finishWrite()
+  }
+
   useEffect(() => {
     const request = check.current
+    if (request?.kind === 'save' && step !== (request.association ? 'manual' : 'source')) {
+      check.current = null
+      setChecking(false)
+      if (request.association) finishAssociation('failed')
+      return
+    }
     // A save can consume only the paired read it started, even if a previous pair was ready.
     if (!request || request.key !== hydration.readKey ||
       (hydration.state.status !== 'ready' && hydration.state.status !== 'error')) return
+    // Let the teacher resolve a navigation prompt before starting the second mutation.
+    if (request.kind === 'save' && request.association && navigation.blocked) return
     check.current = null
     setChecking(false)
-    if (!editor || !navigation.mounted.current || navigation.acceptedLeave.current || hydration.state.status === 'error') return
+    const failAssociation = () => {
+      if (request.kind === 'save' && request.association) finishAssociation('failed')
+    }
+    if (!editor || !navigation.mounted.current || navigation.acceptedLeave.current || hydration.state.status === 'error') {
+      failAssociation()
+      return
+    }
 
     const latest = hydration.state.snapshot
     const lastSeenVersion = recovery?.kind === 'review' ? recovery.snapshot.updatedAt : editor.version
     if (latest.exam.organizationId !== editor.exam.organizationId || Date.parse(latest.updatedAt) < Date.parse(lastSeenVersion)) {
       setSaveError('The server returned older or inconsistent Exam data. Try checking the saved selection again.')
+      failAssociation()
       return
     }
 
@@ -114,27 +160,44 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
     if (!sameQuestionOrder(editor.saved, latest.questionIds)) {
       setRecovery({ kind: 'review', snapshot: latest,
         message: 'The saved question selection changed since you started editing. Review both orders before saving again.' })
+      failAssociation()
       return
     }
-    if (navigation.blocked || archived) return
+    const includesArchived = request.submitted.some(isArchived)
+    if (navigation.blocked || includesArchived) {
+      if (request.association && includesArchived) {
+        setSaveError('Remove archived questions from the proposed selection before retrying.')
+      }
+      failAssociation()
+      return
+    }
     setEditor((current) => current && { ...current, exam: latest.exam, version: latest.updatedAt })
+    if (request.association && sameQuestionOrder(request.submitted, latest.questionIds)) {
+      finishAssociation('added')
+      return
+    }
     void saveSelection(request, latest.updatedAt)
 
     async function saveSelection(operation: Extract<Check, { kind: 'save' }>, version: string) {
       pending.current = true
       setSaving(true)
+      let associationResult: QuestionAssociation['status'] = 'failed'
       try {
         const result = await hydration.write(() => replaceDraftExamSelection(examId, operation.submitted, version))
-        if (!navigation.mounted.current || navigation.acceptedLeave.current) return
+        if (!navigation.mounted.current) return
         setEditor((current) => current && {
           ...current, saved: result.questionIds, version: result.updatedAt,
           draft: sameQuestionOrder(current.draft, operation.submitted) ? result.questionIds : current.draft,
         })
-        toast.show({ tone: 'success', title: 'Question selection saved' })
-        if (operation.intent === 'next') navigation.requestAdvance('saved')
+        associationResult = 'added'
+        if (!operation.association && !navigation.acceptedLeave.current) {
+          toast.show({ tone: 'success', title: 'Question selection saved' })
+          if (operation.intent === 'next') navigation.requestAdvance('saved')
+        }
       } catch (error) {
-        if (!navigation.mounted.current || navigation.acceptedLeave.current) return
+        if (!navigation.mounted.current) return
         if (!(error instanceof ApiError) || error.status === 0 || error.status === 408 || error.status >= 500) {
+          associationResult = 'uncertain'
           setRecovery({ kind: 'uncertain', submitted: operation.submitted })
         } else if (error.code === 'ORGANIZATION_SUSPENDED' || error.status === 403) {
           setLocked(error.message)
@@ -148,13 +211,14 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
       } finally {
         pending.current = false
         if (navigation.mounted.current) setSaving(false)
-        navigation.finishWrite()
+        if (operation.association) finishAssociation(associationResult)
+        else navigation.finishWrite()
       }
     }
-  }, [archived, editor, examId, hydration, metadata, navigation, recovery, submittedForRecovery, toast])
+  }, [archived, editor, examId, hydration, metadata, navigation, recovery, step, submittedForRecovery, toast])
 
   function editSelection(update: (ids: readonly string[]) => readonly string[]) {
-    if (readOnly || checking || check.current || navigation.waiting || navigation.acceptedLeave.current) return
+    if (editDisabled || (check.current && !associationPending.current) || navigation.acceptedLeave.current) return
     setEditor((current) => current && { ...current, draft: update(current.draft) })
     setSaveError('')
   }
@@ -180,6 +244,11 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
     setEditor((current) => current && {
       exam: latest.exam, saved: latest.questionIds, version: latest.updatedAt, draft: useSaved ? latest.questionIds : current.draft,
     })
+    if (association && latest.questionIds.some((id) => id.toLowerCase() === association.question.id.toLowerCase())) {
+      setAssociation({ ...association, status: 'added' })
+    } else if (association?.status === 'uncertain') {
+      setAssociation({ ...association, status: 'failed' })
+    }
     setRecovery(null)
     setSaveError('')
   }
@@ -194,7 +263,11 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
     }
     if (archived) return
     setSaveError('')
-    check.current = { kind: 'save', key: hydration.retry(), intent, submitted: [...editor.draft] }
+    startSelectionSave([...editor.draft], intent)
+  }
+
+  function startSelectionSave(submitted: readonly string[], intent: 'draft' | 'next', association?: true) {
+    check.current = { kind: 'save', key: hydration.retry(), intent, submitted, association }
     setChecking(true)
   }
 
@@ -241,6 +314,123 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
     return entry?.status === 'available' ? entry.question.text : undefined
   }
 
+  const organizationId = editor?.exam.organizationId
+  const teacher = session.status === 'signed-in' ? session.session.user : null
+  const member = session.status === 'signed-in' && session.session.organizations.some((org) =>
+    org.id === organizationId && (org.role === 'owner' || org.role === 'member'))
+  // Retain the verified scope across this editor's own association refresh and PUT.
+  const scopeVerified = snapshot
+    ? snapshot.exam.id.toLowerCase() === examId.toLowerCase() && snapshot.exam.organizationId === organizationId
+    : Boolean(editor && association)
+  const canReadDetails = Boolean(scopeVerified && organizationId && questionIdPattern.test(organizationId) &&
+    teacher?.role === 'teacher' && member)
+  const canAuthor = canReadDetails && !readOnly
+  const canAssociate = canAuthor && !recovery && !checking && !saving && !creating && !navigation.waiting
+  const combinedPending = creating || association?.status === 'adding'
+  const requiresSelectionSave = dirty || Boolean(recovery)
+
+  function rememberQuestion(question: QuestionResponse) {
+    setAssociation((current) => current?.question.id === question.id ? { ...current, question } : current)
+    metadata.remember(question.id.toLowerCase(), {
+      text: question.text, type: question.type, points: question.points, archived: question.archivedAt !== null, ownerId: question.ownerId,
+    })
+  }
+
+  function stageQuestion(question: QuestionResponse) {
+    if (!canAuthor || !organizationId || !teacher || editDisabled || navigation.acceptedLeave.current ||
+      !validateExamQuestion(question, organizationId, teacher.id) || question.archivedAt !== null) return
+    const id = question.id.toLowerCase()
+    if (proposedIds.some((selected) => selected.toLowerCase() === id)) return
+    rememberQuestion(question)
+    editSelection((ids) => ids.some((selected) => selected.toLowerCase() === id) ? ids : [...ids, id])
+  }
+
+  function beginAssociation(creatingQuestion: boolean) {
+    if (step !== 'manual' || !editor || !canAssociate || associationPending.current || check.current || pending.current ||
+      navigation.acceptedLeave.current || addRequest.current) return null
+    associationPending.current = true
+    if (creatingQuestion) setCreating(true)
+    return [...editor.draft]
+  }
+
+  function associate(question: QuestionResponse | undefined, consentedIds: readonly string[]) {
+    if (!navigation.mounted.current) return
+    setCreating(false)
+    if (!question) {
+      associationPending.current = false
+      navigation.finishWrite()
+      return
+    }
+    if (!editor || !teacher || !organizationId || !validateExamQuestion(question, organizationId, teacher.id) ||
+      question.archivedAt !== null) {
+      associationPending.current = false
+      navigation.finishWrite()
+      return
+    }
+    rememberQuestion(question)
+    const id = question.id.toLowerCase()
+    const contains = (ids: readonly string[]) => ids.some((selected) => selected.toLowerCase() === id)
+    if (navigation.acceptedLeave.current || readOnly) {
+      setAssociation({ question, status: 'failed' })
+      finishAssociation('failed')
+      return
+    }
+    if (contains(editor.saved) && !contains(consentedIds)) {
+      // The proposed removal of an already associated Question takes precedence.
+      setAssociation({ question, status: 'failed' })
+      setSaveError('This Question is still in the saved selection and was removed from your proposal. Review the selection first.')
+      finishAssociation('failed')
+      return
+    }
+    const submitted = contains(consentedIds) ? consentedIds : [...consentedIds, id]
+    setAssociation({ question, status: 'adding' })
+    setEditor((current) => {
+      if (!current || contains(current.draft)) return current
+      // A deliberate removal during POST wins over the earlier proposal.
+      if (contains(consentedIds)) return current
+      return { ...current, draft: [...current.draft, id] }
+    })
+    setSaveError('')
+    startSelectionSave(submitted, 'draft', true)
+  }
+
+  if (step === 'manual') {
+    const internal = Boolean(navigation.blockedPath && staysInWorkflow(navigation.blockedPath))
+    const losingSelection = requiresSelectionSave && !internal
+    return (
+      <ExamBuilderLayout examId={examId} step={step} saved={editor?.exam ?? null}
+        title={editor?.exam.title ?? 'Question editor'} dirty={dirty || questionProtected}>
+        <div className="space-y-4">
+          <ExamHydrationFeedback state={hydration.state} retry={() => startCheck('initial')} hasSaved={Boolean(editor)} />
+          {saveError && <Notice tone="error" title="Could not save question selection">{saveError}</Notice>}
+          {recovery && <Notice title="Review the saved selection"
+            action={<LinkButton to={examStepPath(examId, 'source')}>Review Exam selection</LinkButton>}>
+            Check or reconcile the current saved order in Add questions before retrying.
+          </Notice>}
+          {organizationId && teacher && (
+            <ExamManualQuestionsPage key={`${organizationId}:${teacher.id}`} organizationId={organizationId} ownerId={teacher.id} allowed={canAuthor}
+              waiting={navigation.waiting} lockReason={locked} ids={proposedIds} questionDetails={metadata.details}
+              canReadDetails={canReadDetails} reorderStatus={reorderStatus} move={move} stageQuestion={stageQuestion}
+              rememberQuestion={rememberQuestion} reportWork={reportQuestionWork} finishWrite={navigation.finishWrite}
+              leaving={navigation.acceptedLeave} onSuspended={setLocked} creating={creating}
+              association={association} canAssociate={canAssociate} selectionDirty={dirty} beginAssociation={beginAssociation}
+              associate={associate} savedIds={editor?.saved ?? emptySelection} />
+          )}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+            <LinkButton to={examStepPath(examId, 'source')}>Back to Add questions</LinkButton>
+            {requiresSelectionSave
+              ? <span className="self-center text-meta text-muted">Save the selection in Add questions before continuing.</span>
+              : canAuthor && !loadFailure && !combinedPending && !questionProtected && !navigation.waiting && <LinkButton variant="primary" to={examStepPath(examId, 'schedule')}>Continue to Schedule</LinkButton>}
+          </div>
+        </div>
+        <ExamEditorLeaveDialog step={step} title="Leave question editor?" navigation={navigation} uncertain={false}
+          body={`${questionProtected ? 'Unsaved Question edits will be discarded. ' : ''}${losingSelection
+            ? 'Unsaved Exam selection changes will be lost. ' : internal ? 'Your Exam selection will be kept. ' : ''}${questionWork?.uncertain
+            ? 'The last Question save may already have reached the server.' : (questionWork?.pending.current || associationPending.current) ? 'Departure will wait for the current save to finish.' : ''}`.trim()} />
+      </ExamBuilderLayout>
+    )
+  }
+
   return (
     <ExamBuilderLayout examId={examId} step="source" saved={editor?.exam ?? null} title={editor?.exam.title ?? 'Add questions'} dirty={dirty}>
       <div className="space-y-4">
@@ -271,6 +461,7 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
         )}
         {editor && (
           <>
+            <LinkButton to={examStepPath(examId, 'manual')} icon="plus">Create manually</LinkButton>
             <Panel title="Add by Question ID">
               <form noValidate onSubmit={(event) => void addQuestion(event)} className="space-y-3">
                 <Field label="Question ID" hint="Enter the exact ID of a Question in this Exam’s organization." error={candidateError || undefined}>
@@ -302,27 +493,13 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
                         <li key={id} data-question-row={id} data-drop-edge={drop} data-dragging={dragging || undefined}
                           className={cx('relative grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-start gap-2 py-2.5 sm:gap-3',
                             dragging && 'bg-ever-50')}>
-                          {drop && <span aria-hidden="true" className={cx('pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-ever',
-                            drop === 'before' ? 'top-0' : 'bottom-0')} />}
-                          <Menu label={`Reorder ${label}`} align="left" items={[
-                            { label: 'Move up', icon: 'chevronU', disabled: !canReorder || index === 0,
-                              onSelect: () => move(id, proposedIds[index - 1]!, 'before') },
-                            { label: 'Move down', icon: 'chevronD', disabled: !canReorder || index === proposedIds.length - 1,
-                              onSelect: () => move(id, proposedIds[index + 1]!, 'after') },
-                          ]} trigger={(props) => (
-                            <IconButton {...props} {...reorder.handle(id, !canReorder || props['aria-expanded'])} icon="drag" size="sm" tooltip={false}
-                              label={`Reorder ${label}`} disabled={!canReorder} aria-describedby={canReorder ? reorderHint : undefined}
-                              className="touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-ever disabled:cursor-default"
-                              onClick={(event) => { if (!reorder.ignoreClick(event.detail)) props.onClick() }}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Escape' && reorder.cancelDrag()) event.preventDefault()
-                                else props.onKeyDown(event)
-                              }} />
-                          )} />
+                          {drop && <ExamQuestionDropMarker edge={drop} />}
+                          <ExamQuestionReorderHandle ids={proposedIds} index={index} disabled={editDisabled}
+                            hint={reorderHint} reorder={reorder} move={move} />
                           <span className="pt-1.5 font-mono text-meta text-muted">{index + 1}.</span>
                           <div className="min-w-0 space-y-0.5 wrap-anywhere">
                             <p className="line-clamp-2 text-body">{details?.text ?? id}</p>
-                            <p className="text-meta text-muted">{details ? `${questionTypes[details.type]} · ${details.points} pt${details.archived ? ' · Archived' : ''}`
+                            <p className="text-meta text-muted">{details ? `${questionTypeLabels[details.type]} · ${details.points} pt${details.archived ? ' · Archived' : ''}`
                               : entry ? 'Question details unavailable' : 'Loading question details…'}</p>
                             {entry?.status === 'unavailable' && <Button size="sm" aria-label={`Retry details for ${label}`}
                               onClick={() => metadata.retry(id.toLowerCase())}>Retry details</Button>}
@@ -346,7 +523,10 @@ export function ExamQuestionsPage({ examId, hydration }: { examId: string; hydra
       <ConfirmDialog open={confirmClear} title="Clear the question selection?" confirmLabel="Clear selection"
         body="This removes every question from the proposed Exam selection. Save the draft to apply it."
         onClose={() => setConfirmClear(false)} onConfirm={() => editSelection(() => [])} danger />
-      <ExamEditorLeaveDialog step="source" title="Leave question selection?" navigation={navigation} uncertain={saving || uncertain} />
+      <ExamEditorLeaveDialog step="source" title="Leave question selection?" navigation={navigation} uncertain={saving || uncertain}
+        body={navigation.blockedPath && staysInWorkflow(navigation.blockedPath)
+          ? 'Your selection proposal will be kept. The current selection save must finish before opening the Question editor.'
+          : undefined} />
     </ExamBuilderLayout>
   )
 }

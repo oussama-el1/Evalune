@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMatch, useParams } from 'react-router'
 import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
 import { ExamDeliveryPage } from './ExamDeliveryPage'
-import { ExamQuestionsPage } from './ExamQuestionsPage'
+import { ExamQuestionWorkflow } from './ExamQuestionsPage'
 import { ExamResultsPage } from './ExamResultsPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
 import { examStepPattern, implementedExamSteps, isExamEditorStep, type ExamEditorStep } from './exam-builder-steps'
@@ -66,6 +66,6 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
   if (step === 'results') return <ExamResultsPage examId={examId} hydration={hydration} />
   if (step === 'delivery') return <ExamDeliveryPage examId={examId} hydration={hydration} />
   if (step === 'schedule') return <ExamSchedulePage examId={examId} hydration={hydration} />
-  if (step === 'source') return <ExamQuestionsPage examId={examId} hydration={hydration} />
+  if (step === 'source' || step === 'manual') return <ExamQuestionWorkflow examId={examId} step={step} hydration={hydration} />
   return <ExamBasicsEditor examId={examId} initial={initial} hydration={hydration} />
 }
