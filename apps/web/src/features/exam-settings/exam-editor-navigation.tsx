@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { matchRoutes, useBlocker } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 
-export type ExamEditorStep = 'basics' | 'schedule' | 'delivery'
+export type ExamEditorStep = 'basics' | 'schedule' | 'delivery' | 'results'
 
 export const examStepPattern = (step: ExamEditorStep) => `/teacher/exams/:examId/edit/${step}`
 export const examStepPath = (examId: string, step: ExamEditorStep) =>

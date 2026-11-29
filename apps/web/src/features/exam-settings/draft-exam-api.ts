@@ -1,4 +1,4 @@
-import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamResponse } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, ResultsVisibility } from '@evalune/contracts'
 import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 import type { SchedulePatch } from './schedule-draft'
@@ -116,7 +116,11 @@ export async function updateDraftDelivery(draft: CreateDraftExamResponse, body: 
   return confirmDraftSettings(await patchDraft(draft, body))
 }
 
-async function patchDraft(draft: CreateDraftExamResponse, body: BasicsPatch | SchedulePatch | DeliveryPatch): Promise<PatchDraftExamResponse> {
+export async function updateDraftResults(draft: CreateDraftExamResponse, resultsVisibility: ResultsVisibility): Promise<PatchDraftExamResponse> {
+  return confirmDraftSettings(await patchDraft(draft, { resultsVisibility }))
+}
+
+async function patchDraft(draft: CreateDraftExamResponse, body: PatchDraftExamRequest): Promise<PatchDraftExamResponse> {
   const response = await api<PatchDraftExamResponse>(examPath(draft.id), { method: 'PATCH', body })
   return confirmBasics(response, { id: draft.id, organizationId: draft.organizationId })
 }

@@ -68,7 +68,7 @@ function ExamBuilderSteps({ examId, step, showLocation }: { examId?: string; ste
       <ol className="grid grid-cols-2 gap-1 lg:grid-cols-3 xl:grid-cols-1">
         {visibleSteps.map(([id, label], index) => {
           const current = id === step
-          const to = examId && (id === 'basics' || id === 'schedule' || id === 'delivery') ? examStepPath(examId, id) : undefined
+          const to = examId && (id === 'basics' || id === 'schedule' || id === 'delivery' || id === 'results') ? examStepPath(examId, id) : undefined
           const ariaCurrent = current ? 'step' : undefined
           const className = cx('flex min-h-10 items-center gap-3 rounded-r-md border-l-2 px-3 text-sm',
             current ? 'border-ever font-semibold text-ink' : 'border-transparent',
