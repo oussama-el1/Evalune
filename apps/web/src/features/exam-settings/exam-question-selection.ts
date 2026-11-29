@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { QuestionType } from '@evalune/contracts'
 import { getQuestion } from '@/features/question-editor/api'
+import { getAuthenticationGeneration } from '@/lib/api'
 
 export const questionTypeLabels = { qcm_single: 'Single choice', qcm_multiple: 'Multiple choice', short: 'Short answer' }
 
@@ -41,15 +42,17 @@ export function useSelectionQuestionDetails(ids: readonly string[], organization
     if (!organizationId || !lookupKey) return
     const orgId: string = organizationId
     const controller = new AbortController()
+    const authentication = getAuthenticationGeneration()
+    const isCurrent = () => !controller.signal.aborted && authentication === getAuthenticationGeneration()
     active.current = controller
     const remaining = lookupKey.split(',').filter((id) => !entries.current.has(id))
     let index = 0
 
     async function loadDetails() {
-      while (!controller.signal.aborted && index < remaining.length) {
+      while (isCurrent() && index < remaining.length) {
         const id = remaining[index++]!
         const question = await readSelectionQuestion(id, orgId, controller.signal).catch(() => null)
-        if (controller.signal.aborted) return
+        if (!isCurrent()) return
         // A confirmed editor write may have supplied newer metadata while this read was pending.
         if (!entries.current.has(id)) remember(id, question)
       }

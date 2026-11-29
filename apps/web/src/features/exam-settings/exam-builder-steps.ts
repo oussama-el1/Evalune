@@ -9,7 +9,7 @@ export const examBuilderSteps = [
   { id: 'security', label: 'Security', implemented: true },
   { id: 'location', label: 'On-site location' },
   { id: 'results', label: 'Results visibility', implemented: true },
-  { id: 'review', label: 'Review and publish' },
+  { id: 'review', label: 'Draft review', implemented: true },
 ] as const
 
 export const implementedExamSteps = examBuilderSteps.filter((step) => 'implemented' in step)

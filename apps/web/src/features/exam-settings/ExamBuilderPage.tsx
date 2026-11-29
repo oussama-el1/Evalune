@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useMatch, useParams } from 'react-router'
+import { useSession } from '@/lib/session'
 import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
 import { ExamDeliveryPage } from './ExamDeliveryPage'
 import { ExamQuestionWorkflow } from './ExamQuestionsPage'
 import { ExamResultsPage } from './ExamResultsPage'
+import { ExamReviewPage } from './ExamReviewPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
 import { TeacherExamWizardSecurity } from './TeacherExamWizardSecurity'
 import { examStepPattern, implementedExamSteps, isExamEditorStep, type ExamEditorStep } from './exam-builder-steps'
@@ -31,14 +33,18 @@ export function ExamBuilderPage() {
 }
 
 function PersistedExamBuilder({ examId, initial, step }: { examId: string; initial: SavedBasics | null; step: ExamEditorStep }) {
-  const { state, retry, invalidate, readKey } = useExamHydration(examId)
+  const { state: session } = useSession()
+  const userId = session.status === 'signed-in' ? session.session.user.id : undefined
+  const { state, retry, invalidate, readKey } = useExamHydration(examId, userId)
   const [currentStep, setCurrentStep] = useState(step)
   const [readOnEntry, setReadOnEntry] = useState(false)
   const [writing, setWriting] = useState(false)
 
   if (step !== currentStep) {
     setCurrentStep(step)
-    if (writing || state.status === 'invalidated') setReadOnEntry(true)
+    if (writing || state.status === 'invalidated' || (step === 'review' && state.status !== 'loading')) {
+      setReadOnEntry(true)
+    }
   }
 
   useEffect(() => {
@@ -64,6 +70,7 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
     },
   }
 
+  if (step === 'review') return <ExamReviewPage examId={examId} hydration={hydration} />
   if (step === 'security') return <TeacherExamWizardSecurity examId={examId} hydration={hydration} />
   if (step === 'results') return <ExamResultsPage examId={examId} hydration={hydration} />
   if (step === 'delivery') return <ExamDeliveryPage examId={examId} hydration={hydration} />

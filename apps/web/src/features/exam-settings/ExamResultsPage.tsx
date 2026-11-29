@@ -4,8 +4,8 @@ import { Button, Notice, Panel, Radio } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
-import { ExamBuilderFooter } from './ExamBuilderFooter'
-import { classifyDraftSaveFailure, updateDraftResults, type DraftSaveFailure } from './draft-exam-api'
+import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
+import { classifyDraftSaveFailure, DraftExamResponseError, updateDraftResults, type DraftSaveFailure } from './draft-exam-api'
 import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 
@@ -33,7 +33,7 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
   const needsRefresh = uncertain || failure?.kind === 'conflict'
   const loadFailure = hydration.state.status === 'error' ? hydration.state.failure : null
   const readOnly = failure?.kind === 'locked' || hydrationAccessLost(loadFailure)
-  const saveDisabled = !dirty || hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
+  const saveBlocked = hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
   const navigation = useExamEditorNavigation({ examId, step: 'results', protect: dirty || saving || uncertain, pending })
 
   if (hydration.state.status === 'ready' && hydration.state.snapshot.exam !== editor?.lastHydratedExam) {
@@ -45,13 +45,19 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!editor || saveDisabled || pending.current || navigation.acceptedLeave.current) return
+    const intent = examSaveIntent(event)
+    if (!editor || saveBlocked || pending.current || navigation.acceptedLeave.current) return
+    if (!dirty) {
+      if (intent === 'next') navigation.requestAdvance('clean')
+      return
+    }
     const { saved, draft: submitted } = editor
     pending.current = true
     setSaving(true)
     try {
       const response = await hydration.write(() => updateDraftResults(saved, submitted))
       if (!navigation.mounted.current || navigation.acceptedLeave.current) return
+      if (intent === 'next' && response.resultsVisibility !== submitted) throw new DraftExamResponseError('malformed', 'exam')
       setEditor((current) => current && {
         ...current,
         saved: response,
@@ -59,6 +65,7 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
         failure: null,
       })
       toast.show({ tone: 'success', title: response.updatedAt === saved.updatedAt ? 'Draft is up to date' : 'Results visibility saved' })
+      if (intent === 'next') navigation.requestAdvance('saved')
     } catch (error) {
       if (!navigation.mounted.current || navigation.acceptedLeave.current || (error instanceof ApiError && error.status === 401)) return
       setEditor((current) => current && { ...current, failure: classifyDraftSaveFailure(error, submitted) })
@@ -113,7 +120,8 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
                 </Notice>
               </div>
             </Panel>
-            <ExamBuilderFooter examId={examId} step="results" saving={saving} saveDisabled={saveDisabled || navigation.waiting} />
+            <ExamBuilderFooter examId={examId} step="results" saving={saving}
+              saveDisabled={!dirty || saveBlocked || navigation.waiting} nextDisabled={saveBlocked || navigation.waiting} />
           </form>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PatchDraftExamResponse } from '@evalune/contracts'
-import { ApiError } from '@/lib/api'
+import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { DraftExamResponseError, getDraftExam, getDraftExamSelection } from './draft-exam-api'
 
 export type ExamDraftSnapshot = Readonly<{
@@ -38,17 +38,19 @@ function readFailure(error: unknown): ExamHydrationFailure {
 
 export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Promise<ExamHydrationResult> {
   const stale = { status: 'stale', examId } as const
+  const authentication = getAuthenticationGeneration()
+  const isObsolete = () => signal?.aborted || getAuthenticationGeneration().id !== authentication.id
   async function readPair() {
     const [exam, selection] = await Promise.all([getDraftExam(examId, signal), getDraftExamSelection(examId, signal)])
     return { exam, selection }
   }
 
   try {
-    if (signal?.aborted) return stale
+    if (isObsolete()) return stale
     const first = await readPair()
-    if (signal?.aborted) return stale
+    if (isObsolete()) return stale
     const { exam, selection } = first.exam.updatedAt === first.selection.updatedAt ? first : await readPair()
-    if (signal?.aborted) return stale
+    if (isObsolete()) return stale
     if (exam.updatedAt !== selection.updatedAt) {
       return {
         status: 'error', examId,
@@ -60,14 +62,15 @@ export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Pr
       snapshot: { examId, exam, questionIds: [...selection.questionIds], updatedAt: exam.updatedAt },
     }
   } catch (error) {
-    return signal?.aborted ? stale : { status: 'error', examId, failure: readFailure(error) }
+    return isObsolete() ? stale : { status: 'error', examId, failure: readFailure(error) }
   }
 }
 
 /** Owns read status for one mounted wizard. The consumer owns any editable fields. */
-export function useExamHydration(examId: string) {
+export function useExamHydration(examId: string, userId?: string) {
   const [readKey, setReadKey] = useState(() => Symbol())
-  const request = useMemo(() => ({ examId, readKey }), [examId, readKey])
+  const authentication = getAuthenticationGeneration()
+  const request = useMemo(() => ({ examId, readKey, userId, authentication }), [examId, readKey, userId, authentication])
   const [invalidated, setInvalidated] = useState<typeof request | null>(null)
   const pairInvalidated = invalidated === request
   const active = useRef<AbortController | null>(null)
@@ -90,11 +93,12 @@ export function useExamHydration(examId: string) {
     if (pairInvalidated) return
     const controller = new AbortController()
     active.current = controller
+    const isCurrent = () => !controller.signal.aborted && request.authentication === getAuthenticationGeneration()
     // Let React's development-only effect replay cancel the first setup before it starts a GET.
     queueMicrotask(() => {
-      if (controller.signal.aborted) return
+      if (!isCurrent()) return
       void hydrateExamDraft(request.examId, controller.signal).then((result) => {
-        if (!controller.signal.aborted && result.status !== 'stale') setSettled({ request, result })
+        if (isCurrent() && result.status !== 'stale') setSettled({ request, result })
       })
     })
     return () => {
