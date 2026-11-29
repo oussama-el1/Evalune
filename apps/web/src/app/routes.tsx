@@ -46,6 +46,8 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 
+import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
+import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -79,7 +81,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading']
 
 export const routes: RouteObject[] = [
   {
@@ -148,6 +150,8 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  { path: 'teacher/grading', element: <GradingIndexPage /> },
+                  { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
                   {
                     element: <QuestionEditorPage />,
                     children: [

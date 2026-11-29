@@ -1,0 +1,185 @@
+.grading-exam-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.grading-exam-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+}
+
+.grading-exam-list__item + .grading-exam-list__item {
+    border-top: 1px solid var(--line);
+}
+
+.grading-exam-list__information {
+    flex: 1;
+    min-width: 0;
+}
+
+.grading-exam-list__title {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.grading-exam-list__details {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.grading-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0 0 24px;
+    overflow: hidden;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.grading-summary__item {
+    min-width: 0;
+    padding: 18px 20px;
+}
+
+.grading-summary__item + .grading-summary__item {
+    border-left: 1px solid var(--line);
+}
+
+.grading-summary__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.grading-summary__value {
+    margin: 8px 0 0;
+    color: var(--graphite);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 30px;
+}
+
+.grading-panel-message {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.grading-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+}
+
+.grading-short-answers__progress {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.grading-short-answers__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.grading-integrity-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.grading-integrity-list__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+}
+
+.grading-integrity-list__item:first-child {
+    padding-top: 0;
+}
+
+.grading-integrity-list__item:last-child {
+    padding-bottom: 0;
+}
+
+.grading-integrity-list__item + .grading-integrity-list__item {
+    border-top: 1px solid var(--line);
+}
+
+.grading-integrity-list__student {
+    min-width: 0;
+    margin: 0;
+    color: var(--graphite);
+    font-size: 14px;
+}
+
+.grading-integrity-list__event {
+    margin-left: 6px;
+    color: var(--muted);
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.grading-next-panel__action {
+    margin-top: 16px;
+}
+
+@media (max-width: 800px) {
+    .grading-overview-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 800px) {
+    .grading-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grading-summary__item:nth-child(3) {
+        border-top: 1px solid var(--line);
+        border-left: 0;
+    }
+
+    .grading-summary__item:nth-child(4) {
+        border-top: 1px solid var(--line);
+    }
+}
+
+@media (max-width: 500px) {
+    .grading-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .grading-summary__item + .grading-summary__item {
+        border-top: 1px solid var(--line);
+        border-left: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .grading-exam-list__item {
+        align-items: flex-start;
+    }
+
+    .grading-exam-list__information {
+        flex-basis: 100%;
+    }
+}
