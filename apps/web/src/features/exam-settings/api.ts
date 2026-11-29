@@ -1,12 +1,13 @@
 import { api } from '@/lib/api'
 import type {
+  GetIntegrityPolicyResponse,
   IntegrityPolicyResponse,
   UpdateIntegrityPolicyDto,
   LocationRuleResponse,
   UpdateLocationRule,
 } from '@evalune/contracts'
 
-export async function getIntegrityPolicy(examId: string): Promise<IntegrityPolicyResponse>
+export async function getIntegrityPolicy(examId: string): Promise<GetIntegrityPolicyResponse>
 {
   return api(`/exams/${examId}/integrity-policy`)
 }

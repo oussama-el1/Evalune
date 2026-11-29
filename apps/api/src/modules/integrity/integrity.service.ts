@@ -7,10 +7,11 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import type { IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
+import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
 
+const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 
 
 
@@ -34,7 +35,7 @@ export class IntegrityService
 			return exam
 	}
 
-	async getPolicy(examId: string, auth: AuthContext): Promise<IntegrityPolicyResponse>
+	async getPolicy(examId: string, auth: AuthContext): Promise<GetIntegrityPolicyResponse>
 	{
 			const exam = await this.getPolicyExam(examId, auth)
 			if (!exam.integrityPolicy)
@@ -45,13 +46,13 @@ export class IntegrityService
 						violationThreshold : null
 					}
 			return {
-				id :  exam?.integrityPolicy?.id ,
-				examId : exam?.id ,
-				securityLevel : exam.integrityPolicy?.securityLevel ,
-				violationRule  : exam.integrityPolicy?.violationRule ,
-				violationThreshold : exam.integrityPolicy?.violationThreshold,
-				createdAt  : exam.integrityPolicy?.createdAt.toISOString(),
-				updatedAt : exam.integrityPolicy?.updatedAt.toISOString()
+				id: exam.integrityPolicy.id,
+				examId: exam.id,
+				securityLevel: exam.integrityPolicy.securityLevel,
+				violationRule: exam.integrityPolicy.violationRule,
+				violationThreshold: exam.integrityPolicy.violationThreshold,
+				createdAt: exam.integrityPolicy.createdAt.toISOString(),
+				updatedAt: exam.integrityPolicy.updatedAt.toISOString()
 
 			}
 		}
@@ -69,41 +70,58 @@ export class IntegrityService
 				throw new AppError(HttpStatus.CONFLICT , 'CONFLICT'  , 'Exam is already set');
 
 			const threshold = (dto.violationRule === 'warn_only') ? null : (dto.violationThreshold ?? 3)
-			const policy = await this.prisma.integrityPolicy.upsert({
-			where: { examId },
-			create: {
-				examId,
-				securityLevel: dto.securityLevel,
-				violationRule: dto.violationRule,
-				violationThreshold: threshold,
-			},
-			update: {                //  What to change if it IS already there
-				securityLevel: dto.securityLevel,
-				violationRule: dto.violationRule,
-				violationThreshold: threshold,
-			},
-			})
+			
+			const policy = await this.prisma.$transaction(async (tx) => {
 
-			await this.auditService.record(null, {
-				actorId: auth.userId,
-				action: 'exam.integrity_policy_updated',
-				targetType: 'exam',
-				targetId: examId,
-				details: {
-					securityLevel: policy.securityLevel,
-					violationRule: policy.violationRule,
-					violationThreshold: policy.violationThreshold,
-			},
-			});
+				const [lockedExam] = await tx.$queryRaw<{ id: string; status: ExamStatus; archivedAt: Date | null }[]>`
+					SELECT id, status, archived_at AS "archivedAt"
+					FROM "exams" WHERE id = ${examId}::uuid FOR UPDATE
+				`
+				if (!lockedExam)
+					throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found');
+				if (lockedExam.status !== 'draft')
+					throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is already set');
+				if (lockedExam.archivedAt !== null)
+					throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived exams cannot be edited.');
+
+				const policy = await tx.integrityPolicy.upsert({
+				where: { examId },
+				create: {
+					examId,
+					securityLevel: dto.securityLevel,
+					violationRule: dto.violationRule,
+					violationThreshold: threshold,
+				},
+				update: {                //  What to change if it IS already there
+					securityLevel: dto.securityLevel,
+					violationRule: dto.violationRule,
+					violationThreshold: threshold,
+				},
+				})
+	
+				await this.auditService.record(tx, {
+					actorId: auth.userId,
+					action: 'exam.integrity_policy_updated',
+					targetType: 'exam',
+					targetId: examId,
+					details: {
+						securityLevel: policy.securityLevel,
+						violationRule: policy.violationRule,
+						violationThreshold: policy.violationThreshold,
+				},
+				});
+
+				return policy
+			}) 
 
 			return {
-				id :  policy.id ,
-				examId : examId ,
-				securityLevel : policy?.securityLevel ,
-				violationRule  : policy?.violationRule ,
-				violationThreshold : policy?.violationThreshold,
-				createdAt  : policy?.createdAt.toISOString(),
-				updatedAt : policy?.updatedAt.toISOString()
+				id: policy.id,
+				examId,
+				securityLevel: policy.securityLevel,
+				violationRule: policy.violationRule,
+				violationThreshold: policy.violationThreshold,
+				createdAt: policy.createdAt.toISOString(),
+				updatedAt: policy.updatedAt.toISOString()
 
 			}
 		}
@@ -138,7 +156,8 @@ export class IntegrityService
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.');
 			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.');
-			const policy = await this.getSystemCheckPolicy(attempt.examId, auth)
+
+			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
 			const requirements: Record<SystemCheckType, boolean> =
 			{
@@ -183,17 +202,31 @@ export class IntegrityService
 
 		const locking = await this.prisma.$transaction(async (tx) =>
 		{
-			const [lock_exam] = await tx.$queryRaw<{ id: string; status: ExamStatus }[]>`SELECT id , status FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE`
+			const [exam] = await tx.$queryRaw<{ status: ExamStatus; windowStartsAt: Date | null; windowEndsAt: Date | null }[]>`
+				SELECT status, window_starts_at AS "windowStartsAt", window_ends_at AS "windowEndsAt"
+				FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
+			`
+			if (!exam)
+				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 			
-			if (lock_exam.status !== 'open' && lock_exam.status !== 'published')
+			if (exam.status !== 'open' && exam.status !== 'published')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.')
 			
 			const [attemptForUpdate] = await tx.$queryRaw<{ status: AttemptStatus }[]>`SELECT status FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
-			if (!attemptForUpdate)
+				if (!attemptForUpdate)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 				
 				if (attemptForUpdate.status !== 'invited')
-				throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'Attempt is not in a valid state for system checks.')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.')
+				
+			if (!exam.windowStartsAt || !exam.windowEndsAt)
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no complete entry window.')
+
+			const now = Date.now()
+			if (now < exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS)
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'System checks open 15 minutes before the exam starts.')
+			if (now > exam.windowEndsAt.getTime())
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam entry window has ended.')
 
 			const created = await tx.systemCheck.create({
 				data: {

@@ -65,21 +65,27 @@ export const IntegrityCaseStatus = {
 } as const
 export type IntegrityCaseStatus = (typeof IntegrityCaseStatus)[keyof typeof IntegrityCaseStatus]
 
-export interface IntegrityPolicyResponse {
-  id?: string
+export interface IntegrityPolicyDefaultsResponse {
   examId: string
-  securityLevel: SecurityLevel | undefined
-  violationRule: ViolationRule | undefined
-  violationThreshold: number | null | undefined
-  createdAt?: string
-  updatedAt?: string
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold: number | null
 }
 
-export interface UpdateIntegrityPolicyDto
-{
-  securityLevel: SecurityLevel | undefined
-  violationRule: ViolationRule | undefined
-  violationThreshold: number | null | undefined
+export interface IntegrityPolicyResponse extends IntegrityPolicyDefaultsResponse {
+  id: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type GetIntegrityPolicyResponse =
+  | IntegrityPolicyDefaultsResponse
+  | IntegrityPolicyResponse
+
+export interface UpdateIntegrityPolicyDto {
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold?: number | null
 }
 
 export type SystemCheckType =

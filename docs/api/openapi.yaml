@@ -4964,11 +4964,13 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Security level, monitored events and violation rule.
+          description: Current policy, or standard and warn-only defaults when no policy has been saved.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/IntegrityPolicy'
+                oneOf:
+                - $ref: '#/components/schemas/IntegrityPolicyDefaults'
+                - $ref: '#/components/schemas/IntegrityPolicy'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4997,7 +4999,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IntegrityPolicy'
+              $ref: '#/components/schemas/UpdateIntegrityPolicy'
       responses:
         '200':
           description: Saved security and violation policy.
@@ -5013,7 +5015,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            security policy changes only in a draft).'
+            security policy changes only on an unarchived draft exam).'
           content:
             application/json:
               schema:
@@ -8108,9 +8110,65 @@ components:
     IntegrityPolicy:
       type: object
       required:
+      - id
+      - examId
       - securityLevel
       - violationRule
       - violationThreshold
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 10
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IntegrityPolicyDefaults:
+      type: object
+      not:
+        required:
+        - id
+      required:
+      - examId
+      - securityLevel
+      - violationRule
+      - violationThreshold
+      properties:
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 10
+    UpdateIntegrityPolicy:
+      type: object
+      required:
+      - securityLevel
+      - violationRule
       properties:
         securityLevel:
           $ref: '#/components/schemas/SecurityLevel'
@@ -8121,6 +8179,7 @@ components:
           - integer
           - 'null'
           minimum: 1
+          maximum: 10
     IntegrityEventInput:
       type: object
       description: One event sent by the exam page; `clientEventId` makes retries safe (decision S2).

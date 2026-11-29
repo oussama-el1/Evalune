@@ -4,7 +4,7 @@ import { ParseUuidPipe } from "../../common/validation/parse-uuid.pipe";
 import { CurrentAuth} from "../auth/session/current-user.decorator";
 import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
-import type { IntegrityPolicyResponse, SystemCheckLobbyResponse, SystemCheckResponse } from "@evalune/contracts";
+import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, SystemCheckLobbyResponse, SystemCheckResponse } from "@evalune/contracts";
 import { Roles } from "../access-control/decorators/roles.decorators";
 import { RolesGuard } from "../access-control/guards/roles.guard";
 import { ExamOwnerGuard } from "../access-control/guards/exam-owner.guard";
@@ -25,7 +25,7 @@ export class IntegrityController
     constructor(private readonly integrityService : IntegrityService) {}
 
 @Get(':examId/integrity-policy')
-async getPolicy(@Param('examId', ParseUuidPipe) examId: string, @CurrentAuth() auth: AuthContext,): Promise<IntegrityPolicyResponse>
+async getPolicy(@Param('examId', ParseUuidPipe) examId: string, @CurrentAuth() auth: AuthContext,): Promise<GetIntegrityPolicyResponse>
 {
     return await  this.integrityService.getPolicy(examId, auth)
 }

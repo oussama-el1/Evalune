@@ -83,8 +83,10 @@ export function TeacherExamWizardSecurity({ examId, onNext, onBack, readOnly = f
             }
             catch (err) {
                 // If 404 or draft not initialized yet, keep strict defaults
-                if (!cancelled && err instanceof ApiError && err.status !== 404)
+                if (!cancelled && err instanceof ApiError  || err instanceof Error)
                     setErrorMessage(err.message || 'Could not load existing security policy')
+                else if (!cancelled)
+                    setErrorMessage('Could not load existing security policy')
             }
             finally {
                 if (!cancelled)
@@ -105,7 +107,8 @@ export function TeacherExamWizardSecurity({ examId, onNext, onBack, readOnly = f
     }, [examId])
 
     // Smart coupled preset selection
-    function handleSelectPreset(level: SecurityLevel) {
+    function handleSelectPreset(level: SecurityLevel)
+    {
         if (readOnly) return
 
         setSecurityLevel(level)

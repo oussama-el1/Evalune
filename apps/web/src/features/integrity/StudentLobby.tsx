@@ -7,7 +7,6 @@ import { ApiError } from '@/lib/api'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
 
 
-
 function readSetup()
 {
   const browser = navigator as Navigator &
@@ -107,6 +106,8 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const [connected, setConnected] = useState(true)
   const started = useRef(false)
   const submitting = useRef(false)
+
+
   const { attempt, examId, examType } = policy
   const ready = attempt?.status === 'ready'
   const needsLocation = examType === 'on_site' && !ready
@@ -118,8 +119,12 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
     setError('')
     setResult(undefined)
     try {
-      if (requestFullscreen && policy.requireFullscreen) await enterFullscreen()
+
+      if (requestFullscreen && policy.requireFullscreen)
+          await enterFullscreen()
+
       const setup = readSetup()
+
       setDevice(setup)
       setResult(await submitSystemCheck(attempt.id, {
         results: [
@@ -129,10 +134,13 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
         ],
       }))
       setConnected(true)
-    } catch (cause) {
+    } catch (cause)
+    {
       setConnected(!(cause instanceof ApiError && cause.code === 'NETWORK_ERROR'))
       setError(cause instanceof Error ? cause.message : 'Could not submit your checks. Try again.')
-    } finally {
+    }
+    finally
+    {
       submitting.current = false
       setRunning(false)
     }
@@ -154,6 +162,29 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
     return () => document.removeEventListener('fullscreenchange', updateFullscreen)
   }, [])
 
+  useEffect(() => {
+   function goOffline() {
+     setConnected(false)
+   }
+ 
+   async function checkConnection() {
+     try {
+       await getSystemCheckLobby(examId)
+       setConnected(navigator.onLine)
+     } catch {
+       setConnected(false)
+     }
+   }
+ 
+   window.addEventListener('offline', goOffline)
+   window.addEventListener('online', checkConnection)
+ 
+   return () => {
+     window.removeEventListener('offline', goOffline)
+     window.removeEventListener('online', checkConnection)
+   }
+ }, [examId])
+
   if (!attempt || (attempt.status !== 'invited' && !ready)) {
     return (
       <Notice tone="info" title="System check unavailable">
@@ -163,6 +194,8 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
       </Notice>
     )
   }
+
+ // check connection
 
   const nextPath = needsLocation
     ? `/student/exams/${examId}/location/${attempt.id}`
@@ -179,14 +212,18 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const failedCount = result?.results.filter((item) => required[item.check] && !item.passed).length ?? 0
   const retry = <Button size="sm" onClick={() => void runChecks(true)}>Check again</Button>
 
-  function checkRow(check: SystemCheckType, label: string, observed: boolean | undefined) {
+  function checkRow(check: SystemCheckType, label: string, observed: boolean | undefined)
+  {
     const item = result?.results.find((entry) => entry.check === check)
     const passed = item?.passed ?? observed
-    if (check === 'fullscreen' && promptFullscreen) {
+
+    if (check === 'fullscreen' && promptFullscreen)
       return <CheckRow label={label} status="Action needed" action={<Button size="sm" onClick={() => void runChecks(true)}>Enable fullscreen</Button>} />
-    }
+
     if (running) return <CheckRow label={label} status="Checking" />
+
     if (!passed && !required[check]) return <CheckRow label={label} status="Not required" />
+
     const fix = check === 'screens' && observed === undefined
       ? 'Open the exam in a browser that can detect connected displays and try again.'
       : item?.fix
