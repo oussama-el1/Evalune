@@ -304,6 +304,100 @@
     margin-top: 16px;
 }
 
+.answer-distribution-table__container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.answer-distribution-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--graphite);
+    font-size: 13px;
+}
+
+.answer-distribution-table th,
+.answer-distribution-table td {
+    padding: 12px 20px;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.answer-distribution-table th {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.answer-distribution-table tbody tr {
+    border-top: 1px solid var(--line);
+}
+
+.answer-distribution-table th:first-child,
+.answer-distribution-table td:first-child {
+    width: 100px;
+}
+
+.answer-distribution-table th:nth-child(3),
+.answer-distribution-table td:nth-child(3),
+.answer-distribution-table th:nth-child(4),
+.answer-distribution-table td:nth-child(4) {
+    width: 140px;
+}
+
+.answer-distribution-table__empty {
+    margin: 0;
+    padding: 20px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.choice-question-review-page {
+    display: grid;
+    gap: 24px;
+}
+
+.question-correct-rate-chart {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+    gap: 20px;
+    min-height: 180px;
+}
+
+.question-correct-rate-chart__item {
+    display: grid;
+    grid-template-rows: 150px auto;
+    gap: 8px;
+    min-width: 0;
+    text-align: center;
+}
+
+.question-correct-rate-chart__track {
+    display: flex;
+    align-items: flex-end;
+    min-height: 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.question-correct-rate-chart__bar {
+    width: 100%;
+    min-height: 4px;
+    background-color: var(--evergreen-700);
+    border-radius: 4px 4px 0 0;
+    transition: height 0.2s ease;
+}
+
+.question-correct-rate-chart__bar--warning {
+    background-color: var(--oxide);
+}
+
+.question-correct-rate-chart__item span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
 @media (max-width: 900px) {
     .short-answer-review-layout {
         grid-template-columns: 1fr;

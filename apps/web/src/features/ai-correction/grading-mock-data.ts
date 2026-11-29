@@ -1,4 +1,5 @@
 import type {
+    ChoiceQuestionAnalysis,
     GradingExamSummary,
     GradingOverviewSummary,
     SimilarAnswerCase,
@@ -316,4 +317,112 @@ export const similarAnswerCasesByExamId: Record<
             },
         },
     ],
+}
+
+export const choiceQuestionAnalysesByExamId: Record<
+    string,
+    ChoiceQuestionAnalysis[]
+> = {
+    'cell-bio-midterm': [
+        {
+            id: 'question-1',
+            examId: 'cell-bio-midterm',
+            questionNumber: 1,
+            questionText: 'Which organelle produces most cellular ATP?',
+            correctRate: 92,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-2',
+            examId: 'cell-bio-midterm',
+            questionNumber: 2,
+            questionText: 'Which structure controls entry into the cell?',
+            correctRate: 64,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-4',
+            examId: 'cell-bio-midterm',
+            questionNumber: 4,
+            questionText:
+                'During which phase of mitosis do sister chromatids separate?',
+            correctRate: 8,
+            suggestedOptionId: 'C',
+            answerDistribution: [
+                {
+                    optionId: 'A',
+                    optionText: 'Prophase',
+                    chosenPercentage: 4,
+                    isAnswerKey: false,
+                },
+                {
+                    optionId: 'B',
+                    optionText: 'Metaphase',
+                    chosenPercentage: 8,
+                    isAnswerKey: true,
+                },
+                {
+                    optionId: 'C',
+                    optionText: 'Anaphase',
+                    chosenPercentage: 81,
+                    isAnswerKey: false,
+                },
+                {
+                    optionId: 'D',
+                    optionText: 'Telophase',
+                    chosenPercentage: 7,
+                    isAnswerKey: false,
+                },
+            ],
+        },
+        {
+            id: 'question-5',
+            examId: 'cell-bio-midterm',
+            questionNumber: 5,
+            questionText: 'Where does protein synthesis occur?',
+            correctRate: 71,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-6',
+            examId: 'cell-bio-midterm',
+            questionNumber: 6,
+            questionText: 'What is the main function of lysosomes?',
+            correctRate: 55,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-7',
+            examId: 'cell-bio-midterm',
+            questionNumber: 7,
+            questionText: 'Which molecule stores genetic information?',
+            correctRate: 84,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-9',
+            examId: 'cell-bio-midterm',
+            questionNumber: 9,
+            questionText: 'Which process produces two identical cells?',
+            correctRate: 47,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+        {
+            id: 'question-10',
+            examId: 'cell-bio-midterm',
+            questionNumber: 10,
+            questionText: 'Where are ribosomes assembled?',
+            correctRate: 76,
+            suggestedOptionId: null,
+            answerDistribution: [],
+        },
+    ],
+    'genetics-quiz-3': [],
+    'microbio-entry': [],
 }

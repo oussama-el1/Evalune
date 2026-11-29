@@ -80,3 +80,20 @@ export interface SimilarAnswerCase {
     firstStudent: SimilarAnswerStudent
     secondStudent: SimilarAnswerStudent
 }
+
+export interface ChoiceAnswerDistribution {
+    optionId: string
+    optionText: string
+    chosenPercentage: number
+    isAnswerKey: boolean
+}
+
+export interface ChoiceQuestionAnalysis {
+    id: string
+    examId: string
+    questionNumber: number
+    questionText: string
+    correctRate: number
+    suggestedOptionId: string | null
+    answerDistribution: ChoiceAnswerDistribution[]
+}
