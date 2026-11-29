@@ -3,8 +3,9 @@ import { Button, Field, Icon, Input, Notice, Panel, Switch, cx } from '@evalune/
 import { MapRadius } from '@/features/location'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
-import { getCurrentLocation, getLocationRule, updateLocationRule } from './api'
-import { isValidCidr } from '../location/api'
+import { getLocationRule, updateLocationRule } from './api'
+import { getCurrentLocation, isValidCidr } from '../location/api'
+import { useParams } from 'react-router'
 
 export interface TeacherExamWizardLocationProps {
   examId: string
@@ -13,7 +14,12 @@ export interface TeacherExamWizardLocationProps {
   readOnly?: boolean
 }
 
-const IP_CIDR_REGEX = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/
+export function TeacherExamLocationPage() {
+  const { examId } = useParams()
+  if (!examId) return null
+
+  return <TeacherExamWizardLocation examId={examId} />
+}
 
 export function TeacherExamWizardLocation({
   examId,
@@ -54,10 +60,10 @@ export function TeacherExamWizardLocation({
                 const rules = await getLocationRule(examId);
                 if (rules)
                 {
-                    if (rules.centerLat) setCenterLat(rules.centerLat)
-                    if (rules.centerLng) setCenterLng(rules.centerLng)
+                    if (rules.centerLat != null) setCenterLat(rules.centerLat)
+                    if (rules.centerLng != null) setCenterLng(rules.centerLng)
                     setMapEnabled(Boolean(rules.mapEnabled))
-                    if (rules.radiusM !== null) setRadiusM(rules.radiusM)
+                    if (rules.radiusM != null) setRadiusM(rules.radiusM)
                     setNetworkEnabled(Boolean(rules.networkEnabled))
                     if (rules.ipRanges && rules.ipRanges.length > 0) setIpRange(rules.ipRanges.join(', '))
                     setRoomCodeEnabled(Boolean(rules.roomCodeEnabled))
@@ -91,7 +97,7 @@ export function TeacherExamWizardLocation({
   if (!mapEnabled && !networkEnabled && !roomCodeEnabled)
     validationErrors.push('Choose at least one location method.')
 
-  if (mapEnabled && (centerLat === null || centerLng === null))
+  if (mapEnabled && (centerLat == null || centerLng == null))
       validationErrors.push('Please capture the exam location coordinates.')
 
   // valid ip
@@ -169,7 +175,7 @@ export function TeacherExamWizardLocation({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-6">
       {/* Top Recommendation Notice */}
       <Notice tone="info" title="Recommended: map area plus room code">
         The map check confirms students are near the building; the rotating code confirms they are in the room. Exact positions are never stored, only pass/fail and distance.
@@ -272,7 +278,7 @@ export function TeacherExamWizardLocation({
           <Field
             label="Allowed public IP or range"
             hint="Ask IT for the campus egress range."
-            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 or IPv6 CIDR block.' : undefined}
+            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 CIDR block.' : undefined}
           >
             <Input
               id="ip"

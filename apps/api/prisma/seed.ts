@@ -6,11 +6,9 @@
 // To start over: pnpm --filter @evalune/api exec prisma migrate reset, then seed again.
 // Times are relative to "now", so the open exam is always open when you seed.
 //
-// Passwords: passwordHash stays null until the auth module exists. Member 1 then hashes one shared
-// development password here with the same function the API uses.
 import 'dotenv/config'
 import { createHash, randomBytes } from 'node:crypto'
-import * as argon2 from 'argon2'
+import { hashFixturePassword } from './fixture-password'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient, type Prisma, type Question } from '../src/generated/prisma/client'
 
@@ -144,12 +142,7 @@ async function main() {
   }
 
   // ---- Member 1: people, organization, contacts ----
-  const defaultPasswordHash = await argon2.hash('Evalune2026Demo!', {
-    type: argon2.argon2id,
-    memoryCost: 19_456,
-    timeCost: 2,
-    parallelism: 1,
-  })
+  const defaultPasswordHash = await hashFixturePassword()
 
   const person = (email: string, name: string, role: 'admin' | 'teacher' | 'student') =>
     prisma.user.create({

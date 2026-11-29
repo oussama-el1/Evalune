@@ -4,6 +4,7 @@ import { Button, Field, Icon, Input, Notice, Panel, Radio, cx } from '@evalune/u
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { getIntegrityPolicy, updateIntegrityPolicy } from './api'
+import { useParams } from 'react-router'
 
 export interface TeacherExamWizardSecurityProps {
     examId: string
@@ -39,6 +40,14 @@ const PRESET_LEVELS: LevelPreset[] = [
         items: ['Everything in Strict', 'Auto-submit after violations', 'Second session refused immediately'],
     },
 ]
+
+export function TeacherExamSecurityPage()
+{
+    const { examId } = useParams()
+    if (!examId) return null
+
+    return <TeacherExamWizardSecurity examId={examId} />
+}
 
 export function TeacherExamWizardSecurity({ examId, onNext, onBack, readOnly = false, }: TeacherExamWizardSecurityProps) {
 
@@ -145,7 +154,7 @@ export function TeacherExamWizardSecurity({ examId, onNext, onBack, readOnly = f
     }
 
     return (
-        <div className="space-y-6">
+        <div className="max-w-4xl space-y-6">
             {errorMessage && (
                 <Notice tone="error" title="Unable to save policy">
                     {errorMessage}

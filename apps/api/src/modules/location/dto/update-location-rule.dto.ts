@@ -34,7 +34,7 @@ export function isValidCidr(value: string): boolean
   const prefix = Number(prefixStr)
   const version = isIP(ip)
   if (version === 4) return prefix >= 0 && prefix <= 32   // IPv4: /0 to /32
-  if (version === 6) return prefix >= 0 && prefix <= 128  // IPv6: /0 to /128
+
   return false
 }
 
@@ -46,7 +46,7 @@ export function IsCidr(validationOption : ValidationOptions) : PropertyDecorator
             validator :
             {
                 validate : (value) => isValidCidr(value),
-                defaultMessage : () => 'Each IP range must be a valid IPv4 or IPv6 CIDR block (e.g. 196.200.0.0/16 or 2001:db8::/32)',
+                defaultMessage : () => 'Each IP range must be a valid IPv4 CIDR block (e.g. 196.200.0.0/16).',
             }
         },
         validationOption
