@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { Button, ConfirmDialog, Dialog, IconButton, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { useSession } from '@/lib/session'
 import { QuestionForm } from './QuestionForm'
 import { QuestionImageField } from './QuestionImageField'
@@ -44,6 +45,7 @@ function QuestionEditor({ questionId, initial, onCreated }: {
     showSaveError, saveDisabled, errors, fieldErrors, readOnly, archived, suspended, suspensionMessage,
     conflict, accessLost, reload, changeDraft, save, images, preview, openPreview, closePreview, onPreviewImageError,
   } = useQuestionEditor({ questionId, creationOrganizationId: creationOrganization?.id, initial })
+  useFollowOrganization(questionId ? question?.organizationId : undefined, 'question')
   const { upload, snapshot: imageSnapshot } = images
   const shouldProtectDraft = dirty || hasNewerEdits || upload.uploading
   const owningOrganization = question && session.status === 'signed-in'

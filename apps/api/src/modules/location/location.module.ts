@@ -4,10 +4,11 @@ import { ExamsModule } from '../exams/exams.module';
 import { LocationService } from './location.service';
 import { AccessControlModule } from '../access-control/access-control.module';
 import { LocationController } from './location.controller';
+import { AttemptLocationController } from './attempt-location.controller';
 
 @Module({
   imports : [ExamsModule , AccessControlModule] ,
-  controllers: [LocationController],
+  controllers: [LocationController , AttemptLocationController],
   providers: [LocationService],
   exports: [LocationService],
 })

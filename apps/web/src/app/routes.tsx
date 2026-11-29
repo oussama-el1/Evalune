@@ -1,4 +1,5 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, useParams, type RouteObject } from 'react-router'
+import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
 import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
@@ -42,10 +43,17 @@ import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
+import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
+import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+
+function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
+  const { examId } = useParams()
+  return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
+}
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
@@ -136,6 +144,22 @@ export const routes: RouteObject[] = [
               // Teacher & Student Placeholders
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+              {
+                element: <RequireRole role="teacher" />,
+                children: [
+                  { path : 'teacher/exams/:examId/location', element: <LegacyExamStep step="location" /> },
+                  { path : 'teacher/exams/:examId/security', element: <LegacyExamStep step="security" /> } ,
+                  { path : 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode/> } ,
+
+                ],
+              },
+              {
+                element: <RequireRole role="student" />,
+                children: [
+                  { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
+                  { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
+                ],
+              },
 
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },

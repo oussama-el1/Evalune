@@ -5238,11 +5238,10 @@ paths:
       operationId: getExamsByExamIdLocationRule
       summary: Load map/IP/room-code rule
       description: >-
-        Returns the saved rule or explicit JSON null when no rule exists.
-        The exam owner must remain a member of the organization. Authorized reads also
-        work in suspended organizations and after switching the exam to remote.
-        Existing eligible students may read the same configuration. The room-code secret
-        is never returned. Failed authorization or loading does not return an unset rule.
+        Returns explicit JSON null when no rule exists. A teacher owner who remains a member
+        can read the full saved rule, including in a suspended organization or after switching
+        the exam to remote. Eligible students can read the on-site rule with centerLat and
+        centerLng set to null and ipRanges empty. Neither response includes the room-code secret.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5274,6 +5273,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: A student requested a rule for an exam that is not on-site.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       tags:
       - Location
@@ -5335,7 +5340,7 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationChecks
       summary: Validate coordinates accuracy/distance, request IP and/or room code
-      description: 'Screens: StudentLocationCheck.'
+      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5347,9 +5352,20 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationCheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          $ref: '#/components/responses/LocationVerification'
+        '400':
+          description: The request IP is unavailable or the map rule is misconfigured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5366,7 +5382,7 @@ paths:
       - Location
       operationId: getExamsByExamIdRoomCode
       summary: Authorized current rotating code and expiry
-      description: 'Screens: TeacherProjectorRoomCode.'
+      description: 'Screens: TeacherProjectorRoomCode. Exam owner only.'
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5380,20 +5396,36 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The current code, when it changes, and the check-in counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCode'
+        '400':
+          description: Room-code verification is not enabled for this exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exam is not an on-site exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: 'Screens: Secure exam.'
+      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5405,9 +5437,20 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRecheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          $ref: '#/components/responses/LocationVerification'
+        '400':
+          description: The request IP is unavailable or the map rule is misconfigured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8582,7 +8625,7 @@ components:
           type: array
           items:
             type: string
-            description: IPv4 or IPv6 CIDR range.
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
         roomCodeEnabled:
           type: boolean
       allOf:
@@ -8611,6 +8654,7 @@ components:
     GetLocationRuleResponse:
       oneOf:
       - $ref: '#/components/schemas/LocationRule'
+      - $ref: '#/components/schemas/StudentLocationRule'
       - type: 'null'
     LocationRule:
       type: object
@@ -8663,7 +8707,7 @@ components:
           type: array
           items:
             type: string
-            description: CIDR, for example 196.200.0.0/16
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
         roomCodeEnabled:
           type: boolean
         createdAt:
@@ -8672,11 +8716,151 @@ components:
         updatedAt:
           type: string
           format: date-time
+    StudentLocationRule:
+      type: object
+      additionalProperties: false
+      description: Persisted on-site Location rule with the student-safe projection and exam title.
+      required:
+      - id
+      - examId
+      - mapEnabled
+      - centerLat
+      - centerLng
+      - radiusM
+      - networkEnabled
+      - ipRanges
+      - roomCodeEnabled
+      - createdAt
+      - updatedAt
+      - examTitle
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type: 'null'
+        centerLng:
+          type: 'null'
+        radiusM:
+          type:
+          - integer
+          - 'null'
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+        roomCodeEnabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
+    LocationRecheckRequest:
+      type: object
+      additionalProperties: false
+      description: Send GPS fields when the map rule is enabled. The server reads the school-network IP from the request.
+      properties:
+        lat:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        lng:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        accuracyM:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1000000
+          description: Meters, as the browser reports it. The geofence counts at most 50 m of it.
+    LocationCheckRequest:
+      type: object
+      additionalProperties: false
+      description: Send GPS fields for the map rule and the projected code for the room-code rule. An empty object is sufficient for a network-only check.
+      properties:
+        lat:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/lat'
+        lng:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/lng'
+        accuracyM:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/accuracyM'
+        roomCode:
+          type: [string, 'null']
+          pattern: '^[0-9]{6}$'
+          examples: ['012345']
+    RoomCode:
+      type: object
+      required: [code, expiresInSeconds, periodSeconds, validUntil]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+        expiresInSeconds:
+          type: integer
+        periodSeconds:
+          type: integer
+          examples: [60]
+        validUntil:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
+        stats:
+          type: object
+          required: [checkedIn, waiting, invited]
+          properties:
+            checkedIn:
+              type: integer
+              description: Attempts past the lobby (ready, in progress or submitted).
+            waiting:
+              type: integer
+            invited:
+              type: integer
+            group:
+              type: [string, 'null']
+            durationMinutes:
+              type: [integer, 'null']
+            windowStartsAt:
+              type: [string, 'null']
+              format: date-time
+            windowEndsAt:
+              type: [string, 'null']
+              format: date-time
+    LocationVerificationResult:
+      type: object
+      required: [passed, checks]
+      properties:
+        passed:
+          type: boolean
+          description: True when every evaluated check passes.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocationCheck'
+        errorMessage:
+          type: [string, 'null']
+          description: Combined failure reasons when verification fails.
     LocationCheck:
       type: object
       description: Result and distance only, never coordinates.
       required:
       - id
+      - attemptId
+      - examId
       - method
       - kind
       - passed
@@ -8686,6 +8870,12 @@ components:
       - checkedAt
       properties:
         id:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        examId:
           type: string
           format: uuid
         method:
@@ -8755,6 +8945,12 @@ components:
           type: string
           format: date-time
   responses:
+    LocationVerification:
+      description: Verification completed. A failed location rule returns passed=false with the individual check results.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LocationVerificationResult'
     PendingSchema:
       description: Success. Response schema to be defined when this slice is implemented.
     Unauthenticated:

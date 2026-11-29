@@ -1,5 +1,5 @@
 import 'dotenv/config'
-import * as argon2 from 'argon2'
+import { hashFixturePassword } from './fixture-password'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '../src/generated/prisma/client'
 
@@ -7,17 +7,9 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 })
 
-const HASH_OPTIONS = {
-  type: argon2.argon2id,
-  memoryCost: 19_456,
-  timeCost: 2,
-  parallelism: 1,
-} as const
-
 async function main() {
   console.log('Seeding rich demo data (organizations, users, exams)...')
-  const defaultPassword = 'Evalune2026Demo!'
-  const passwordHash = await argon2.hash(defaultPassword, HASH_OPTIONS)
+  const passwordHash = await hashFixturePassword()
   const now = new Date()
 
   // Helper to upsert a user
@@ -203,7 +195,7 @@ async function main() {
   console.log('  2. École 42 Paris (Owner: Sophie Martin, 2 exams)')
   console.log('  3. Metropolitan Tech Institute (Owner: Prof. Carlos Mendez, 2 exams)')
   console.log('  4. Global AI & Data Academy (Owner: Dr. Amara Okafor, 1 exam)')
-  console.log('\nUsers ready to sign in with password: ' + defaultPassword)
+  console.log('\nDemo users ready to sign in:')
   console.log('  - Admin:   admin@evalune.test')
   console.log('  - Teacher: amara.okafor@northfield.test')
   console.log('  - Student: lea.moreau@student.test')

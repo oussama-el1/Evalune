@@ -109,20 +109,20 @@ Details (decisions I6 to I34):
 
 Stories: US-18, US-23, US-32. Owner: Member 4.
 
-For on-site exams, the student must prove they are in the right place before starting and during the
-exam. The teacher picks one or more methods. We recommend map area plus room code.
+An on-site draft can have no saved Location rule or can save a rule with every method disabled.
+US-19 decides what publication requires. The current student check and recheck endpoints treat
+an unset or all-disabled on-site rule as misconfigured. We recommend map area plus room code.
 
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
 | Map area | Pins the exam hall on a map (or clicks "use my location") and sets a radius (50 to 500 m) | The student's browser shares its location (with permission). The server checks the distance and the accuracy. | Location on laptops can be approximate; location can be faked by a technical student |
-| School network | Enters the school's public IP address or range | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
+| School network | Enters the school's IPv4 or IPv6 CIDR ranges with explicit prefixes | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
 | Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby | The code could be shared by phone for up to 60 seconds |
 
 Rules:
 
-- If the check fails, the student sees why ("You are 1.2 km from the exam hall") and cannot start.
-- During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
-- The teacher can always let a student in manually from the live monitor, and this is logged.
+- The lobby displays check failures. The current endpoints return and record the individual results.
+- The recheck endpoint accepts requests for in-progress attempts within their deadlines. Applying results to attempt start, periodic recheck scheduling, automatic locking and alerts, and manual admission are separate live-exam work.
 - We store only the result of the check and the distance, never the student's exact position.
 
 ## Live exam

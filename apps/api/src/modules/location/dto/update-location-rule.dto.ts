@@ -14,30 +14,9 @@ import {
   ValidationOptions,
 } from 'class-validator'
 
-import { isIP } from 'node:net'
+import { isValidCidr } from '../utils/ip-match.util'
 
-
-
-
-export function isValidCidr(value: string): boolean
-{
-  if (typeof value !== 'string' || value.includes('%')) return false
-  const parts = value.split('/')
-
-  if (parts.length !== 2) return false
-
-  const [ip, prefixStr] = parts
-
-  if (!/^\d+$/.test(prefixStr)) return false
-
-  if (prefixStr.length > 1 && prefixStr.startsWith('0'))
-        return false
-  const prefix = Number(prefixStr)
-  const version = isIP(ip)
-  if (version === 4) return prefix >= 0 && prefix <= 32   // IPv4: /0 to /32
-  if (version === 6) return prefix >= 0 && prefix <= 128  // IPv6: /0 to /128
-  return false
-}
+export { isValidCidr }
 
 export function IsCidr(validationOption : ValidationOptions) : PropertyDecorator
 {
