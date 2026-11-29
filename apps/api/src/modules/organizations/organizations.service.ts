@@ -145,15 +145,18 @@ export class OrganizationsService {
   }
 
   /** The organization if found, and not suspended */
-  async requireWritable(organizationId: string): Promise<{ id: string; name: string }> {
-    const organization = await this.requireExisting(organizationId)
+  async requireWritable(organizationId: string, tx?: Prisma.TransactionClient): Promise<{ id: string; name: string }> {
+    const organization = await this.requireExisting(organizationId, tx)
     if (organization.status === 'suspended') throw organizationSuspended()
     return { id: organization.id, name: organization.name }
   }
 
   /** The organization, suspended or not; `404` when it doesn't exist or was deleted. */
-  async requireExisting(organizationId: string): Promise<{ id: string; name: string; status: OrganizationStatus }> {
-    const organization = await this.prisma.organization.findFirst({
+  async requireExisting(
+    organizationId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ id: string; name: string; status: OrganizationStatus }> {
+    const organization = await (tx ?? this.prisma).organization.findFirst({
       where: { id: organizationId, ...notDeleted },
       select: { id: true, name: true, status: true },
     })
@@ -162,8 +165,12 @@ export class OrganizationsService {
   }
 
   /** My role in an organization */
-  async getMembership(organizationId: string, userId: string): Promise<{ role: MembershipRole } | null> {
-    return this.prisma.membership.findFirst({
+  async getMembership(
+    organizationId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ role: MembershipRole } | null> {
+    return (tx ?? this.prisma).membership.findFirst({
       where: { organizationId, userId, organization: notDeleted },
       select: { role: true },
     })

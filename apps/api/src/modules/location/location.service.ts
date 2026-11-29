@@ -1,116 +1,123 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
-import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import { PrismaService } from "../../prisma/prisma.service";
-import { AuditService } from "../access-control/audit.service";
-import { LocationRuleResponse,} from "@evalune/contracts";
-import { AppError } from "../../common/errors/app-error";
-import { AuthContext } from "../access-control/auth-context";
-import { LocationRule } from "../../generated/prisma/client";
-import { randomBytes } from "crypto";
-import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
+import { randomBytes } from 'node:crypto'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import type { GetLocationRuleResponse, LocationRuleResponse, UpdateLocationRule } from '@evalune/contracts'
+import { AppError } from '../../common/errors/app-error'
+import { Prisma } from '../../generated/prisma/client'
+import { PrismaService } from '../../prisma/prisma.service'
+import type { AuthContext } from '../access-control/auth-context'
+import { AuditService } from '../access-control/audit.service'
+import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 
+const responseSelect = {
+  id: true,
+  examId: true,
+  mapEnabled: true,
+  centerLat: true,
+  centerLng: true,
+  radiusM: true,
+  networkEnabled: true,
+  ipRanges: true,
+  roomCodeEnabled: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.LocationRuleSelect
 
+type LocationRuleRow = Prisma.LocationRuleGetPayload<{ select: typeof responseSelect }>
 
 @Injectable()
-export class LocationService
-{
-    constructor (private readonly examservice  : ExamsService , private readonly prisma: PrismaService, private readonly auditService: AuditService,) {}
+export class LocationService {
+  constructor(
+    private readonly exams: ExamsService,
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly organizations: OrganizationsService,
+  ) {}
 
-    async getRule(examId: string): Promise<LocationRuleResponse | null>
-    {
-        const rule = await this.prisma.locationRule.findUnique({
-            where: { examId },
-         })
-        if (!rule) return null
-        return this.toResponse(rule)
+  async getRule(examId: string): Promise<GetLocationRuleResponse> {
+    const rule = await this.prisma.locationRule.findUnique({ where: { examId }, select: responseSelect })
+    return rule ? toResponse(rule) : null
   }
 
-    async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse | null>
-    {
-        if (exam.status !== 'draft')
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
-        if (!dto.mapEnabled && !dto.networkEnabled && !dto.roomCodeEnabled)
-            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'At least one location verification method (map, school network, or room code) must be enabled.')
-        
-        if (dto.mapEnabled && (dto.centerLat == null  || dto.centerLng == null || dto.radiusM == null)) // avoid the !0 trap with checking null
-            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'centerLat, centerLng and radiusM are required when mapEnabled is true.')
-
-        if (dto.networkEnabled)
-            if (!dto.ipRanges || dto.ipRanges.length === 0)
-                throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'At least one IP range is required when networkEnabled is true.',)
-
-        const centerLat = dto.mapEnabled ? dto.centerLat! : null
-        const centerLng = dto.mapEnabled ? dto.centerLng! : null
-        const radiusM = dto.mapEnabled ? dto.radiusM! : null
-        const ipRanges = dto.networkEnabled && dto.ipRanges ? dto.ipRanges : []
-
-        let exist;
-        let roomCodeSecret: string | null = null
-        if (dto.roomCodeEnabled)
-        {
-            exist = await this.prisma.locationRule.findUnique(
-                {
-                    where : {examId : exam.id} ,
-                    select : { roomCodeSecret : true}
-                })
-           roomCodeSecret = exist?.roomCodeSecret ?  exist.roomCodeSecret : randomBytes(32).toString('hex');
-        }
-
-        const res = await this.prisma.locationRule.upsert({
-            where : {examId : exam.id},
-
-            create : {
-                examId : exam.id,
-                centerLat,
-                centerLng,
-                radiusM,
-                ipRanges,
-                roomCodeEnabled : dto.roomCodeEnabled,
-                mapEnabled : dto.mapEnabled,
-                networkEnabled : dto.networkEnabled,
-                roomCodeSecret
-            },
-            update : {
-                centerLat,
-                centerLng,
-                radiusM,
-                ipRanges,
-                roomCodeEnabled : dto.roomCodeEnabled,
-                mapEnabled : dto.mapEnabled,
-                networkEnabled : dto.networkEnabled,
-                roomCodeSecret
-            }
-        })
-        await this.auditService.record(null,
-        {
-            actorId: auth.userId,
-            action: 'exam.location_rule_updated',
-            targetType: 'exam',
-            targetId: exam.id,
-            details: {
-                mapEnabled: res.mapEnabled,
-                networkEnabled: res.networkEnabled,
-                roomCodeEnabled: res.roomCodeEnabled,
-                },
-        })
-
-
-        return this.toResponse(res)
+  async updateLocationRule(
+    exam: ExamAccessInfo,
+    input: UpdateLocationRule,
+    auth: AuthContext,
+  ): Promise<LocationRuleResponse> {
+    if (auth.role !== 'teacher') {
+      throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You don't have permission to access this resource.")
     }
+    if (exam.ownerId !== auth.userId) throw examNotFound()
 
-    private toResponse(rule: LocationRule): LocationRuleResponse {
-    return {
-      id: rule.id,
-      examId: rule.examId,
-      mapEnabled: rule.mapEnabled,
-      centerLat: rule.centerLat !== null ? Number(rule.centerLat) : null,
-      centerLng: rule.centerLng !== null ? Number(rule.centerLng) : null,
-      radiusM: rule.radiusM,
-      networkEnabled: rule.networkEnabled,
-      ipRanges: rule.ipRanges,
-      roomCodeEnabled: rule.roomCodeEnabled,
-      createdAt: rule.createdAt.toISOString(),
-      updatedAt: rule.updatedAt.toISOString(),
-    }
+    const examId = exam.id
+    const organizationId = exam.organizationId
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await this.organizations.getMembership(organizationId, auth.userId, tx))) throw examNotFound()
+      await this.organizations.requireWritable(organizationId, tx)
+      await this.exams.claimOnSiteDraftLocationUpdate(tx, examId, auth.userId, organizationId)
+
+      let roomCodeSecret: string | null = null
+      if (input.roomCodeEnabled) {
+        const existing = await tx.locationRule.findUnique({
+          where: { examId },
+          select: { roomCodeSecret: true },
+        })
+        roomCodeSecret = existing?.roomCodeSecret ?? randomBytes(32).toString('hex')
+      }
+
+      const data = {
+        mapEnabled: input.mapEnabled,
+        centerLat: input.mapEnabled ? coordinate(input.centerLat!) : null,
+        centerLng: input.mapEnabled ? coordinate(input.centerLng!) : null,
+        radiusM: input.mapEnabled ? input.radiusM! : null,
+        networkEnabled: input.networkEnabled,
+        ipRanges: input.networkEnabled ? input.ipRanges! : [],
+        roomCodeEnabled: input.roomCodeEnabled,
+        roomCodeSecret,
+      }
+      const rule = await tx.locationRule.upsert({
+        where: { examId },
+        create: { examId, ...data },
+        update: data,
+        select: responseSelect,
+      })
+      await this.audit.record(tx, {
+        actorId: auth.userId,
+        action: 'exam.location_rule_updated',
+        targetType: 'exam',
+        targetId: examId,
+        organizationId,
+        details: {
+          mapEnabled: rule.mapEnabled,
+          networkEnabled: rule.networkEnabled,
+          roomCodeEnabled: rule.roomCodeEnabled,
+        },
+      })
+      return toResponse(rule)
+    })
   }
+}
+
+function coordinate(value: number): Prisma.Decimal {
+  return new Prisma.Decimal(value).toDecimalPlaces(6, Prisma.Decimal.ROUND_HALF_UP)
+}
+
+function toResponse(rule: LocationRuleRow): LocationRuleResponse {
+  return {
+    id: rule.id,
+    examId: rule.examId,
+    mapEnabled: rule.mapEnabled,
+    centerLat: rule.centerLat?.toNumber() ?? null,
+    centerLng: rule.centerLng?.toNumber() ?? null,
+    radiusM: rule.radiusM,
+    networkEnabled: rule.networkEnabled,
+    ipRanges: rule.ipRanges,
+    roomCodeEnabled: rule.roomCodeEnabled,
+    createdAt: rule.createdAt.toISOString(),
+    updatedAt: rule.updatedAt.toISOString(),
+  }
+}
+
+function examNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 }

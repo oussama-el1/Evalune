@@ -1,5 +1,6 @@
 // Owner: Member 2
-import { Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
@@ -121,6 +122,32 @@ export class ExamsService {
       data: { ...changes, updatedAt: new Date(Math.max(Date.now(), observed.updatedAt.getTime() + 1)) },
     })
     return count === 1 ? this.findOwnedDraftSettings(observed.id, ownerId, tx) : null
+  }
+
+  /** Serialize an eligible Location edit with other writers of the parent Exam. */
+  async claimOnSiteDraftLocationUpdate(
+    tx: Prisma.TransactionClient,
+    examId: string,
+    ownerId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const scope = { id: examId, ownerId, organizationId }
+    const exam = await tx.exam.findFirst({
+      where: scope,
+      select: { status: true, archivedAt: true, type: true, updatedAt: true },
+    })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    if (exam.status !== 'draft' || exam.type !== 'on_site' || exam.archivedAt !== null) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an active on-site draft can change location settings.')
+    }
+
+    const { count } = await tx.exam.updateMany({
+      where: { ...scope, status: 'draft', type: 'on_site', archivedAt: null, updatedAt: exam.updatedAt },
+      data: { updatedAt: new Date(Math.max(Date.now(), exam.updatedAt.getTime() + 1)) },
+    })
+    if (count !== 1) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam changed. Reload it and try again.')
+    }
   }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */

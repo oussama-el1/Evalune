@@ -16,8 +16,8 @@ export type LocationCheckKind = (typeof LocationCheckKind)[keyof typeof Location
 
 
 export interface LocationRuleResponse {
-  id?: string
-  examId?: string
+  id: string
+  examId: string
   mapEnabled: boolean
   centerLat: number | null
   centerLng: number | null
@@ -25,9 +25,14 @@ export interface LocationRuleResponse {
   networkEnabled: boolean
   ipRanges: string[]
   roomCodeEnabled: boolean
-  createdAt?: string
-  updatedAt?: string
+  createdAt: string
+  updatedAt: string
 }
+
+/** An authorized read returns JSON null when no rule has been saved. */
+export type GetLocationRuleResponse = LocationRuleResponse | null
+
+/** An all-disabled rule is valid. The server clears fields for disabled methods. */
 export interface UpdateLocationRule {
   mapEnabled: boolean
   centerLat?: number | null

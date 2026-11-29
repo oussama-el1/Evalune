@@ -5237,7 +5237,12 @@ paths:
       - Location
       operationId: getExamsByExamIdLocationRule
       summary: Load map/IP/room-code rule
-      description: 'Screens: Wizard, location check.'
+      description: >-
+        Returns the saved rule or explicit JSON null when no rule exists.
+        The exam owner must remain a member of the organization. Authorized reads also
+        work in suspended organizations and after switching the exam to remote.
+        Existing eligible students may read the same configuration. The room-code secret
+        is never returned. Failed authorization or loading does not return an unset rule.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5252,11 +5257,17 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Load map/IP/room-code rule.
+          description: Persisted rule or the JSON literal null when unset.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LocationRule'
+                $ref: '#/components/schemas/GetLocationRuleResponse'
+        '400':
+          description: Missing or malformed Exam ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5268,7 +5279,11 @@ paths:
       - Location
       operationId: putExamsByExamIdLocationRule
       summary: Save map center/radius, CIDR range and room-code policy
-      description: 'Screens: Wizard.'
+      description: >-
+        Only the authenticated teacher owner of an unarchived on-site draft in a writable
+        organization may save its rule. All methods may be disabled. Switching to remote
+        preserves the saved rule and room-code secret but prevents Location writes.
+        Re-enabling on-site mode makes the same rule available for editing.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5285,14 +5300,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LocationRule'
+              $ref: '#/components/schemas/UpdateLocationRule'
       responses:
         '200':
-          description: Save map center/radius, CIDR range and room-code policy.
+          description: Persisted rule with identifiers, timestamps and normalized values.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocationRule'
+        '400':
+          description: Missing or malformed Exam ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5301,7 +5322,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            location rule changes only in a draft).'
+            exam is remote, archived, non-draft, or changed concurrently).'
           content:
             application/json:
               schema:
@@ -8530,10 +8551,76 @@ components:
         createdAt:
           type: string
           format: date-time
+    UpdateLocationRule:
+      type: object
+      additionalProperties: false
+      description: >-
+        Location verification is optional. When enabled, map verification requires coordinates and
+        a radius, and network verification requires at least one IPv4 or IPv6 CIDR range.
+        Disabled map fields are saved as null and disabled network ranges as an empty array.
+        Disabling room-code verification clears its server-managed secret. While enabled, an
+        existing secret is retained and a missing secret is generated.
+      required: [mapEnabled, networkEnabled, roomCodeEnabled]
+      properties:
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        centerLng:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        radiusM:
+          type: [integer, 'null']
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          items:
+            type: string
+            description: IPv4 or IPv6 CIDR range.
+        roomCodeEnabled:
+          type: boolean
+      allOf:
+      - if:
+          properties:
+            mapEnabled:
+              const: true
+        then:
+          required: [centerLat, centerLng, radiusM]
+          properties:
+            centerLat:
+              type: number
+            centerLng:
+              type: number
+            radiusM:
+              type: integer
+      - if:
+          properties:
+            networkEnabled:
+              const: true
+        then:
+          required: [ipRanges]
+          properties:
+            ipRanges:
+              minItems: 1
+    GetLocationRuleResponse:
+      oneOf:
+      - $ref: '#/components/schemas/LocationRule'
+      - type: 'null'
     LocationRule:
       type: object
-      description: The room-code secret is never sent.
+      additionalProperties: false
+      description: >-
+        Persisted location rule. Coordinates are rounded to six decimal places, with ties away
+        from zero, and returned as JSON numbers. The room-code secret is never sent.
       required:
+      - id
+      - examId
       - mapEnabled
       - centerLat
       - centerLng
@@ -8541,7 +8628,15 @@ components:
       - networkEnabled
       - ipRanges
       - roomCodeEnabled
+      - createdAt
+      - updatedAt
       properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
         mapEnabled:
           type: boolean
         centerLat:
@@ -8571,6 +8666,12 @@ components:
             description: CIDR, for example 196.200.0.0/16
         roomCodeEnabled:
           type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     LocationCheck:
       type: object
       description: Result and distance only, never coordinates.
