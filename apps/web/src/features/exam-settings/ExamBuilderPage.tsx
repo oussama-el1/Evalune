@@ -7,6 +7,7 @@ import { ExamQuestionWorkflow } from './ExamQuestionsPage'
 import { ExamResultsPage } from './ExamResultsPage'
 import { ExamReviewPage } from './ExamReviewPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
+import { TeacherExamWizardLocation } from './TeacherExamWizardLocation'
 import { TeacherExamWizardSecurity } from './TeacherExamWizardSecurity'
 import { examStepPattern, implementedExamSteps, isExamEditorStep, type ExamEditorStep } from './exam-builder-steps'
 import { useExamHydration, type PersistedExamEditor } from './exam-hydration'
@@ -71,6 +72,7 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
   }
 
   if (step === 'review') return <ExamReviewPage examId={examId} hydration={hydration} />
+  if (step === 'location') return <TeacherExamWizardLocation examId={examId} hydration={hydration} />
   if (step === 'security') return <TeacherExamWizardSecurity examId={examId} hydration={hydration} />
   if (step === 'results') return <ExamResultsPage examId={examId} hydration={hydration} />
   if (step === 'delivery') return <ExamDeliveryPage examId={examId} hydration={hydration} />

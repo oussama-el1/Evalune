@@ -5,9 +5,10 @@ import { getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { getIntegrityPolicy } from './api'
 import { ExamBuilderLayout, ExamHydrationFeedback } from './ExamBuilderLayout'
-import { examStepPath, type ExamEditorStep } from './exam-builder-steps'
+import { examStepPath, isExamStepVisible, type ExamEditorStep } from './exam-builder-steps'
 import type { ExamDraftSnapshot, PersistedExamEditor } from './exam-hydration'
 import { questionTypeLabels, useSelectionQuestionDetails } from './exam-question-selection'
+import { useLocationRule } from './use-location-rule'
 
 type SecurityPolicy = Awaited<ReturnType<typeof getIntegrityPolicy>>
 type PolicyRead = { status: 'loading' | 'error' } | { status: 'ready'; policy: SecurityPolicy }
@@ -165,7 +166,7 @@ function ReviewSummary({ snapshot: { exam, questionIds } }: { snapshot: ExamDraf
               </>
             )}
           </ReviewSection>
-          {onSite && <ReviewSection title="Location"><p>Location configuration is not yet available in this wizard.</p></ReviewSection>}
+          {isExamStepVisible('location', exam.type) && <ReviewLocation examId={examId} />}
           <ReviewSection title="Results visibility" edit={{ examId, step: 'results' }}>
             <p>{exam.resultsVisibility === 'score_only' ? 'Score only' : 'Score and per-question corrections'}</p>
             <p>This controls the detail students can see when results are made available.</p>
@@ -173,6 +174,29 @@ function ReviewSummary({ snapshot: { exam, questionIds } }: { snapshot: ExamDraf
         </div>
       </Panel>
     </>
+  )
+}
+
+function ReviewLocation({ examId }: { examId: string }) {
+  const { read, retry } = useLocationRule(examId)
+  return (
+    <ReviewSection title="Location" edit={{ examId, step: 'location' }}>
+      {read.status === 'loading' && <p role="status" className="flex items-center gap-2"><Spinner /> Loading Location rule</p>}
+      {read.status === 'error' && (
+        <>
+          <p role="alert">Location information is unavailable.</p>
+          <Button size="sm" variant="tertiary" onClick={retry}>Retry Location rule</Button>
+        </>
+      )}
+      {read.status === 'ready' && (read.rule ? (
+        <>
+          {!read.rule.mapEnabled && !read.rule.networkEnabled && !read.rule.roomCodeEnabled && <p>Location verification is disabled.</p>}
+          {read.rule.mapEnabled && <p>Map area: {read.rule.centerLat}, {read.rule.centerLng} · {read.rule.radiusM} m radius</p>}
+          {read.rule.networkEnabled && <p>School network: {read.rule.ipRanges.join(', ')}</p>}
+          {read.rule.roomCodeEnabled && <p>Room code enabled.</p>}
+        </>
+      ) : <p>Location verification is not configured.</p>)}
+    </ReviewSection>
   )
 }
 
@@ -187,7 +211,8 @@ function ReviewSection({ title, edit, children }: {
       <div className="col-span-2 row-start-2 min-w-0 space-y-1 wrap-anywhere text-body text-ink-2 md:col-span-1 md:row-auto">{children}</div>
       {edit && (
         <LinkButton to={examStepPath(edit.examId, edit.step)} variant="tertiary" size="sm">
-          Edit<span className="sr-only"> {title === 'Questions' ? 'questions' : title}</span>
+          <span aria-hidden="true">Edit</span>
+          <span className="sr-only">Edit {title === 'Questions' ? 'questions' : title}</span>
         </LinkButton>
       )}
     </section>

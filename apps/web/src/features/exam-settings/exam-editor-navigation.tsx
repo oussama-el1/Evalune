@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { ExamType } from '@evalune/contracts'
 import { matchRoutes, useBlocker, useNavigate } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 import { adjacentExamStep, examStepPath, examStepPattern, type ExamEditorStep } from './exam-builder-steps'
 
-export function useExamEditorNavigation({ examId, step, protect, pending, canonical, reviewAfterSave = false,
+export function useExamEditorNavigation({ examId, step, examType, protect, pending, canonical, reviewAfterSave = false,
   allowWhenProtected, hasOtherPendingWrite }: {
   examId?: string
   step: ExamEditorStep
+  examType?: ExamType
   protect: boolean
   pending: RefObject<boolean>
   canonical?: RefObject<string | null>
@@ -60,9 +62,9 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
     // Consume the request against the committed editor state, including any edits made during the save.
     setAdvanceRequested(null)
     if (protect || (advanceRequested === 'saved' && reviewAfterSave) || acceptedLeave.current || blocker.state !== 'unblocked') return
-    const next = adjacentExamStep(step, 1)
+    const next = adjacentExamStep(step, 1, examType)
     if (examId && next) void navigate(examStepPath(examId, next))
-  }, [advanceRequested, blocker.state, examId, navigate, pending, protect, reviewAfterSave, step])
+  }, [advanceRequested, blocker.state, examId, examType, navigate, pending, protect, reviewAfterSave, step])
 
   function confirmLeave() {
     if (blocker.state !== 'blocked' || acceptedLeave.current) return

@@ -34,7 +34,7 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
   const loadFailure = hydration.state.status === 'error' ? hydration.state.failure : null
   const readOnly = failure?.kind === 'locked' || hydrationAccessLost(loadFailure)
   const saveBlocked = hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
-  const navigation = useExamEditorNavigation({ examId, step: 'results', protect: dirty || saving || uncertain, pending })
+  const navigation = useExamEditorNavigation({ examId, step: 'results', examType: editor?.saved.type, protect: dirty || saving || uncertain, pending })
 
   if (hydration.state.status === 'ready' && hydration.state.snapshot.exam !== editor?.lastHydratedExam) {
     const exam = hydration.state.snapshot.exam
@@ -120,7 +120,7 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
                 </Notice>
               </div>
             </Panel>
-            <ExamBuilderFooter examId={examId} step="results" saving={saving}
+            <ExamBuilderFooter examId={examId} step="results" examType={editor.saved.type} saving={saving}
               saveDisabled={!dirty || saveBlocked || navigation.waiting} nextDisabled={saveBlocked || navigation.waiting} />
           </form>
         )}

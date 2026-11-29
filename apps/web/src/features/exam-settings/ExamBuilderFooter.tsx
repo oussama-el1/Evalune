@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react'
+import type { ExamType } from '@evalune/contracts'
 import { Button, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { adjacentExamStep, examStepPath, type ExamEditorStep } from './exam-builder-steps'
@@ -8,16 +9,17 @@ export function examSaveIntent(event: FormEvent<HTMLFormElement>): 'draft' | 'ne
   return submitter?.getAttribute('name') === 'save-intent' && submitter.getAttribute('value') === 'next' ? 'next' : 'draft'
 }
 
-export function ExamBuilderFooter({ examId, step, saving, saveDisabled, nextDisabled, createLabel = 'Create draft' }: {
+export function ExamBuilderFooter({ examId, step, examType, saving, saveDisabled, nextDisabled, createLabel = 'Create draft' }: {
   examId?: string
   step: ExamEditorStep
+  examType?: ExamType
   saving: boolean
   saveDisabled: boolean
   nextDisabled?: boolean
   createLabel?: string
 }) {
-  const previous = examId && adjacentExamStep(step, -1)
-  const next = examId && adjacentExamStep(step, 1)
+  const previous = examId && adjacentExamStep(step, -1, examType)
+  const next = examId && adjacentExamStep(step, 1, examType)
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">

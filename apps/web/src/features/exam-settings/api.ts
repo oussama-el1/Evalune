@@ -1,5 +1,6 @@
 import { api } from '@/lib/api'
-import { SecurityLevel, ViolationRule, type LocationRuleResponse, type UpdateLocationRule } from '@evalune/contracts'
+import { SecurityLevel, ViolationRule, type GetLocationRuleResponse, type LocationRuleResponse, type UpdateLocationRule } from '@evalune/contracts'
+import { isCoordinate, isLocationRadius, roundLocationCoordinate, sameLocationValues, type LocationValues } from './location-rule-draft'
 
 export type IntegrityPolicyValues = {
   securityLevel: SecurityLevel
@@ -75,26 +76,76 @@ export async function updateIntegrityPolicy(examId: string, body: IntegrityPolic
   return confirmed
 }
 
-export async function getLocationRule(examId: string): Promise<LocationRuleResponse>
-{
-  return api(`/exams/${examId}/location-rule`)
+const locationKeys = {
+  id: true, examId: true, mapEnabled: true, centerLat: true, centerLng: true, radiusM: true,
+  networkEnabled: true, ipRanges: true, roomCodeEnabled: true, createdAt: true, updatedAt: true,
+} satisfies Record<keyof LocationRuleResponse, true>
+
+function validSavedCidr(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const match = /^([0-9a-f:.]+)\/(0|[1-9]\d*)$/i.exec(value)
+  if (!match || match[0] !== value) return false
+  const address = match[1]!
+  const prefix = Number(match[2])
+  if (!address.includes(':')) {
+    const octets = address.split('.')
+    return prefix <= 32 && octets.length === 4 && octets.every((octet) => /^(0|[1-9]\d{0,2})$/.test(octet) && Number(octet) <= 255)
+  }
+  if (prefix > 128) return false
+  // The browser's IPv6 literal parser handles compression and embedded IPv4.
+  try {
+    new URL(`http://[${address}]/`)
+    return true
+  } catch {
+    return false
+  }
 }
 
-export async function updateLocationRule(examId: string, body: UpdateLocationRule,): Promise<LocationRuleResponse>
-{
+function isLocationRule(response: unknown, examId: string): response is LocationRuleResponse {
+  if (typeof response !== 'object' || !response || Array.isArray(response) ||
+    Object.keys(response).length !== Object.keys(locationKeys).length ||
+    Object.keys(response).some((key) => !Object.hasOwn(locationKeys, key))) return false
+  const rule = response as Record<keyof LocationRuleResponse, unknown>
+  return typeof rule.id === 'string' && rule.id.length === 36 && uuid.test(rule.id) &&
+    typeof rule.examId === 'string' && uuid.test(rule.examId) && rule.examId.toLowerCase() === examId.toLowerCase() &&
+    isPolicyTimestamp(rule.createdAt) && isPolicyTimestamp(rule.updatedAt) && Date.parse(rule.updatedAt) >= Date.parse(rule.createdAt) &&
+    typeof rule.mapEnabled === 'boolean' && typeof rule.networkEnabled === 'boolean' && typeof rule.roomCodeEnabled === 'boolean' &&
+    (rule.mapEnabled ? isCoordinate(rule.centerLat, 90) && roundLocationCoordinate(rule.centerLat) === rule.centerLat &&
+      isCoordinate(rule.centerLng, 180) && roundLocationCoordinate(rule.centerLng) === rule.centerLng && isLocationRadius(rule.radiusM)
+      : rule.centerLat === null && rule.centerLng === null && rule.radiusM === null) &&
+    Array.isArray(rule.ipRanges) && (rule.networkEnabled ? rule.ipRanges.length > 0 && rule.ipRanges.every(validSavedCidr) : rule.ipRanges.length === 0)
+}
 
-  return api(`/exams/${examId}/location-rule`,
-    {
-        method: 'PUT',
-        body,
+function locationPath(examId: string) {
+  return `/exams/${encodeURIComponent(examId)}/location-rule`
+}
+
+export async function getLocationRule(examId: string, signal?: AbortSignal): Promise<GetLocationRuleResponse> {
+  const response = await api<unknown>(locationPath(examId), { signal })
+  if (response === null || isLocationRule(response, examId)) return response
+  throw new Error('The server returned an invalid Location rule.')
+}
+
+export async function updateLocationRule(examId: string, body: UpdateLocationRule, saved?: LocationRuleResponse | null): Promise<LocationRuleResponse> {
+  const response = await api<unknown>(locationPath(examId), { method: 'PUT', body })
+  const expected: LocationValues = {
+    ...body, centerLat: body.mapEnabled ? body.centerLat ?? null : null,
+    centerLng: body.mapEnabled ? body.centerLng ?? null : null, radiusM: body.mapEnabled ? body.radiusM ?? null : null,
+    ipRanges: body.networkEnabled ? body.ipRanges ?? [] : [],
+  }
+  if (!isLocationRule(response, examId) || !sameLocationValues(response, expected) ||
+    (saved && (response.id !== saved.id || response.createdAt !== saved.createdAt))) {
+    throw new Error('The server could not confirm the submitted Location rule.')
+  }
+  return response
+}
+
+export function getCurrentLocation(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Geolocation is not supported by your browser.'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 8000 })
   })
-}
-
-export function getCurrentLocation() : Promise<GeolocationPosition>
-{
-    return new Promise((t , f) => {
-        if (!navigator.geolocation)
-            return f(new Error('Geolocation is not supported by your browser.'))
-        navigator.geolocation.getCurrentPosition((pos) => t(pos) , (err) => f(err) , {enableHighAccuracy : true , timeout : 8000})
-    })
 }

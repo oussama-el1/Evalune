@@ -93,7 +93,7 @@ function SecurityEditor({ examId, hydration, scopeReady, generation }: SecurityP
   const conflict = failure?.kind === 'conflict'
   const locked = failure?.kind === 'locked'
   const navigation = useExamEditorNavigation({
-    examId, step: 'security', protect: dirty || saving || Boolean(uncertain || editor?.review), pending,
+    examId, step: 'security', examType: exam?.type, protect: dirty || saving || Boolean(uncertain || editor?.review), pending,
   })
   const saveBlocked = !exam || read.status !== 'ready' || Boolean(locked || uncertain || conflict || editor?.review || navigation.waiting)
 
@@ -282,7 +282,7 @@ function SecurityEditor({ examId, hydration, scopeReady, generation }: SecurityP
                 )}
               </fieldset>
             </Panel>
-            <ExamBuilderFooter examId={examId} step="security" saving={saving}
+            <ExamBuilderFooter examId={examId} step="security" examType={exam?.type} saving={saving}
               saveDisabled={saveBlocked || !dirty} nextDisabled={saveBlocked} />
           </form>
         )}

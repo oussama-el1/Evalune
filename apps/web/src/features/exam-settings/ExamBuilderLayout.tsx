@@ -6,7 +6,7 @@ import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { ApiError } from '@/lib/api'
 import type { ExamHydrationFailure, ExamHydrationState } from './exam-hydration'
-import { examBuilderSteps, examStepPath, type ExamEditorStep } from './exam-builder-steps'
+import { examBuilderSteps, examStepPath, isExamStepVisible, type ExamEditorStep } from './exam-builder-steps'
 
 export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType, title, dirty, children }: {
   examId?: string
@@ -39,15 +39,15 @@ export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType,
         actions={<LinkButton to="/teacher/exams" variant="tertiary">Exit</LinkButton>}
       />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[13.75rem_minmax(0,1fr)] xl:gap-8">
-        <ExamBuilderSteps examId={examId} step={step} showLocation={(saved?.type ?? newExamType) === 'on_site'} />
+        <ExamBuilderSteps examId={examId} step={step} examType={saved?.type ?? newExamType} />
         <div className="min-w-0">{children}</div>
       </div>
     </div>
   )
 }
 
-function ExamBuilderSteps({ examId, step, showLocation }: { examId?: string; step: ExamEditorStep; showLocation: boolean }) {
-  const visibleSteps = examBuilderSteps.filter(({ id }) => id !== 'location' || showLocation)
+function ExamBuilderSteps({ examId, step, examType }: { examId?: string; step: ExamEditorStep; examType?: CreateDraftExamResponse['type'] }) {
+  const visibleSteps = examBuilderSteps.filter(({ id }) => isExamStepVisible(id, examType))
 
   return (
     <nav aria-label="Exam Builder steps" className="self-start xl:sticky xl:top-6">
