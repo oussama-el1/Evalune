@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMatch, useParams } from 'react-router'
 import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
 import { ExamDeliveryPage } from './ExamDeliveryPage'
+import { ExamQuestionsPage } from './ExamQuestionsPage'
 import { ExamResultsPage } from './ExamResultsPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
 import { examStepPattern, implementedExamSteps, isExamEditorStep, type ExamEditorStep } from './exam-builder-steps'
@@ -29,7 +30,7 @@ export function ExamBuilderPage() {
 }
 
 function PersistedExamBuilder({ examId, initial, step }: { examId: string; initial: SavedBasics | null; step: ExamEditorStep }) {
-  const { state, retry, invalidate } = useExamHydration(examId)
+  const { state, retry, invalidate, readKey } = useExamHydration(examId)
   const [currentStep, setCurrentStep] = useState(step)
   const [readOnEntry, setReadOnEntry] = useState(false)
   const [writing, setWriting] = useState(false)
@@ -48,6 +49,7 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
   const hydration: PersistedExamEditor = {
     state: readOnEntry ? { status: 'loading', examId } : state,
     retry,
+    readKey,
     async write(request) {
       setWriting(true)
       // Stop advertising the pair while a write might change its parent token. If the teacher
@@ -64,5 +66,6 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
   if (step === 'results') return <ExamResultsPage examId={examId} hydration={hydration} />
   if (step === 'delivery') return <ExamDeliveryPage examId={examId} hydration={hydration} />
   if (step === 'schedule') return <ExamSchedulePage examId={examId} hydration={hydration} />
+  if (step === 'source') return <ExamQuestionsPage examId={examId} hydration={hydration} />
   return <ExamBasicsEditor examId={examId} initial={initial} hydration={hydration} />
 }

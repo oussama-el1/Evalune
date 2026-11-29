@@ -83,15 +83,16 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
   }
 }
 
-export function ExamEditorLeaveDialog({ step, navigation, uncertain }: {
+export function ExamEditorLeaveDialog({ step, title = `Leave exam ${step}?`, navigation, uncertain }: {
   step: ExamEditorStep
+  title?: string
   navigation: ReturnType<typeof useExamEditorNavigation>
   uncertain: boolean
 }) {
   if (navigation.waiting) return <Notice tone="info" title="Waiting for the save request before leaving" />
 
   return (
-    <ConfirmDialog open={navigation.blocked} title={`Leave exam ${step}?`}
+    <ConfirmDialog open={navigation.blocked} title={title}
       body={uncertain ? 'The last request may already have reached the server. If you leave, unsaved edits will be discarded and the save outcome may still be unknown.' : 'Your unsaved changes will be lost.'}
       confirmLabel="Leave" cancelLabel="Keep editing" onConfirm={navigation.confirmLeave} onClose={navigation.cancelLeave} danger />
   )

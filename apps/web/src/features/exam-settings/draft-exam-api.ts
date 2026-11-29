@@ -1,4 +1,4 @@
-import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, ResultsVisibility } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, ReplaceExamQuestionsRequest, ResultsVisibility } from '@evalune/contracts'
 import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 import type { SchedulePatch } from './schedule-draft'
@@ -92,7 +92,10 @@ export async function getDraftExam(id: string, signal?: AbortSignal): Promise<Pa
 }
 
 export async function getDraftExamSelection(id: string, signal?: AbortSignal): Promise<ExamQuestionSelectionResponse> {
-  const selection = await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`, { signal })
+  return confirmSelection(await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`, { signal }), id)
+}
+
+function confirmSelection(selection: ExamQuestionSelectionResponse, id: string): ExamQuestionSelectionResponse {
   if (!selection || Object.keys(selection).some((key) => !Object.hasOwn(selectionResponseKeys, key)) ||
     !isUuid(selection.examId) || !Array.isArray(selection.questionIds) ||
     !selection.questionIds.every(isUuid) || !isIsoTimestamp(selection.updatedAt)) {
@@ -102,6 +105,17 @@ export async function getDraftExamSelection(id: string, signal?: AbortSignal): P
     throw new DraftExamResponseError('identity', 'selection')
   }
   return selection
+}
+
+export async function replaceDraftExamSelection(id: string, questionIds: readonly string[], preflightVersion: string) {
+  const body: ReplaceExamQuestionsRequest = { questionIds: [...questionIds] }
+  const response = confirmSelection(await api<ExamQuestionSelectionResponse>(`${examPath(id)}/questions`, { method: 'PUT', body }), id)
+  if (Date.parse(response.updatedAt) <= Date.parse(preflightVersion) || response.questionIds.length !== questionIds.length ||
+    new Set(response.questionIds.map((questionId) => questionId.toLowerCase())).size !== questionIds.length ||
+    !response.questionIds.every((questionId, index) => questionId.toLowerCase() === questionIds[index]?.toLowerCase())) {
+    throw new DraftExamResponseError('malformed', 'selection')
+  }
+  return response
 }
 
 export async function updateDraftBasics(draft: CreateDraftExamResponse, body: BasicsPatch): Promise<PatchDraftExamResponse> {

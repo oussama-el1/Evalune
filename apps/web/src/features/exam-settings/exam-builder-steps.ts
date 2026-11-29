@@ -1,6 +1,6 @@
 export const examBuilderSteps = [
   { id: 'basics', label: 'Basics', implemented: true },
-  { id: 'source', label: 'Add questions' },
+  { id: 'source', label: 'Add questions', implemented: true },
   { id: 'upload', label: 'Import upload' },
   { id: 'preview', label: 'Import preview' },
   { id: 'manual', label: 'Question editor' },

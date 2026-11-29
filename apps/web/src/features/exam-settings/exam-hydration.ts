@@ -23,7 +23,7 @@ type SettledHydration =
 export type ExamHydrationResult = SettledHydration | { status: 'stale'; examId: string }
 export type ExamHydrationState = SettledHydration | { status: 'loading' | 'invalidated'; examId: string }
 
-export type PersistedExamEditor = Pick<ReturnType<typeof useExamHydration>, 'state' | 'retry'> & {
+export type PersistedExamEditor = Pick<ReturnType<typeof useExamHydration>, 'state' | 'retry' | 'readKey'> & {
   write: <T>(request: () => Promise<T>) => Promise<T>
 }
 
@@ -66,8 +66,8 @@ export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Pr
 
 /** Owns read status for one mounted wizard. The consumer owns any editable fields. */
 export function useExamHydration(examId: string) {
-  const [attempt, setAttempt] = useState(0)
-  const request = useMemo(() => ({ examId, attempt }), [examId, attempt])
+  const [readKey, setReadKey] = useState(() => Symbol())
+  const request = useMemo(() => ({ examId, readKey }), [examId, readKey])
   const [invalidated, setInvalidated] = useState<typeof request | null>(null)
   const pairInvalidated = invalidated === request
   const active = useRef<AbortController | null>(null)
@@ -75,7 +75,9 @@ export function useExamHydration(examId: string) {
 
   const retry = useCallback(() => {
     active.current?.abort()
-    setAttempt((current) => current + 1)
+    const key = Symbol()
+    setReadKey(key)
+    return key
   }, [])
 
   const invalidate = useCallback(() => {
@@ -103,5 +105,5 @@ export function useExamHydration(examId: string) {
 
   const state: ExamHydrationState = pairInvalidated ? { status: 'invalidated', examId }
     : settled?.request === request ? settled.result : { status: 'loading', examId }
-  return { state, retry, invalidate }
+  return { state, retry, invalidate, readKey }
 }
