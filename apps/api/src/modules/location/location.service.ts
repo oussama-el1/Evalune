@@ -5,7 +5,7 @@ import { AuditService } from "../access-control/audit.service";
 import { AttemptStatus, ExamStatus, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
 import { AppError } from "../../common/errors/app-error";
 import { AuthContext } from "../access-control/auth-context";
-import { LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
+import { ExamInvitationStatus, LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
 import { randomBytes } from "crypto";
 import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
 import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
@@ -15,13 +15,16 @@ import { buildLocationChecks } from "./utils/build-location-checks";
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 
+// Denied, revoked and unanswered join requests are not part of the room.
+const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']
+
 
 @Injectable()
 export class LocationService
 {
     constructor (private readonly examservice  : ExamsService , private readonly prisma: PrismaService, private readonly auditService: AuditService,) {}
 
-    async getRule(examId: string): Promise<LocationRuleResponse | null>
+    async getRule(examId: string, auth: AuthContext): Promise<LocationRuleResponse | null>
     {
         const rule = await this.prisma.locationRule.findUnique({
             where: { examId },
@@ -30,8 +33,16 @@ export class LocationService
         if (!rule) return null
         const res  = this.toResponse(rule)
         res.examTitle = rule.exam?.title ?? null
+        if (auth.role === 'student')
+            return this.hidePlaceFromStudent(res)
         return res
   }
+
+    // A student only needs to know which checks run; the center and the IP ranges stay with the teacher.
+    private hidePlaceFromStudent(rule: LocationRuleResponse): LocationRuleResponse
+    {
+        return { ...rule, centerLat: null, centerLng: null, ipRanges: [] }
+    }
 
     async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse | null>
     {
@@ -134,7 +145,7 @@ export class LocationService
                         durationMinutes: true,
                         windowStartsAt: true,
                         windowEndsAt: true,
-                        _count: { select: { invitations: true } },
+                        _count: { select: { invitations: { where: { status: { in: STILL_INVITED } } } } },
                         attempts: { select: { status: true } },
                     },
                 }

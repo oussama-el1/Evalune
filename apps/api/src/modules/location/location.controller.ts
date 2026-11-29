@@ -26,9 +26,9 @@ export class LocationController
     constructor(private readonly locationService : LocationService){}
 
     @Get(':examId/location-rule')
-    async getLocationRule(@Param('examId', ParseUuidPipe ) examId : string) : Promise<LocationRuleResponse | null>
+    async getLocationRule(@Param('examId', ParseUuidPipe ) examId : string, @CurrentAuth() auth : AuthContext) : Promise<LocationRuleResponse | null>
     {
-        return await this.locationService.getRule(examId);
+        return await this.locationService.getRule(examId, auth);
     }
 
     @Roles('teacher')

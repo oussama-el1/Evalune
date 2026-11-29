@@ -4,14 +4,18 @@ import type { Request } from 'express'
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { isUUID } from 'class-validator'
-import { organizationSuspended } from '../../organizations/organization-errors'
+import { OrganizationsService } from '../../organizations/organizations.service'
 
 const examNotFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 
 @Injectable()
 export class ExamOwnerGuard implements CanActivate
 {
-    constructor (private readonly examService : ExamsService , private readonly prisma : PrismaService){}
+    constructor (
+        private readonly examService : ExamsService,
+        private readonly prisma : PrismaService,
+        private readonly organizations : OrganizationsService,
+    ){}
     async canActivate(context: ExecutionContext): Promise<boolean>
     {
         const req = context.switchToHttp().getRequest<Request>();
@@ -22,11 +26,7 @@ export class ExamOwnerGuard implements CanActivate
 
         const examId = req.params?.['examId']
         if (!examId || typeof examId !== 'string' || !isUUID(examId))
-        {
-            if (!isUUID(req.auth?.userId))
-                throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
             throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'Missing exam ID parameter.')
-        }
 
         const exam = await this.examService.getAccessInfo(examId)
         if (!exam)
@@ -51,20 +51,12 @@ export class ExamOwnerGuard implements CanActivate
         }
         if (auth.role === 'teacher')
         {
-            const membership = await this.prisma.membership.findFirst({
-                where : {
-                    organizationId : exam.organizationId,
-                    userId: auth.userId,
-                    organization : {deletedAt : null}
-                },
-                select: { organization: { select: { status: true } } },
-            })
-
+            const membership = await this.organizations.getMembership(exam.organizationId, auth.userId)
             if (!membership)
                 throw examNotFound()
 
-            if (isWrite && membership.organization.status === 'suspended')
-                throw organizationSuspended()
+            if (isWrite)
+                await this.organizations.requireWritable(exam.organizationId)
         }
 
         req.exam = exam;
