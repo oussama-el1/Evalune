@@ -48,6 +48,7 @@ import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 
 import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
 import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
+import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -152,6 +153,7 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
+                  { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   {
                     element: <QuestionEditorPage />,
                     children: [

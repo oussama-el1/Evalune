@@ -44,3 +44,23 @@ export interface GradingOverviewSummary {
     choiceQuestionIssue: ChoiceQuestionIssue | null
 }
 
+export interface GradingSuggestion {
+    score: number
+    confidence: number
+    explanation: string
+}
+
+export interface ShortAnswerReview {
+    id: string
+    examId: string
+    questionNumber: number
+    questionText: string
+    referenceAnswer: string
+    maxPoints: number
+    studentName: string
+    studentAnswer: string
+    reviewed: boolean
+    score: number | null
+    comment: string
+    suggestion: GradingSuggestion | null
+}

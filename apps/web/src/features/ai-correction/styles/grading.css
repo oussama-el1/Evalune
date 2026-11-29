@@ -142,6 +142,132 @@
     margin-top: 16px;
 }
 
+.short-answer-review-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 24px;
+    align-items: start;
+}
+
+.short-answer-review-layout__main,
+.short-answer-review-layout__sidebar {
+    display: grid;
+    gap: 24px;
+}
+
+.short-answer-review__question,
+.short-answer-review__student-answer {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.short-answer-review__student-answer {
+    padding: 14px 16px;
+    background-color: var(--canvas);
+    border-radius: 8px;
+}
+
+.short-answer-review__reference {
+    margin-top: 14px;
+    color: var(--evergreen-700);
+    font-size: 13px;
+}
+
+.short-answer-review__reference summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.short-answer-review__reference p {
+    margin: 10px 0 0;
+    color: var(--muted);
+    line-height: 20px;
+}
+
+.short-answer-review__navigation {
+    display: flex;
+    gap: 8px;
+}
+
+.short-answer-review__reviewed {
+    margin: 12px 0 0;
+    color: var(--leaf);
+    font-size: 13px;
+}
+
+.grading-suggestion__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.grading-suggestion__score {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 30px;
+    line-height: 36px;
+}
+
+.grading-suggestion__score span {
+    color: var(--muted);
+    font-size: 16px;
+}
+
+.grading-suggestion__explanation {
+    margin: 14px 0 0;
+    color: var(--graphite);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.grading-suggestion__disclaimer {
+    margin: 24px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.grading-suggestion__accept,
+.score-override__save {
+    width: 100%;
+    margin-top: 16px;
+}
+
+.score-override__score-input {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.score-override__score-input span {
+    flex: none;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.score-override__comment {
+    margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+    .short-answer-review-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .short-answer-review__navigation {
+        width: 100%;
+    }
+
+    .short-answer-review__navigation > button {
+        flex: 1;
+    }
+}
+
 @media (max-width: 800px) {
     .grading-overview-grid {
         grid-template-columns: 1fr;
