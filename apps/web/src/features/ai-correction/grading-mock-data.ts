@@ -1,6 +1,7 @@
 import type {
     GradingExamSummary,
     GradingOverviewSummary,
+    SimilarAnswerCase,
     ShortAnswerReview,
 } from './grading-types'
 
@@ -242,6 +243,77 @@ export const shortAnswerReviewsByExamId: Record<
             score: null,
             comment: '',
             suggestion: null,
+        },
+    ],
+}
+
+export const similarAnswerCasesByExamId: Record<
+    string,
+    SimilarAnswerCase[]
+> = {
+    'cell-bio-midterm': [
+        {
+            id: 'similar-q3-arjun-tomas',
+            examId: 'cell-bio-midterm',
+            questionNumber: 3,
+            similarityPercentage: 84,
+            firstStudent: {
+                studentId: 'student-arjun',
+                studentName: 'Arjun Patel',
+                submittedAt: '09:51',
+                answerText:
+                    'Phospholipids move sideways in the layer so the membrane is fluid; cholesterol stops it going rigid at low temperatures.',
+            },
+            secondStudent: {
+                studentId: 'student-tomas',
+                studentName: 'Tomás Rivera',
+                submittedAt: '09:52',
+                answerText:
+                    'Phospholipids move sideways in each layer so the membrane is fluid, and cholesterol stops it becoming rigid when cold.',
+            },
+        },
+        {
+            id: 'similar-q8-lea-amina',
+            examId: 'cell-bio-midterm',
+            questionNumber: 8,
+            similarityPercentage: 76,
+            firstStudent: {
+                studentId: 'student-lea',
+                studentName: 'Léa Moreau',
+                submittedAt: '10:04',
+                answerText:
+                    'ATP releases usable energy when its terminal phosphate bond is broken by hydrolysis.',
+            },
+            secondStudent: {
+                studentId: 'student-amina',
+                studentName: 'Amina Diallo',
+                submittedAt: '10:06',
+                answerText:
+                    'Usable energy is released from ATP when hydrolysis removes the terminal phosphate group.',
+            },
+        },
+    ],
+    'genetics-quiz-3': [],
+    'microbio-entry': [
+        {
+            id: 'similar-q2-youssef-nadia',
+            examId: 'microbio-entry',
+            questionNumber: 2,
+            similarityPercentage: 81,
+            firstStudent: {
+                studentId: 'student-youssef',
+                studentName: 'Youssef Amari',
+                submittedAt: '11:12',
+                answerText:
+                    'Bacteria are complete cells, while viruses are genetic material surrounded by a protein coat.',
+            },
+            secondStudent: {
+                studentId: 'student-nadia',
+                studentName: 'Nadia Mensah',
+                submittedAt: '11:14',
+                answerText:
+                    'Bacteria are cells, but viruses consist of genetic material contained inside a protein coat.',
+            },
         },
     ],
 }

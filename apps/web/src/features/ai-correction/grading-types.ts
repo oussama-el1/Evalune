@@ -64,3 +64,19 @@ export interface ShortAnswerReview {
     comment: string
     suggestion: GradingSuggestion | null
 }
+
+export interface SimilarAnswerStudent {
+    studentId: string
+    studentName: string
+    submittedAt: string
+    answerText: string
+}
+
+export interface SimilarAnswerCase {
+    id: string
+    examId: string
+    questionNumber: number
+    similarityPercentage: number
+    firstStudent: SimilarAnswerStudent
+    secondStudent: SimilarAnswerStudent
+}

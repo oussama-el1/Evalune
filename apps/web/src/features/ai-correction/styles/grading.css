@@ -252,8 +252,66 @@
     margin-top: 14px;
 }
 
+.similar-answers-page {
+    display: grid;
+    gap: 24px;
+}
+
+.similar-answers-page__cases {
+    display: grid;
+    gap: 16px;
+}
+
+.similar-answer-case__answers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.similar-answer-case__answer {
+    padding: 16px;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.similar-answer-case__student {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px;
+    color: var(--graphite);
+    font-size: 13px;
+}
+
+.similar-answer-case__student span {
+    color: var(--muted);
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.similar-answer-case__text {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.similar-answer-case__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
 @media (max-width: 900px) {
     .short-answer-review-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .similar-answer-case__answers {
         grid-template-columns: 1fr;
     }
 }
