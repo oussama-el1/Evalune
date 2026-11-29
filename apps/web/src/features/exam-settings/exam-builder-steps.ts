@@ -6,7 +6,7 @@ export const examBuilderSteps = [
   { id: 'manual', label: 'Question editor', implemented: true },
   { id: 'schedule', label: 'Schedule', implemented: true },
   { id: 'delivery', label: 'Question delivery', implemented: true },
-  { id: 'security', label: 'Security' },
+  { id: 'security', label: 'Security', implemented: true },
   { id: 'location', label: 'On-site location' },
   { id: 'results', label: 'Results visibility', implemented: true },
   { id: 'review', label: 'Review and publish' },
