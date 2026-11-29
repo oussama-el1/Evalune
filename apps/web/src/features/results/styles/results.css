@@ -1,0 +1,50 @@
+.results-exam-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.results-exam-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+}
+
+.results-exam-list__item + .results-exam-list__item {
+    border-top: 1px solid var(--line);
+}
+
+.results-exam-list__information {
+    flex: 1;
+    min-width: 0;
+}
+
+.results-exam-list__title {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.results-exam-list__details {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.results-exam-list__empty {
+    padding: 20px;
+}
+
+@media (max-width: 600px) {
+    .results-exam-list__item {
+        align-items: flex-start;
+    }
+
+    .results-exam-list__information {
+        flex-basis: 100%;
+    }
+}

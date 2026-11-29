@@ -51,6 +51,7 @@ import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverv
 import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
 import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
 import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
+import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -84,7 +85,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading', '/teacher/results']
 
 export const routes: RouteObject[] = [
   {
@@ -154,6 +155,7 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="teacher" />,
                 children: [
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
+                  { path: 'teacher/results', element: <ResultsIndexPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
                   { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},
