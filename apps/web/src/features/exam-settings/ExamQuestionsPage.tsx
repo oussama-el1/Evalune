@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { matchPath } from 'react-router'
+import { Link, matchPath } from 'react-router'
 import type { QuestionResponse } from '@evalune/contracts'
-import { Button, ConfirmDialog, Field, IconButton, Input, Notice, Panel, cx } from '@evalune/ui'
+import { Button, ConfirmDialog, Field, Icon, IconButton, Input, Notice, Panel, cx } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { LinkButton } from '@/components/LinkButton'
 import { ApiError } from '@/lib/api'
@@ -461,14 +461,14 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
         )}
         {editor && (
           <>
-            <LinkButton to={examStepPath(examId, 'manual')} icon="plus">Create manually</LinkButton>
+            <QuestionAcquisitionMethods examId={examId} />
             <Panel title="Add by Question ID">
-              <form noValidate onSubmit={(event) => void addQuestion(event)} className="space-y-3">
-                <Field label="Question ID" hint="Enter the exact ID of a Question in this Exam’s organization." error={candidateError || undefined}>
+              <form noValidate onSubmit={(event) => void addQuestion(event)} className="max-w-lg space-y-3">
+                <Field label="Question ID" hint="If you already know the ID, enter it to add a Question from this Exam’s organization." error={candidateError || undefined}>
                   <Input value={candidate} onChange={(event) => { setCandidate(event.target.value); setCandidateError('') }}
                     disabled={editDisabled || adding || saving} autoCapitalize="none" spellCheck={false} />
                 </Field>
-                <Button type="submit" disabled={editDisabled || saving} loading={adding}>Add question</Button>
+                <Button type="submit" size="sm" disabled={editDisabled || saving} loading={adding}>Add question</Button>
               </form>
             </Panel>
             <form noValidate onSubmit={submitSelection} className="space-y-6">
@@ -528,6 +528,53 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
           ? 'Your selection proposal will be kept. The current selection save must finish before opening the Question editor.'
           : undefined} />
     </ExamBuilderLayout>
+  )
+}
+
+function QuestionAcquisitionMethods({ examId }: { examId: string }) {
+  const id = useId()
+  const methods = [
+    { title: 'Import DOCX', icon: 'file', description: 'Import questions from a Word document.', unavailable: 'Document import unavailable' },
+    { title: 'Import CSV', icon: 'list', description: 'Import questions from a spreadsheet saved as CSV.', unavailable: 'CSV import unavailable' },
+    { title: 'Create manually', icon: 'edit', description: 'Write single-choice, multiple-choice, and short-answer questions.', to: examStepPath(examId, 'manual') },
+    { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.', unavailable: 'Bank search unavailable' },
+  ] as const
+
+  return (
+    <Panel title="How do you want to add questions?" className="@container">
+      <ul aria-label="Question acquisition methods" className="grid gap-3 @min-[34rem]:grid-cols-2">
+        {methods.map((method) => {
+          const titleId = `${id}-${method.icon}`
+          const descriptionId = `${titleId}-description`
+          const content = (
+            <>
+              <Icon name={method.icon} size={20} className={'to' in method ? 'text-ever' : 'text-muted'} />
+              <h3 id={titleId} className="mt-2 text-body font-semibold text-ink">{method.title}</h3>
+              <p id={descriptionId} className="text-meta text-muted">{method.description}</p>
+            </>
+          )
+
+          return (
+            <li key={method.icon} className="min-w-0">
+              {'to' in method ? (
+                <Link to={method.to} aria-labelledby={titleId} aria-describedby={descriptionId}
+                  className="flex h-full flex-col items-start rounded-lg border border-ever/35 bg-ever-50 p-4 transition-colors hover:border-ever hover:bg-ever-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ever">
+                  {content}
+                  <span aria-hidden="true" className="mt-auto inline-flex items-center gap-1 pt-2 text-meta font-medium text-ever">
+                    Open editor <Icon name="chevronR" size={14} />
+                  </span>
+                </Link>
+              ) : (
+                <div className="flex h-full flex-col items-start rounded-lg border border-line bg-surface-2 p-4">
+                  {content}
+                  <p className="mt-auto pt-2 text-meta font-medium text-muted">{method.unavailable}</p>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Panel>
   )
 }
 
