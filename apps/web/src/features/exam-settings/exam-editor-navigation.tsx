@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { matchRoutes, useBlocker } from 'react-router'
+import { matchRoutes, useBlocker, useNavigate } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
+import { adjacentExamStep, examStepPath, examStepPattern, type ExamEditorStep } from './exam-builder-steps'
 
-export type ExamEditorStep = 'basics' | 'schedule' | 'delivery' | 'results'
-
-export const examStepPattern = (step: ExamEditorStep) => `/teacher/exams/:examId/edit/${step}`
-export const examStepPath = (examId: string, step: ExamEditorStep) =>
-  examStepPattern(step).replace(':examId', encodeURIComponent(examId))
-
-export function useExamEditorNavigation({ examId, step, protect, pending, canonical }: {
+export function useExamEditorNavigation({ examId, step, protect, pending, canonical, reviewAfterSave = false }: {
   examId?: string
   step: ExamEditorStep
   protect: boolean
   pending: RefObject<boolean>
   canonical?: RefObject<string | null>
+  reviewAfterSave?: boolean
 }) {
   const mounted = useRef(false)
   const acceptedLeave = useRef(false)
   const deferredProceed = useRef<(() => void) | null>(null)
   const [waiting, setWaiting] = useState(false)
+  const [advanceRequested, setAdvanceRequested] = useState<'clean' | 'saved' | null>(null)
+  const navigate = useNavigate()
   const blocker = useBlocker(({ historyAction, nextLocation: { pathname } }) => {
     if (deferredProceed.current) return true
     if (!mounted.current || (!protect && !pending.current)) return false
@@ -47,6 +45,15 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
     return () => { mounted.current = false }
   }, [])
 
+  useEffect(() => {
+    if (!advanceRequested || pending.current) return
+    // Consume the request against the committed editor state, including any edits made during the save.
+    setAdvanceRequested(null)
+    if (protect || (advanceRequested === 'saved' && reviewAfterSave) || acceptedLeave.current || blocker.state !== 'unblocked') return
+    const next = adjacentExamStep(step, 1)
+    if (examId && next) void navigate(examStepPath(examId, next))
+  }, [advanceRequested, blocker.state, examId, navigate, pending, protect, reviewAfterSave, step])
+
   function confirmLeave() {
     if (blocker.state !== 'blocked' || acceptedLeave.current) return
     // ConfirmDialog also calls onClose after confirming, while a browser POP may still be replaying.
@@ -70,7 +77,10 @@ export function useExamEditorNavigation({ examId, step, protect, pending, canoni
     if (blocker.state === 'blocked' && !acceptedLeave.current) blocker.reset()
   }
 
-  return { mounted, acceptedLeave, blocked: blocker.state === 'blocked' && !waiting, waiting, confirmLeave, cancelLeave, finishWrite }
+  return {
+    mounted, acceptedLeave, blocked: blocker.state === 'blocked' && !waiting, waiting, confirmLeave, cancelLeave, finishWrite,
+    requestAdvance: (reason: 'clean' | 'saved') => setAdvanceRequested(reason),
+  }
 }
 
 export function ExamEditorLeaveDialog({ step, navigation, uncertain }: {

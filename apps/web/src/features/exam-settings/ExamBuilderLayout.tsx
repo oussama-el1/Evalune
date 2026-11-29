@@ -6,21 +6,7 @@ import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { ApiError } from '@/lib/api'
 import type { ExamHydrationFailure, ExamHydrationState } from './exam-hydration'
-import { examStepPath, type ExamEditorStep } from './exam-editor-navigation'
-
-const steps = [
-  ['basics', 'Basics'],
-  ['source', 'Add questions'],
-  ['upload', 'Import upload'],
-  ['preview', 'Import preview'],
-  ['manual', 'Question editor'],
-  ['schedule', 'Schedule'],
-  ['delivery', 'Question delivery'],
-  ['security', 'Security'],
-  ['location', 'On-site location'],
-  ['results', 'Results visibility'],
-  ['review', 'Review and publish'],
-] as const
+import { examBuilderSteps, examStepPath, type ExamEditorStep } from './exam-builder-steps'
 
 export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType, title, dirty, children }: {
   examId?: string
@@ -40,7 +26,7 @@ export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType,
             <ol className="flex items-center gap-1.5">
               <li><Link to="/teacher/exams" className="hover:text-ink">Exams</Link></li>
               <li aria-hidden="true"><Icon name="chevronR" size={12} /></li>
-              <li aria-current="page" className="text-ink-2">{examId ? steps.find(([id]) => id === step)?.[1] : 'New exam'}</li>
+              <li aria-current="page" className="text-ink-2">{examId ? examBuilderSteps.find(({ id }) => id === step)?.label : 'New exam'}</li>
             </ol>
           </nav>
         )}
@@ -61,14 +47,15 @@ export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType,
 }
 
 function ExamBuilderSteps({ examId, step, showLocation }: { examId?: string; step: ExamEditorStep; showLocation: boolean }) {
-  const visibleSteps = steps.filter(([id]) => id !== 'location' || showLocation)
+  const visibleSteps = examBuilderSteps.filter(({ id }) => id !== 'location' || showLocation)
 
   return (
     <nav aria-label="Exam Builder steps" className="self-start xl:sticky xl:top-6">
       <ol className="grid grid-cols-2 gap-1 lg:grid-cols-3 xl:grid-cols-1">
-        {visibleSteps.map(([id, label], index) => {
+        {visibleSteps.map((entry, index) => {
+          const { id, label } = entry
           const current = id === step
-          const to = examId && (id === 'basics' || id === 'schedule' || id === 'delivery' || id === 'results') ? examStepPath(examId, id) : undefined
+          const to = examId && 'implemented' in entry ? examStepPath(examId, entry.id) : undefined
           const ariaCurrent = current ? 'step' : undefined
           const className = cx('flex min-h-10 items-center gap-3 rounded-r-md border-l-2 px-3 text-sm',
             current ? 'border-ever font-semibold text-ink' : 'border-transparent',

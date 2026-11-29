@@ -1,13 +1,13 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import type { PatchDraftExamResponse } from '@evalune/contracts'
 import { Button, Field, Input, Notice, Panel, Switch } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
+import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
 import { currentDeliveryErrors, deliveryFromExam, MAX_DRAW_COUNT, prepareDelivery, rebaseDelivery, type DeliveryDraft } from './delivery-draft'
 import { classifyDraftSaveFailure, updateDraftDelivery, type DraftSaveFailure } from './draft-exam-api'
-import { ExamEditorLeaveDialog, examStepPath, useExamEditorNavigation } from './exam-editor-navigation'
+import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 
 type SavedDelivery = {
@@ -30,7 +30,7 @@ export function ExamDeliveryPage({ examId, hydration }: { examId: string; hydrat
   const needsRefresh = uncertain || failure?.kind === 'conflict'
   const loadFailure = hydration.state.status === 'error' ? hydration.state.failure : null
   const readOnly = failure?.kind === 'locked' || hydrationAccessLost(loadFailure)
-  const saveDisabled = !dirty || hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
+  const saveBlocked = hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
   const navigation = useExamEditorNavigation({ examId, step: 'delivery', protect: dirty || saving || uncertain, pending })
 
   if (hydration.state.status === 'ready' && hydration.state.snapshot.exam !== editor?.lastHydratedExam) {
@@ -49,9 +49,14 @@ export function ExamDeliveryPage({ examId, hydration }: { examId: string; hydrat
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!editor || !prepared || saveDisabled || pending.current || navigation.acceptedLeave.current) return
+    const intent = examSaveIntent(event)
+    if (!editor || !prepared || saveBlocked || pending.current || navigation.acceptedLeave.current || (!dirty && intent === 'draft')) return
     setAttempted(true)
     if (prepared.invalidDrawCount) return
+    if (!dirty) {
+      navigation.requestAdvance('clean')
+      return
+    }
     const { saved, draft: submitted } = editor
     pending.current = true
     setSaving(true)
@@ -63,6 +68,7 @@ export function ExamDeliveryPage({ examId, hydration }: { examId: string; hydrat
       })
       setAttempted(false)
       toast.show({ tone: 'success', title: response.updatedAt === saved.updatedAt ? 'Draft is up to date' : 'Delivery settings saved' })
+      if (intent === 'next') navigation.requestAdvance('saved')
     } catch (error) {
       if (!navigation.mounted.current || navigation.acceptedLeave.current || (error instanceof ApiError && error.status === 401)) return
       setEditor((current) => current && { ...current, failure: classifyDraftSaveFailure(error, submitted) })
@@ -131,10 +137,8 @@ export function ExamDeliveryPage({ examId, hydration }: { examId: string; hydrat
                 </div>
               </Panel>
             </fieldset>
-            <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-5">
-              <LinkButton to={examStepPath(examId, 'schedule')} icon="chevronL">Back to Schedule</LinkButton>
-              <Button variant="primary" type="submit" disabled={saveDisabled} loading={saving}>Save changes</Button>
-            </div>
+            <ExamBuilderFooter examId={examId} step="delivery" saving={saving}
+              saveDisabled={saveBlocked || navigation.waiting || !dirty} nextDisabled={saveBlocked || navigation.waiting} />
           </form>
         )}
       </div>

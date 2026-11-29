@@ -1,5 +1,5 @@
-import { useId, type FormEvent } from 'react'
-import { Button, Field, Icon, Input, Panel, Radio, Textarea, cx } from '@evalune/ui'
+import { useId, type FormEvent, type ReactNode } from 'react'
+import { Field, Icon, Input, Panel, Radio, Textarea, cx } from '@evalune/ui'
 import type { BasicsDraft, BasicsErrors } from './exam-draft'
 
 const examTypes = [
@@ -7,27 +7,20 @@ const examTypes = [
   { value: 'on_site', label: 'On-site', icon: 'pin', description: 'Fixed start in a room. Location, network, and room-code checks.' },
 ] as const
 
-export function ExamBasicsForm({ draft, organizationName, errors, readOnly, saving, saveDisabled, submitLabel, onChange, onSubmit }: {
+export function ExamBasicsForm({ draft, organizationName, errors, readOnly, footer, onChange, onSubmit }: {
   draft: BasicsDraft
   organizationName: string
   errors: BasicsErrors
   readOnly: boolean
-  saving: boolean
-  saveDisabled: boolean
-  submitLabel: string
+  footer: ReactNode
   onChange: (changes: Partial<BasicsDraft>) => void
-  onSubmit: () => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   const typeGroup = useId()
   const typeError = `${typeGroup}-error`
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!saveDisabled && !readOnly && !saving) onSubmit()
-  }
-
   return (
-    <form noValidate onSubmit={submit} className="space-y-6">
+    <form noValidate onSubmit={onSubmit} className="space-y-6">
       <fieldset disabled={readOnly} className="min-w-0 space-y-6">
         <Panel title="Basics">
           <div className="grid gap-5 sm:grid-cols-2">
@@ -76,9 +69,7 @@ export function ExamBasicsForm({ draft, organizationName, errors, readOnly, savi
         </Panel>
       </fieldset>
 
-      <div className="flex justify-end border-t border-line pt-5">
-        <Button variant="primary" type="submit" loading={saving} disabled={readOnly || saveDisabled}>{submitLabel}</Button>
-      </div>
+      {footer}
     </form>
   )
 }

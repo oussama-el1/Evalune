@@ -8,6 +8,7 @@ import { useCurrentOrganization } from '@/features/organizations/current-organiz
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { ExamBasicsForm } from './ExamBasicsForm'
+import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
 import { classifyDraftSaveFailure, createDraftExam, updateDraftBasics, type DraftSaveFailure } from './draft-exam-api'
 import {
@@ -15,7 +16,8 @@ import {
   type BasicsDraft,
 } from './exam-draft'
 import type { PersistedExamEditor } from './exam-hydration'
-import { ExamEditorLeaveDialog, examStepPath, useExamEditorNavigation } from './exam-editor-navigation'
+import { examStepPath } from './exam-builder-steps'
+import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 
 export type SavedBasics = { saved: CreateDraftExamResponse; draft: BasicsDraft }
 
@@ -54,6 +56,7 @@ export function ExamBasicsEditor({ examId, initial, onCreated, hydration }: Exam
   const protect = dirty || saving || uncertain
   const needsRefresh = Boolean(examId && (uncertain || failure?.kind === 'conflict'))
   const readOnly = failure?.kind === 'locked' || hydrationAccessLost(loadFailure)
+  const saveBlocked = loading || Boolean(loadFailure) || readOnly || needsRefresh || (examId ? !saved : !creationOrganization || Boolean(saved))
   const clientErrors = attemptedSubmit ? validateBasics(draft) : {}
   const serverErrors = failure ? currentBasicsErrors(failure.fieldErrors, failure.submitted, draft) : {}
   const errors = { ...serverErrors, ...clientErrors }
@@ -94,12 +97,16 @@ export function ExamBasicsEditor({ examId, initial, onCreated, hydration }: Exam
     setEditor((current) => ({ ...current, draft: { ...current.draft, ...changes } }))
   }
 
-  async function save(retryUncertain = false) {
-    if (acceptedLeave.current || pending.current || creationConfirmed.current || loading || loadFailure || readOnly || needsRefresh || (examId ? !saved || !dirty : !creationOrganization)) return
+  async function save(intent: 'draft' | 'next', retryUncertain = false) {
+    if (acceptedLeave.current || pending.current || creationConfirmed.current || saveBlocked || (examId && !dirty && intent === 'draft')) return
     if (!examId && !pinnedOrganization) setPinnedOrganization(creationOrganization)
     setAttemptedSubmit(true)
     if (validateBasics(draft).title) {
       setValidationFeedback('client')
+      return
+    }
+    if (examId && !dirty) {
+      navigation.requestAdvance('clean')
       return
     }
     if (uncertain && !retryUncertain) {
@@ -126,6 +133,7 @@ export function ExamBasicsEditor({ examId, initial, onCreated, hydration }: Exam
       }))
       const title = !saved ? 'Draft created' : response.updatedAt === saved.updatedAt ? 'Draft is up to date' : 'Changes saved'
       toast.show({ tone: 'success', title })
+      if (examId && intent === 'next') navigation.requestAdvance('saved')
     } catch (error) {
       if (!mounted.current || acceptedLeave.current || (error instanceof ApiError && error.status === 401)) return
       const nextFailure = classifyDraftSaveFailure(error, submitted)
@@ -139,7 +147,6 @@ export function ExamBasicsEditor({ examId, initial, onCreated, hydration }: Exam
     }
   }
 
-  const submitLabel = examId ? 'Save changes' : uncertain ? 'Retry creation' : 'Create draft'
   const showForm = !examId || Boolean(saved)
   const pageTitle = draft.title.trim() || saved?.title || (examId ? 'Exam basics' : 'New exam')
 
@@ -168,15 +175,20 @@ export function ExamBasicsEditor({ examId, initial, onCreated, hydration }: Exam
 
         {showForm && (
           <ExamBasicsForm draft={draft} organizationName={organizationName} errors={errors} readOnly={readOnly || navigation.waiting}
-            saving={saving} saveDisabled={loading || Boolean(loadFailure) || needsRefresh || (examId ? !dirty : !creationOrganization || Boolean(saved))}
-            submitLabel={submitLabel} onChange={change} onSubmit={() => void save()} />
+            footer={<ExamBuilderFooter examId={examId} step="basics" saving={saving}
+              saveDisabled={saveBlocked || navigation.waiting || Boolean(examId && !dirty)}
+              nextDisabled={saveBlocked || navigation.waiting} createLabel={uncertain ? 'Retry creation' : 'Create draft'} />}
+            onChange={change} onSubmit={(event) => {
+              event.preventDefault()
+              void save(examSaveIntent(event))
+            }} />
         )}
       </div>
 
       <ExamEditorLeaveDialog step="basics" navigation={navigation} uncertain={saving || uncertain} />
       <ConfirmDialog open={confirmRetry && !navigation.blocked} title="Try creating another draft?"
         body="The previous request may already have created this exam. Continuing could create a duplicate."
-        confirmLabel="Create anyway" onConfirm={() => { void save(true) }} onClose={() => setConfirmRetry(false)} />
+        confirmLabel="Create anyway" onConfirm={() => { void save('draft', true) }} onClose={() => setConfirmRetry(false)} />
     </ExamBuilderLayout>
   )
 }

@@ -1,12 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { PatchDraftExamResponse } from '@evalune/contracts'
 import { Button, Field, Input, Notice, Panel } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
+import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
 import { classifyDraftSaveFailure, updateDraftSchedule, type DraftSaveFailure } from './draft-exam-api'
-import { ExamEditorLeaveDialog, examStepPath, useExamEditorNavigation } from './exam-editor-navigation'
+import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 import {
   browserOffset, browserTimeZone, currentScheduleErrors, DEFAULT_LATE_JOIN_MINUTES, discardedScheduleField, localTimeFromInstant, MAX_MINUTES, prepareSchedule, rebaseSchedule, scheduleFields, scheduleFromExam,
@@ -19,6 +19,7 @@ type SavedSchedule = {
   lastHydratedExam: Readonly<PatchDraftExamResponse>
   failure: DraftSaveFailure<ScheduleDraft> | null
   discardedField: ReturnType<typeof discardedScheduleField>
+  discardedOnSave: boolean
 }
 
 export function ExamSchedulePage({ examId, hydration }: { examId: string; hydration: PersistedExamEditor }) {
@@ -35,9 +36,9 @@ export function ExamSchedulePage({ examId, hydration }: { examId: string; hydrat
   const needsRefresh = uncertain || failure?.kind === 'conflict'
   const loadFailure = hydration.state.status === 'error' ? hydration.state.failure : null
   const readOnly = failure?.kind === 'locked' || hydrationAccessLost(loadFailure)
-  const saveDisabled = !dirty || hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
+  const saveBlocked = hydration.state.status === 'loading' || Boolean(loadFailure) || needsRefresh || readOnly
   const navigation = useExamEditorNavigation({
-    examId, step: 'schedule', protect: dirty || saving || uncertain, pending,
+    examId, step: 'schedule', protect: dirty || saving || uncertain, pending, reviewAfterSave: editor?.discardedOnSave,
   })
 
   if (hydration.state.status === 'ready' && hydration.state.snapshot.exam !== editor?.lastHydratedExam) {
@@ -50,7 +51,7 @@ export function ExamSchedulePage({ examId, hydration }: { examId: string; hydrat
       draft = rebaseSchedule(exam, reference, editor.draft, editor.saved.type, draft)
       if (uncertain) draft = rebaseSchedule(exam, failure.submitted, editor.draft, editor.saved.type, draft)
     }
-    setEditor({ saved: exam, draft, lastHydratedExam: exam, failure: null, discardedField })
+    setEditor({ saved: exam, draft, lastHydratedExam: exam, failure: null, discardedField, discardedOnSave: false })
   }
 
   function change(changes: Partial<ScheduleDraft>) {
@@ -59,21 +60,32 @@ export function ExamSchedulePage({ examId, hydration }: { examId: string; hydrat
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!editor || !prepared || saveDisabled || pending.current || navigation.acceptedLeave.current) return
+    const intent = examSaveIntent(event)
+    if (!editor || !prepared || saveBlocked || pending.current || navigation.acceptedLeave.current || (!dirty && intent === 'draft')) return
     setAttempted(true)
     if (Object.keys(prepared.errors).length) return
+    if (!dirty) {
+      navigation.requestAdvance('clean')
+      return
+    }
     const { saved, draft: submitted } = editor
     pending.current = true
     setSaving(true)
     try {
       const response = await hydration.write(() => updateDraftSchedule(saved, prepared.patch))
       if (!navigation.mounted.current || navigation.acceptedLeave.current) return
-      setEditor((current) => current && {
-        ...current, saved: response, draft: rebaseSchedule(response, submitted, current.draft, saved.type), failure: null,
-        discardedField: discardedScheduleField(saved.type, response.type, submitted, current.draft) ?? current.discardedField,
+      setEditor((current) => {
+        if (!current) return current
+        const discarded = discardedScheduleField(saved.type, response.type, submitted, current.draft)
+        return {
+          ...current, saved: response, draft: rebaseSchedule(response, submitted, current.draft, saved.type), failure: null,
+          discardedField: discarded ?? current.discardedField,
+          discardedOnSave: discarded !== null,
+        }
       })
       setAttempted(false)
       toast.show({ tone: 'success', title: response.updatedAt === saved.updatedAt ? 'Draft is up to date' : 'Schedule saved' })
+      if (intent === 'next') navigation.requestAdvance('saved')
     } catch (error) {
       if (!navigation.mounted.current || navigation.acceptedLeave.current || (error instanceof ApiError && error.status === 401)) return
       setEditor((current) => current && { ...current, failure: classifyDraftSaveFailure(error, submitted) })
@@ -118,10 +130,8 @@ export function ExamSchedulePage({ examId, hydration }: { examId: string; hydrat
         {editor && prepared && (
           <form noValidate onSubmit={(event) => void save(event)} className="space-y-6">
             <ScheduleFields editor={editor} times={prepared.times} errors={errors} timeZone={timeZone} readOnly={readOnly || navigation.waiting} onChange={change} />
-            <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-5">
-              <LinkButton to={examStepPath(examId, 'basics')} icon="chevronL">Back to Basics</LinkButton>
-              <Button variant="primary" type="submit" disabled={saveDisabled} loading={saving}>Save changes</Button>
-            </div>
+            <ExamBuilderFooter examId={examId} step="schedule" saving={saving}
+              saveDisabled={saveBlocked || navigation.waiting || !dirty} nextDisabled={saveBlocked || navigation.waiting} />
           </form>
         )}
       </div>

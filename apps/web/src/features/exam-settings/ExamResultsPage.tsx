@@ -1,12 +1,12 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { ResultsVisibility, type PatchDraftExamResponse } from '@evalune/contracts'
 import { Button, Notice, Panel, Radio } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
+import { ExamBuilderFooter } from './ExamBuilderFooter'
 import { classifyDraftSaveFailure, updateDraftResults, type DraftSaveFailure } from './draft-exam-api'
-import { ExamEditorLeaveDialog, examStepPath, useExamEditorNavigation } from './exam-editor-navigation'
+import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 
 const choices = [
@@ -113,10 +113,7 @@ export function ExamResultsPage({ examId, hydration }: { examId: string; hydrati
                 </Notice>
               </div>
             </Panel>
-            <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-5">
-              <LinkButton to={examStepPath(examId, 'delivery')} icon="chevronL">Back to Question delivery</LinkButton>
-              <Button variant="primary" type="submit" disabled={saveDisabled} loading={saving}>Save changes</Button>
-            </div>
+            <ExamBuilderFooter examId={examId} step="results" saving={saving} saveDisabled={saveDisabled || navigation.waiting} />
           </form>
         )}
       </div>

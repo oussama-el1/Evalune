@@ -4,21 +4,18 @@ import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
 import { ExamDeliveryPage } from './ExamDeliveryPage'
 import { ExamResultsPage } from './ExamResultsPage'
 import { ExamSchedulePage } from './ExamSchedulePage'
-import { examStepPattern, type ExamEditorStep } from './exam-editor-navigation'
+import { examStepPattern, implementedExamSteps, isExamEditorStep, type ExamEditorStep } from './exam-builder-steps'
 import { useExamHydration, type PersistedExamEditor } from './exam-hydration'
 
 export const examBuilderRoutes = [
   { path: 'teacher/exams/new', element: null },
-  { path: examStepPattern('basics').slice(1), element: null },
-  { path: examStepPattern('schedule').slice(1), element: null },
-  { path: examStepPattern('delivery').slice(1), element: null },
-  { path: examStepPattern('results').slice(1), element: null },
+  ...implementedExamSteps.map(({ id }) => ({ path: examStepPattern(id).slice(1), element: null })),
 ]
 
 export function ExamBuilderPage() {
   const { examId } = useParams<'examId'>()
   const routeStep = useMatch('/teacher/exams/:examId/edit/:step')?.params.step?.toLowerCase()
-  const step = routeStep === 'schedule' || routeStep === 'delivery' || routeStep === 'results' ? routeStep : 'basics'
+  const step = isExamEditorStep(routeStep) ? routeStep : 'basics'
   const [created, setCreated] = useState<SavedBasics | null>(null)
   const initial = examId && created?.saved.id === examId ? created : null
 
