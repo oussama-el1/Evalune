@@ -209,7 +209,7 @@ export class LocationService
         const startsAt = attempt.exam.windowStartsAt
         if (!startsAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled start time.')
-        const endsAt = attempt.exam.windowEndsAt
+        const endsAt = attempt.exam.windowEndsAt 
         if (!endsAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled end time.')
 
@@ -277,7 +277,11 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     if (!attempt || attempt.studentId !== auth.userId)  throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
     if (attempt.status !== 'in_progress') throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location recheck is only allowed while attempt is in progress.',)
     if (attempt.exam.status !== 'open') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found !',)
+
+    if (!attempt.endsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The active attempt has no deadline.')
     
+    if (Date.now() >= attempt.endsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The attempt has ended.')
+
     const rule = attempt.exam.locationRule
     if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
     
