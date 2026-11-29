@@ -5143,7 +5143,7 @@ paths:
       - Location
       operationId: getExamsByExamIdLocationRule
       summary: Load map/IP/room-code rule
-      description: 'Screens: Wizard, location check.'
+      description: 'Screens: Wizard, location check. A student gets the switches and the radius only: `centerLat` and `centerLng` are null and `ipRanges` is empty.'
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5169,6 +5169,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exam is not an on-site exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       tags:
       - Location
@@ -5262,7 +5268,7 @@ paths:
       - Location
       operationId: getExamsByExamIdRoomCode
       summary: Authorized current rotating code and expiry
-      description: 'Screens: TeacherProjectorRoomCode.'
+      description: 'Screens: TeacherProjectorRoomCode. Exam owner only.'
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5276,13 +5282,29 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The current code, when it changes, and the check-in counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCode'
+        '400':
+          description: Room-code verification is not enabled for this exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exam is not an on-site exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:
@@ -8355,7 +8377,8 @@ components:
         accuracyM:
           type: [number, 'null']
           minimum: 0
-          maximum: 1000
+          maximum: 1000000
+          description: Meters, as the browser reports it. The geofence counts at most 50 m of it.
     LocationCheckRequest:
       type: object
       additionalProperties: false
@@ -8371,6 +8394,44 @@ components:
           type: [string, 'null']
           pattern: '^[0-9]{6}$'
           examples: ['012345']
+    RoomCode:
+      type: object
+      required: [code, expiresInSeconds, periodSeconds, validUntil]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+        expiresInSeconds:
+          type: integer
+        periodSeconds:
+          type: integer
+          examples: [60]
+        validUntil:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
+        stats:
+          type: object
+          required: [checkedIn, waiting, invited]
+          properties:
+            checkedIn:
+              type: integer
+              description: Attempts past the lobby (ready, in progress or submitted).
+            waiting:
+              type: integer
+            invited:
+              type: integer
+            group:
+              type: [string, 'null']
+            durationMinutes:
+              type: [integer, 'null']
+            windowStartsAt:
+              type: [string, 'null']
+              format: date-time
+            windowEndsAt:
+              type: [string, 'null']
+              format: date-time
     LocationVerificationResult:
       type: object
       required: [passed, checks]
