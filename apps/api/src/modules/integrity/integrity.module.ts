@@ -5,10 +5,11 @@ import { ExamsService } from '../exams/exams.service';
 import { IntegrityController } from './integrity.controller';
 import { ExamsModule } from '../exams/exams.module';
 import { AccessControlModule } from '../access-control/access-control.module';
+import { IntegrityAttemptsController } from './integrity-attempts.controller';
 
 @Module({
   imports: [ExamsModule , AccessControlModule],
-  controllers: [IntegrityController],
+  controllers: [IntegrityController, IntegrityAttemptsController],
   providers: [IntegrityService],
   exports: [IntegrityService],
 })

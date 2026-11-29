@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { cx, EvaluneLogo, Icon } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
@@ -14,6 +14,7 @@ import type { SignOutControls } from './useSignOut'
  */
 export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: SignOutControls }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const lobby = useMatch('/student/exams/:examId/lobby')
   const bottom = studentBottomBar.map((to) => studentNav.find((item) => item.to === to)!)
   const more = [
     ...studentNav.filter((item) => !studentBottomBar.includes(item.to)),
@@ -37,7 +38,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
       </header>
 
       <div className="mx-auto flex max-w-[1200px] gap-8 px-5 py-8">
-        <nav aria-label="Student" className="hidden w-[196px] shrink-0 md:block">
+        {!lobby && <nav aria-label="Student" className="hidden w-[196px] shrink-0 md:block">
           <ul className="sticky top-24 flex flex-col gap-0.5">
             {studentNav.map((item) => (
               <NavItemLink key={item.to} item={item} dense />
@@ -54,7 +55,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
               </button>
             </li>
           </ul>
-        </nav>
+        </nav>}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
           <Outlet />
         </main>

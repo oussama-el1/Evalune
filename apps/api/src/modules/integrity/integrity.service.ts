@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { Prisma } from "../../generated/prisma/client";
+import { AttemptStatus, ExamStatus, Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AppError } from "../../common/errors/app-error";
 import { UsersService } from "../users/users.service";
@@ -7,8 +7,9 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import type { IntegrityPolicyResponse } from "@evalune/contracts";
-
+import type { IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
+import { Request } from "express";
+import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
 
 
 
@@ -17,7 +18,7 @@ import type { IntegrityPolicyResponse } from "@evalune/contracts";
 export class IntegrityService
 {
 	constructor (private readonly prisma : PrismaService , private readonly examsService : ExamsService , private readonly auditService : AuditService ) {}
-	async getPolicy(examId : string , auth : AuthContext) : Promise<IntegrityPolicyResponse>
+	private async getPolicyExam(examId: string, auth: AuthContext)
 	{
 		   const exam  =  await this.examsService.findExamforPolicy(examId, auth)
 
@@ -27,10 +28,15 @@ export class IntegrityService
 			if (auth.role === 'teacher' && exam.ownerId !== auth.userId)
     			throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.');
 			const notStudent = exam.attempts.length === 0 && exam.invitations.length === 0
-
 			if (auth.role === 'student' && notStudent )
 				throw new AppError(HttpStatus.FORBIDDEN , 'FORBIDDEN'  , 'Unauthorized Action');
 
+			return exam
+	}
+
+	async getPolicy(examId: string, auth: AuthContext): Promise<IntegrityPolicyResponse>
+	{
+			const exam = await this.getPolicyExam(examId, auth)
 			if (!exam.integrityPolicy)
 				return {
 						examId : examId ,
@@ -101,4 +107,122 @@ export class IntegrityService
 
 			}
 		}
+
+		async getSystemCheckPolicy(examId: string, auth: AuthContext): Promise<SystemCheckLobbyResponse>
+		{
+			const exam = await this.getPolicyExam(examId, auth)
+			const level = exam.integrityPolicy?.securityLevel
+			const strict = level === 'strict' || level === 'maximum'
+
+			return {
+				examId: exam.id,
+				examTitle: exam.title,
+				examType: exam.type,
+				attempt: exam.attempts[0] ?? null,
+				requireChrome: true,
+				requireFullscreen: strict,
+				requireSingleDisplay: strict,
+			}
+		}
+
+		async submitSystemCheck(attemptId: string, dto: SubmitSystemCheckDto, auth: AuthContext, req: Request) : Promise<SystemCheckResponse>
+		{
+			const attempt = req.attempt ?? await this.prisma.attempt.findUnique({
+				where: { id: attemptId, studentId: auth.userId },
+				select: { examId: true, status: true , exam: { select: { status: true } } },})
+
+			if (!attempt)
+				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.');
+
+			if (attempt.status !== 'invited')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.');
+			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.');
+			const policy = await this.getSystemCheckPolicy(attempt.examId, auth)
+
+			const requirements: Record<SystemCheckType, boolean> =
+			{
+				browser: policy.requireChrome,
+				fullscreen: policy.requireFullscreen,
+				screens: policy.requireSingleDisplay
+			}
+
+			// Detect duplicate checks
+			const seen = new Set<SystemCheckType>()
+
+			for (const res of dto.results)
+			{
+				if (seen.has(res.check))
+					throw new AppError( HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Duplicate check type: ${res.check}` )
+				seen.add(res.check)
+			}
+
+
+		//  Detect missing mandatory checks
+		for (const [check, required] of Object.entries(requirements))
+			{
+				if (required && !seen.has(check as SystemCheckType))
+					throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Missing required check: ${check}`)
+			}
+
+		//  overall result
+		const allPassed = dto.results.every(res => !requirements[res.check] || res.passed)
+
+		const failedChecks: Record<SystemCheckType, string> =
+		{
+			browser: 'Please use Google Chrome.',
+			fullscreen: 'Please enable fullscreen mode.',
+			screens: 'Please ensure only one display is connected.'
+		}
+
+		const results: SystemCheckItem[] = dto.results.map(res => ({
+			check: res.check,
+			passed: res.passed,
+			fix: res.passed ? null : failedChecks[res.check]
+		}))
+
+		const locking = await this.prisma.$transaction(async (tx) =>
+		{
+			const [lock_exam] = await tx.$queryRaw<{ id: string; status: ExamStatus }[]>`SELECT id , status FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE`
+			
+			if (lock_exam.status !== 'open' && lock_exam.status !== 'published')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.')
+			
+			const [attemptForUpdate] = await tx.$queryRaw<{ status: AttemptStatus }[]>`SELECT status FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
+			if (!attemptForUpdate)
+				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+				
+				if (attemptForUpdate.status !== 'invited')
+				throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'Attempt is not in a valid state for system checks.')
+
+			const created = await tx.systemCheck.create({
+				data: {
+				attemptId,
+				passed: allPassed,
+				results: results.map(res => ({
+					check: res.check,
+					passed: res.passed,
+					fix: res.fix
+				}))
+				}
+			})
+			return created
+		})
+		//  Persist the system check
+
+		// // Member 2 :  Notify ExamSessions
+		// await this.examSessionsService.recordGateResult(
+		// 	attemptId,
+		// 	'system',
+		// 	allPassed
+		// )
+
+		return {
+			id: locking.id,
+			attemptId: locking.attemptId,
+			passed: locking.passed,
+			results,
+			createdAt: locking.createdAt.toISOString()
+		}
+	}
 }
