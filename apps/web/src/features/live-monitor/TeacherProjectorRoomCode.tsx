@@ -25,6 +25,7 @@ export function TeacherProjectorRoomCode()
     const [loading , setLoading] = useState<boolean>(false)
     const [error , setError] = useState<string | null>('')
     const { examId } = useParams<{ examId : string }>();
+    const [examTitle, setExamTitle] = useState('Room code')
 
      useEffect(() =>
     {
@@ -39,6 +40,7 @@ export function TeacherProjectorRoomCode()
                 if (cancelled === true)
                     return
                 setCode(data.code);
+                setExamTitle(data.examTitle ?? 'Room code')
                 setStats(data.stats)
                 setSecondsLeft(data.expiresInSeconds)
                 setError(null)
@@ -119,7 +121,7 @@ export function TeacherProjectorRoomCode()
                 </g>
             </svg>
             <div>
-                <p className="font-semibold text-[18px] text-graphite">{code}</p>
+                <p className="font-semibold text-[18px] text-graphite">{examTitle}</p>
                 <p className="text-muted text-[15px]">{info_label}</p>
             </div>
             </div>

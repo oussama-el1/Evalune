@@ -214,7 +214,7 @@ export class LocationService
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled end time.')
 
         const lobbyOpensAt = startsAt.getTime() - LOBBY_LEAD_TIME_MS
-        const loobyClosesAt = startsAt.getTime() + (1 * 60 * 1000) // 1 minutes after start time
+        const loobyClosesAt = endsAt.getTime()
         if (Date.now() < lobbyOpensAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The location check opens 15 minutes before the exam starts.')
         if (Date.now() > loobyClosesAt)
@@ -271,13 +271,13 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true} } } ,
+                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true , windowEndsAt: true} } } ,
             },)
 
     if (!attempt || attempt.studentId !== auth.userId)  throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
     if (attempt.status !== 'in_progress') throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location recheck is only allowed while attempt is in progress.',)
     if (attempt.exam.status !== 'open') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found !',)
-
+    
     const rule = attempt.exam.locationRule
     if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
     

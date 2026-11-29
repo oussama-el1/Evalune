@@ -47,8 +47,8 @@ import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetai
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
-import { TeacherExamWizardLocation } from '@/features/exam-settings/TeacherExamWizardLocation'
-import { TeacherExamWizardSecurity } from '@/features/exam-settings/TeacherExamWizardSecurity'
+import { TeacherExamLocationPage} from '@/features/exam-settings/TeacherExamWizardLocation'
+import { TeacherExamSecurityPage} from '@/features/exam-settings/TeacherExamWizardSecurity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
@@ -86,12 +86,6 @@ function AdminSectionPlaceholder({
 
 const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
 
-function TeacherExamLocationPage() {
-  return <TeacherExamWizardLocation examId={'01a1dcdc-d1d7-700b-970d-1d523d8c1c5f'} />
-}
-function TeacherExamSecurityPage() {
-  return <TeacherExamWizardSecurity examId={'01a1dcdc-d1d7-700b-970d-1d523d8c1c5f'} />
-}
 export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,

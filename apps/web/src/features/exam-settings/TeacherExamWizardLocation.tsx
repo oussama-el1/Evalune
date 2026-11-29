@@ -5,12 +5,20 @@ import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { getLocationRule, updateLocationRule } from './api'
 import { getCurrentLocation, isValidCidr } from '../location/api'
+import { useParams } from 'react-router'
 
 export interface TeacherExamWizardLocationProps {
   examId: string
   onNext?: () => void
   onBack?: () => void
   readOnly?: boolean
+}
+
+export function TeacherExamLocationPage() {
+  const { examId } = useParams()
+  if (!examId) return null
+
+  return <TeacherExamWizardLocation examId={examId} />
 }
 
 export function TeacherExamWizardLocation({
