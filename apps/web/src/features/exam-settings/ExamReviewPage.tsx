@@ -110,8 +110,6 @@ function ReviewSummary({ snapshot: { exam, questionIds } }: { snapshot: ExamDraf
             <p>{onSite ? 'On-site' : 'Remote'} · Draft · {organizationName ?? (
               <code className="break-all font-mono text-meta text-muted">{exam.organizationId}</code>
             )}</p>
-            <p className="text-meta text-muted">Exam ID: <code className="break-all font-mono">{exam.id}</code></p>
-            <p className="text-meta text-muted">Organization ID: <code className="break-all font-mono">{exam.organizationId}</code></p>
             {exam.group && <p>Group: {exam.group}</p>}
             {exam.description && <p className="whitespace-pre-wrap">{exam.description}</p>}
           </ReviewSection>

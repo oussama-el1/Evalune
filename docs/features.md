@@ -109,9 +109,10 @@ Details (decisions I6 to I34):
 
 Stories: US-18, US-23, US-32. Owner: Member 4.
 
-An on-site draft can have no saved Location rule or can save a rule with every method disabled.
-US-19 decides what publication requires. The current student check and recheck endpoints treat
-an unset or all-disabled on-site rule as misconfigured. We recommend map area plus room code.
+For on-site exams, the student must prove they are in the right place before starting and during the
+exam. The teacher picks one or more methods. We recommend map area plus room code. While the exam is
+a draft, the rule may be unset or have every method off (decision S13); publishing (US-19) decides
+what is required.
 
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
@@ -121,9 +122,15 @@ an unset or all-disabled on-site rule as misconfigured. We recommend map area pl
 
 Rules:
 
-- The lobby displays check failures. The current endpoints return and record the individual results.
-- The recheck endpoint accepts requests for in-progress attempts within their deadlines. Applying results to attempt start, periodic recheck scheduling, automatic locking and alerts, and manual admission are separate live-exam work.
+- If the check fails, the student sees why ("You are 1.2 km from the exam hall") and cannot start.
+- During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
+- The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
+
+Built so far: the lobby check and the recheck endpoints check every enabled method and record each
+result, and an unset or all-off rule on an open on-site exam is refused as misconfigured. Not built
+yet: passing the check unlocking the start (`recordGateResult`), the 5-minute recheck from the exam
+screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
 
 ## Live exam
 
