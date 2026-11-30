@@ -115,7 +115,7 @@ exam. The teacher picks one or more methods. We recommend map area plus room cod
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
 | Map area | Pins the exam hall on a map (or clicks "use my location") and sets a radius (50 to 500 m) | The student's browser shares its location (with permission). The server checks the distance and the accuracy. | Location on laptops can be approximate; location can be faked by a technical student |
-| School network | Enters the school's public IP address or range | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
+| School network | Enters the school's IPv4 or IPv6 CIDR ranges with explicit prefixes | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
 | Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby | The code could be shared by phone for up to 60 seconds |
 
 Rules:
@@ -124,6 +124,11 @@ Rules:
 - During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
 - The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
+
+Built so far: the lobby check and the recheck endpoints check every enabled method and record each
+result, and an unset or all-off rule on an open on-site exam is refused as misconfigured. Not built
+yet: passing the check unlocking the start (`recordGateResult`), the 5-minute recheck from the exam
+screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
 
 ## Live exam
 

@@ -1,335 +1,260 @@
-import { useEffect, useState } from 'react'
-import { Button, Field, Icon, Input, Notice, Panel, Switch, cx } from '@evalune/ui'
-import { MapRadius } from '@/features/location'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import type { GetLocationRuleResponse } from '@evalune/contracts'
+import { Button, Field, Input, Notice, Panel, Spinner, Switch, Textarea } from '@evalune/ui'
+import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
-import { ApiError } from '@/lib/api'
-import { getLocationRule, updateLocationRule } from './api'
-import { getCurrentLocation, isValidCidr } from '../location/api'
-import { useParams } from 'react-router'
+import { MapRadius } from '@/features/location'
+import { getAuthenticationGeneration } from '@/lib/api'
+import { useSession } from '@/lib/session'
+import { getCurrentLocation, updateLocationRule } from './api'
+import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
+import { ExamBuilderLayout, ExamHydrationFeedback } from './ExamBuilderLayout'
+import { classifyDraftSaveFailure, type DraftSaveFailure } from './draft-exam-api'
+import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
+import type { PersistedExamEditor } from './exam-hydration'
+import { examStepPath, isExamStepVisible } from './exam-builder-steps'
+import { isLocationRadius, locationDraftFromRule, prepareLocation, rebaseLocationDraft, sameLocationValues,
+  type LocationDraft, type LocationField, type LocationValues } from './location-rule-draft'
+import { useLocationRule } from './use-location-rule'
 
-export interface TeacherExamWizardLocationProps {
-  examId: string
-  onNext?: () => void
-  onBack?: () => void
-  readOnly?: boolean
+type LocationProps = { examId: string; hydration: PersistedExamEditor }
+type Submission = { draft: LocationDraft; values: LocationValues }
+type Editor = {
+  saved: GetLocationRuleResponse
+  draft: LocationDraft
+  failure?: DraftSaveFailure<Submission>
+  review?: { rule: GetLocationRuleResponse }
 }
 
-export function TeacherExamLocationPage() {
-  const { examId } = useParams()
-  if (!examId) return null
-
-  return <TeacherExamWizardLocation examId={examId} />
+export function TeacherExamWizardLocation(props: LocationProps) {
+  const { state } = useSession()
+  const authentication = getAuthenticationGeneration()
+  const userId = state.status === 'signed-in' ? state.session.user.id : undefined
+  return <LocationEditor key={`${authentication.id}:${userId}`} {...props} />
 }
 
-export function TeacherExamWizardLocation({
-  examId,
-  onNext,
-  onBack,
-  readOnly = false,
-}: TeacherExamWizardLocationProps) {
+function LocationEditor({ examId, hydration }: LocationProps) {
   const toast = useToast()
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const [advanceAfter, setAdvanceAfter] = useState<symbol | null>(null)
+  const pending = useRef(false)
+  const geoRequest = useRef<symbol | null>(null)
+  const [locating, setLocating] = useState(false)
+  const [geoError, setGeoError] = useState(false)
+  const exam = hydration.state.status === 'ready' ? hydration.state.snapshot.exam : null
+  const onSite = isExamStepVisible('location', exam?.type)
+  const parentPending = hydration.state.status === 'loading' || hydration.state.status === 'invalidated'
+  // A write or explicit recheck refreshes the parent pair without restarting an established rule read.
+  const ruleExamId = onSite || (editor && parentPending) ? examId : undefined
+  const { read, retry } = useLocationRule(ruleExamId)
+  const [observed, setObserved] = useState<typeof read | null>(null)
+  const failure = editor?.failure
+  const uncertain = failure?.kind === 'uncertain'
+  const conflict = failure?.kind === 'conflict'
+  const locked = failure?.kind === 'locked'
+  const draft = editor?.draft
+  const prepared = draft && prepareLocation(draft)
+  const invalid = Boolean(prepared && Object.keys(prepared.errors).length)
+  const dirty = Boolean(editor && prepared && (invalid || !sameLocationValues(prepared.values,
+    editor.saved ?? prepareLocation(locationDraftFromRule(null)).values)))
+  const navigation = useExamEditorNavigation({
+    examId, step: 'location', examType: exam?.type, protect: dirty || saving || Boolean(uncertain || editor?.review), pending,
+  })
+  const { acceptedLeave, requestAdvance } = navigation
+  const formDisabled = (!onSite && !(saving && parentPending)) || Boolean(locked || navigation.waiting)
+  const saveBlocked = !onSite || read.status !== 'ready' || Boolean(locked || uncertain || conflict || editor?.review || navigation.waiting)
 
-  // Layer 1: Geofence Map State
-  const [mapEnabled, setMapEnabled] = useState(true)
-  const [locationName, setLocationName] = useState('')
-  const [radiusM, setRadiusM] = useState(150)
-  const [centerLat, setCenterLat] = useState<number | null>(null)
-  const [centerLng, setCenterLng] = useState<number | null>(null)
-  const [locPermissionDenied, setLocPermissionDenied] = useState(false)
-  const [isLocating, setIsLocating] = useState(false)
-  // Layer 2: School Network State
-  const [networkEnabled, setNetworkEnabled] = useState(false)
-  const [ipRange, setIpRange] = useState('')
-
-  // Layer 3: Rotating Room Code State
-  const [roomCodeEnabled, setRoomCodeEnabled] = useState(true)
-
-  // Async States
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-
-   useEffect(() => {
-        let cancelled = false;
-        async function fetchRules()
-        {
-            try
-            {
-                setIsLoading(true)
-                setErrorMessage(null)
-                const rules = await getLocationRule(examId);
-                if (rules)
-                {
-                    if (rules.centerLat != null) setCenterLat(rules.centerLat)
-                    if (rules.centerLng != null) setCenterLng(rules.centerLng)
-                    setMapEnabled(Boolean(rules.mapEnabled))
-                    if (rules.radiusM != null) setRadiusM(rules.radiusM)
-                    setNetworkEnabled(Boolean(rules.networkEnabled))
-                    if (rules.ipRanges && rules.ipRanges.length > 0) setIpRange(rules.ipRanges.join(', '))
-                    setRoomCodeEnabled(Boolean(rules.roomCodeEnabled))
-                }
-            }
-            catch (err)
-            {
-                if (!cancelled && err instanceof ApiError && err.status !== 404)
-                        setErrorMessage(err.message || 'Could not load location settings')
-            }
-            finally
-            {
-                if (!cancelled)
-                    setIsLoading(false)
-            }
-        }
-        if (examId)
-            fetchRules()
-        else
-            setIsLoading(false)
-        return () => {cancelled = true}
-
-    }, [examId])
-
-  // Multi-issue validation
-  const parsedIps = ipRange.split(/[\s,]+/).map((it) => it.trim()).filter(Boolean)
-  const isIpValid = parsedIps.length > 0 && parsedIps.every((cidr) => isValidCidr(cidr))
-  const validationErrors: string[] = []
-
-  // at least one rule
-  if (!mapEnabled && !networkEnabled && !roomCodeEnabled)
-    validationErrors.push('Choose at least one location method.')
-
-  if (mapEnabled && (centerLat == null || centerLng == null))
-      validationErrors.push('Please capture the exam location coordinates.')
-
-  // valid ip
-  if (networkEnabled && !isIpValid)
-    validationErrors.push('Enter the school IP as an address or CIDR range, for example 193.62.18.0/24.')
-
-
-  const nextDisabled = validationErrors.length > 0 || isLoading || isSaving
-
-  // Geolocation detector
-
-  async function handleUseCurrentLocation()
-  {
-    setIsLocating(true)
-    setLocPermissionDenied(false)
-
-    try
-    {
-
-        const pos = await getCurrentLocation()
-            setCenterLat(pos.coords.latitude)
-            setCenterLng(pos.coords.longitude)
-            setLocPermissionDenied(false)
-            toast.show({
-              tone: 'info',
-              title: 'Coordinates captured',
-              body: `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`,
-            })
+  if (read.status === 'ready' && read !== observed) {
+    setObserved(read)
+    if (!editor) {
+      setEditor({ saved: read.rule, draft: locationDraftFromRule(read.rule) })
+    } else if (failure && (uncertain || conflict)) {
+      if (read.rule && sameLocationValues(read.rule, failure.submitted.values)) {
+        setEditor({ saved: read.rule, draft: rebaseLocationDraft(locationDraftFromRule(read.rule), failure.submitted.draft, editor.draft) })
+      } else {
+        setEditor({ ...editor, review: { rule: read.rule } })
+      }
+    } else {
+      setEditor({ ...editor, saved: read.rule, draft: rebaseLocationDraft(locationDraftFromRule(read.rule), locationDraftFromRule(editor.saved), editor.draft) })
     }
-    catch (err)
-    {
-        setLocPermissionDenied(true)
-    }
-    setIsLocating(false)
   }
 
-  // Save handler
-  async function handleSave() {
-    if (readOnly) {
-      onNext?.()
+  useEffect(() => {
+    if (!advanceAfter || parentPending) return
+    setAdvanceAfter(null)
+    if (hydration.readKey === advanceAfter && !saveBlocked && !dirty && !acceptedLeave.current) requestAdvance('saved')
+  }, [advanceAfter, parentPending, hydration.readKey, saveBlocked, dirty, acceptedLeave, requestAdvance])
+
+  useLayoutEffect(() => {
+    if (!onSite) {
+      geoRequest.current = null
+      setLocating(false)
+    }
+    return () => { geoRequest.current = null }
+  }, [onSite])
+
+  function change(fields: Partial<LocationDraft>) {
+    geoRequest.current = null
+    setLocating(false)
+    setAdvanceAfter(null)
+    setEditor((current) => current && { ...current, draft: { ...current.draft, ...fields } })
+  }
+
+  async function locate() {
+    const request = Symbol()
+    const authentication = getAuthenticationGeneration()
+    geoRequest.current = request
+    setLocating(true)
+    setGeoError(false)
+    const isCurrent = () => geoRequest.current === request && authentication === getAuthenticationGeneration() &&
+      navigation.mounted.current && !acceptedLeave.current
+    try {
+      const { coords } = await getCurrentLocation()
+      if (isCurrent()) change({ centerLat: coords.latitude.toString(), centerLng: coords.longitude.toString() })
+    } catch {
+      if (isCurrent()) {
+        setGeoError(true)
+        setLocating(false)
+      }
+    }
+  }
+
+  function recheck() {
+    if (!onSite || pending.current || read.status === 'loading' || acceptedLeave.current) return
+    hydration.retry()
+    retry()
+  }
+
+  function resolveRecovery(useSaved: boolean) {
+    if (!onSite || read.status !== 'ready' || acceptedLeave.current) return
+    setEditor((current) => current?.review ? {
+      saved: current.review.rule, draft: useSaved ? locationDraftFromRule(current.review.rule) : current.draft,
+    } : current)
+    setAttempted(false)
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!exam || !editor || !prepared || saveBlocked || pending.current || acceptedLeave.current) return
+    const intent = examSaveIntent(event)
+    setAttempted(true)
+    if (invalid) return
+    if (!dirty) {
+      if (intent === 'next') requestAdvance('clean')
       return
     }
-
-    if (validationErrors.length > 0) return
-
-    setIsSaving(true)
-    setErrorMessage(null)
-
+    const authentication = getAuthenticationGeneration()
+    const isCurrent = () => navigation.mounted.current && !acceptedLeave.current && authentication === getAuthenticationGeneration()
+    const submitted = { draft: editor.draft, values: prepared.values }
+    pending.current = true
+    setSaving(true)
+    let refreshKey: symbol | undefined
     try {
-      await updateLocationRule(examId, {
-        mapEnabled,
-        centerLat: mapEnabled ? centerLat : null,
-        centerLng: mapEnabled ? centerLng : null,
-        radiusM: mapEnabled ? radiusM : null,
-        networkEnabled,
-        ipRanges: networkEnabled ?  parsedIps : [],
-        roomCodeEnabled,
+      const confirmed = await hydration.write(async () => {
+        try {
+          return await updateLocationRule(exam.id, submitted.values, editor.saved)
+        } finally {
+          // Location claims the parent version. Refresh it even when the write outcome is unknown.
+          if (authentication === getAuthenticationGeneration()) refreshKey = hydration.retry()
+        }
       })
-
-      toast.show({
-        tone: 'success',
-        title: 'Location rule saved',
-        body: 'On-site verification settings have been updated.',
-      })
-
-      onNext?.()
+      if (!isCurrent()) return
+      setEditor((current) => current && { saved: confirmed,
+        draft: rebaseLocationDraft(locationDraftFromRule(confirmed), submitted.draft, current.draft) })
+      setAttempted(false)
+      toast.show({ tone: 'success', title: 'Location rule saved' })
+      if (intent === 'next' && refreshKey) setAdvanceAfter(refreshKey)
+    } catch (error) {
+      if (!isCurrent()) return
+      setEditor((current) => current && { ...current, failure: classifyDraftSaveFailure(error, submitted) })
+    } finally {
+      pending.current = false
+      if (navigation.mounted.current) setSaving(false)
+      navigation.finishWrite()
     }
-    catch (err)
-    {
-      const msg = err instanceof ApiError ? err.message : 'Failed to save location rule'
-      setErrorMessage(msg)
-      toast.show({ tone: 'error', title: 'Save failed', body: msg })
-    }
-    setIsSaving(false)
   }
 
+  function fieldError(field: LocationField) {
+    if (attempted && prepared?.errors[field]) return prepared.errors[field]
+    return draft?.[field] === failure?.submitted.draft[field] ? failure?.fieldErrors[field] : undefined
+  }
+
+  const radius = Number(draft?.radiusM)
   return (
-    <div className="max-w-4xl space-y-6">
-      {/* Top Recommendation Notice */}
-      <Notice tone="info" title="Recommended: map area plus room code">
-        The map check confirms students are near the building; the rotating code confirms they are in the room. Exact positions are never stored, only pass/fail and distance.
-      </Notice>
-
-      {/* Validation Issues Alert */}
-      {validationErrors.length > 0 && (
-        <Notice tone="error" title={`${validationErrors.length} issue${validationErrors.length > 1 ? 's' : ''} to fix before continuing`}>
-          <ul className="list-disc pl-5 space-y-1">
-            {validationErrors.map((err) => (
-              <li key={err}>{err}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
-
-      {/* Global API Error */}
-      {errorMessage && (
-        <Notice tone="error" title="Unable to save location settings">
-          {errorMessage}
-        </Notice>
-      )}
-
-      {/* Panel 1: Map Area */}
-      <Panel
-        title="Map area"
-        actions={
-          <Switch
-            checked={mapEnabled}
-            disabled={readOnly || isLoading}
-            onChange={setMapEnabled}
-            label="Use map area"
-          />
-        }
-      >
-        <div className={cx('grid gap-6 lg:grid-cols-[1fr_260px]', !mapEnabled && 'opacity-40 pointer-events-none')}>
-          <MapRadius radius={radiusM} locationName={locationName} />
-
-          <div className="space-y-4">
-            <Field label="Location">
-              <Input
-                id="ad"
-                value={locationName}
-                disabled={readOnly || isLoading}
-                placeholder="e.g. Hartley Building, Campus"
-                onChange={(e) => setLocationName(e.target.value)}
-              />
-            </Field>
-
-            <Button
-              size="sm"
-              icon="target"
-              loading={isLocating}
-              disabled={readOnly || isLoading}
-              onClick={handleUseCurrentLocation}
-            >
-              {isLocating ? 'Detecting position...' : 'Use my current location'}
-            </Button>
-
-            {locPermissionDenied && (
-              <p className="flex gap-1 text-meta text-oxide">
-                <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
-                Location permission was denied in your browser. Search for the address instead.
-              </p>
-            )}
-
-            <Field
-              label={`Radius · ${radiusM} m`}
-              hint="50–500 m. Larger radii tolerate poor indoor GPS."
-            >
-              <input
-                type="range"
-                min={50}
-                max={500}
-                step={10}
-                value={radiusM}
-                disabled={readOnly || isLoading}
-                onChange={(e) => setRadiusM(Number(e.target.value))}
-                className="w-full accent-[var(--evergreen)]"
-                aria-label="Radius in metres"
-              />
-            </Field>
-          </div>
-        </div>
-      </Panel>
-
-      {/* Panel 2: School Network */}
-      <Panel
-        title="School network"
-        actions={
-          <Switch
-            checked={networkEnabled}
-            disabled={readOnly || isLoading}
-            onChange={setNetworkEnabled}
-            label="Use school network"
-          />
-        }
-      >
-        <div className={cx('max-w-md', !networkEnabled && 'opacity-40 pointer-events-none')}>
-          <Field
-            label="Allowed public IP or range"
-            hint="Ask IT for the campus egress range."
-            error={networkEnabled && !isIpValid ? 'Each entry must be a valid IPv4 CIDR block.' : undefined}
-          >
-            <Input
-              id="ip"
-              placeholder="e.g. 193.62.18.0/24, 10.0.0.0/16"
-              value={ipRange}
-              disabled={readOnly || isLoading}
-              invalid={networkEnabled && !isIpValid}
-              onChange={(e) => setIpRange(e.target.value)}
-              className="font-mono"
-            />
-          </Field>
-        </div>
-      </Panel>
-
-      {/* Panel 3: Rotating Room Code */}
-      <Panel
-        title="Rotating room code"
-        actions={
-          <Switch
-            checked={roomCodeEnabled}
-            disabled={readOnly || isLoading}
-            onChange={setRoomCodeEnabled}
-            label="Use room code"
-          />
-        }
-      >
-        <p className="text-[14px] text-muted">
-          A 6-digit code shown on the projector changes every 60 seconds. Students type it in the lobby.
-        </p>
-      </Panel>
-
-      {/* Footer Navigation Bar */}
-      <div className="flex items-center justify-between border-t border-line pt-5">
-        <Button
-          icon="chevronL"
-          disabled={!onBack || isSaving}
-          onClick={onBack}
-        >
-          Back
-        </Button>
-        <span className="text-meta text-muted tnum font-mono">Step 9 of 11</span>
-        <Button
-          variant="primary"
-          iconRight="chevronR"
-          loading={isSaving}
-          disabled={nextDisabled}
-          onClick={handleSave}
-        >
-          Next
-        </Button>
+    <ExamBuilderLayout examId={examId} step="location" saved={exam} title={exam?.title ?? 'On-site location'} dirty={dirty}>
+      <div className="space-y-4">
+        <ExamHydrationFeedback state={hydration.state.status === 'invalidated' ? { status: 'loading', examId } : hydration.state}
+          retry={hydration.retry} hasSaved={false} />
+        {exam && !onSite && <Notice tone="info" title="Location is available for on-site exams"
+          action={<LinkButton to={examStepPath(examId, 'results')}>Results visibility</LinkButton>} />}
+        {ruleExamId && read.status === 'loading' && <p role="status" className="flex items-center gap-2 text-muted"><Spinner /> Loading Location rule</p>}
+        {ruleExamId && read.status === 'error' && (
+          <Notice tone="error" title="Could not load the Location rule" action={onSite && <Button onClick={uncertain || conflict ? recheck : retry}>Retry Location rule</Button>}>
+            {read.error instanceof Error ? read.error.message : 'Try loading the Location rule again.'}
+          </Notice>
+        )}
+        {failure && !editor?.review && (
+          <Notice tone={uncertain ? 'warning' : 'error'} title={uncertain ? 'Location save outcome unknown' : 'Could not save Location rule'}
+            action={(uncertain || conflict) && onSite && read.status === 'ready' && <Button onClick={recheck}>Check saved Location rule</Button>}>
+            {uncertain ? 'The request may have saved your changes. Check the saved rule before trying again.' : failure.message}
+          </Notice>
+        )}
+        {editor?.review && (
+          <Notice tone="warning" title="Saved Location differs from the submission">
+            <p>{editor.review.rule === null ? 'The latest read found no saved rule.' : 'The latest read returned different saved settings.'} Your edits are still here.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button disabled={!onSite || navigation.waiting} onClick={() => resolveRecovery(false)}>Keep my edits</Button>
+              <Button disabled={!onSite || navigation.waiting} onClick={() => resolveRecovery(true)}>Use saved Location</Button>
+            </div>
+          </Notice>
+        )}
+        {editor && draft && (onSite || parentPending) && (
+          <form noValidate onSubmit={(event) => void save(event)} className="space-y-6">
+            <Notice tone="info" title={editor.saved ? 'Saved Location rule' : 'Location verification is not configured'}>
+              Location methods are optional for this draft.
+            </Notice>
+            <Panel title="Map area" actions={<Switch label="Use map area" checked={draft.mapEnabled} disabled={formDisabled}
+              onChange={(mapEnabled) => change({ mapEnabled })} />}>
+              <fieldset disabled={!draft.mapEnabled || formDisabled} className="grid min-w-0 gap-6 disabled:opacity-60 lg:grid-cols-[1fr_minmax(0,16rem)]">
+                <legend className="sr-only">Map settings</legend>
+                <div><MapRadius radius={isLocationRadius(radius) ? radius : 150} /><p className="mt-1 text-meta text-muted">Radius illustration</p></div>
+                <div className="space-y-3">
+                  <Field label="Latitude" error={fieldError('centerLat')}>
+                    <Input type="number" min={-90} max={90} step="any" value={draft.centerLat}
+                      onChange={(event) => change({ centerLat: event.target.value })} />
+                  </Field>
+                  <Field label="Longitude" error={fieldError('centerLng')}>
+                    <Input type="number" min={-180} max={180} step="any" value={draft.centerLng}
+                      onChange={(event) => change({ centerLng: event.target.value })} />
+                  </Field>
+                  <Button size="sm" icon="target" loading={locating} disabled={locating || !onSite} onClick={() => void locate()}>Use my current location</Button>
+                  {geoError && <p role="alert" className="text-meta text-oxide">Could not obtain your location. Enter coordinates manually.</p>}
+                  <Field label="Radius in metres" error={fieldError('radiusM')} hint="50–500 metres.">
+                    <Input type="number" min={50} max={500} step={1} value={draft.radiusM}
+                      onChange={(event) => change({ radiusM: event.target.value })} />
+                  </Field>
+                </div>
+              </fieldset>
+            </Panel>
+            <Panel title="School network" actions={<Switch label="Use school network" checked={draft.networkEnabled} disabled={formDisabled}
+              onChange={(networkEnabled) => change({ networkEnabled })} />}>
+              <Field label="Allowed network ranges" error={fieldError('ipRanges')} hint="Enter IPv4 or IPv6 CIDRs separated by commas or new lines, for example 192.0.2.0/24.">
+                <Textarea rows={3} disabled={!draft.networkEnabled || formDisabled} value={draft.ipRanges}
+                  onChange={(event) => change({ ipRanges: event.target.value })} />
+              </Field>
+            </Panel>
+            <Panel title="Room code" actions={<Switch label="Use room code" checked={draft.roomCodeEnabled} disabled={formDisabled}
+              onChange={(roomCodeEnabled) => change({ roomCodeEnabled })} />}>
+              <p className="text-body text-muted">The server manages the secret. Saving with this method disabled clears the secret.</p>
+            </Panel>
+            <ExamBuilderFooter examId={examId} step="location" examType="on_site" saving={saving}
+              saveDisabled={saveBlocked || !dirty} nextDisabled={saveBlocked} />
+          </form>
+        )}
       </div>
-    </div>
+      <ExamEditorLeaveDialog step="location" navigation={navigation} uncertain={saving || Boolean(uncertain)} />
+    </ExamBuilderLayout>
   )
 }

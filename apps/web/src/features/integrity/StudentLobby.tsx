@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import type { SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from '@evalune/contracts'
 import { Button, Icon, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { ApiError } from '@/lib/api'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
+import { useNavigate } from 'react-router'
+import { getStudentLocationRule } from '../location/api'
 
 
 function readSetup()
 {
+
   const browser = navigator as Navigator &
   {
     userAgentData?: { mobile: boolean; brands: { brand: string; version: string }[] } 
@@ -27,7 +29,7 @@ function readSetup()
 
   return {
     desktopChrome,
-    browserLabel: desktopChrome && version ? `Browser: Chrome ${version} on desktop` : 'Browser: Desktop Google Chrome',
+    browserLabel: desktopChrome ? `Browser: Chrome ${version ?? ''} on desktop` : 'Desktop Google Chrome not detected',
     largeScreen: window.screen.width >= 1280 && window.screen.height >= 720,
     singleDisplay: typeof extended === 'boolean' ? !extended : undefined,
     fullscreen: Boolean(document.fullscreenElement),
@@ -51,7 +53,7 @@ export function StudentLobby()
   return examId ? <Lobby key={examId} examId={examId} /> : null
 }
 
-function Lobby({ examId }: { examId: string })
+function Lobby({ examId }: { examId: string }) // get system check policy and display the lobby
 {
   const [policy, setPolicy] = useState<SystemCheckLobbyResponse>()
   const [loadError, setLoadError] = useState('')
@@ -103,15 +105,50 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const [error, setError] = useState('')
   const [result, setResult] = useState<SystemCheckResponse>()
   const [device, setDevice] = useState(readSetup)
-  const [connected, setConnected] = useState(true)
+  const [connected, setConnected] = useState(navigator.onLine)
+  const [routing, setRouting] = useState(false)
+  const [routingError, setRoutingError] = useState('')
   const started = useRef(false)
   const submitting = useRef(false)
+  const navigate = useNavigate()
 
 
   const { attempt, examId, examType } = policy
   const ready = attempt?.status === 'ready'
-  const needsLocation = examType === 'on_site' && !ready
-  
+ 
+
+  async function handleContinue()
+  {
+    if (!attempt || !canContinue || routing) return
+
+    try
+      {
+        setRouting(true)
+        setRoutingError('')
+        if (examType === 'on_site' && !ready)
+        {
+          const location_rule = await getStudentLocationRule(examId)
+          const needsLocation = Boolean(location_rule?.mapEnabled || location_rule?.roomCodeEnabled || location_rule?.networkEnabled)
+          if (needsLocation)
+           {
+              navigate(`/student/exams/${examId}/location/${attempt.id}`)
+              return
+           }
+        }
+        navigate(`/student/exams/${examId}/waiting`)
+      }
+      catch (error)
+      {
+        setRoutingError('Could not continue to the waiting room.')
+      }
+      finally
+      {
+        setRouting(false)
+      }
+  }
+
+
+  // Run the system checks and submit the results to the server
   const runChecks = useCallback(async (requestFullscreen: boolean) =>
     {
       if (submitting.current || attempt?.status !== 'invited')
@@ -150,6 +187,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
     }
   }, [attempt, policy.requireFullscreen])
 
+
   useEffect(() => // Run checks on arrival if the attempt is still in the lobby and the fullscreen requirement is not needed or already satisfied
   {
     if (attempt?.status !== 'invited' || started.current)
@@ -163,23 +201,28 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   // Listen for fullscreen changes to update the state
 useEffect(() =>
 {
-    function updateFullscreen() {
-      setDevice(current => ({...current, fullscreen: Boolean(document.fullscreenElement)
-      }))
+    function updateFullscreen()
+    {
+      setDevice(current => ({...current, fullscreen: Boolean(document.fullscreenElement)  }))
     }
 
-    function goOffline() {
+    function goOffline()
+    {
       setConnected(false)
     }
 
-    async function checkConnection() {
-      try {
+    async function checkConnection()
+  {
+      try
+      {
         await getSystemCheckLobby(examId)
         setConnected(navigator.onLine)
-      } catch {
-        setConnected(false)
+      } 
+    catch (cause)
+      {
+        setConnected(navigator.onLine && (cause instanceof ApiError && cause.code !== 'NETWORK_ERROR'))
       }
-    }
+  }
 
     // Register listeners
     document.addEventListener('fullscreenchange', updateFullscreen)
@@ -206,26 +249,27 @@ useEffect(() =>
   }
 
  // check connection
-
-  const nextPath = needsLocation
-    ? `/student/exams/${examId}/location/${attempt.id}`
-    : `/student/exams/${examId}/waiting`
-  const continueLabel = needsLocation ? 'Continue to location check' : 'Continue'
-  const required: Record<SystemCheckType, boolean> = {
+  const required: Record<SystemCheckType, boolean> =
+  {
     browser: policy.requireChrome,
     screens: policy.requireSingleDisplay,
     fullscreen: policy.requireFullscreen,
   }
+
   const needsFullscreen = policy.requireFullscreen && !device.fullscreen
-  const promptFullscreen = needsFullscreen && document.fullscreenEnabled && !running && !error && (!result || result.passed)
-  const canContinue = rulesAccepted && (ready || (result?.passed && !needsFullscreen))
+
+  const promptFullscreen =  needsFullscreen && document.fullscreenEnabled && !running
+
+  const canContinue = rulesAccepted && connected &&  (ready || (result?.passed && !needsFullscreen))
+
   const failedCount = result?.results.filter((item) => required[item.check] && !item.passed).length ?? 0
+  
   const retry = <Button size="sm" onClick={() => void runChecks(true)}>Check again</Button>
 
   function checkRow(check: SystemCheckType, label: string, observed: boolean | undefined)
   {
     const item = result?.results.find((entry) => entry.check === check)
-    const passed = item?.passed ?? observed
+    const passed = check === 'fullscreen' ? observed : item?.passed ?? observed
 
     if (check === 'fullscreen' && promptFullscreen)
       return <CheckRow label={label} status="Action needed" action={<Button size="sm" onClick={() => void runChecks(true)}>Enable fullscreen</Button>} />
@@ -237,6 +281,7 @@ useEffect(() =>
     const fix = check === 'screens' && observed === undefined
       ? 'Open the exam in a browser that can detect connected displays and try again.'
       : item?.fix
+
     return <CheckRow label={label} status={passed ? 'Passed' : 'Failed'} fix={fix} />
   }
 
@@ -282,10 +327,26 @@ useEffect(() =>
       </Panel>
 
       <div className="mt-6 flex justify-end">
-        {canContinue ? (
-          <LinkButton to={nextPath} variant="primary" size="lg">{continueLabel}</LinkButton>
-        ) : (
-          <Button variant="primary" size="lg" disabled>{continueLabel}</Button>
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={!canContinue || routing}
+          onClick={handleContinue}
+        >
+          {routing ? 'Loading...' : 'Continue'}
+        </Button>
+        {routingError && (
+          <Notice
+            tone="error"
+            title="Could not continue"
+            action={
+              <Button disabled={!canContinue || routing} onClick={handleContinue}>
+                Retry
+              </Button>
+            }
+          >
+            {routingError}
+          </Notice>
         )}
       </div>
     </>

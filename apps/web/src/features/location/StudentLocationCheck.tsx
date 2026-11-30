@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Button, Icon } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import type {
   LocationCheckRequest,
-  StudentLocationRule,
+  LocationRuleResponse,
+  StudentLocationRuleResponse,
+  
 } from '@evalune/contracts'
 import { getCurrentLocation, getStudentLocationRule, verifyLocationCheck } from './api'
 import { MapRadius, type StudentPosition } from './MapRadius'
@@ -37,9 +39,8 @@ export function StudentLocationCheck()
   return <LocationForm key={examId + attemptId} examId={examId} attemptId={attemptId} />
 }
 
-function LocationForm({ examId, attemptId }: { examId: string; attemptId: string })
-{
-  const [rule, setRule] = useState<StudentLocationRule>()
+function LocationForm({ examId, attemptId }: { examId: string; attemptId: string }) {
+  const [rule, setRule] = useState<StudentLocationRuleResponse>()
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
   const [roomCode, setRoomCode] = useState('')
@@ -50,19 +51,22 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
   const busy = locationState === 'checking'
   const allPassed = locationState === 'passed'
   const examTitle = rule?.examTitle ?? 'Exam'
+  const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
     setLoadError('')
 
     getStudentLocationRule(examId).then(
-      (value) => {
-        if (!active) return
-        if (!value || (!value.mapEnabled && !value.networkEnabled && !value.roomCodeEnabled)) {
-          setLoadError('This exam has no location verification method configured. Ask your teacher for help.')
-          return
-        }
+      (value) =>
+        {
+          if (!active) return
 
+          if (!value || (!value.mapEnabled && !value.networkEnabled && !value.roomCodeEnabled))
+          {
+            navigate(`/student/exams/${examId}/waiting`, { replace: true})
+            return
+          }
         setRule(value)
         setLocationState(value.mapEnabled ? 'permission' : 'ready')
       },

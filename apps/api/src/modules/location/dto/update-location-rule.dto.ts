@@ -1,10 +1,11 @@
+import type { UpdateLocationRule } from '@evalune/contracts'
 import {
+  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsInt,
   IsNotEmpty,
   IsNumber,
-  IsOptional,
   IsString,
   Max,
   Min,
@@ -13,30 +14,9 @@ import {
   ValidationOptions,
 } from 'class-validator'
 
-import { isIP } from 'node:net'
+import { isValidCidr } from '../utils/ip-match.util'
 
-
-
-
-export function isValidCidr(value: string): boolean
-{
-  if (typeof value !== 'string') return false
-  const parts = value.split('/')
-
-  if (parts.length !== 2) return false
-
-  const [ip, prefixStr] = parts
-
-  if (!/^\d+$/.test(prefixStr)) return false
-
-  if (prefixStr.length > 1 && prefixStr.startsWith('0'))
-        return false
-  const prefix = Number(prefixStr)
-  const version = isIP(ip)
-  if (version === 4) return prefix >= 0 && prefix <= 32   // IPv4: /0 to /32
-
-  return false
-}
+export { isValidCidr }
 
 export function IsCidr(validationOption : ValidationOptions) : PropertyDecorator
 {
@@ -46,7 +26,7 @@ export function IsCidr(validationOption : ValidationOptions) : PropertyDecorator
             validator :
             {
                 validate : (value) => isValidCidr(value),
-                defaultMessage : () => 'Each IP range must be a valid IPv4 CIDR block (e.g. 196.200.0.0/16).',
+                defaultMessage : () => 'Each IP range must be a valid IPv4 or IPv6 CIDR block (e.g. 196.200.0.0/16 or 2001:db8::/32)',
             }
         },
         validationOption
@@ -54,7 +34,7 @@ export function IsCidr(validationOption : ValidationOptions) : PropertyDecorator
 }
 
 
-export class UpdateLocationRuleRequestDto
+export class UpdateLocationRuleRequestDto implements UpdateLocationRule
 {
     @IsBoolean({ message: 'mapEnabled must be a boolean' })
     mapEnabled!: boolean
@@ -86,6 +66,7 @@ export class UpdateLocationRuleRequestDto
     @ValidateIf((o : UpdateLocationRuleRequestDto) => o.networkEnabled)
     @IsNotEmpty()
     @IsArray({ message: 'ipRanges must be an array' })
+    @ArrayNotEmpty({ message: 'At least one IP range is required when network verification is enabled.' })
     @IsString({ each: true, message: 'Each IP range must be a string' })
     @IsCidr({each : true})
     ipRanges?: string[]

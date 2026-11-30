@@ -29,10 +29,17 @@ export interface LocationRuleResponse {
   updatedAt: string
 }
 
-export type StudentLocationRule = Pick<LocationRuleResponse, 'mapEnabled' | 'networkEnabled' | 'roomCodeEnabled'> & { examTitle: string }
-export type TeacherLocationRule = LocationRuleResponse & { examTitle: string }
-export type GetLocationRuleResponse = TeacherLocationRule | StudentLocationRule | null
+/** An authorized read returns JSON null when no rule has been saved. */
+export type GetLocationRuleResponse = LocationRuleResponse | null
 
+export interface StudentLocationRuleResponse extends Omit<LocationRuleResponse, 'centerLat' | 'centerLng' | 'ipRanges'> {
+  centerLat: null
+  centerLng: null
+  ipRanges: []
+  examTitle: string
+}
+
+/** An all-disabled rule is valid. The server clears fields for disabled methods. */
 export interface UpdateLocationRule {
   mapEnabled: boolean
   centerLat?: number | null
