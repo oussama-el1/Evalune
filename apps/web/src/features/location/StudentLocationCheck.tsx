@@ -37,7 +37,8 @@ export function StudentLocationCheck()
   return <LocationForm key={examId + attemptId} examId={examId} attemptId={attemptId} />
 }
 
-function LocationForm({ examId, attemptId }: { examId: string; attemptId: string }) {
+function LocationForm({ examId, attemptId }: { examId: string; attemptId: string })
+{
   const [rule, setRule] = useState<StudentLocationRule>()
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
