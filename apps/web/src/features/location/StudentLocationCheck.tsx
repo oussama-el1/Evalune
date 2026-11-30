@@ -4,9 +4,9 @@ import { Button, Icon } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import type {
   LocationCheckRequest,
-  LocationRuleResponse,
+  StudentLocationRule,
 } from '@evalune/contracts'
-import { getCurrentLocation, getLocationRule, verifyLocationCheck } from './api'
+import { getCurrentLocation, getStudentLocationRule, verifyLocationCheck } from './api'
 import { MapRadius, type StudentPosition } from './MapRadius'
 
 export type LocationCheckState =
@@ -38,7 +38,7 @@ export function StudentLocationCheck()
 }
 
 function LocationForm({ examId, attemptId }: { examId: string; attemptId: string }) {
-  const [rule, setRule] = useState<LocationRuleResponse>()
+  const [rule, setRule] = useState<StudentLocationRule>()
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
   const [roomCode, setRoomCode] = useState('')
@@ -54,7 +54,7 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
     let active = true
     setLoadError('')
 
-    getLocationRule(examId).then(
+    getStudentLocationRule(examId).then(
       (value) => {
         if (!active) return
         if (!value || (!value.mapEnabled && !value.networkEnabled && !value.roomCodeEnabled)) {
@@ -219,7 +219,6 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
             {/* Map Preview */}
             {rule.mapEnabled && (
               <MapRadius
-                radius={rule.radiusM ?? 150}
                 student={studentPosition}
               />
             )}

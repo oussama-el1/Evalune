@@ -5160,11 +5160,11 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Load map/IP/room-code rule.
+          description: Saved rule, or explicit JSON null when no rule exists.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LocationRule'
+                $ref: '#/components/schemas/GetLocationRuleResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5193,7 +5193,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LocationRule'
+              $ref: '#/components/schemas/UpdateLocationRule'
       responses:
         '200':
           description: Save map center/radius, CIDR range and room-code policy.
@@ -5209,7 +5209,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            location rule changes only in a draft).'
+            location rule changes only on an unarchived on-site draft exam).'
           content:
             application/json:
               schema:
@@ -8357,10 +8357,54 @@ components:
         createdAt:
           type: string
           format: date-time
+    StudentLocationRule:
+      type: object
+      additionalProperties: false
+      required: [examTitle, mapEnabled, networkEnabled, roomCodeEnabled]
+      properties:
+        examTitle: { type: string }
+        mapEnabled: { type: boolean }
+        networkEnabled: { type: boolean }
+        roomCodeEnabled: { type: boolean }
+    GetLocationRuleResponse:
+      description: Teacher owners receive the saved settings. Eligible students receive only the exam title and enabled checks. Both receive null when unset.
+      oneOf:
+      - $ref: '#/components/schemas/StudentLocationRule'
+      - type: 'null'
+      - allOf:
+        - $ref: '#/components/schemas/LocationRule'
+        - type: object
+          required: [examTitle]
+          properties:
+            examTitle:
+              type: string
+    UpdateLocationRule:
+      type: object
+      description: Enable at least one method. Map requires both coordinates and radius. Network requires a nonempty IPv4 CIDR list.
+      required: [mapEnabled, networkEnabled, roomCodeEnabled]
+      properties:
+        mapEnabled:
+          $ref: '#/components/schemas/LocationRule/properties/mapEnabled'
+        centerLat:
+          $ref: '#/components/schemas/LocationRule/properties/centerLat'
+        centerLng:
+          $ref: '#/components/schemas/LocationRule/properties/centerLng'
+        radiusM:
+          $ref: '#/components/schemas/LocationRule/properties/radiusM'
+        networkEnabled:
+          $ref: '#/components/schemas/LocationRule/properties/networkEnabled'
+        ipRanges:
+          $ref: '#/components/schemas/LocationRule/properties/ipRanges'
+        roomCodeEnabled:
+          $ref: '#/components/schemas/LocationRule/properties/roomCodeEnabled'
     LocationRule:
       type: object
       description: The room-code secret is never sent.
       required:
+      - id
+      - examId
+      - createdAt
+      - updatedAt
       - mapEnabled
       - centerLat
       - centerLng
@@ -8369,6 +8413,10 @@ components:
       - ipRanges
       - roomCodeEnabled
       properties:
+        id: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
         mapEnabled:
           type: boolean
         centerLat:

@@ -1,9 +1,13 @@
 import { api } from '@/lib/api'
-import { LocationCheckRequest, LocationRecheckRequest, LocationVerificationResult, RoomCodeResponse } from '@evalune/contracts'
+import { StudentLocationRule, LocationCheckRequest, LocationRecheckRequest, LocationVerificationResult, RoomCodeResponse } from '@evalune/contracts'
 
 export { getLocationRule, updateLocationRule } from '@/features/exam-settings/api'
 
 
+
+export function getStudentLocationRule(examId: string): Promise<StudentLocationRule | null> {
+  return api(`/exams/${examId}/location-rule`)
+}
 
 // teacher asks for an exam room code
 export async function getRoomCode(examId: string): Promise<RoomCodeResponse> { 

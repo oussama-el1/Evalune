@@ -16,8 +16,8 @@ export type LocationCheckKind = (typeof LocationCheckKind)[keyof typeof Location
 
 
 export interface LocationRuleResponse {
-  id?: string
-  examId?: string
+  id: string
+  examId: string
   mapEnabled: boolean
   centerLat: number | null
   centerLng: number | null
@@ -25,10 +25,14 @@ export interface LocationRuleResponse {
   networkEnabled: boolean
   ipRanges: string[]
   roomCodeEnabled: boolean
-  createdAt?: string
-  updatedAt?: string
-  examTitle?: string
+  createdAt: string
+  updatedAt: string
 }
+
+export type StudentLocationRule = Pick<LocationRuleResponse, 'mapEnabled' | 'networkEnabled' | 'roomCodeEnabled'> & { examTitle: string }
+export type TeacherLocationRule = LocationRuleResponse & { examTitle: string }
+export type GetLocationRuleResponse = TeacherLocationRule | StudentLocationRule | null
+
 export interface UpdateLocationRule {
   mapEnabled: boolean
   centerLat?: number | null

@@ -111,29 +111,33 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const { attempt, examId, examType } = policy
   const ready = attempt?.status === 'ready'
   const needsLocation = examType === 'on_site' && !ready
-  const runChecks = useCallback(async (requestFullscreen: boolean) => {
-    if (submitting.current || attempt?.status !== 'invited') return
-    started.current = true
-    submitting.current = true
-    setRunning(true)
-    setError('')
-    setResult(undefined)
-    try {
+  
+  const runChecks = useCallback(async (requestFullscreen: boolean) =>
+    {
+      if (submitting.current || attempt?.status !== 'invited')
+          return
 
-      if (requestFullscreen && policy.requireFullscreen)
-          await enterFullscreen()
+      started.current = true
+      submitting.current = true
+      setRunning(true)
+      setError('')
+      setResult(undefined)
+      try {
 
-      const setup = readSetup()
+        if (requestFullscreen && policy.requireFullscreen)
+            await enterFullscreen()
 
-      setDevice(setup)
-      setResult(await submitSystemCheck(attempt.id, {
-        results: [
-          { check: 'browser', passed: setup.desktopChrome },
-          { check: 'screens', passed: setup.singleDisplay === true },
-          { check: 'fullscreen', passed: setup.fullscreen },
-        ],
-      }))
-      setConnected(true)
+        const setup = readSetup()
+
+        setDevice(setup)
+        setResult(await submitSystemCheck(attempt.id, {
+          results: [
+            { check: 'browser', passed: setup.desktopChrome },
+            { check: 'screens', passed: setup.singleDisplay === true },
+            { check: 'fullscreen', passed: setup.fullscreen },
+          ],
+        }))
+        setConnected(true)
     } catch (cause)
     {
       setConnected(!(cause instanceof ApiError && cause.code === 'NETWORK_ERROR'))
@@ -146,46 +150,52 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
     }
   }, [attempt, policy.requireFullscreen])
 
-  useEffect(() => {
-    if (attempt?.status !== 'invited' || started.current) return
+  useEffect(() => // Run checks on arrival if the attempt is still in the lobby and the fullscreen requirement is not needed or already satisfied
+  {
+    if (attempt?.status !== 'invited' || started.current)
+        return
     // Entering fullscreen requires a click. The other checks can run on arrival.
-    if (!policy.requireFullscreen || device.fullscreen || !document.fullscreenEnabled) {
-      void runChecks(false)
-    }
+    if (!policy.requireFullscreen || device.fullscreen || !document.fullscreenEnabled)
+        void runChecks(false)
+
   }, [attempt, device.fullscreen, policy.requireFullscreen, runChecks])
 
-  useEffect(() => {
+  // Listen for fullscreen changes to update the state
+useEffect(() =>
+{
     function updateFullscreen() {
-      setDevice((current) => ({ ...current, fullscreen: Boolean(document.fullscreenElement) }))
+      setDevice(current => ({...current, fullscreen: Boolean(document.fullscreenElement)
+      }))
     }
+
+    function goOffline() {
+      setConnected(false)
+    }
+
+    async function checkConnection() {
+      try {
+        await getSystemCheckLobby(examId)
+        setConnected(navigator.onLine)
+      } catch {
+        setConnected(false)
+      }
+    }
+
+    // Register listeners
     document.addEventListener('fullscreenchange', updateFullscreen)
-    return () => document.removeEventListener('fullscreenchange', updateFullscreen)
-  }, [])
+    window.addEventListener('offline', goOffline)
+    window.addEventListener('online', checkConnection)
 
-  useEffect(() => {
-   function goOffline() {
-     setConnected(false)
-   }
- 
-   async function checkConnection() {
-     try {
-       await getSystemCheckLobby(examId)
-       setConnected(navigator.onLine)
-     } catch {
-       setConnected(false)
-     }
-   }
- 
-   window.addEventListener('offline', goOffline)
-   window.addEventListener('online', checkConnection)
- 
-   return () => {
-     window.removeEventListener('offline', goOffline)
-     window.removeEventListener('online', checkConnection)
-   }
- }, [examId])
+    // Cleanup
+    return () => {
+      document.removeEventListener('fullscreenchange', updateFullscreen)
+      window.removeEventListener('offline', goOffline)
+      window.removeEventListener('online', checkConnection)
+    }
+}, [examId])
 
-  if (!attempt || (attempt.status !== 'invited' && !ready)) {
+  if (!attempt || (attempt.status !== 'invited' && !ready))
+  {
     return (
       <Notice tone="info" title="System check unavailable">
         {attempt

@@ -3,6 +3,7 @@ import type {
   GetIntegrityPolicyResponse,
   IntegrityPolicyResponse,
   UpdateIntegrityPolicyDto,
+  TeacherLocationRule,
   LocationRuleResponse,
   UpdateLocationRule,
 } from '@evalune/contracts'
@@ -21,7 +22,7 @@ export async function updateIntegrityPolicy(examId: string, body: UpdateIntegrit
     })
 }
 
-export async function getLocationRule(examId: string): Promise<LocationRuleResponse>
+export async function getLocationRule(examId: string): Promise<TeacherLocationRule | null>
 {
   return await api(`/exams/${examId}/location-rule`)
 }

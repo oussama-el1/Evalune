@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../access-control/audit.service";
-import { AttemptStatus, ExamStatus, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
+import { AttemptStatus, ExamStatus, ExamType, LocationCheckResponse, GetLocationRuleResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
 import { AppError } from "../../common/errors/app-error";
 import { AuthContext } from "../access-control/auth-context";
 import { LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
@@ -21,19 +21,30 @@ export class LocationService
 {
     constructor (private readonly examservice  : ExamsService , private readonly prisma: PrismaService, private readonly auditService: AuditService,) {}
 
-    async getRule(examId: string): Promise<LocationRuleResponse | null>
+    async getRule(examId: string, auth: AuthContext): Promise<GetLocationRuleResponse>
     {
+        if (auth.role !== 'teacher')
+        {
+            const rule = await this.prisma.locationRule.findUnique({
+                where: { examId },
+                select: { mapEnabled: true, networkEnabled: true, roomCodeEnabled: true, exam: { select: { title: true } } },
+            })
+            if (!rule)
+                    return null
+            const { exam, ...checks } = rule
+            return { ...checks, examTitle: exam.title }
+        }
+
         const rule = await this.prisma.locationRule.findUnique({
             where: { examId },
             include: { exam: { select: { title: true } } },
          })
-        if (!rule) return null
-        const res  = this.toResponse(rule)
-        res.examTitle = rule.exam?.title ?? null
-        return res
+        if (!rule)
+            return null
+        return { ...this.toResponse(rule), examTitle: rule.exam.title }
   }
 
-    async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse | null>
+    async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse>
     {
         if (exam.status !== 'draft')
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
@@ -55,13 +66,17 @@ export class LocationService
         
         const result = await this.prisma.$transaction(async (tx) => {
 
-            const [lockedExam] = await tx.$queryRaw<{id : string , status : ExamStatus}[]>`
-                SELECT id , status FROM "exams" WHERE id = ${exam.id}::uuid FOR UPDATE
+            const [lockedExam] = await tx.$queryRaw<{ status: ExamStatus; type: ExamType; archivedAt: Date | null }[]>`
+                SELECT status, type, archived_at AS "archivedAt" FROM "exams" WHERE id = ${exam.id}::uuid FOR UPDATE
             `
             if (!lockedExam)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.',)
             if (lockedExam.status !== 'draft')
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
+            if (lockedExam.type !== 'on_site')
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rules can only be edited for on-site exams.')
+            if (lockedExam.archivedAt !== null)
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Archived exams cannot be edited.')
             
             let roomCodeSecret: string | null = null
             if (dto.roomCodeEnabled)
