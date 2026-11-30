@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { MembershipRole, QuestionInput, QuestionResponse } from '@evalune/contracts'
+import type { MembershipRole, QuestionBankResponse, QuestionInput, QuestionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { isForeignKeyViolation } from '../../prisma/prisma-errors'
@@ -7,11 +7,20 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { FilesService } from '../files/files.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import type { QuestionBankQueryDto } from './dto/question-bank-query.dto'
 import type { UpdateQuestionDto } from './dto/question.dto'
 import { mergeQuestionPatch } from './question-validation'
-import { questionResponseSelect, toQuestionInput, toQuestionResponse } from './questions.mapper'
+import {
+  questionBankSelect,
+  questionResponseSelect,
+  toQuestionBankSummary,
+  toQuestionInput,
+  toQuestionResponse,
+} from './questions.mapper'
 
 const QUESTION_WRITER_ROLES: readonly MembershipRole[] = ['owner', 'member']
+// Stay within a signed 32-bit Prisma offset even though the public page can be larger.
+const MAX_QUESTION_BANK_SKIP = 2_147_483_647n
 const QUESTION_PATCH_FIELDS = [
   'type',
   'text',
@@ -43,6 +52,41 @@ export class QuestionsService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
   ) {}
+
+  async listOwned(
+    organizationId: string,
+    ownerId: string,
+    query: QuestionBankQueryDto,
+  ): Promise<QuestionBankResponse> {
+    if (!(await this.organizations.getMembership(organizationId, ownerId))) throw organizationNotFound()
+
+    const { q, type, difficulty, tags, sortBy, sortDir, page, pageSize } = query
+    const where: Prisma.QuestionWhereInput = { organizationId, ownerId, archivedAt: null }
+    if (type) where.type = type
+    if (difficulty) where.difficulty = difficulty
+    if (q?.includes('\0') || tags?.some((tag) => tag.includes('\0'))) {
+      // PostgreSQL text cannot contain NUL, so a literal filter containing one matches no rows.
+      where.id = { in: [] }
+    } else {
+      // PostgreSQL treats these characters as pattern syntax in ILIKE.
+      if (q) where.text = { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }
+      if (tags?.length) where.tags = { hasEvery: tags }
+    }
+
+    const skip = (BigInt(page) - 1n) * BigInt(pageSize)
+    const orderBy: Prisma.QuestionOrderByWithRelationInput[] = [{ [sortBy]: sortDir }, { id: sortDir }]
+    const [total, rows] = await Promise.all([
+      this.prisma.question.count({ where }),
+      skip > MAX_QUESTION_BANK_SKIP
+        ? Promise.resolve([])
+        : this.prisma.question.findMany({ where, orderBy, skip: Number(skip), take: pageSize, select: questionBankSelect }),
+    ])
+
+    return {
+      items: rows.map(toQuestionBankSummary),
+      meta: { page, pageSize, total, pageCount: Math.max(1, Math.ceil(total / pageSize)) },
+    }
+  }
 
   /** Load an owner-facing question while hiding missing and inaccessible resources alike. */
   async getOwned(questionId: string, ownerId: string): Promise<QuestionResponse> {
