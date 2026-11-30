@@ -1,133 +1,122 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
-import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import { PrismaService } from "../../prisma/prisma.service";
-import { AuditService } from "../access-control/audit.service";
-import { AttemptStatus, ExamStatus, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse,} from "@evalune/contracts";
-import { AppError } from "../../common/errors/app-error";
-import { AuthContext } from "../access-control/auth-context";
-import { ExamInvitationStatus, LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
-import { randomBytes } from "crypto";
-import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
-import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
-import { LocationCheckRequestDto, LocationRecheckRequestDto } from "./dto/location-check.dto";
-import { buildLocationChecks } from "./utils/build-location-checks";
+import { randomBytes } from 'node:crypto'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import type { AttemptStatus, GetLocationRuleResponse, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse, UpdateLocationRule } from '@evalune/contracts'
+import { AppError } from '../../common/errors/app-error'
+import { Prisma, type ExamInvitationStatus, type LocationCheck } from '../../generated/prisma/client'
+import { PrismaService } from '../../prisma/prisma.service'
+import type { AuthContext } from '../access-control/auth-context'
+import { AuditService } from '../access-control/audit.service'
+import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 
+import type { LocationCheckRequestDto, LocationRecheckRequestDto } from './dto/location-check.dto'
+import { buildLocationChecks } from './utils/build-location-checks'
+import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS } from './utils/room-code.utils'
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
-
-// Denied, revoked and unanswered join requests are not part of the room.
 const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']
 
+const responseSelect = {
+  id: true,
+  examId: true,
+  mapEnabled: true,
+  centerLat: true,
+  centerLng: true,
+  radiusM: true,
+  networkEnabled: true,
+  ipRanges: true,
+  roomCodeEnabled: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.LocationRuleSelect
+
+type LocationRuleRow = Prisma.LocationRuleGetPayload<{ select: typeof responseSelect }>
 
 @Injectable()
-export class LocationService
-{
-    constructor (private readonly examservice  : ExamsService , private readonly prisma: PrismaService, private readonly auditService: AuditService,) {}
+export class LocationService {
+  constructor(
+    private readonly exams: ExamsService,
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly organizations: OrganizationsService,
+  ) {}
 
-    async getRule(examId: string, auth: AuthContext): Promise<LocationRuleResponse | null>
-    {
-        const rule = await this.prisma.locationRule.findUnique({
-            where: { examId },
-            include: { exam: { select: { title: true } } },
-         })
-        if (!rule) return null
-        const res  = this.toResponse(rule)
-        res.examTitle = rule.exam?.title ?? null
-        if (auth.role === 'student')
-            return this.hidePlaceFromStudent(res)
-        return res
+  async getRule(examId: string): Promise<GetLocationRuleResponse> {
+    const rule = await this.prisma.locationRule.findUnique({ where: { examId }, select: responseSelect })
+    return rule ? toResponse(rule) : null
   }
 
-    // A student only needs to know which checks run; the center and the IP ranges stay with the teacher.
-    private hidePlaceFromStudent(rule: LocationRuleResponse): LocationRuleResponse
-    {
-        return { ...rule, centerLat: null, centerLng: null, ipRanges: [] }
+  async getStudentRule(examId: string): Promise<StudentLocationRuleResponse | null> {
+    const rule = await this.getRule(examId)
+    if (!rule) return null
+    const exam = await this.exams.getSummary(examId)
+    if (!exam) throw examNotFound()
+    return {
+      ...rule,
+      centerLat: null,
+      centerLng: null,
+      ipRanges: [],
+      examTitle: exam.title,
     }
+  }
 
-    async updateLocationRule(exam : ExamAccessInfo, dto : UpdateLocationRuleRequestDto , auth : AuthContext) : Promise<LocationRuleResponse | null>
-    {
-        if (exam.status !== 'draft')
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
-        if (!dto.mapEnabled && !dto.networkEnabled && !dto.roomCodeEnabled)
-            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'At least one location verification method (map, school network, or room code) must be enabled.')
-
-        if (dto.mapEnabled && (dto.centerLat == null  || dto.centerLng == null || dto.radiusM == null)) // avoid the !0 trap with checking null
-            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'centerLat, centerLng and radiusM are required when mapEnabled is true.')
-
-        if (dto.networkEnabled)
-            if (!dto.ipRanges || dto.ipRanges.length === 0)
-                throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'At least one IP range is required when networkEnabled is true.',)
-
-        const centerLat = dto.mapEnabled ? dto.centerLat! : null
-        const centerLng = dto.mapEnabled ? dto.centerLng! : null
-        const radiusM = dto.mapEnabled ? dto.radiusM! : null
-        const ipRanges = dto.networkEnabled && dto.ipRanges ? dto.ipRanges : []
-
-        
-        const result = await this.prisma.$transaction(async (tx) => {
-
-            const [lockedExam] = await tx.$queryRaw<{id : string , status : ExamStatus}[]>`
-                SELECT id , status FROM "exams" WHERE id = ${exam.id}::uuid FOR UPDATE
-            `
-            if (!lockedExam)
-                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.',)
-            if (lockedExam.status !== 'draft')
-                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location rule can only be modified while the exam is in draft status.',)
-            
-            let roomCodeSecret: string | null = null
-            if (dto.roomCodeEnabled)
-            {
-                let exist = await tx.locationRule.findUnique(
-                    {
-                        where : {examId : exam.id} ,
-                        select : { roomCodeSecret : true}
-                    })
-               roomCodeSecret = exist?.roomCodeSecret ?  exist.roomCodeSecret : randomBytes(32).toString('hex');
-            }
-
-            const res = await tx.locationRule.upsert({
-                where : {examId : exam.id},
-    
-                create : {
-                    examId : exam.id,
-                    centerLat,
-                    centerLng,
-                    radiusM,
-                    ipRanges,
-                    roomCodeEnabled : dto.roomCodeEnabled,
-                    mapEnabled : dto.mapEnabled,
-                    networkEnabled : dto.networkEnabled,
-                    roomCodeSecret
-                },
-                update : {
-                    centerLat,
-                    centerLng,
-                    radiusM,
-                    ipRanges,
-                    roomCodeEnabled : dto.roomCodeEnabled,
-                    mapEnabled : dto.mapEnabled,
-                    networkEnabled : dto.networkEnabled,
-                    roomCodeSecret
-                }
-            })
-            await this.auditService.record(tx,
-            {
-                actorId: auth.userId,
-                action: 'exam.location_rule_updated',
-                targetType: 'exam',
-                targetId: exam.id,
-                details: {
-                    mapEnabled: res.mapEnabled,
-                    networkEnabled: res.networkEnabled,
-                    roomCodeEnabled: res.roomCodeEnabled,
-                    },
-            })
-            return res
-        });
-
-        return this.toResponse(result)
+  async updateLocationRule(
+    exam: ExamAccessInfo,
+    input: UpdateLocationRule,
+    auth: AuthContext,
+  ): Promise<LocationRuleResponse> {
+    if (auth.role !== 'teacher') {
+      throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You don't have permission to access this resource.")
     }
+    if (exam.ownerId !== auth.userId) throw examNotFound()
 
+    const examId = exam.id
+    const organizationId = exam.organizationId
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await this.organizations.getMembership(organizationId, auth.userId, tx))) throw examNotFound()
+      await this.organizations.requireWritable(organizationId, tx)
+      await this.exams.claimOnSiteDraftLocationUpdate(tx, examId, auth.userId, organizationId)
+
+      let roomCodeSecret: string | null = null
+      if (input.roomCodeEnabled) {
+        const existing = await tx.locationRule.findUnique({
+          where: { examId },
+          select: { roomCodeSecret: true },
+        })
+        roomCodeSecret = existing?.roomCodeSecret ?? randomBytes(32).toString('hex')
+      }
+
+      const data = {
+        mapEnabled: input.mapEnabled,
+        centerLat: input.mapEnabled ? coordinate(input.centerLat!) : null,
+        centerLng: input.mapEnabled ? coordinate(input.centerLng!) : null,
+        radiusM: input.mapEnabled ? input.radiusM! : null,
+        networkEnabled: input.networkEnabled,
+        ipRanges: input.networkEnabled ? input.ipRanges! : [],
+        roomCodeEnabled: input.roomCodeEnabled,
+        roomCodeSecret,
+      }
+      const rule = await tx.locationRule.upsert({
+        where: { examId },
+        create: { examId, ...data },
+        update: data,
+        select: responseSelect,
+      })
+      await this.audit.record(tx, {
+        actorId: auth.userId,
+        action: 'exam.location_rule_updated',
+        targetType: 'exam',
+        targetId: examId,
+        organizationId,
+        details: {
+          mapEnabled: rule.mapEnabled,
+          networkEnabled: rule.networkEnabled,
+          roomCodeEnabled: rule.roomCodeEnabled,
+        },
+      })
+      return toResponse(rule)
+    })
+  }
 
     async getRoomCode(examId: string): Promise<RoomCodeResponse> // for the live room code screen
     {
@@ -212,15 +201,15 @@ export class LocationService
             },)
 
         if (!attempt || attempt.studentId !== auth.userId) throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , "Attempt not found !")
- 
+
         if (attempt.status !==  'invited') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the attempt is in the lobby.')
-        
+
         if (attempt.exam.status !== 'open' &&  attempt.exam.status !== 'published') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the exam is open or published.')
 
         const startsAt = attempt.exam.windowStartsAt
         if (!startsAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled start time.')
-        const endsAt = attempt.exam.windowEndsAt 
+        const endsAt = attempt.exam.windowEndsAt
         if (!endsAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no scheduled end time.')
 
@@ -260,11 +249,11 @@ export class LocationService
         const failedReasons = createdChecks
             .filter((c) => !c.passed && c.failureReason)
             .map((c) => c.failureReason!)
-            
+
          const errorMessage = overallPassed ? null : failedReasons.join('; ')
 
          const formattedChecks: LocationCheckResponse[] = this.CheckToResponse(createdChecks)
-        
+
          // if (overallPassed) ExamSessionsService.recordGateResult(attemptId, 'location', passed)
         return {
                 passed: overallPassed,
@@ -290,12 +279,12 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     if (attempt.exam.status !== 'open') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found !',)
 
     if (!attempt.endsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The active attempt has no deadline.')
-    
+
     if (Date.now() >= attempt.endsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The attempt has ended.')
 
     const rule = attempt.exam.locationRule
     if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
-    
+
     if (rule  &&  (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
         throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
     if (attempt.exam.type === 'remote')
@@ -324,7 +313,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             .map((c) => c.failureReason!)
         const errorMessage = overallPassed ? null : failedReasons.join('; ')
         const formattedChecks: LocationCheckResponse[] = this.CheckToResponse(createdChecks)
-        
+
         // if (failedReasons.length > 0 && checks.some((c) => c.kind.includes('map')))
         //     ExamSessionsService.lock(...)
 
@@ -353,23 +342,28 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
         }))
 
     }
+}
 
+function coordinate(value: number): Prisma.Decimal {
+  return new Prisma.Decimal(value).toDecimalPlaces(6, Prisma.Decimal.ROUND_HALF_UP)
+}
 
-
-
-    private toResponse(rule: LocationRule): LocationRuleResponse {
-    return {
-      id: rule.id,
-      examId: rule.examId,
-      mapEnabled: rule.mapEnabled,
-      centerLat: rule.centerLat !== null ? Number(rule.centerLat) : null,
-      centerLng: rule.centerLng !== null ? Number(rule.centerLng) : null,
-      radiusM: rule.radiusM,
-      networkEnabled: rule.networkEnabled,
-      ipRanges: rule.ipRanges,
-      roomCodeEnabled: rule.roomCodeEnabled,
-      createdAt: rule.createdAt.toISOString(),
-      updatedAt: rule.updatedAt.toISOString(),
-    }
+function toResponse(rule: LocationRuleRow): LocationRuleResponse {
+  return {
+    id: rule.id,
+    examId: rule.examId,
+    mapEnabled: rule.mapEnabled,
+    centerLat: rule.centerLat?.toNumber() ?? null,
+    centerLng: rule.centerLng?.toNumber() ?? null,
+    radiusM: rule.radiusM,
+    networkEnabled: rule.networkEnabled,
+    ipRanges: rule.ipRanges,
+    roomCodeEnabled: rule.roomCodeEnabled,
+    createdAt: rule.createdAt.toISOString(),
+    updatedAt: rule.updatedAt.toISOString(),
   }
+}
+
+function examNotFound(): AppError {
+  return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 }

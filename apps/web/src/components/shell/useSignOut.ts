@@ -12,8 +12,8 @@ export function useSignOut() {
   async function run() {
     setSigningOut(true)
     try {
-      await signOut()
-      navigate('/signed-out', { replace: true })
+      const result = await signOut()
+      if (result.status === 'signed-out' && result.isCurrent()) navigate('/signed-out', { replace: true })
     } catch {
       toast.show({ tone: 'error', title: "You're still signed in", body: "We couldn't reach Evalune to sign you out. Check your connection and try again." })
     } finally {

@@ -2554,27 +2554,42 @@ paths:
       - Exams
       operationId: postOrganizationsByOrganizationIdExams
       summary: Create draft exam
-      description: 'Screens: TeacherExamWizard.'
+      description: >-
+        Screens: TeacherExamWizard. A teacher who belongs to the organization creates an exam
+        they own in draft status. The exam is unpublished, with no public join code, publication
+        or freeze timestamps, or question associations. Scheduling and duration may be unset.
+        The question pool is unset (drawCount is null), both shuffle settings default to true,
+        and results visibility defaults to score_only.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-17
       parameters:
-      - name: organizationId
-        in: path
+      - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam basics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Organization not found. The same response covers a malformed ID, an
+            unknown or deleted organization, and an organization the teacher does not belong to.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -2584,11 +2599,27 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamId
-      summary: Full exam overview allowed for current role
-      description: 'Screens: TeacherExamOverview, StudentExamDetails.'
+      summary: Read saved settings for an owned draft exam
+      description: >-
+        Initial scope (US-17): an authenticated teacher can read an unarchived draft exam they
+        own while they are a current member of its organization, including when the organization
+        is suspended. Organization ownership alone does not grant access to another teacher's
+        exam. Missing, foreign, inaccessible, archived, and non-draft exams all return the
+        same hidden 404. A malformed examId returns 422.
+
+        The response carries the parent Exam.updatedAt. The wizard may compare it with the
+        token from the independently loaded selection to detect a mismatch. Matching tokens
+        cover the Exam settings and selection under the parent-version convention. They do not
+        establish a snapshot of Integrity, Location, or live Question content, and these GET
+        tokens do not provide stale-client write protection.
+
+        The initial scope is draft hydration for the TeacherExamWizard. The full role-aware
+        published and student Exam overview (TeacherExamOverview and StudentExamDetails) is
+        reserved for future US-19 and US-21 work.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
+      - US-17
       - US-19
       - US-21
       parameters:
@@ -2600,19 +2631,46 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam settings and the parent Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatchDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     patch:
       tags:
       - Exams
       operationId: patchExamsByExamId
-      summary: Save draft basics, schedule, delivery, security references and visibility
-      description: 'Screens: Wizard.'
+      summary: Save draft basics, schedule, delivery and results visibility
+      description: >-
+        Only the teacher who owns an active draft and belongs to its writable organization
+        can update it. An archived or non-draft exam cannot be changed. Omitted fields are
+        unchanged except for the schedule adjustments below. Explicit null clears nullable
+        fields where they are editable. An empty object is valid. Incomplete schedules,
+        missing duration, empty question selections, and a draw count larger than the current
+        selection are allowed in drafts. Publication checks readiness separately.
+
+        For remote exams the window bounds are independently editable. If both are set,
+        the end must follow the start. The window controls when students may start, so an
+        attempt may continue beyond the window. Remote exams cannot have a non-null
+        lateJoinMinutes.
+
+        For on-site exams the server derives the end from the fixed start plus the effective
+        late-join allowance. A null allowance uses 15 minutes, and no start means a null
+        derived end. The request must omit windowEndsAt, including when switching to on-site.
+        Switching to on-site derives a fresh end. An on-site draft recomputes its end when
+        the start or allowance changes. Switching to remote clears the on-site override and
+        clears the derived end unless the request supplies a new remote end.
+
+        IntegrityPolicy and LocationRule have separate endpoints. This operation changes
+        only Exam settings. A malformed examId returns 422.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2624,9 +2682,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam settings and the current Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatchDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2700,10 +2768,30 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamIdQuestions
-      summary: Ordered exam questions and pool configuration
-      description: 'Screens: Wizard, overview.'
+      summary: Read the ordered question selection for an owned draft exam
+      description: >-
+        An authenticated teacher can read the selection for an unarchived draft exam they own
+        while they are a current member of its organization, including when the organization
+        is suspended. Organization ownership alone does not grant access to another teacher's
+        exam. Missing, foreign, inaccessible, archived, and non-draft exams all return the
+        same hidden 404. A malformed examId returns 422.
+
+        The response contains the exam ID, questionIds ordered by ExamQuestion.position
+        ascending with ExamQuestion.id ascending as the tie-breaker, and the parent
+        Exam.updatedAt. An empty selection returns questionIds: []. Saved associations to
+        archived bank questions remain in the list. The response contains no Question Bank
+        details, answer keys, or frozen snapshots. Pool settings come from the exam settings
+        read.
+
+        The selection implementation must read the parent token and ordered IDs from one
+        consistent database snapshot. The wizard may compare this token with the independently
+        loaded settings token to detect a mismatch. Matching tokens do not cover Integrity,
+        Location, or live Question content, and these GET tokens do not provide stale-client
+        write protection.
       x-owner: Member 2
       x-module: exams
+      x-user-stories:
+      - US-17
       parameters:
       - name: examId
         in: path
@@ -2713,13 +2801,19 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted ordered question IDs and the parent Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamQuestionSelectionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Exams
@@ -5143,7 +5237,11 @@ paths:
       - Location
       operationId: getExamsByExamIdLocationRule
       summary: Load map/IP/room-code rule
-      description: 'Screens: Wizard, location check. A student gets the switches and the radius only: `centerLat` and `centerLng` are null and `ipRanges` is empty.'
+      description: >-
+        Returns explicit JSON null when no rule exists. A teacher owner who remains a member
+        can read the full saved rule, including in a suspended organization or after switching
+        the exam to remote. Eligible students can read the on-site rule with centerLat and
+        centerLng set to null and ipRanges empty. Neither response includes the room-code secret.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5158,11 +5256,17 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Load map/IP/room-code rule.
+          description: Persisted rule or the JSON literal null when unset.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LocationRule'
+                $ref: '#/components/schemas/GetLocationRuleResponse'
+        '400':
+          description: Missing or malformed Exam ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5170,7 +5274,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is not an on-site exam.
+          description: A student requested a rule for an exam that is not on-site.
           content:
             application/json:
               schema:
@@ -5180,7 +5284,11 @@ paths:
       - Location
       operationId: putExamsByExamIdLocationRule
       summary: Save map center/radius, CIDR range and room-code policy
-      description: 'Screens: Wizard.'
+      description: >-
+        Only the authenticated teacher owner of an unarchived on-site draft in a writable
+        organization may save its rule. All methods may be disabled. Switching to remote
+        preserves the saved rule and room-code secret but prevents Location writes.
+        Re-enabling on-site mode makes the same rule available for editing.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5197,14 +5305,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LocationRule'
+              $ref: '#/components/schemas/UpdateLocationRule'
       responses:
         '200':
-          description: Save map center/radius, CIDR range and room-code policy.
+          description: Persisted rule with identifiers, timestamps and normalized values.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocationRule'
+        '400':
+          description: Missing or malformed Exam ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5213,7 +5327,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            location rule changes only in a draft).'
+            exam is remote, archived, non-draft, or changed concurrently).'
           content:
             application/json:
               schema:
@@ -7544,6 +7658,166 @@ components:
       - $ref: '#/components/schemas/ShortAnswerQuestion'
       discriminator:
         propertyName: type
+    CreateDraftExamRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+          default: remote
+    CreateDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
+    PatchDraftExamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+          description: Editable for remote exams only. Omit this property for on-site exams.
+        durationMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+        lateJoinMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: On-site override. Null uses the default 15-minute allowance for on-site exams.
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: Null draws all selected questions.
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
+    PatchDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+        durationMinutes:
+          type: [integer, 'null']
+        lateJoinMinutes:
+          type: [integer, 'null']
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false
@@ -8320,10 +8594,77 @@ components:
         createdAt:
           type: string
           format: date-time
+    UpdateLocationRule:
+      type: object
+      additionalProperties: false
+      description: >-
+        Location verification is optional. When enabled, map verification requires coordinates and
+        a radius, and network verification requires at least one IPv4 or IPv6 CIDR range.
+        Disabled map fields are saved as null and disabled network ranges as an empty array.
+        Disabling room-code verification clears its server-managed secret. While enabled, an
+        existing secret is retained and a missing secret is generated.
+      required: [mapEnabled, networkEnabled, roomCodeEnabled]
+      properties:
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        centerLng:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        radiusM:
+          type: [integer, 'null']
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          items:
+            type: string
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
+        roomCodeEnabled:
+          type: boolean
+      allOf:
+      - if:
+          properties:
+            mapEnabled:
+              const: true
+        then:
+          required: [centerLat, centerLng, radiusM]
+          properties:
+            centerLat:
+              type: number
+            centerLng:
+              type: number
+            radiusM:
+              type: integer
+      - if:
+          properties:
+            networkEnabled:
+              const: true
+        then:
+          required: [ipRanges]
+          properties:
+            ipRanges:
+              minItems: 1
+    GetLocationRuleResponse:
+      oneOf:
+      - $ref: '#/components/schemas/LocationRule'
+      - $ref: '#/components/schemas/StudentLocationRule'
+      - type: 'null'
     LocationRule:
       type: object
-      description: The room-code secret is never sent.
+      additionalProperties: false
+      description: >-
+        Persisted location rule. Coordinates are rounded to six decimal places, with ties away
+        from zero, and returned as JSON numbers. The room-code secret is never sent.
       required:
+      - id
+      - examId
       - mapEnabled
       - centerLat
       - centerLng
@@ -8331,7 +8672,15 @@ components:
       - networkEnabled
       - ipRanges
       - roomCodeEnabled
+      - createdAt
+      - updatedAt
       properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
         mapEnabled:
           type: boolean
         centerLat:
@@ -8358,9 +8707,68 @@ components:
           type: array
           items:
             type: string
-            description: CIDR, for example 196.200.0.0/16
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
         roomCodeEnabled:
           type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    StudentLocationRule:
+      type: object
+      additionalProperties: false
+      description: Persisted on-site Location rule with the student-safe projection and exam title.
+      required:
+      - id
+      - examId
+      - mapEnabled
+      - centerLat
+      - centerLng
+      - radiusM
+      - networkEnabled
+      - ipRanges
+      - roomCodeEnabled
+      - createdAt
+      - updatedAt
+      - examTitle
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type: 'null'
+        centerLng:
+          type: 'null'
+        radiusM:
+          type:
+          - integer
+          - 'null'
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+        roomCodeEnabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
     LocationRecheckRequest:
       type: object
       additionalProperties: false

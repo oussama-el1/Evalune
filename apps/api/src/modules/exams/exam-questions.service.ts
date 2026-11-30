@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import type { ExamQuestionSelectionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { OrganizationsService } from '../organizations/organizations.service'
@@ -21,6 +22,30 @@ export class ExamQuestionsService {
     private readonly questions: QuestionsService,
     private readonly audit: AuditService,
   ) {}
+
+  async getOwned(examId: string, ownerId: string): Promise<ExamQuestionSelectionResponse> {
+    const { organizationId, selection } = await this.prisma.$transaction(async (tx) => {
+      const exam = await tx.exam.findFirst({
+        where: { id: examId, ownerId, status: 'draft', archivedAt: null },
+        select: { organizationId: true, updatedAt: true },
+      })
+      if (!exam) throw examNotFound()
+
+      const associations = await tx.examQuestion.findMany({
+        where: { examId },
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+        select: { questionId: true },
+      })
+      return {
+        organizationId: exam.organizationId,
+        selection: selectionResponse(examId, associations.map(({ questionId }) => questionId), exam.updatedAt),
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+
+    // Membership uses its own client. Check it after releasing the snapshot connection.
+    if (!(await this.organizations.getMembership(organizationId, ownerId))) throw examNotFound()
+    return selection
+  }
 
   /** Replace an owned active draft's complete ordered question selection. */
   async replaceOwned(

@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Param, Put, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Put, UseGuards } from '@nestjs/common'
 import type { ExamQuestionSelectionResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
@@ -13,6 +13,15 @@ import { ExamQuestionsService } from './exam-questions.service'
 @UseGuards(RolesGuard)
 export class ExamQuestionsController {
   constructor(private readonly examQuestions: ExamQuestionsService) {}
+
+  @Get('exams/:examId/questions')
+  @HttpCode(HttpStatus.OK)
+  getOwned(
+    @SignedIn() user: SessionUser,
+    @Param('examId', ParseUuidPipe) examId: string,
+  ): Promise<ExamQuestionSelectionResponse> {
+    return this.examQuestions.getOwned(examId, user.userId)
+  }
 
   /** Completely replace the authenticated owner's ordered draft-exam question selection. */
   @Put('exams/:examId/questions')

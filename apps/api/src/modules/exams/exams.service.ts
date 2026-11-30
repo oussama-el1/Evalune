@@ -1,8 +1,33 @@
 // Owner: Member 2
-import { Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
-import type { ExamStatus, ExamType } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
+import type { DraftSettings } from './draft-exam-settings'
+
+const draftSettingsSelect = {
+  id: true,
+  organizationId: true,
+  status: true,
+  archivedAt: true,
+  updatedAt: true,
+  title: true,
+  description: true,
+  group: true,
+  type: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+  durationMinutes: true,
+  lateJoinMinutes: true,
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  drawCount: true,
+  resultsVisibility: true,
+} satisfies Prisma.ExamSelect
+
+type DraftSettingsRow = Prisma.ExamGetPayload<{ select: typeof draftSettingsSelect }>
 
 export interface ExamAccessInfo {
   id: string
@@ -38,6 +63,92 @@ export interface ExamJoinInfo extends ExamAccessInfo {
 @Injectable()
 export class ExamsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Insert a draft for an authorized teacher using the caller's transaction. */
+  async createDraft(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    ownerId: string,
+    input: CreateDraftExamRequest,
+  ): Promise<CreateDraftExamResponse> {
+    const exam = await tx.exam.create({
+      data: {
+        organizationId,
+        ownerId,
+        title: input.title,
+        status: 'draft',
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.group !== undefined && { group: input.group }),
+        ...(input.type !== undefined && { type: input.type }),
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        title: true,
+        description: true,
+        group: true,
+        type: true,
+        status: true,
+        updatedAt: true,
+      },
+    })
+    if (exam.status !== 'draft') throw new Error('Expected a newly created draft exam.')
+
+    return { ...exam, status: exam.status, updatedAt: exam.updatedAt.toISOString() }
+  }
+
+  findOwnedDraftSettings(examId: string, ownerId: string, tx?: Prisma.TransactionClient): Promise<DraftSettingsRow | null> {
+    return (tx ?? this.prisma).exam.findFirst({
+      where: { id: examId, ownerId },
+      select: draftSettingsSelect,
+    })
+  }
+
+  async updateDraftSettings(
+    tx: Prisma.TransactionClient,
+    observed: Pick<DraftSettingsRow, 'id' | 'organizationId' | 'updatedAt'>,
+    ownerId: string,
+    changes: Partial<DraftSettings>,
+  ): Promise<DraftSettingsRow | null> {
+    const { count } = await tx.exam.updateMany({
+      where: {
+        id: observed.id,
+        ownerId,
+        organizationId: observed.organizationId,
+        status: 'draft',
+        archivedAt: null,
+        updatedAt: observed.updatedAt,
+      },
+      data: { ...changes, updatedAt: new Date(Math.max(Date.now(), observed.updatedAt.getTime() + 1)) },
+    })
+    return count === 1 ? this.findOwnedDraftSettings(observed.id, ownerId, tx) : null
+  }
+
+  /** Serialize an eligible Location edit with other writers of the parent Exam. */
+  async claimOnSiteDraftLocationUpdate(
+    tx: Prisma.TransactionClient,
+    examId: string,
+    ownerId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const scope = { id: examId, ownerId, organizationId }
+    const exam = await tx.exam.findFirst({
+      where: scope,
+      select: { status: true, archivedAt: true, type: true, updatedAt: true },
+    })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    if (exam.status !== 'draft' || exam.type !== 'on_site' || exam.archivedAt !== null) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an active on-site draft can change location settings.')
+    }
+
+    const { count } = await tx.exam.updateMany({
+      where: { ...scope, status: 'draft', type: 'on_site', archivedAt: null, updatedAt: exam.updatedAt },
+      data: { updatedAt: new Date(Math.max(Date.now(), exam.updatedAt.getTime() + 1)) },
+    })
+    if (count !== 1) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam changed. Reload it and try again.')
+    }
+  }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */
   async countActive(filter: { organizationId: string; ownerId?: string }): Promise<number> {

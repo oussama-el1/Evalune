@@ -1,9 +1,11 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, useParams, type RouteObject } from 'react-router'
+import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
 import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
+import { ExamBuilderPage, examBuilderRoutes } from '@/features/exam-settings/ExamBuilderPage'
 import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
@@ -46,9 +48,12 @@ import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetai
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
-import { TeacherExamLocationPage} from '@/features/exam-settings/TeacherExamWizardLocation'
-import { TeacherExamSecurityPage} from '@/features/exam-settings/TeacherExamWizardSecurity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+
+function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
+  const { examId } = useParams()
+  return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
+}
 
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
@@ -83,7 +88,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams/new']
 
 export const routes: RouteObject[] = [
   {
@@ -142,10 +147,10 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
-                  { path : 'teacher/exams/:examId/location', element: <TeacherExamLocationPage /> },
-                  { path : 'teacher/exams/:examId/security', element: <TeacherExamSecurityPage /> } , 
+                  { path : 'teacher/exams/:examId/location', element: <LegacyExamStep step="location" /> },
+                  { path : 'teacher/exams/:examId/security', element: <LegacyExamStep step="security" /> } ,
                   { path : 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode/> } ,
-                  
+
                 ],
               },
               {
@@ -168,6 +173,10 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  {
+                    element: <ExamBuilderPage />,
+                    children: examBuilderRoutes,
+                  },
                   {
                     element: <QuestionEditorPage />,
                     children: [
