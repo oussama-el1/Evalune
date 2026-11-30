@@ -110,9 +110,7 @@ Details (decisions I6 to I34):
 Stories: US-18, US-23, US-32. Owner: Member 4.
 
 For on-site exams, the student must prove they are in the right place before starting and during the
-exam. The teacher picks one or more methods. We recommend map area plus room code. While the exam is
-a draft, the rule may be unset or have every method off (decision S13); publishing (US-19) decides
-what is required.
+exam. The teacher picks one or more methods. We recommend map area plus room code.
 
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
