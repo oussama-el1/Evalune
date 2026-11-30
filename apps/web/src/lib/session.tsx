@@ -51,6 +51,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (signingOut.current?.generationId === generation.id) return current
       // A transport failure does not supersede an earlier authoritative response.
       if (requestId < lastAuthoritativeRefresh.current) return current
+      // A background check that cannot reach the server must not hide a signed-in page.
+      if (next.status === 'unavailable' && current.status === 'signed-in') return current
       if (next.status === 'signed-in') {
         if (restoration && !restoration.complete('active')) return current
         lastAuthoritativeRefresh.current = requestId
