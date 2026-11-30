@@ -7,8 +7,8 @@ export function createQuestion(organizationId: string, body: CreateQuestionReque
   return api(`/organizations/${encodeURIComponent(organizationId)}/questions`, { method: 'POST', body })
 }
 
-export function getQuestion(id: string): Promise<QuestionResponse> {
-  return api(questionPath(id))
+export function getQuestion(id: string, signal?: AbortSignal): Promise<QuestionResponse> {
+  return signal ? api(questionPath(id), { signal }) : api(questionPath(id))
 }
 
 export function updateQuestion(id: string, body: UpdateQuestionRequest): Promise<QuestionResponse> {

@@ -20,7 +20,7 @@ const difficulties = [
 
 const letter = (index: number) => String.fromCharCode(65 + index)
 
-export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, saveDisabled, imageField, onChange, onSave }: {
+export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, saveDisabled, imageField, onChange, onSave, submitLabel = 'Save question', alternateSave, primaryDisabled = false }: {
   draft: QuestionDraft
   errors: QuestionErrors
   readOnly: boolean
@@ -29,6 +29,9 @@ export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, sa
   imageField: ReactNode
   onChange: (draft: QuestionDraft) => void
   onSave: () => void
+  submitLabel?: string
+  primaryDisabled?: boolean
+  alternateSave?: { label: string; onSave: () => void }
 }) {
   const typeErrorsId = useId()
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
@@ -54,7 +57,10 @@ export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, sa
     event.preventDefault()
     if (readOnly || saving || saveDisabled) return
     setAttemptedSave(true)
-    onSave()
+    if (!validation.ok) return
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if (alternateSave && submitter?.getAttribute('value') === 'bank-only') alternateSave.onSave()
+    else if (!primaryDisabled) onSave()
   }
 
   return (
@@ -111,8 +117,9 @@ export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, sa
       </fieldset>
       {imageField}
       {!readOnly && (
-        <div className="flex justify-end pt-1">
-          <Button type="submit" variant="primary" loading={saving} disabled={saveDisabled}>Save question</Button>
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <Button type="submit" variant="primary" loading={saving} disabled={saveDisabled || primaryDisabled}>{submitLabel}</Button>
+          {alternateSave && <Button type="submit" value="bank-only" disabled={saveDisabled || saving}>{alternateSave.label}</Button>}
         </div>
       )}
     </form>

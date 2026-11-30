@@ -10,6 +10,8 @@
     "dev:infra:down": "docker compose -f docker-compose.yml -f docker-compose.dev.yml down",
     "dev:web": "pnpm --filter @evalune/contracts build && pnpm --filter @evalune/web dev",
     "dev:api": "pnpm --filter @evalune/contracts build && pnpm --filter @evalune/api start:dev",
+    "db:tunnel": "docker compose run --rm --detach --no-deps --name evalune-db-tunnel --publish 127.0.0.1:5432:5432 --volume \"$PWD/infra/docker/db-tunnel.js:/tunnel.js:ro\" --entrypoint node api /tunnel.js",
+    "db:tunnel:stop": "docker stop evalune-db-tunnel",
     "build": "pnpm --filter @evalune/contracts build && pnpm --filter @evalune/api build:api && pnpm --filter @evalune/web build:web",
     "typecheck": "pnpm --filter @evalune/contracts build && pnpm -r typecheck",
     "lint": "pnpm -r lint",

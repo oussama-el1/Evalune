@@ -502,10 +502,17 @@ pnpm dev:infra:down     # stop the containers (data is kept)
 ```bash
 pnpm dev:infra:down     # free the ports first if the dev containers are running
 docker compose up --build
+pnpm db:tunnel          # optional: open the database to this machine only (127.0.0.1:5432)
+pnpm db:tunnel:stop     # close it; do this before pnpm dev:infra, which uses the same port
 docker compose down     # stop; add -v only if you want to DELETE the database
 ```
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
+
+In this mode the database has no port on your machine, so Prisma Studio (`pnpm --filter @evalune/api exec
+prisma studio`) cannot reach it. `pnpm db:tunnel` starts a small container from the API image
+(`infra/docker/db-tunnel.js`) that forwards `127.0.0.1:5432` to the `db` service; `apps/api/.env` then works
+as in development.
 
 Before opening a pull request, run from the repository root: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 and `pnpm build`.
