@@ -52,6 +52,7 @@ import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswe
 import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
 import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
+import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -156,6 +157,8 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
                   { path: 'teacher/results', element: <ResultsIndexPage /> },
+                  { path: 'teacher/exams/:examId/results', element: <ResultsPublicationPage /> },
+                  { path: 'teacher/exams/:examId/results/blocked', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
                   { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},
