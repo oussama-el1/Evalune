@@ -312,3 +312,28 @@ export interface PublishedExamOverviewResponse extends Omit<PatchDraftExamRespon
   invitedCount: number
   submittedCount: number
 }
+
+/** My place in an exam shown on my dashboard: joined, or still waiting for the teacher's approval. */
+export type StudentExamAccess = 'joined' | 'pending_approval'
+
+/** One exam on the student's dashboard (US-21). */
+export interface StudentExam {
+  id: string
+  title: string
+  organizationName: string
+  teacherName: string
+  type: ExamType
+  status: Exclude<ExamStatus, 'draft'>
+  windowStartsAt: string
+  windowEndsAt: string
+  durationMinutes: number
+  /** The questions each student gets: the pool size when the exam draws from a pool. */
+  questionCount: number
+  myStatus: StudentExamAccess
+  cancelReason: string | null
+}
+
+/** `GET /students/me/exams`, sorted by `windowStartsAt`, earliest first. */
+export interface StudentExamList {
+  exams: StudentExam[]
+}

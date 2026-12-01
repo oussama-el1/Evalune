@@ -164,6 +164,7 @@ password-reset tokens.
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
+| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
@@ -177,7 +178,7 @@ password-reset tokens.
 | `findForStudent(examId, userId)` | `{ id, status }` or `null` | access-control (`ExamOwnerGuard`, `ExamInvitationGuard`, looked up at request time because invitations imports access-control) | Student access to an exam and its lobby |
 | `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index) | US-20 "Submitted 2/4" |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
-| `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
+| `listForStudent(userId)` | `{ examId, status }[]`, status `joined` or `pending_approval` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
 | `markStarted(examId, studentId, startedAt)` | nothing | exam-sessions, on `attempt.started` (I14) | Sets `startedAt` (I2) |
 
@@ -255,6 +256,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
+| `listForStudent(examIds[])` | the non-draft exams among them, earliest window first, with `questionCount` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
@@ -292,6 +294,10 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 | `listAnswers(examId, { questionId?, attemptId? })` | `{ answerId, attemptId, questionId, selectedOptionIds, text }[]` | grading (regrade, similarity), analytics | Final answers |
 
 Emits: `attempt.started`, `attempt.submitted`.
+
+`exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
+calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`
+already imports `exams`, and its "In progress" tab will need this module's attempts.
 
 ### Member 3 modules
 

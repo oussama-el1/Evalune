@@ -20,6 +20,8 @@ import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
+import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
+import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
@@ -145,9 +147,8 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteErrorPage />,
             children: [
-              // Teacher & Student Placeholders
+              // Teacher placeholder
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
-              { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               {
                 element: <RequireRole role="teacher" />,
                 children: [
@@ -161,6 +162,8 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="student" />,
                 children: [
                   { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
+                  { path: 'student', element: <StudentDashboardPage /> },
+                  { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
                 ],

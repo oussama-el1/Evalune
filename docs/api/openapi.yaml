@@ -3167,15 +3167,23 @@ paths:
       tags:
       - Exams
       operationId: getStudentsMeExams
-      summary: Upcoming, active and past exam cards
-      description: 'Screens: StudentDashboard.'
+      summary: My exams, for the student dashboard
+      description: >-
+        Every exam I joined, and every exam I asked to join while it is still Published or Open
+        (E15). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
+        `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
+        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
       x-owner: Member 2
-      x-module: exams
+      x-module: exam-sessions
       x-user-stories:
       - US-21
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My exams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentExamList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -7633,6 +7641,68 @@ components:
           - string
           - 'null'
           format: email
+    StudentExam:
+      type: object
+      description: One exam on the student's dashboard (US-21). Names only, never an email.
+      required:
+      - id
+      - title
+      - organizationName
+      - teacherName
+      - type
+      - status
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - questionCount
+      - myStatus
+      - cancelReason
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        organizationName:
+          description: Kept for an organization deleted since.
+          type: string
+        teacherName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          description: Never `draft`.
+          allOf:
+          - $ref: '#/components/schemas/ExamStatus'
+        windowStartsAt:
+          type: string
+          format: date-time
+        windowEndsAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        questionCount:
+          description: The questions each student gets, so the pool size when the exam draws from a pool (E6).
+          type: integer
+        myStatus:
+          type: string
+          enum:
+          - joined
+          - pending_approval
+        cancelReason:
+          type:
+          - string
+          - 'null'
+    StudentExamList:
+      type: object
+      required:
+      - exams
+      properties:
+        exams:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentExam'
     UpdateProfileRequest:
       type: object
       additionalProperties: false

@@ -155,6 +155,20 @@ result, and an unset or all-off rule on an open on-site exam is refused as misco
 yet: passing the check unlocking the start (`recordGateResult`), the 5-minute recheck from the exam
 screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
 
+## Student dashboard
+
+Story: US-21. Owner: Member 2.
+
+- `/student` greets the student, shows the next exam (an open one first) with its lobby or details, then three
+  tabs: Upcoming, Awaiting results and Past (E15). Each row shows the organization, remote or on-site, the
+  window and the duration.
+- An exam I asked to join shows "Waiting for approval" while it can still be taken; a cancelled exam shows its
+  reason.
+- `/student/exams/{id}` shows the rules, the window, the duration, the number of questions, and "Go to lobby"
+  when the exam is open (or published, for on-site exams).
+- Not built yet: the "In progress" tab and "Resume" (they need attempts, US-24), and scores on past exams
+  (results, US-39).
+
 ## Live exam
 
 Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
