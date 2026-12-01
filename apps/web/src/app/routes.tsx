@@ -53,6 +53,8 @@ import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswer
 import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
+import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
+import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -86,7 +88,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading', '/teacher/results']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading', '/teacher/results', '/teacher/analytics']
 
 export const routes: RouteObject[] = [
   {
@@ -157,6 +159,8 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
                   { path: 'teacher/results', element: <ResultsIndexPage /> },
+                  { path: 'teacher/analytics', element: <AnalyticsIndexPage /> },
+                  { path: 'teacher/exams/:examId/analytics', element: <ExamAnalyticsPage /> },
                   { path: 'teacher/exams/:examId/results', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/results/blocked', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},

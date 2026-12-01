@@ -1,0 +1,262 @@
+.analytics-exam-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.analytics-exam-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    padding: 16px 20px;
+}
+
+.analytics-exam-list__item + .analytics-exam-list__item {
+    border-top: 1px solid var(--line);
+}
+
+.analytics-exam-list__information {
+    flex: 1;
+    min-width: 220px;
+}
+
+.analytics-exam-list__title {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.analytics-exam-list__details {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.analytics-exam-list__empty {
+    padding: 20px;
+}
+
+.analytics-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0 0 24px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.analytics-summary__item {
+    min-width: 0;
+    padding: 18px 20px;
+}
+
+.analytics-summary__item + .analytics-summary__item {
+    border-left: 1px solid var(--line);
+}
+
+.analytics-summary dt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.analytics-summary dd {
+    margin: 7px 0 0;
+    color: var(--graphite);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.analytics-summary p {
+    margin: 3px 0 0;
+    color: var(--leaf);
+    font-size: 11px;
+}
+
+.exam-analytics-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    align-items: start;
+}
+
+.exam-analytics-layout__main {
+    display: grid;
+    gap: 24px;
+}
+
+.average-by-quiz-chart__plot {
+    display: block;
+    width: 100%;
+    height: 180px;
+    overflow: visible;
+}
+
+.average-by-quiz-chart__grid-line {
+    stroke: var(--line);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.average-by-quiz-chart__line {
+    fill: none;
+    stroke: var(--evergreen);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+}
+
+.average-by-quiz-chart__line--department {
+    stroke: var(--muted);
+    stroke-dasharray: 5 4;
+}
+
+.average-by-quiz-chart__labels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.average-by-quiz-chart__labels span:nth-child(2) {
+    text-align: center;
+}
+
+.average-by-quiz-chart__labels span:last-child {
+    text-align: right;
+}
+
+.average-by-quiz-chart__legend {
+    display: flex;
+    gap: 18px;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.average-by-quiz-chart__legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.average-by-quiz-chart__legend-line {
+    width: 20px;
+    border-top: 2px solid var(--evergreen);
+}
+
+.average-by-quiz-chart__legend-line--department {
+    border-color: var(--muted);
+    border-top-style: dashed;
+}
+
+.hardest-questions-table__container {
+    overflow-x: auto;
+}
+
+.hardest-questions-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--graphite);
+    font-size: 13px;
+}
+
+.hardest-questions-table th,
+.hardest-questions-table td {
+    padding: 12px 20px;
+    text-align: left;
+}
+
+.hardest-questions-table th {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.hardest-questions-table tbody tr {
+    border-top: 1px solid var(--line);
+}
+
+.analytics-export__description {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.analytics-export__state {
+    margin-top: 16px;
+}
+
+.analytics-export__button {
+    width: 100%;
+}
+
+.analytics-export__preparing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--graphite);
+    font-size: 13px;
+}
+
+.analytics-export__filename {
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.analytics-export__demo-failure {
+    margin-top: 12px;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+    border: 0;
+    font: inherit;
+    font-size: 11px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+@media (max-width: 900px) {
+    .analytics-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .analytics-summary__item:nth-child(3) {
+        border-left: 0;
+    }
+
+    .analytics-summary__item:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+    }
+
+    .exam-analytics-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .analytics-exam-list__information {
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 500px) {
+    .analytics-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .analytics-summary__item + .analytics-summary__item {
+        border-top: 1px solid var(--line);
+        border-left: 0;
+    }
+
+}
