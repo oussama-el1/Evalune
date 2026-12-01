@@ -154,6 +154,17 @@ export interface QuestionBankResponse {
   meta: PageMeta
 }
 
+export interface QuestionTagDiscoveryQuery {
+  q?: string
+  limit?: number
+  cursor?: string
+}
+
+export interface QuestionTagDiscoveryResponse {
+  items: string[]
+  nextCursor: string | null
+}
+
 /** Complete ordered replacement of the questions selected for one draft exam. */
 export interface ReplaceExamQuestionsRequest {
   /** Array order becomes the persisted exam-question order; an empty draft selection is valid. */

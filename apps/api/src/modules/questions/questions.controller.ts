@@ -11,13 +11,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
-import type { QuestionBankResponse, QuestionResponse } from '@evalune/contracts'
+import type { QuestionBankResponse, QuestionResponse, QuestionTagDiscoveryResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser as SignedIn } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { QuestionBankQueryDto } from './dto/question-bank-query.dto'
+import { QuestionTagQueryDto } from './dto/question-tag-query.dto'
 import { CreateQuestionDto, UpdateQuestionDto } from './dto/question.dto'
 import { toCreateQuestionInput } from './question-validation'
 import { QuestionsService } from './questions.service'
@@ -35,6 +36,15 @@ export class QuestionsController {
     @Query() query: QuestionBankQueryDto,
   ): Promise<QuestionBankResponse> {
     return this.questions.listOwned(organizationId, user.userId, query)
+  }
+
+  @Get('organizations/:organizationId/questions/tags')
+  listOwnedTags(
+    @SignedIn() user: SessionUser,
+    @Param('organizationId', ParseUuidPipe) organizationId: string,
+    @Query() query: QuestionTagQueryDto,
+  ): Promise<QuestionTagDiscoveryResponse> {
+    return this.questions.listOwnedTags(organizationId, user.userId, query)
   }
 
   /** Create one manual question in the signed-in teacher's bank. */

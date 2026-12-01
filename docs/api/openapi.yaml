@@ -2474,6 +2474,92 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/questions/tags:
+    get:
+      tags:
+      - Questions
+      operationId: getOrganizationsByOrganizationIdQuestionsTags
+      summary: Discover tags in the teacher's question bank
+      description: |
+        Requires a signed-in teacher with current membership in the path organization, including
+        suspended organizations. Only the teacher's own active questions (archivedAt is null)
+        contribute tags. Organization owners have the same scope as other teachers.
+        Tag identity is case-sensitive and values are returned unchanged, deduplicated and sorted
+        in ascending PostgreSQL "C" collation. Search matches a case-insensitive literal substring.
+        A cursor continues strictly after the last returned tag. It is bound to the authenticated
+        teacher, organization, trimmed search, and limit. It can be retried until its original
+        fifteen-minute expiration. Membership is rechecked on each request. Results are not a
+        snapshot and may change between requests. Unknown query parameters are rejected.
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-20
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        description: Trimmed before validation. Blank means no search filter.
+        schema:
+          type: string
+          maxLength: 100
+      - name: limit
+        in: query
+        description: Maximum returned tags. Use decimal digits without leading zeroes.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        description: Opaque nextCursor from the previous page. Omit for the first page.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 93
+      responses:
+        '200':
+          description: Distinct tag strings and a continuation cursor, if another page is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionTagDiscoveryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: The authenticated caller is not a teacher.
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: Organization is unknown, deleted, or inaccessible to the caller.
+        '422':
+          description: |
+            VALIDATION_FAILED for invalid UUIDs, query parameters, tampered or mismatched cursors,
+            or valid-looking cursors with missing state before expiry. TAG_CURSOR_EXPIRED for a
+            verifiably expired cursor for this request scope. Restart from the first page after expiry.
+            Query and cursor validation include fieldErrors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    code:
+                      enum: [VALIDATION_FAILED, TAG_CURSOR_EXPIRED]
+                    fieldErrors:
+                      $ref: '#/components/schemas/ValidationError/allOf/1/properties/fieldErrors'
+        '500':
+          description: Infrastructure or server error, including failure to read or write Redis cursor state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /questions/{questionId}:
     get:
       tags:
@@ -7632,6 +7718,22 @@ components:
           description: |
             Includes the requested page and pageSize, the filtered total across all pages, and
             pageCount computed as max(1, ceil(total / pageSize)).
+    QuestionTagDiscoveryResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+        nextCursor:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 93
+          description: Opaque token for the next page, or null when there are no more tags.
     QuestionRecord:
       type: object
       required:

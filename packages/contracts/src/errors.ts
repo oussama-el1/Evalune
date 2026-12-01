@@ -17,6 +17,7 @@ export const ErrorCode = {
   CONFLICT: 'CONFLICT', // 409: generic state conflict
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE', // 413
   VALIDATION_FAILED: 'VALIDATION_FAILED', // 422: see fieldErrors
+  TAG_CURSOR_EXPIRED: 'TAG_CURSOR_EXPIRED', // 422: restart question tag discovery from the first page
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS', // 429: generic rate limit
   INTERNAL_ERROR: 'INTERNAL_ERROR', // 500: a bug; details only in the server log
 
