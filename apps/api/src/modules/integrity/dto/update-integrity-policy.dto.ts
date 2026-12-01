@@ -16,6 +16,6 @@ export class UpdateIntegrityPolicyRequestDto
   @IsOptional()
   @IsInt({ message: 'violationThreshold must be an integer' })
   @Min(1, { message: 'violationThreshold must be at least 1' })
-  @Max(10, { message: 'violationThreshold must be at most 10' })
+  @Max(Number.MAX_VALUE, { message: 'violationThreshold is too large' })
   violationThreshold?: number | null
 }

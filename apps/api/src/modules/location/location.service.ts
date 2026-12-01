@@ -142,8 +142,11 @@ export class LocationService {
             },
         })
 
-         if (!rule || !rule.roomCodeEnabled || !rule.roomCodeSecret)
-            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST','Room code verification is not enabled for this exam.',)
+        if (!rule)
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Location rule not found.',)
+            
+        if (!rule.roomCodeEnabled || !rule.roomCodeSecret)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT','Room code verification is not enabled for this exam.',)
 
          const now = Date.now()
 

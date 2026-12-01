@@ -5404,7 +5404,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoomCode'
         '400':
-          description: Room-code verification is not enabled for this exam.
+          description: The exam ID is missing or invalid.
           content:
             application/json:
               schema:
@@ -5416,7 +5416,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is not an on-site exam.
+          description: The exam is remote or room-code verification is not enabled for this exam.
           content:
             application/json:
               schema:
@@ -6234,7 +6234,8 @@ components:
         completionRate:
           type: string
         autosaveLatency:
-          type: string
+          type: [string, 'null']
+          description : Average autosave latency, or null when measurements are unavailable.
         suspendedAccounts:
           type: string
         suspendedDelta:

@@ -126,10 +126,10 @@ export class AdminDashboardService {
       alertsToday: alertsToday.toLocaleString(),
       alertsEscalatedLabel: `${escalatedCases} escalated`,
       completionRate,
-      autosaveLatency: '142 ms',
+      autosaveLatency: null,
       suspendedAccounts: suspendedAccounts.toLocaleString(),
       suspendedDelta: `+${newSuspendedSince}`,
-      uptimePct: '99.98',
+      uptimePct: null,
       growth: chart.growth,
       alertsByType: alertsByType.length > 0 ? alertsByType : [
         { k: 'fullscreen exit', v: 0, tone: 'warn' },
