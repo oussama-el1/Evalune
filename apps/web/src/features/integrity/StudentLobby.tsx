@@ -280,7 +280,7 @@ useEffect(() =>
 
     const fix = check === 'screens' && observed === undefined
       ? 'Open the exam in a browser that can detect connected displays and try again.'
-      : item?.fix
+      : item?.fix ?? fallbackFixes[check]
 
     return <CheckRow label={label} status={passed ? 'Passed' : 'Failed'} fix={fix} />
   }
@@ -296,7 +296,7 @@ useEffect(() =>
               {checkRow('browser', device.browserLabel, device.desktopChrome)}
               <CheckRow label="Screen size at least 1280 × 720" status={device.largeScreen ? 'Passed' : 'Recommended'} />
               {checkRow('screens', 'Single display detected', device.singleDisplay)}
-              <CheckRow label="Stable connection to Evalune" status={connected ? 'Passed' : 'Failed'} />
+              <CheckRow label="Stable connection to Evalune" status={connected ? 'Passed' : 'Failed'} fix="Reconnect to the internet and try again."/>
               {checkRow('fullscreen', 'Fullscreen permission', device.fullscreen)}
             </ul>
           </Panel>
@@ -355,15 +355,18 @@ useEffect(() =>
 
 type CheckStatus = 'Passed' | 'Failed' | 'Checking' | 'Not required' | 'Recommended' | 'Action needed'
 
-function CheckRow({ label, status, fix, action }: { label: string; status: CheckStatus; fix?: string | null; action?: ReactNode }) {
+function CheckRow({ label, status, fix, action }: { label: string; status: CheckStatus; fix?: string | null; action?: ReactNode })
+{
   const tone = status === 'Passed' ? 'text-leaf' : status === 'Failed' ? 'text-oxide' : 'text-muted'
+  
   return (
     <li className="flex items-start gap-3 px-5 py-3.5">
-      {status === 'Checking' ? (
+      { status === 'Checking' ? (
         <span className="mt-0.5 flex w-[18px] shrink-0 text-muted"><Spinner /></span>
-      ) : (
+        ) : (
         <Icon name={status === 'Passed' ? 'check' : status === 'Failed' ? 'x' : 'info'} className={tone} />
-      )}
+        )
+      }
       <div className="min-w-0 flex-1">
         <p className="text-[14px]">{label}</p>
         {status === 'Failed' && fix && <p className="text-meta text-oxide">{fix}</p>}
@@ -371,4 +374,10 @@ function CheckRow({ label, status, fix, action }: { label: string; status: Check
       {action ?? <span className={tone + ' text-right text-meta'}>{status}</span>}
     </li>
   )
+}
+
+const fallbackFixes: Record<SystemCheckType, string> = {
+  browser: 'Open the exam using desktop Google Chrome.',
+  screens: 'Disconnect additional displays and try again.',
+  fullscreen: 'Enable fullscreen and try again.',
 }

@@ -17,7 +17,7 @@ export class SystemCheckItemDto
 
 export class SubmitSystemCheckDto
 {
-
+  
     @IsArray()
     @ArrayNotEmpty()
     @ValidateNested({ each: true })

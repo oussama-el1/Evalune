@@ -134,9 +134,9 @@ export class IntegrityService
 
 			return {
 				examId: exam.id,
-				examTitle: exam.title,
-				examType: exam.type,
-				attempt: exam.attempts[0] ?? null,
+				examTitle: exam?.title,
+				examType: exam?.type,
+				attempt: exam?.attempts[0] ?? null,
 				requireChrome: true,
 				requireFullscreen: strict,
 				requireSingleDisplay: strict,
@@ -148,7 +148,7 @@ export class IntegrityService
 			const attempt = req.attempt ?? await this.prisma.attempt.findUnique({
 				where: { id: attemptId, studentId: auth.userId },
 				select: { examId: true, status: true , exam: { select: { status: true } } },})
-
+			
 			if (!attempt)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.');
 

@@ -20,7 +20,7 @@ import { Request } from "express";
 @Roles('student')
 export class IntegrityAttemptsController
 {
-    constructor(private readonly integrityService: IntegrityService) {}
+  constructor(private readonly integrityService: IntegrityService) {}
 
 @HttpCode(HttpStatus.OK)
 @Post(':attemptId/system-checks')

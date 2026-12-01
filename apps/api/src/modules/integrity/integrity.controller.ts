@@ -10,10 +10,6 @@ import { RolesGuard } from "../access-control/guards/roles.guard";
 import { ExamOwnerGuard } from "../access-control/guards/exam-owner.guard";
 import { ExamAccessInfo } from "../exams/exams.service";
 import { CurrentExam } from "../exams/decorators/current-exam.decorator";
-import { Request } from "express";
-import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
-import { AttemptOwnerGuard } from "../access-control/guards/attempt-owner.guard";
-import { ExamInvitationGuard } from "../access-control/guards/exam-invitations.guard";
 
 
 
