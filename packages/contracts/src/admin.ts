@@ -58,7 +58,7 @@ export interface AdminDashboardResponse {
   autosaveLatency: string | null 
   suspendedAccounts: string
   suspendedDelta: string
-  uptimePct: string
+  uptimePct: string | null
   growth: DashboardGrowthData
   alertsByType: DashboardAlertPoint[]
 }

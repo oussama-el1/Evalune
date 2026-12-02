@@ -1,6 +1,7 @@
 import { createHmac } from 'crypto'
 
 export const ROOM_CODE_PERIOD_SECONDS = 60
+export const ROOM_CODE_GRACE_SECONDS = 15
 
 
 export function generateRoomCode(secret: string, timestampMs: number = Date.now()): string | undefined
@@ -37,8 +38,13 @@ export function verifyRoomCode(submittedCode: string, secret: string): boolean
         return false
 
   const now = Date.now()
+  if (cleanCode === generateRoomCode(secret, now))
+    return true
 
-  const currentCode = generateRoomCode(secret, now)
+  // The projector may have just changed: keep the previous code for a few seconds.
+  const secondsIntoPeriod = (now / 1000) % ROOM_CODE_PERIOD_SECONDS
+  if (secondsIntoPeriod >= ROOM_CODE_GRACE_SECONDS)
+    return false
 
-  return cleanCode === currentCode 
+  return cleanCode === generateRoomCode(secret, now - ROOM_CODE_PERIOD_SECONDS * 1000)
 }

@@ -5010,6 +5010,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
@@ -5017,6 +5023,8 @@ paths:
       operationId: postAttemptsByAttemptIdSystemChecks
       summary: Record check results and return pass/fail reasons
       description: Submit one observation for each required check. Duplicate check types are rejected.
+        A `browser` observation that passes is saved as failed when the `Sec-CH-UA` (or `User-Agent`) header is
+        not desktop Google Chrome (S15).
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5048,9 +5056,19 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_REVOKED`, `REQUEST_DENIED`, `ORGANIZATION_SUSPENDED` (the exam''s organization is suspended, S16) or `CONFLICT` (approval pending, attempt not `invited`, exam not published or open, outside the entry window).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: '`TOO_MANY_REQUESTS`: this attempt already has 50 saved system checks. The teacher can still admit the student.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/integrity-policy:
     get:
       tags:
@@ -5085,6 +5103,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       tags:
       - Integrity
@@ -5290,7 +5314,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: A student requested a rule for an exam that is not on-site.
+          description: '`CONFLICT`: a student requested a rule for an exam that is not on-site, or asked to join and the teacher has not approved yet.'
           content:
             application/json:
               schema:
@@ -6255,7 +6279,8 @@ components:
         suspendedDelta:
           type: string
         uptimePct:
-          type: string
+          type: [string, 'null']
+          description: Uptime percentage, or null when measurements are unavailable.
         growth:
           $ref: '#/components/schemas/DashboardGrowthData'
         alertsByType:

@@ -10,15 +10,18 @@ import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
+import { isDesktopChrome } from "./utils/desktop-chrome.util";
+import { OrganizationsService } from "../organizations/organizations.service";
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
+const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
 
 
 @Injectable()
 export class IntegrityService
 {
-	constructor (private readonly prisma : PrismaService , private readonly examsService : ExamsService , private readonly auditService : AuditService ) {}
+	constructor (private readonly prisma : PrismaService , private readonly examsService : ExamsService , private readonly auditService : AuditService , private readonly organizations : OrganizationsService ) {}
 	private async getPolicyExam(examId: string, auth: AuthContext)
 	{
 		   const exam  =  await this.examsService.findExamforPolicy(examId, auth)
@@ -184,8 +187,14 @@ export class IntegrityService
 					throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Missing required check: ${check}`)
 			}
 
+		// The browser claim must match the request headers; the other checks only the browser can see.
+		const observations = dto.results.map(res => ({
+			check: res.check,
+			passed: res.check === 'browser' ? res.passed && isDesktopChrome(req.headers) : res.passed,
+		}))
+
 		//  overall result
-		const allPassed = dto.results.every(res => !requirements[res.check] || res.passed)
+		const allPassed = observations.every(res => !requirements[res.check] || res.passed)
 
 		const failedChecks: Record<SystemCheckType, string> =
 		{
@@ -194,7 +203,7 @@ export class IntegrityService
 			screens: 'Please ensure only one display is connected.'
 		}
 
-		const results: SystemCheckItem[] = dto.results.map(res => ({
+		const results: SystemCheckItem[] = observations.map(res => ({
 			check: res.check,
 			passed: res.passed,
 			fix: res.passed ? null : failedChecks[res.check]
@@ -202,8 +211,8 @@ export class IntegrityService
 
 		const locking = await this.prisma.$transaction(async (tx) =>
 		{
-			const [exam] = await tx.$queryRaw<{ status: ExamStatus; windowStartsAt: Date | null; windowEndsAt: Date | null }[]>`
-				SELECT status, window_starts_at AS "windowStartsAt", window_ends_at AS "windowEndsAt"
+			const [exam] = await tx.$queryRaw<{ status: ExamStatus; organizationId: string; windowStartsAt: Date | null; windowEndsAt: Date | null }[]>`
+				SELECT status, organization_id AS "organizationId", window_starts_at AS "windowStartsAt", window_ends_at AS "windowEndsAt"
 				FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
 			`
 			if (!exam)
@@ -211,6 +220,10 @@ export class IntegrityService
 			
 			if (exam.status !== 'open' && exam.status !== 'published')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.')
+
+			const organization = await this.organizations.requireExisting(exam.organizationId, tx)
+			if (organization.status === 'suspended')
+				throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This exam is closed because its organization is suspended.')
 			
 			const [attemptForUpdate] = await tx.$queryRaw<{ status: AttemptStatus }[]>`SELECT status FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
 				if (!attemptForUpdate)
@@ -227,6 +240,10 @@ export class IntegrityService
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'System checks open 15 minutes before the exam starts.')
 			if (now > exam.windowEndsAt.getTime())
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam entry window has ended.')
+
+			const savedChecks = await tx.systemCheck.count({ where: { attemptId } })
+			if (savedChecks >= MAX_SYSTEM_CHECKS_PER_ATTEMPT)
+				throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many system checks for this attempt. Ask your teacher to admit you.')
 
 			const created = await tx.systemCheck.create({
 				data: {
