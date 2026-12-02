@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common'
 import type { TeacherExamListResponse } from '@evalune/contracts'
 import { AppError } from '../../../common/errors/app-error'
 import { escapeLike } from '../../../common/search/escape-like'
-import type { Prisma } from '../../../generated/prisma/client'
+import { Prisma } from '../../../generated/prisma/client'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { organizationNotFound } from '../../organizations/organization-errors'
 import { OrganizationsService } from '../../organizations/organizations.service'
@@ -43,35 +43,34 @@ export class TeacherExamsIndexService {
     userId: string,
     query: TeacherExamListQueryDto,
   ): Promise<TeacherExamListResponse> {
-    const membership = await this.organizations.getMembership(organizationId, userId)
-    if (!membership) throw organizationNotFound()
-
     const where = buildWhere(organizationId, userId, query)
     const skip = (query.page - 1) * query.pageSize
-    const [rows, total] = await Promise.all([
-      this.prisma.exam.findMany({
+    return this.prisma.$transaction(async (tx) => {
+      const membership = await this.organizations.getMembership(organizationId, userId, tx)
+      if (!membership) throw organizationNotFound()
+
+      const rows = await tx.exam.findMany({
         where,
         skip,
         take: query.pageSize,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: teacherExamListSelect,
-      }),
-      this.prisma.exam.count({ where }),
-    ])
+      })
+      const total = await tx.exam.count({ where })
+      const ownerIds = [...new Set(rows.map(({ ownerId }) => ownerId))]
+      const ownerSummaries = await this.users.getSummaries(ownerIds, tx)
+      const ownerNames = new Map(ownerSummaries.map(({ id, name }) => [id, name]))
 
-    const ownerIds = [...new Set(rows.map(({ ownerId }) => ownerId))]
-    const ownerSummaries = await this.users.getSummaries(ownerIds)
-    const ownerNames = new Map(ownerSummaries.map(({ id, name }) => [id, name]))
-
-    return {
-      items: rows.map((row) => toTeacherExamListItem(row, ownerNames)),
-      meta: {
-        page: query.page,
-        pageSize: query.pageSize,
-        total,
-        pageCount: Math.ceil(total / query.pageSize) || 1,
-      },
-    }
+      return {
+        items: rows.map((row) => toTeacherExamListItem(row, ownerNames)),
+        meta: {
+          page: query.page,
+          pageSize: query.pageSize,
+          total,
+          pageCount: Math.ceil(total / query.pageSize) || 1,
+        },
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
   }
 }
 
