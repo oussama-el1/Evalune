@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { getVisiblePages, type PageMeta, type QuestionBankSummary } from '@evalune/contracts'
-import { Button, cx, EmptyState, Icon, Notice, Spinner } from '@evalune/ui'
+import { Button, Checkbox, cx, EmptyState, Icon, Notice, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { questionTypeLabels, type QuestionBankFilterChange } from './QuestionBankFilters'
 import { QuestionDifficultyBadge } from './QuestionDifficultyBadge'
@@ -12,15 +12,20 @@ const pageSizes = [10, 25, 50, QUESTION_BANK_MAX_PAGE_SIZE]
 type ColumnSort = 'text' | 'points'
 type Sort = Pick<QuestionBankQueryState, 'sortBy' | 'sortDir'>
 
-export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, newQuestion }: {
+type QuestionBankSelection = {
+  proposed: ReadonlySet<string>
+  pending: ReadonlySet<string>
+  onChange: (id: string, checked: boolean) => void
+}
+
+export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, newQuestion, selection }: {
   state: QuestionBankState
   query: QuestionBankQueryState
   onPage: (page: number) => void
   onFilterChange: (change: QuestionBankFilterChange) => void
   onRetry: () => void
   onClearFilters: () => void
-  newQuestion: string
-}) {
+} & ({ newQuestion: string; selection?: never } | { selection: QuestionBankSelection; newQuestion?: never })) {
   const region = useRef<HTMLDivElement>(null)
   const sortFocus = useRef<ColumnSort | null>(null)
   const ready = state.status === 'ready' ? state : null
@@ -87,7 +92,7 @@ export function QuestionBankResults({ state, query, onPage, onFilterChange, onRe
         <EmptyState
           title="No questions yet"
           body="Create your first question to start building this organization’s question bank."
-          action={<LinkButton to={newQuestion} variant="primary" icon="plus">New question</LinkButton>}
+          action={newQuestion && <LinkButton to={newQuestion} variant="primary" icon="plus">New question</LinkButton>}
         />
       )}
       {ready?.pageKind === 'no-matches' && (
@@ -96,12 +101,48 @@ export function QuestionBankResults({ state, query, onPage, onFilterChange, onRe
           action={<Button onClick={() => withinResults(onClearFilters)}>Clear filters</Button>}
         />
       )}
-      {ready?.pageKind === 'results' && <QuestionTable items={ready.response.items} sort={query} onSort={sortColumn} />}
+      {ready?.pageKind === 'results' && (
+        selection
+          ? <QuestionChoices items={ready.response.items} selection={selection} />
+          : <QuestionTable items={ready.response.items} sort={query} onSort={sortColumn} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-3 py-2 text-meta text-muted">
         {meta && <QuestionPagination page={query.page} meta={meta} onPage={(next) => withinResults(() => onPage(next))} />}
         <PageSize size={query.pageSize} onChange={(pageSize) => onFilterChange(() => ({ pageSize }))} />
       </div>
     </div>
+  )
+}
+
+function QuestionChoices({ items, selection }: { items: QuestionBankSummary[]; selection: QuestionBankSelection }) {
+  return (
+    <ul aria-label="Questions to add" className="divide-y divide-line">
+      {items.map((item) => {
+        const id = item.id.toLowerCase()
+        const alreadyProposed = selection.proposed.has(id)
+        const checked = alreadyProposed || selection.pending.has(id)
+        return (
+          <li key={id} className={cx('flex min-w-0 items-start gap-2 px-3 py-2.5', checked && 'bg-ever-50')}>
+            <div className="min-w-0 flex-1">
+              <Checkbox
+                checked={checked}
+                disabled={alreadyProposed}
+                onChange={(value) => selection.onChange(id, value)}
+                label={<span className="line-clamp-2 min-w-0 wrap-anywhere font-medium" title={item.text}>
+                  {item.text.trim() ? item.text : 'Untitled question'}
+                </span>}
+              />
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-7 text-meta text-muted">
+                <span>{questionTypeLabels[item.type]} · {item.points} pt</span>
+                {item.tags.length > 0 && <span className="line-clamp-1 wrap-anywhere">{item.tags.map((tag) => `#${tag}`).join(' ')}</span>}
+                {alreadyProposed && <span className="font-medium text-ink-2">Already in proposal</span>}
+              </div>
+            </div>
+            <QuestionDifficultyBadge difficulty={item.difficulty} />
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
