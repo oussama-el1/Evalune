@@ -152,7 +152,7 @@ function QuestionTable({ items, sort, onSort }: {
   onSort: (field: ColumnSort) => void
 }) {
   return (
-    <div tabIndex={0} role="region" aria-label="Scrollable question table" className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-ever">
+    <div tabIndex={0} role="region" aria-label="Scrollable question table" className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-ever">
       <table className="w-full min-w-[46rem] table-fixed border-collapse text-left text-[14px]">
         <caption className="sr-only">Questions</caption>
         <colgroup>
