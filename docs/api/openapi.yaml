@@ -8238,7 +8238,7 @@ components:
           type: string
     ImportRow:
       type: object
-      description: One preview question; `draft` has the question fields as read from the file.
+      description: One preview question. The parsed draft may be incomplete or invalid until edited and validated.
       required:
       - id
       - position
