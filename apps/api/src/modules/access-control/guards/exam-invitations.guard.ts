@@ -1,0 +1,97 @@
+// apps/api/src/modules/access-control/guards/exam-invitation.guard.ts
+import {
+  CanActivate,
+  ExecutionContext,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common'
+import { isUUID } from 'class-validator'
+import type { Request } from 'express'
+import { AppError } from '../../../common/errors/app-error'
+import { PrismaService } from '../../../prisma/prisma.service'
+
+@Injectable()
+export class ExamInvitationGuard implements CanActivate {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request>()
+    const auth = request.auth
+
+    if (!auth) {
+      throw new AppError(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        'Sign in to continue.',
+      )
+    }
+
+    if (auth.role !== 'student') {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        'Only students can submit lobby checks.',
+      )
+    }
+
+    const attemptId = request.params.attemptId
+    if (typeof attemptId !== 'string' || !isUUID(attemptId)) {
+      throw new AppError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'VALIDATION_FAILED',
+        'Invalid attempt ID.',
+      )
+    }
+
+    const attempt = request?.attempt ?? await this.prisma.attempt.findUnique({
+      where: { id: attemptId, studentId: auth.userId },
+      select: { examId: true , status: true , exam: { select: { status: true } } },
+    })
+
+    if (!attempt) {
+      throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    }
+    request.attempt = { id: attemptId, examId: attempt.examId , status: attempt.status , exam: attempt.exam };
+    const invitation = request?.examInvitation ?? await this.prisma.examInvitation.findFirst({
+      where: { examId: attempt.examId, userId: auth.userId },
+      select: {id : true,  status: true },
+    })
+
+    request.examInvitation = invitation ?? undefined
+
+    switch (invitation?.status) {
+      case 'invited':
+      case 'opened':
+      case 'joined':
+        return true
+
+      case 'revoked':
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'INVITATION_REVOKED',
+          'Your invitation to this exam was revoked.',
+        )
+
+      case 'denied':
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'REQUEST_DENIED',
+          'Your request to join this exam was denied.',
+        )
+
+      case 'pending_approval':
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'CONFLICT',
+          'Your teacher still needs to approve your request.',
+        )
+
+      default:
+        throw new AppError(
+          HttpStatus.FORBIDDEN,
+          'NOT_INVITED',
+          'You do not have an invitation linked to this exam.',
+        )
+    }
+  }
+}

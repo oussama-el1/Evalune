@@ -224,10 +224,12 @@ export class ExamsService {
 				select : {
 					id : true ,
 					title : true,
+					type : true,
 					integrityPolicy : true ,
 					ownerId : true ,
 					attempts : {
-						where : { studentId : auth.userId}
+						where : { studentId : auth.userId},
+						select : { id: true, status: true }
 					},
 					invitations : {where : { userId : auth.userId}},
           status : true

@@ -45,9 +45,12 @@ export class ExamOwnerGuard implements CanActivate
             if (exam.status === 'draft') // exam is still being prepared by the teacher
                 throw examNotFound()
 
-            const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId } })
+            const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId }, select: { id : true, status: true } })
             if (!inv || ['revoked' , 'denied'].includes(inv.status))
                 throw examNotFound()
+            if (inv.status === 'pending_approval')
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your teacher still needs to approve your request.')
+            req.examInvitation = inv
         }
         if (auth.role === 'teacher')
         {

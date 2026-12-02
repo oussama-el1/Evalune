@@ -45,6 +45,7 @@ import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
 import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
+import { StudentLobby } from '@/features/integrity/StudentLobby'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
@@ -157,6 +158,7 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="student" />,
                 children: [
+                  { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
                 ],
