@@ -156,22 +156,26 @@ paths:
       - Auth
       operationId: getAuthSession
       summary: Return the current user, their organizations and when the session ends
-      description: 'Screens: All protected shells. `expiresAt` is the earlier of the idle end (8 hours
-        after this request, or 30 days with "remember me") and the absolute end (24 hours after sign-in,
-        or 30 days) (A19).'
+      description: 'Screens: every page, when the app opens. Public: a visitor is not an error, so this
+        route always answers `200` (A46). Signed in: the user, their organizations and `expiresAt`, the
+        earlier of the idle end (8 hours after this request, or 30 days with "remember me") and the absolute
+        end (24 hours after sign-in, or 30 days) (A19). Nobody signed in: `user: null` and the reason,
+        `never` (no session cookie), `expired` (a cookie without a live session) or `revoked` (the account
+        was suspended or deleted; its session is ended).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
+      security: []
       responses:
         '200':
-          description: The signed-in user.
+          description: 'The signed-in user, or `user: null` with the reason nobody is signed in.'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthSession'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
+                oneOf:
+                - $ref: '#/components/schemas/AuthSession'
+                - $ref: '#/components/schemas/SignedOutSession'
   /auth/email-verification/request:
     post:
       tags:
@@ -6005,6 +6009,20 @@ components:
         expiresAt:
           type: string
           format: date-time
+    SignedOutSession:
+      type: object
+      required:
+      - user
+      - reason
+      properties:
+        user:
+          type: 'null'
+        reason:
+          type: string
+          enum:
+          - never
+          - expired
+          - revoked
     RegisterRequest:
       type: object
       additionalProperties: false

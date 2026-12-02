@@ -48,7 +48,8 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | --- | --- | --- | --- | --- |
 | Sign up, log in, forgot or reset password, OAuth (Google, 42) | Yes | n/a | n/a | n/a |
 | Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
-| Log out, read own session | No | Yes | Yes | Yes |
+| Log out | No | Yes | Yes | Yes |
+| Read own session (a visitor gets `user: null` and the reason, A46) | Yes | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
 | See own sign-in methods; link or unlink Google or 42 (never the last way to sign in, A45) | No | Own | Own | Own |
