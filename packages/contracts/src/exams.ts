@@ -1,4 +1,5 @@
 // Questions and exams (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+import type { PageMeta } from './admin'
 
 export const QuestionType = {
   qcm_single: 'qcm_single',
@@ -172,6 +173,41 @@ export const ExamStatus = {
   cancelled: 'cancelled',
 } as const
 export type ExamStatus = (typeof ExamStatus)[keyof typeof ExamStatus]
+
+export const TeacherExamSort = {
+  newest: 'newest',
+} as const
+export type TeacherExamSort = (typeof TeacherExamSort)[keyof typeof TeacherExamSort]
+
+export interface TeacherExamListQuery {
+  q?: string
+  status?: ExamStatus
+  type?: ExamType
+  sort?: TeacherExamSort
+  page?: number
+  pageSize?: number
+}
+
+export interface TeacherExamListItem {
+  id: string
+  title: string
+  group: string | null
+  status: ExamStatus
+  type: ExamType
+  windowStartsAt: string | null
+  owner: {
+    id: string
+    name: string
+  }
+  questionCount: number
+  submittedAttemptCount: number
+  eligibleInvitationCount: number
+}
+
+export interface TeacherExamListResponse {
+  items: TeacherExamListItem[]
+  meta: PageMeta
+}
 
 export const ResultsVisibility = {
   score_only: 'score_only',
