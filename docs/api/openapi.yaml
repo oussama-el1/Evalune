@@ -5420,6 +5420,12 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this check would exceed 50 initial location check rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/room-code:
     get:
       tags:
@@ -5506,7 +5512,7 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
-          description: Saving this recheck would exceed 288 location recheck rows for the attempt.
+          description: Saving this recheck would exceed 200 location recheck rows for the attempt.
           content:
             application/json:
               schema:

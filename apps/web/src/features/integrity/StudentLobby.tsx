@@ -6,7 +6,6 @@ import { ApiError } from '@/lib/api'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
 import { useNavigate } from 'react-router'
 import { getStudentLocationRule } from '../location/api'
-import { NotFoundPage } from '../public/SystemPages'
 
 
 function readSetup()
@@ -77,7 +76,7 @@ function Lobby({ examId }: { examId: string }) // get system check policy and di
     <div className="mx-auto max-w-[720px]">
       <PageHeader
         breadcrumb={policy && (
-          <nav aria-label="lobby" className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
+          <nav aria-label="Breadcrumb"className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
            <Link to={`/student/exams/${examId}`} className="hover:text-[var(--graphite)] underline-offset-2 hover:underline" > {policy?.examTitle ?? 'Exam ...'} </Link>
             <Icon name="chevronR" size={12} />
             <span aria-current="page" className="text-ink-2">Lobby</span>
