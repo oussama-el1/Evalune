@@ -158,7 +158,7 @@ export class IntegrityService
 			if (attempt.status !== 'invited')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.');
 			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.');
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
 
 			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
@@ -219,7 +219,7 @@ export class IntegrityService
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 			
 			if (exam.status !== 'open' && exam.status !== 'published')
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for system checks.')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.')
 
 			const organization = await this.organizations.requireExisting(exam.organizationId, tx)
 			if (organization.status === 'suspended')
@@ -233,13 +233,18 @@ export class IntegrityService
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.')
 				
 			if (!exam.windowStartsAt || !exam.windowEndsAt)
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no complete entry window.')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.')
 
 			const now = Date.now()
-			if (now < exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS)
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'System checks open 15 minutes before the exam starts.')
+			const lobbyOpensAt = exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS
+			if (now < lobbyOpensAt) {
+				const openingTime = new Intl.DateTimeFormat('en-GB', {
+					dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+				}).format(lobbyOpensAt)
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
+			}
 			if (now > exam.windowEndsAt.getTime())
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam entry window has ended.')
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.')
 
 			const savedChecks = await tx.systemCheck.count({ where: { attemptId } })
 			if (savedChecks >= MAX_SYSTEM_CHECKS_PER_ATTEMPT)

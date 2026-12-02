@@ -2333,7 +2333,13 @@ paths:
       - Questions
       operationId: getOrganizationsByOrganizationIdQuestions
       summary: Search/filter/sort/paginate question bank
-      description: 'Screens: TeacherQuestionBank.'
+      description: |
+        Screens: TeacherQuestionBank and the Exam Builder's Add from Question Bank picker.
+        Requires a signed-in teacher with current membership in the organization from the path.
+        All results and the total count are scoped to that organizationId and to the ownerId from
+        the authenticated session. Organization owners see only their own questions. Current members
+        can read their own bank in suspended organizations. Only active questions (archivedAt is null)
+        are listed. This does not change saved exam selections. Unknown query parameters are rejected.
       x-owner: Member 2
       x-module: questions
       x-user-stories:
@@ -2345,15 +2351,93 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: q
+        in: query
+        description: Case-insensitive substring search in question text. Trimmed before validation; blank means no text filter.
+        schema:
+          type: string
+          maxLength: 100
+      - name: type
+        in: query
+        schema:
+          $ref: '#/components/schemas/QuestionType'
+      - name: difficulty
+        in: query
+        schema:
+          $ref: '#/components/schemas/Difficulty'
+      - name: tags
+        in: query
+        style: form
+        explode: true
+        description: |
+          Repeat the tags key for each value, for example `?tags=algebra&tags=fractions`.
+          Matches all requested tags exactly and case-sensitively. Each value is trimmed first.
+          Blank values and duplicates after trimming are invalid. Commas are literal within a tag.
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+      - name: sortBy
+        in: query
+        description: The primary sort field. Ties on any field are sorted by id in the same direction.
+        schema:
+          type: string
+          enum: [createdAt, updatedAt, text, points]
+          default: createdAt
+      - name: sortDir
+        in: query
+        description: Direction for both the primary field and the id tie-breaker.
+        schema:
+          type: string
+          enum: [asc, desc]
+          default: desc
+      - name: page
+        in: query
+        description: One-based page number. Use decimal digits without leading zeroes. Pages beyond the results are empty.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          default: 1
+      - name: pageSize
+        in: query
+        description: Use decimal digits without leading zeroes.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Question summaries and filtered pagination metadata. An empty result is valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionBankResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+          description: The authenticated user is not a teacher.
         '404':
           $ref: '#/components/responses/NotFound'
+          description: Organization is unknown, deleted, or inaccessible to the caller.
+        '422':
+          description: |
+            Invalid query parameters or malformed organization UUID. Query validation includes fieldErrors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    fieldErrors:
+                      $ref: '#/components/schemas/ValidationError/allOf/1/properties/fieldErrors'
     post:
       tags:
       - Questions
@@ -2394,6 +2478,92 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/questions/tags:
+    get:
+      tags:
+      - Questions
+      operationId: getOrganizationsByOrganizationIdQuestionsTags
+      summary: Discover tags in the teacher's question bank
+      description: |
+        Requires a signed-in teacher with current membership in the path organization, including
+        suspended organizations. Only the teacher's own active questions (archivedAt is null)
+        contribute tags. Organization owners have the same scope as other teachers.
+        Tag identity is case-sensitive and values are returned unchanged, deduplicated and sorted
+        in ascending PostgreSQL "C" collation. Search matches a case-insensitive literal substring.
+        A cursor continues strictly after the last returned tag. It is bound to the authenticated
+        teacher, organization, trimmed search, and limit. It can be retried until its original
+        fifteen-minute expiration. Membership is rechecked on each request. Results are not a
+        snapshot and may change between requests. Unknown query parameters are rejected.
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-20
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        description: Trimmed before validation. Blank means no search filter.
+        schema:
+          type: string
+          maxLength: 100
+      - name: limit
+        in: query
+        description: Maximum returned tags. Use decimal digits without leading zeroes.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        description: Opaque nextCursor from the previous page. Omit for the first page.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 93
+      responses:
+        '200':
+          description: Distinct tag strings and a continuation cursor, if another page is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionTagDiscoveryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: The authenticated caller is not a teacher.
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: Organization is unknown, deleted, or inaccessible to the caller.
+        '422':
+          description: |
+            VALIDATION_FAILED for invalid UUIDs, query parameters, tampered or mismatched cursors,
+            or valid-looking cursors with missing state before expiry. TAG_CURSOR_EXPIRED for a
+            verifiably expired cursor for this request scope. Restart from the first page after expiry.
+            Query and cursor validation include fieldErrors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    code:
+                      enum: [VALIDATION_FAILED, TAG_CURSOR_EXPIRED]
+                    fieldErrors:
+                      $ref: '#/components/schemas/ValidationError/allOf/1/properties/fieldErrors'
+        '500':
+          description: Infrastructure or server error, including failure to read or write Redis cursor state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /questions/{questionId}:
     get:
       tags:
@@ -5474,6 +5644,12 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this check would exceed 50 initial location check rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/room-code:
     get:
       tags:
@@ -5559,6 +5735,12 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this recheck would exceed 200 location recheck rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /health:
     get:
       tags:
@@ -7682,6 +7864,69 @@ components:
           - string
           - 'null'
           format: uuid
+    QuestionBankSummary:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, type, text, points, tags, difficulty, imageFileId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+        points:
+          type: number
+          description: PostgreSQL Decimal(6,2), sent as a JSON number.
+        tags:
+          type: array
+          items:
+            type: string
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        imageFileId:
+          type: [string, 'null']
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    QuestionBankResponse:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionBankSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+          description: |
+            Includes the requested page and pageSize, the filtered total across all pages, and
+            pageCount computed as max(1, ceil(total / pageSize)).
+    QuestionTagDiscoveryResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+        nextCursor:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 93
+          description: Opaque token for the next page, or null when there are no more tags.
     QuestionRecord:
       type: object
       required:
@@ -8359,7 +8604,7 @@ components:
           type: string
     ImportRow:
       type: object
-      description: One preview question; `draft` has the question fields as read from the file.
+      description: One preview question. The parsed draft may be incomplete or invalid until edited and validated.
       required:
       - id
       - position
@@ -8845,45 +9090,6 @@ components:
           - string
           - 'null'
           format: date-time
-        createdAt:
-          type: string
-          format: date-time
-    SystemCheckItem:
-      type: object
-      required:
-      - check
-      - passed
-      - fix
-      properties:
-        check:
-          type: string
-        passed:
-          type: boolean
-        fix:
-          type:
-          - string
-          - 'null'
-    SystemCheckResult:
-      type: object
-      required:
-      - id
-      - attemptId
-      - passed
-      - results
-      - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        attemptId:
-          type: string
-          format: uuid
-        passed:
-          type: boolean
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/SystemCheckItem'
         createdAt:
           type: string
           format: date-time

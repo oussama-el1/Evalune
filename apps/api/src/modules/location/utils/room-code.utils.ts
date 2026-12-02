@@ -18,9 +18,9 @@ export function generateRoomCode(secret: string, timestampMs: number = Date.now(
 
     const hmac = createHmac('sha256',  secret).update(buffer).digest() // digest() the HMAC calculation and returns the result.
 
-    const start = hmac[hmac.length - 1] & 0x0f 
+    const start = hmac[hmac.length - 1] & 0x0f  // 0x0f in binary is 00001111, which is used to mask the last byte of the HMAC result. This ensures that we only use the last 4 bits of the last byte, which gives us a value between 0 and 15. This value is then used as an index to select a starting point in the HMAC result for generating the room code.
 
-    const binary = hmac.readUInt32BE(start) & 0x7fffffff // force the first sign bit to 0 (we only need unsigned integer)
+    const binary = hmac.readUInt32BE(start) & 0x7fffffff // force the first sign bit to 0 (we only need unsigned integer) 
 
     const res = String(binary % 1_000_000)
 
