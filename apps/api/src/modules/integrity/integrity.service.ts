@@ -1,8 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { AttemptStatus, ExamStatus, Prisma } from "../../generated/prisma/client";
+import { AttemptStatus, ExamStatus, IntegrityEventType, Prisma, SecurityLevel } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AppError } from "../../common/errors/app-error";
-import { UsersService } from "../users/users.service";
 import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
@@ -10,7 +9,10 @@ import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
-
+import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
+import type { IntegrityEventResponse } from '@evalune/contracts'
+import { request } from "express";
+import { CLIENT_EVENT_TYPES, getIntegrityAction } from "./utils/integrity-event-rules";
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 
 
@@ -258,4 +260,43 @@ export class IntegrityService
 			createdAt: locking.createdAt.toISOString()
 		}
 	}
+
+async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, auth: AuthContext,  req : Request): Promise<IntegrityEventResponse>
+{
+
+  const attempt = await this.prisma.attempt.findUnique({
+    where: {
+      id: attemptId,
+      studentId: auth.userId,
+    },
+    include: { exam: { select : { id: true, status: true, integrityPolicy: true,} ,}, }
+  })
+
+  if (!attempt)
+    throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
+  if (attempt.status !==  'in_progress')
+	throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for integrity events.',)
+  if (attempt.exam?.status !== 'open')
+	throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for integrity events.',)
+
+  const policy = attempt.exam.integrityPolicy ?? { securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null }
+  const check = dto.events.find((ev) => {!CLIENT_EVENT_TYPES.has(ev.type)})
+  if (check)
+	throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Invalid event type: ${check.type}`)
+
+   for (const event of dto.events)
+   {
+		const countAction = getIntegrityAction(event.type, policy.securityLevel) === 'count'
+   }
+
+
+
+
+  // Remaining logic
 }
+
+
+}
+
+
+
