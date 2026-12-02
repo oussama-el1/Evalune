@@ -56,7 +56,6 @@ operations are marked `x-scope: stretch` in [api/openapi.yaml](api/openapi.yaml)
 
 - Google and 42 OAuth sign-in, and the admin settings page that toggles it
 - Duplicate an exam
-- AI answer-key suggestions for imported questions with an unclear answer
 
 ### Later (not in the MVP)
 
@@ -167,7 +166,7 @@ does not fully work counts 0.
 
 | Category | Module | Type | Points | Lead | What we show at evaluation |
 | --- | --- | --- | --- | --- | --- |
-| AI | LLM system interface | Major | 2 | Member 3 | AI reads .docx files, suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user |
+| AI | LLM system interface | Major | 2 | Member 3 | AI suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user |
 | Data and Analytics | Advanced analytics dashboard | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, date and group filters |
 | Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as CSV, JSON and XML |
 | Web | File upload and management | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; progress; delete |

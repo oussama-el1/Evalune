@@ -16,8 +16,8 @@ what each decision means for the build.
 | C6 | Points and scores are `Decimal(6,2)`, sent as JSON numbers by the API | Partial credit and penalties make fractions; `Float` gives rounding errors on grade sheets
 | C7 | Foreign keys stay in the database even between modules, but a module's code never `include`s or queries another module's model. It calls that module's exported service | The database keeps the data consistent; the module rule keeps the code independent. Checked in code review
 | C8 | Tables used by another module's screens carry copies of the ids they are filtered by (for example `AnswerGrade.examId`, `IntegrityEvent.examId`), filled when the row is created | A module cannot join another module's tables, so it needs its own copy of the filter key
-| C9 | Every relation has a deliberate delete rule: **Cascade** for parts that mean nothing alone (memberships, exam questions, answers, import rows, events of an attempt); **Restrict** for history and for files (attempts, grades, results, any file in use); **SetNull** for optional "who did it" pointers | Deleting must never silently erase exam history. `Restrict` on files gives "a file is deleted only when nothing uses it" for free
-| C10 | `jsonb` only for data that is always read whole and never filtered or joined: organization settings, notification payload, question options, the frozen exam question, import row drafts and issues, audit details, integrity event details, system-check results, export filters | Anything filtered, joined or counted gets real columns
+| C9 | Every relation has a deliberate delete rule: **Cascade** for parts that mean nothing alone (memberships, exam questions, answers, events of an attempt); **Restrict** for history and for files (attempts, grades, results, any file in use); **SetNull** for optional "who did it" pointers | Deleting must never silently erase exam history. `Restrict` on files gives "a file is deleted only when nothing uses it" for free
+| C10 | `jsonb` only for data that is always read whole and never filtered or joined: organization settings, notification payload, question options, the frozen exam question, audit details, integrity event details, system-check results, export filters | Anything filtered, joined or counted gets real columns
 
 ## Accounts, sessions and users (Member 1)
 
@@ -188,6 +188,14 @@ what each decision means for the build.
 | G4 | An answer-key correction calls the Questions service (bank) and the Exams service (frozen copy, E1), then regrades. Grading never writes Member 2's tables itself | `PATCH /questions/{id}/answer-key` is in Grading but changes Member 2's data |
 | G5 | Similarity pairs are stored once per pair of answers, with a status `open`, `dismissed` or `escalated` | Matches US-36 dismiss and escalate | 
 | G6 | Exports run as jobs. The output is a `File` with purpose `export`, owned by the person who asked, deleted after 24 hours | Reuses the files module for storage and short-lived download links | 
+
+## Import (Member 3)
+
+All **Proposed, confirm with Member 3** (written while fixing the `feat/m3-import-preview` review).
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| IM5 | No AI reading of imported files. A DOCX in another layout (no numbered question found) is refused with a link to the template; the AI `/parse` and `/answer-key` routes, the `/imports/...` routes and the `import_jobs` / `import_rows` tables are removed (migration `20261202230000_drop_import_jobs`) | Decided by Member 1 on 2026-12-02 to cut scope: the template covers the need, and nothing used these parts. The LLM module (project-overview.md) now rests on short-answer scoring only |
 
 ## Integrity and location (Member 4)
 

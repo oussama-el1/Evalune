@@ -31,7 +31,7 @@ and the backend. The "Done when" column is what the reviewer checks before mergi
 | ID | As a... | I want to... | Done when | Owner | Screens (screen owners) |
 | --- | --- | --- | --- | --- | --- |
 | US-12 | Teacher | Import an exam from a .csv file | Questions appear in a preview table with OK / Check / Error | Member 3 | `TeacherExamWizardStep`, `TeacherImportPreviewHasErrors` (Member 2, Member 3) |
-| US-13 | Teacher | Import an exam from a .docx file | Template files are read by rules; other layouts are read by AI | Member 3 | `TeacherExamWizardStep`, `TeacherImportUploadQueued` (Member 2, Member 3) |
+| US-13 | Teacher | Import an exam from a .docx file | Files that follow the template are read; another layout is refused with a link to the template (decision IM5) | Member 3 | `TeacherExamWizardStep` (Member 2, Member 3) |
 | US-14 | Teacher | Download the .csv and .docx templates | Both files download from the import page | Member 3 | `TeacherExamWizardStep` (Member 2) |
 | US-15 | Teacher | Fix, delete or add questions in the preview | Changes are saved only when I click Save | Member 3 | `TeacherExamWizardStep`, `TeacherImportPreviewHasErrors` (Member 2, Member 3) |
 | US-16 | Teacher | Write or edit questions by hand | QCM (one or several answers) and short answer, with points, tags, difficulty, image | Member 2 | `TeacherExamWizardStep` (Member 2) |

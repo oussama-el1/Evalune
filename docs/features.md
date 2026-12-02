@@ -12,10 +12,10 @@ Teachers can upload a file instead of typing every question. The platform reads 
 and saves nothing until the teacher confirms.
 
 1. The teacher uploads a .docx or .csv file (max 10 MB). The platform offers a template for each format.
-2. The backend sends the file to the Python service, which reads it.
+2. The platform reads the file with simple rules (no AI reading of files, decision IM5).
    - CSV: read row by row with the columns below.
    - DOCX that follows the template: read with simple rules (numbered question, lettered options, answer line).
-   - DOCX in another layout: the AI extracts the questions, options and answers.
+   - DOCX in another layout: not read. The file is refused with a link to the template.
 3. The teacher sees a preview table. Each question is marked OK, Check (something is missing, for example no correct answer) or Error (could not be read).
 4. The teacher edits, deletes or adds questions, then saves them into the exam.
 
