@@ -50,6 +50,7 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { TeacherExamsIndex } from '@/features/exams/TeacherExamsIndex'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   const { examId } = useParams()
@@ -89,7 +90,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams/new']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new']
 
 export const routes: RouteObject[] = [
   {
@@ -175,6 +176,7 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  { path: 'teacher/exams', element: <TeacherExamsIndex /> },
                   {
                     element: <ExamBuilderPage />,
                     children: examBuilderRoutes,
