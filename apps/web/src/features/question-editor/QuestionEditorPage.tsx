@@ -4,6 +4,7 @@ import { Button, ConfirmDialog, Dialog, IconButton, Notice, PageHeader, Panel, S
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { useSession } from '@/lib/session'
+import { QuestionEditorNotices } from './QuestionEditorNotices'
 import { QuestionForm } from './QuestionForm'
 import { QuestionImageField } from './QuestionImageField'
 import { QuestionPreviewDialog } from './QuestionPreviewDialog'
@@ -40,11 +41,11 @@ function QuestionEditor({ questionId, initial, onCreated }: {
   const [creationOrganization] = useState(() => organization)
   const [confirmReload, setConfirmReload] = useState(false)
   const canonicalPath = useRef<string | null>(null)
+  const editor = useQuestionEditor({ questionId, creationOrganizationId: creationOrganization?.id, initial })
   const {
-    question, draft, dirty, saving, hasNewerEdits, loading, loadError, saveError, saveOutcomeUnknown,
-    showSaveError, saveDisabled, errors, fieldErrors, readOnly, archived, suspended, suspensionMessage,
-    conflict, accessLost, reload, changeDraft, save, images, preview, openPreview, closePreview, onPreviewImageError,
-  } = useQuestionEditor({ questionId, creationOrganizationId: creationOrganization?.id, initial })
+    question, draft, dirty, saving, hasNewerEdits, loading, saveDisabled, errors, readOnly,
+    reload, changeDraft, save, images, preview, openPreview, closePreview, onPreviewImageError,
+  } = editor
   useFollowOrganization(questionId ? question?.organizationId : undefined, 'question')
   const { upload, snapshot: imageSnapshot } = images
   const shouldProtectDraft = dirty || hasNewerEdits || upload.uploading
@@ -102,37 +103,7 @@ function QuestionEditor({ questionId, initial, onCreated }: {
         </Panel>
       ) : (
         <div className="space-y-4">
-          {loadError && loadError.status !== 401 && (
-            <Notice tone="error" title={loadError.status === 404 ? 'Question unavailable' : "Couldn't load the question"}>
-              <p>{loadError.status === 404 ? 'This question is missing or you no longer have access.' : loadError.message}</p>
-              <Button className="mt-2" size="sm" onClick={requestReload}>
-                Retry loading
-              </Button>
-            </Notice>
-          )}
-          {archived && <Notice title="Archived question">You can view this question here.</Notice>}
-          {suspended && (
-            <Notice tone="error" title="Organization suspended">
-              <p>{suspensionMessage}</p>
-              {questionId && <Button className="mt-2" size="sm" onClick={requestReload}>Reload question</Button>}
-            </Notice>
-          )}
-          {saveError && showSaveError && (
-            <Notice tone="error" title={conflict ? 'Save conflict' : "Couldn't save the question"}>
-              <p>{saveError.message}</p>
-              {!questionId && saveOutcomeUnknown && (
-                <p className="mt-1">The question may already have been created. Saving again could create a duplicate.</p>
-              )}
-              {saveError.status === 422 && Object.entries(fieldErrors).filter(([key]) => !(key in errors)).map(([key, messages]) => (
-                <p key={key}>{messages.join(' ')}</p>
-              ))}
-              {questionId && (conflict || accessLost) && (
-                <Button className="mt-2" size="sm" onClick={requestReload}>
-                  Reload question
-                </Button>
-              )}
-            </Notice>
-          )}
+          <QuestionEditorNotices editor={editor} editing={Boolean(questionId)} onReload={requestReload} />
           {draft && (
             <Panel
               title="Question"

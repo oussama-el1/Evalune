@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Panel } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { QuestionEditDrawer } from '@/features/question-editor/QuestionEditDrawer'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { QuestionBankFilters, type QuestionBankFilterChange } from './QuestionBankFilters'
 import { QuestionBankResults } from './QuestionBankResults'
@@ -40,6 +41,7 @@ export function TeacherQuestionBankPage() {
   }, [params, resetPage])
   const canonical = serializeQuestionBankQuery(query).toString()
   const { state, retry } = useQuestionBank(organizationId, query)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [searchDraft, setSearchDraft] = useState<{ scope: typeof scope; text: string } | null>(null)
   const draft = searchDraft?.scope === scope ? searchDraft.text : null
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -101,6 +103,12 @@ export function TeacherQuestionBankPage() {
     commit((current) => ({ ...current, page }))
   }
 
+  const closeEditor = useCallback(() => setEditingId(null), [])
+  const closeEditorAfterSave = useCallback(() => {
+    setEditingId(null)
+    retry()
+  }, [retry])
+
   const total = state.status === 'ready' && state.pageKind !== 'out-of-range' ? state.response.meta.total : null
   const filtered = Boolean(query.q || query.type || query.difficulty || query.tags.length)
   const count = total === null ? null : `${total.toLocaleString()} ${filtered ? 'matching ' : ''}${total === 1 ? 'question' : 'questions'}`
@@ -142,6 +150,7 @@ export function TeacherQuestionBankPage() {
                 }))
               }}
               newQuestion={newQuestion}
+              onEdit={setEditingId}
             />
           </>
         ) : (
@@ -153,6 +162,7 @@ export function TeacherQuestionBankPage() {
           />
         )}
       </Panel>
+      <QuestionEditDrawer questionId={editingId} onClose={closeEditor} onSaved={closeEditorAfterSave} />
     </div>
   )
 }
