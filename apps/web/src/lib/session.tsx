@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AuthSession, CurrentUser } from '@evalune/contracts'
+import type { AuthSession, AuthSessionState, CurrentUser, SignedOutReason as ServerSignedOutReason } from '@evalune/contracts'
 import {
   api, ApiError, beginAuthenticationOperation, endAuthenticationGeneration, getAuthenticationGeneration,
   onSessionEnded, type ApiErrorCode,
@@ -115,7 +115,9 @@ export function useSession(): SessionContextValue {
 
 async function loadSession(): Promise<SessionState> {
   try {
-    return { status: 'signed-in', session: await api<AuthSession>('/auth/session') }
+    const answer = await api<AuthSessionState>('/auth/session')
+    if (answer.user === null) return { status: 'signed-out', reason: signedOutReason(answer.reason) }
+    return { status: 'signed-in', session: answer }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       return { status: 'signed-out', reason: reasonFor(error.code) }
@@ -123,6 +125,12 @@ async function loadSession(): Promise<SessionState> {
     if (error instanceof ApiError) return { status: 'unavailable', error }
     throw error
   }
+}
+
+function signedOutReason(reason: ServerSignedOutReason): SignedOutReason {
+  if (reason === 'expired') return 'expired'
+  if (reason === 'revoked') return 'signed-out'
+  return 'never'
 }
 
 function reasonFor(code: ApiErrorCode): SignedOutReason {

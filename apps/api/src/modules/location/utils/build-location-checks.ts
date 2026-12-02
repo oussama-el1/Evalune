@@ -76,7 +76,7 @@ export function buildLocationChecks(attempt : LocationCheckAttempt, dto: Locatio
         else
         {
             roomPassed = verifyRoomCode(dto.roomCode, secret)
-            roomFailureReason = roomPassed ? null : 'Invalid or expired room code.'
+            roomFailureReason = roomPassed ? null : 'That code does not match. Check the projector, the code may have just changed.'
         }
         checks.push(
         {

@@ -15,7 +15,10 @@ import { OrganizationsService } from "../organizations/organizations.service";
 
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
+// At two rows every five minutes, this covers 12 hours of scheduled rechecks.
+const MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT = 200
 const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']
+const MAX_LOCATION_INIT_CHECKS = 50
 
 const responseSelect = {
   id: true,
@@ -219,8 +222,12 @@ export class LocationService {
 
         const lobbyOpensAt = startsAt.getTime() - LOBBY_LEAD_TIME_MS
         const loobyClosesAt = endsAt.getTime()
-        if (Date.now() < lobbyOpensAt)
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The location check opens 15 minutes before the exam starts.')
+        if (Date.now() < lobbyOpensAt) {
+				const openingTime = new Intl.DateTimeFormat('en-GB', {
+					dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+				}).format(lobbyOpensAt)
+				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
+			}
         if (Date.now() > loobyClosesAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The location check is no longer available.')
         const rule = attempt.exam.locationRule
@@ -243,7 +250,9 @@ export class LocationService {
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
             if (attempt_locked?.status !== 'invited')
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The initial location check is only available while the attempt is in the lobby.')
-
+             const savedChecks = await tx.locationCheck.count({ where: { attemptId, kind: 'initial' } })
+            if (savedChecks + checks.length > MAX_LOCATION_INIT_CHECKS)
+                throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many initial location checks for this attempt.')
             return await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
         }
                             )
@@ -275,7 +284,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true , windowEndsAt: true} } } ,
+                include : {exam : {select : {id : true , locationRule : true , type : true , status : true , windowEndsAt: true} } } ,
             },)
 
     if (!attempt || attempt.studentId !== auth.userId)  throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
@@ -308,6 +317,12 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
                         throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
                     if (attempt_locked?.status !== 'in_progress')
                         throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location recheck is only allowed while attempt is in progress.',)
+           if (checks.length === 0) return []
+
+           const savedChecks = await tx.locationCheck.count({ where: { attemptId, kind: 'recheck' } })
+           if (savedChecks + checks.length > MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT)
+               throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many location rechecks for this attempt.')
+
            return  await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
         })
 
