@@ -5505,6 +5505,12 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this recheck would exceed 288 location recheck rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /health:
     get:
       tags:
@@ -8724,45 +8730,6 @@ components:
           - string
           - 'null'
           format: date-time
-        createdAt:
-          type: string
-          format: date-time
-    SystemCheckItem:
-      type: object
-      required:
-      - check
-      - passed
-      - fix
-      properties:
-        check:
-          type: string
-        passed:
-          type: boolean
-        fix:
-          type:
-          - string
-          - 'null'
-    SystemCheckResult:
-      type: object
-      required:
-      - id
-      - attemptId
-      - passed
-      - results
-      - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        attemptId:
-          type: string
-          format: uuid
-        passed:
-          type: boolean
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/SystemCheckItem'
         createdAt:
           type: string
           format: date-time
