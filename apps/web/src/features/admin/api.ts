@@ -153,10 +153,10 @@ export interface AdminDashboardStats {
   alertsToday: string
   alertsEscalatedLabel: string
   completionRate: string
-  autosaveLatency: string
+  autosaveLatency: string | null
   suspendedAccounts: string
   suspendedDelta: string
-  uptimePct: string
+  uptimePct: string | null
   growth: DashboardGrowthData
   alertsByType: DashboardAlertPoint[]
 }

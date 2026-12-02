@@ -1,17 +1,18 @@
-import { randomBytes } from 'node:crypto'
-import { HttpStatus, Injectable } from '@nestjs/common'
-import type { AttemptStatus, GetLocationRuleResponse, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse, UpdateLocationRule } from '@evalune/contracts'
-import { AppError } from '../../common/errors/app-error'
-import { Prisma, type ExamInvitationStatus, type LocationCheck } from '../../generated/prisma/client'
-import { PrismaService } from '../../prisma/prisma.service'
-import type { AuthContext } from '../access-control/auth-context'
-import { AuditService } from '../access-control/audit.service'
-import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
-import { OrganizationsService } from '../organizations/organizations.service'
+import { HttpStatus, Injectable } from "@nestjs/common";
+import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
+import { PrismaService } from "../../prisma/prisma.service";
+import { AuditService } from "../access-control/audit.service";
+import { AttemptStatus, ExamInvitationStatus, ExamStatus, GetLocationRuleResponse, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse, UpdateLocationRule,} from "@evalune/contracts";
+import { AppError } from "../../common/errors/app-error";
+import { AuthContext } from "../access-control/auth-context";
+import { LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
+import { randomBytes } from "crypto";
+import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
+import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
+import { LocationCheckRequestDto, LocationRecheckRequestDto } from "./dto/location-check.dto";
+import { buildLocationChecks } from "./utils/build-location-checks";
+import { OrganizationsService } from "../organizations/organizations.service";
 
-import type { LocationCheckRequestDto, LocationRecheckRequestDto } from './dto/location-check.dto'
-import { buildLocationChecks } from './utils/build-location-checks'
-import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS } from './utils/room-code.utils'
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']
@@ -41,7 +42,7 @@ export class LocationService {
     private readonly organizations: OrganizationsService,
   ) {}
 
-  async getRule(examId: string): Promise<GetLocationRuleResponse> {
+    async getRule(examId: string): Promise<GetLocationRuleResponse> {
     const rule = await this.prisma.locationRule.findUnique({ where: { examId }, select: responseSelect })
     return rule ? toResponse(rule) : null
   }
@@ -59,34 +60,34 @@ export class LocationService {
       examTitle: exam.title,
     }
   }
+    async updateLocationRule(exam: ExamAccessInfo, input: UpdateLocationRule, auth: AuthContext,): Promise<LocationRuleResponse>
+    {
 
-  async updateLocationRule(
-    exam: ExamAccessInfo,
-    input: UpdateLocationRule,
-    auth: AuthContext,
-  ): Promise<LocationRuleResponse> {
-    if (auth.role !== 'teacher') {
+    if (auth.role !== 'teacher')
       throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', "You don't have permission to access this resource.")
-    }
     if (exam.ownerId !== auth.userId) throw examNotFound()
 
     const examId = exam.id
     const organizationId = exam.organizationId
-    return this.prisma.$transaction(async (tx) => {
+
+    return this.prisma.$transaction(async (tx) =>
+    {
       if (!(await this.organizations.getMembership(organizationId, auth.userId, tx))) throw examNotFound()
       await this.organizations.requireWritable(organizationId, tx)
       await this.exams.claimOnSiteDraftLocationUpdate(tx, examId, auth.userId, organizationId)
 
       let roomCodeSecret: string | null = null
-      if (input.roomCodeEnabled) {
-        const existing = await tx.locationRule.findUnique({
-          where: { examId },
-          select: { roomCodeSecret: true },
-        })
+      if (input.roomCodeEnabled)
+        {
+            const existing = await tx.locationRule.findUnique({
+            where: { examId },
+            select: { roomCodeSecret: true },
+            })
         roomCodeSecret = existing?.roomCodeSecret ?? randomBytes(32).toString('hex')
       }
 
-      const data = {
+      const data =
+      {
         mapEnabled: input.mapEnabled,
         centerLat: input.mapEnabled ? coordinate(input.centerLat!) : null,
         centerLng: input.mapEnabled ? coordinate(input.centerLng!) : null,
@@ -141,8 +142,11 @@ export class LocationService {
             },
         })
 
-         if (!rule || !rule.roomCodeEnabled || !rule.roomCodeSecret)
-            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST','Room code verification is not enabled for this exam.',)
+        if (!rule)
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Location rule not found.',)
+            
+        if (!rule.roomCodeEnabled || !rule.roomCodeSecret)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT','Room code verification is not enabled for this exam.',)
 
          const now = Date.now()
 

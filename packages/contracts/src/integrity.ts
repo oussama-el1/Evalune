@@ -1,5 +1,8 @@
 // Integrity (Secure Exam Mode) (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+import type { ExamType } from './exams'
+import type { AttemptStatus } from './sessions'
+
 export const SecurityLevel = {
   standard: 'standard',
   strict: 'strict',
@@ -62,32 +65,50 @@ export const IntegrityCaseStatus = {
 } as const
 export type IntegrityCaseStatus = (typeof IntegrityCaseStatus)[keyof typeof IntegrityCaseStatus]
 
-export interface IntegrityPolicyResponse {
-  id?: string
+export interface IntegrityPolicyDefaultsResponse {
   examId: string
-  securityLevel: SecurityLevel | undefined
-  violationRule: ViolationRule | undefined
-  violationThreshold: number | null | undefined
-  createdAt?: string
-  updatedAt?: string
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold: number | null
 }
 
-export interface UpdateIntegrityPolicyDto
+export interface IntegrityPolicyResponse extends IntegrityPolicyDefaultsResponse {
+  id: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type GetIntegrityPolicyResponse =
+  | IntegrityPolicyDefaultsResponse
+  | IntegrityPolicyResponse
+
+export interface UpdateIntegrityPolicyDto {
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold?: number | null
+}
+
+export type SystemCheckType =
+  | 'browser'
+  | 'fullscreen'
+  | 'screens';
+
+export interface SystemCheckObservation
 {
-  securityLevel: SecurityLevel | undefined
-  violationRule: ViolationRule | undefined
-  violationThreshold: number | null | undefined
+  check   : SystemCheckType
+  passed  : boolean
 }
-
-export interface SystemCheckItem {
-  check: string
-  passed: boolean
+  
+export interface SystemCheckItem extends SystemCheckObservation // data stored in the database
+{
   fix: string | null
 }
 
-export interface SystemCheckRequest {
-  results: SystemCheckItem[]
+export interface SystemCheckRequest // data sent by the client to the server
+{
+  results: SystemCheckObservation[]
 }
+
 
 export interface SystemCheckResponse {
   id: string
@@ -102,4 +123,10 @@ export interface SystemCheckPolicyResponse {
   requireChrome: boolean
   requireFullscreen: boolean
   requireSingleDisplay: boolean
+}
+
+export interface SystemCheckLobbyResponse extends SystemCheckPolicyResponse {
+  examTitle: string
+  examType: ExamType
+  attempt: { id: string; status: AttemptStatus } | null
 }

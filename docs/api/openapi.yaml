@@ -4984,8 +4984,8 @@ paths:
       tags:
       - Integrity
       operationId: getExamsByExamIdSystemCheckPolicy
-      summary: Required browser/device checks and fixes
-      description: 'Screens: StudentLobby.'
+      summary: Load the exam lobby and required browser/device checks
+      description: Returns the signed-in student's attempt when one exists.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -4999,20 +4999,32 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Lobby details and required checks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemCheckLobbyResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdSystemChecks
       summary: Record check results and return pass/fail reasons
-      description: 'Screens: StudentLobby.'
+      description: Submit one observation for each required check. Duplicate check types are rejected.
+        A `browser` observation that passes is saved as failed when the `Sec-CH-UA` (or `User-Agent`) header is
+        not desktop Google Chrome (S15).
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5024,9 +5036,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemCheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Saved result for the required checks, including guidance for failed checks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemCheckResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5034,9 +5056,19 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_REVOKED`, `REQUEST_DENIED`, `ORGANIZATION_SUSPENDED` (the exam''s organization is suspended, S16) or `CONFLICT` (approval pending, attempt not `invited`, exam not published or open, outside the entry window).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: '`TOO_MANY_REQUESTS`: this attempt already has 50 saved system checks. The teacher can still admit the student.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/integrity-policy:
     get:
       tags:
@@ -5058,17 +5090,25 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Security level, monitored events and violation rule.
+          description: Current policy, or standard and warn-only defaults when no policy has been saved.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/IntegrityPolicy'
+                oneOf:
+                - $ref: '#/components/schemas/IntegrityPolicyDefaults'
+                - $ref: '#/components/schemas/IntegrityPolicy'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       tags:
       - Integrity
@@ -5091,7 +5131,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IntegrityPolicy'
+              $ref: '#/components/schemas/UpdateIntegrityPolicy'
       responses:
         '200':
           description: Saved security and violation policy.
@@ -5107,7 +5147,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            security policy changes only in a draft).'
+            security policy changes only on an unarchived draft exam).'
           content:
             application/json:
               schema:
@@ -5274,7 +5314,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: A student requested a rule for an exam that is not on-site.
+          description: '`CONFLICT`: a student requested a rule for an exam that is not on-site, or asked to join and the teacher has not approved yet.'
           content:
             application/json:
               schema:
@@ -5402,7 +5442,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoomCode'
         '400':
-          description: Room-code verification is not enabled for this exam.
+          description: The exam ID is missing or invalid.
           content:
             application/json:
               schema:
@@ -5414,7 +5454,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is not an on-site exam.
+          description: The exam is remote or room-code verification is not enabled for this exam.
           content:
             application/json:
               schema:
@@ -6232,13 +6272,15 @@ components:
         completionRate:
           type: string
         autosaveLatency:
-          type: string
+          type: [string, 'null']
+          description : Average autosave latency, or null when measurements are unavailable.
         suspendedAccounts:
           type: string
         suspendedDelta:
           type: string
         uptimePct:
-          type: string
+          type: [string, 'null']
+          description: Uptime percentage, or null when measurements are unavailable.
         growth:
           $ref: '#/components/schemas/DashboardGrowthData'
         alertsByType:
@@ -8404,9 +8446,120 @@ components:
     IntegrityPolicy:
       type: object
       required:
+      - id
+      - examId
       - securityLevel
       - violationRule
       - violationThreshold
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 2147483647
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SystemCheckLobbyResponse:
+      type: object
+      required: [examId, examTitle, examType, attempt, requireChrome, requireFullscreen, requireSingleDisplay]
+      properties:
+        examId: { type: string, format: uuid }
+        examTitle: { type: string }
+        examType:
+          $ref: '#/components/schemas/ExamType'
+        attempt:
+          type: [object, 'null']
+          required: [id, status]
+          properties:
+            id: { type: string, format: uuid }
+            status:
+              $ref: '#/components/schemas/AttemptStatus'
+        requireChrome: { type: boolean }
+        requireFullscreen: { type: boolean }
+        requireSingleDisplay: { type: boolean }
+    SystemCheckObservation:
+      type: object
+      required: [check, passed]
+      properties:
+        check:
+          type: string
+          enum: [browser, fullscreen, screens]
+        passed: { type: boolean }
+    SystemCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          items:
+            allOf:
+            - $ref: '#/components/schemas/SystemCheckObservation'
+            unevaluatedProperties: false
+    SystemCheckResponse:
+      type: object
+      required: [id, attemptId, passed, results, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        passed: { type: boolean }
+        results:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/SystemCheckObservation'
+            - type: object
+              required: [fix]
+              properties:
+                fix: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    IntegrityPolicyDefaults:
+      type: object
+      not:
+        required:
+        - id
+      required:
+      - examId
+      - securityLevel
+      - violationRule
+      - violationThreshold
+      properties:
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 2147483647
+    UpdateIntegrityPolicy:
+      type: object
+      required:
+      - securityLevel
+      - violationRule
       properties:
         securityLevel:
           $ref: '#/components/schemas/SecurityLevel'
@@ -8417,6 +8570,7 @@ components:
           - integer
           - 'null'
           minimum: 1
+          maximum: 2147483647
     IntegrityEventInput:
       type: object
       description: One event sent by the exam page; `clientEventId` makes retries safe (decision S2).

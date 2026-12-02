@@ -18,12 +18,13 @@ import { ExamsService } from '../exams/exams.service';
 import { ExamsModule } from '../exams/exams.module';
 import { AttemptOwnerGuard } from './guards/attempt-owner.guard';
 import { ExamTypeGuard } from './guards/exam-type.guard';
+import { ExamInvitationGuard } from './guards/exam-invitations.guard';
 
 
 @Module({
   imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule , ExamsModule],
   controllers: [AdminController],
-  providers: [ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [OrganizationsModule, ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  providers: [ ExamInvitationGuard , ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
+  exports: [ ExamInvitationGuard , OrganizationsModule, ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }

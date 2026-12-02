@@ -28,10 +28,10 @@ export class AttemptOwnerGuard implements CanActivate
         if (typeof attemptId !== 'string' || !isUUID(attemptId))
             throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
         
-        const attempt = await this.prisma.attempt.findUnique({ where: { id: attemptId  , studentId: auth.userId } });
+        const attempt = await this.prisma.attempt.findUnique({ where: { id: attemptId  , studentId: auth.userId } , select: { id: true, examId: true, studentId: true , status: true , exam: { select: { status: true } } } });
         if (!attempt || attempt.studentId !== auth.userId)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-
+        req.attempt = { id: attempt.id, examId: attempt.examId , status : attempt.status , exam: attempt.exam };
         return true;
     }
 }

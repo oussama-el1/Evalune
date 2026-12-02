@@ -5,7 +5,7 @@ export interface StudentPosition {
 }
 
 export interface MapRadiusProps {
-  radius: number
+  radius?: number
   locationName?: string
   student?: StudentPosition
   className?: string
@@ -18,10 +18,9 @@ export function MapRadius({
   className = '',
 }: MapRadiusProps) {
   // Linear scale: 50m -> r=30px, 500m -> r=111px
-  const r = 30 + (radius - 50) * 0.18
-  const ariaDesc = locationName
-    ? `Map with ${radius} metre radius around ${locationName}`
-    : `Map with ${radius} metre radius around exam area`
+  const r = radius === undefined ? 48 : 30 + (radius - 50) * 0.18
+  const ariaDesc = radius === undefined ? `Illustration of the exam area around ${locationName ?? 'the exam location'}`
+  : `Map with a ${radius}-metre radius around ${locationName ?? 'the exam location'}`
 
   return (
     <svg
