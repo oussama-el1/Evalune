@@ -1,7 +1,14 @@
 import mammoth from 'mammoth'
-import type {ImportedQuestion, ParsedImportRow} from '../types/import-types'
+import type {
+    ImportedQuestion,
+    ParsedImportRow,
+} from '../types/import-types'
 import { validateImportedQuestion } from '../validation/import-validator'
-import {readFileAsArrayBuffer, type FileReadProgress} from './file-reader'
+import { createImportRowId } from '../utils/create-import-row-id'
+import {
+    readFileAsArrayBuffer,
+    type FileReadProgress,
+} from './file-reader'
 
 function createQuestion(text: string, points: number | null): ImportedQuestion {
     return {
@@ -15,7 +22,6 @@ function createQuestion(text: string, points: number | null): ImportedQuestion {
         difficulty: '',
         partialCredit: null,
         tags: '',
-        imageFileId: null,
     }
 }
 
@@ -27,6 +33,7 @@ function finishQuestion(question: ImportedQuestion, parsingIssues: string[]): Pa
     ]
 
     return {
+        id: createImportRowId(),
         status: issues.length === 0 ? 'OK' : 'Error',
         data: question,
         issues,
@@ -170,7 +177,10 @@ export function parseDocxParagraphs(paragraphs: string[]): ParsedImportRow[] {
     return rows
 }
 
-async function readDocxParagraphs(file: File, onProgress: FileReadProgress): Promise<string[]> {
+async function readDocxParagraphs(
+    file: File,
+    onProgress: FileReadProgress,
+): Promise<string[]> {
     try {
         const arrayBuffer = await readFileAsArrayBuffer(file, (progress) => {
             onProgress(progress * 0.8)
@@ -188,7 +198,10 @@ async function readDocxParagraphs(file: File, onProgress: FileReadProgress): Pro
     }
 }
 
-export async function parseDocxFile(file: File, onProgress: FileReadProgress): Promise<ParsedImportRow[]> {
+export async function parseDocxFile(
+    file: File,
+    onProgress: FileReadProgress,
+): Promise<ParsedImportRow[]> {
     const paragraphs = await readDocxParagraphs(file, onProgress)
     const rows = parseDocxParagraphs(paragraphs)
 

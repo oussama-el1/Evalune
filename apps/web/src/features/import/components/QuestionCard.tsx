@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react'
-import type { FileInfo } from '@evalune/contracts'
-import { api } from '@/lib/api'
+import { Chip, IconButton } from '@evalune/ui'
 import type { ParsedImportRow } from '../types/import-types'
 
 interface QuestionCardProps {
@@ -16,44 +14,12 @@ const TYPE_LABELS: Record<string, string> = {
     short: 'Short answer',
 }
 
-function QuestionImagePreview({ fileId }: { fileId: string }) {
-    const [image, setImage] = useState<FileInfo | null>(null)
-
-    useEffect(() => {
-        let active = true
-        setImage(null)
-
-        void api<FileInfo>(`/files/${encodeURIComponent(fileId)}`)
-            .then((file) => {
-                if (active) {
-                    setImage(file)
-                }
-            })
-            .catch(() => {
-                if (active) {
-                    setImage(null)
-                }
-            })
-
-        return () => {
-            active = false
-        }
-    }, [fileId])
-
-    if (!image) {
-        return null
-    }
-
-    return (
-        <img
-            className="import-preview-card__image"
-            src={image.url}
-            alt="Question attachment"
-        />
-    )
-}
-
-export function QuestionCard({row, questionNumber, onEdit, onDelete}: QuestionCardProps) {
+export function QuestionCard({
+    row,
+    questionNumber,
+    onEdit,
+    onDelete,
+}: QuestionCardProps) {
     const { data, status, issues } = row
     const normalizedStatus = status.toLowerCase()
     const isQcm = data.type === 'qcm_single' || data.type === 'qcm_multiple'
@@ -67,11 +33,12 @@ export function QuestionCard({row, questionNumber, onEdit, onDelete}: QuestionCa
                     {questionNumber}
                 </span>
 
-                <span
-                    className={`import-preview-card__status import-preview-card__status--${normalizedStatus}`}
+                <Chip
+                    tone={status === 'OK' ? 'success' : 'error'}
+                    icon={status === 'OK' ? 'check' : 'x'}
                 >
-                    {status === 'OK' ? '✓ OK' : '✕ Error'}
-                </span>
+                    {status}
+                </Chip>
 
                 <span className="import-preview-card__type">
                     {TYPE_LABELS[data.type] ?? data.type}
@@ -81,47 +48,21 @@ export function QuestionCard({row, questionNumber, onEdit, onDelete}: QuestionCa
                     {data.points ?? '—'} pt
                 </span>
 
-                <div className="import-preview-card__actions">
-                    <button
-                        type="button"
-                        className="import-preview-card__edit"
+                <div className="import-preview-card__controls">
+                    <IconButton
+                        icon="edit"
+                        label="Edit question"
+                        size="sm"
                         onClick={onEdit}
-                        title="Edit question"
-                    >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-                            <path d="m15 5 4 4" />
-                        </svg>
-                    </button>
+                    />
 
-                    <button
-                        type="button"
-                        className="import-preview-card__delete"
+                    <IconButton
+                        icon="trash"
+                        label="Delete question"
+                        tone="danger"
+                        size="sm"
                         onClick={onDelete}
-                        title="Delete question"
-                    >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                            <path d="M10 11v5" />
-                            <path d="M14 11v5" />
-                        </svg>
-                    </button>
+                    />
                 </div>
             </div>
 
@@ -129,10 +70,6 @@ export function QuestionCard({row, questionNumber, onEdit, onDelete}: QuestionCa
                 <p className="import-preview-card__text">
                     {data.text || 'Question text missing'}
                 </p>
-
-                {data.imageFileId && (
-                    <QuestionImagePreview fileId={data.imageFileId} />
-                )}
 
                 {isQcm && (
                     <div className="import-preview-card__options">

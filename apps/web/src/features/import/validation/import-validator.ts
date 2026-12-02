@@ -1,20 +1,22 @@
+import { Difficulty, QuestionType} from '@evalune/contracts'
 import type { ImportedQuestion } from '../types/import-types'
 
-const ALLOWED_TYPES = [
-    'qcm_single',
-    'qcm_multiple',
-    'short',
-]
+export const MIN_IMPORT_OPTIONS = 2
+export const MAX_IMPORT_OPTIONS = 6
+export const MAX_IMPORT_POINTS = 9_999.99
 
-const ALLOWED_DIFFICULTIES = [
-    'easy',
-    'medium',
-    'hard',
-]
+function hasAtMostTwoDecimalPlaces(value: number): boolean {
+    const rounded = Math.round((value + Number.EPSILON) * 100) / 100
+    return Math.abs(value - rounded) < Number.EPSILON * 10
+}
 
 function validateQcmQuestion(data: ImportedQuestion, issues: string[]): void {
-    if (data.options.length < 2) {
-        issues.push('A QCM question must have at least two options.')
+    if (data.options.length < MIN_IMPORT_OPTIONS) {
+        issues.push(`A QCM question must have at least ${MIN_IMPORT_OPTIONS} options.`)
+    }
+
+    if (data.options.length > MAX_IMPORT_OPTIONS) {
+        issues.push(`A QCM question can have at most ${MAX_IMPORT_OPTIONS} options.`)
     }
 
     data.options.forEach((option, index) => {
@@ -105,7 +107,7 @@ export function validateImportedQuestion(data: ImportedQuestion): string[] {
 
     if (data.type === '') {
         issues.push('Question type is required.')
-    } else if (!ALLOWED_TYPES.includes(data.type)) {
+    } else if (!Object.values(QuestionType).includes(data.type as QuestionType)) {
         issues.push(`Invalid question type "${data.type}".`)
     }
 
@@ -117,11 +119,15 @@ export function validateImportedQuestion(data: ImportedQuestion): string[] {
         issues.push('Points must be a valid number.')
     } else if (data.points <= 0) {
         issues.push('Points must be greater than zero.')
+    } else if (data.points > MAX_IMPORT_POINTS) {
+        issues.push(`Points must be at most ${MAX_IMPORT_POINTS}.`)
+    } else if (!hasAtMostTwoDecimalPlaces(data.points)) {
+        issues.push('Points can have at most two decimal places.')
     }
 
     if (data.difficulty === '') {
         issues.push('Difficulty is required.')
-    } else if (!ALLOWED_DIFFICULTIES.includes(data.difficulty)) {
+    } else if (!Object.values(Difficulty).includes(data.difficulty as Difficulty)) {
         issues.push(`Invalid difficulty "${data.difficulty}".`)
     }
 

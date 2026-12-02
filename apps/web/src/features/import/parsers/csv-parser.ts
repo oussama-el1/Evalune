@@ -1,5 +1,9 @@
-import type {ImportedQuestion, ParsedImportRow} from '../types/import-types'
+import type {
+    ImportedQuestion,
+    ParsedImportRow,
+} from '../types/import-types'
 import { validateImportedQuestion } from '../validation/import-validator'
+import { createImportRowId } from '../utils/create-import-row-id'
 import { readFileAsText, type FileReadProgress } from './file-reader'
 
 const EXPECTED_HEADERS = [
@@ -76,11 +80,13 @@ function createImportedQuestion(row: string[]): ImportedQuestion {
         difficulty: (row[7] ?? '').trim().toLowerCase(),
         partialCredit: parsePartialCredit(row[8] ?? ''),
         tags: (row[9] ?? '').trim(),
-        imageFileId: null,
     }
 }
 
-export async function readCsvFile(file: File, onProgress: FileReadProgress): Promise<string> {
+export async function readCsvFile(
+    file: File,
+    onProgress: FileReadProgress,
+): Promise<string> {
     try {
         return await readFileAsText(file, onProgress)
     } catch {
@@ -89,17 +95,12 @@ export async function readCsvFile(file: File, onProgress: FileReadProgress): Pro
 }
 
 export function parseCsvRows(content: string): ParsedImportRow[] {
-    const lines = content
-        .split("\n")
-        .filter((line) => line.trim() !== '')
+    const table = parseCsvTable(content.replace(/^\uFEFF/, ''))
+        .filter((row) => row.some((value) => value.trim() !== ''))
 
-    if (lines.length === 0) {
+    if (table.length === 0) {
         throw new Error('The CSV file is empty.')
     }
-
-    const table = lines.map((line) => {
-        return line.split(',')
-    })
     const headers = table[0].map((header) => header.trim())
 
     if (!validateHeaders(headers)) {
@@ -125,6 +126,7 @@ export function parseCsvRows(content: string): ParsedImportRow[] {
         }
 
         return {
+            id: createImportRowId(),
             status: issues.length === 0 ? 'OK' : 'Error',
             data,
             issues: issues,
@@ -132,7 +134,71 @@ export function parseCsvRows(content: string): ParsedImportRow[] {
     })
 }
 
-export async function parseCsvFile(file: File, onProgress: FileReadProgress): Promise<ParsedImportRow[]> {
+export function parseCsvTable(content: string): string[][] {
+    const rows: string[][] = []
+    let row: string[] = []
+    let field = ''
+    let insideQuotes = false
+
+    function finishField() {
+        row.push(field)
+        field = ''
+    }
+
+    function finishRow() {
+        finishField()
+        rows.push(row)
+        row = []
+    }
+
+    for (let index = 0; index < content.length; index += 1) {
+        const character = content[index]
+
+        if (insideQuotes) {
+            if (character === '"') {
+                if (content[index + 1] === '"') {
+                    field += '"'
+                    index += 1
+                } else {
+                    insideQuotes = false
+                }
+            } else {
+                field += character
+            }
+
+            continue
+        }
+
+        if (character === '"' && field === '') {
+            insideQuotes = true
+        } else if (character === ',') {
+            finishField()
+        } else if (character === '\n' || character === '\r') {
+            finishRow()
+
+            if (character === '\r' && content[index + 1] === '\n') {
+                index += 1
+            }
+        } else {
+            field += character
+        }
+    }
+
+    if (insideQuotes) {
+        throw new Error('The CSV contains an unclosed quoted field.')
+    }
+
+    if (field !== '' || row.length > 0) {
+        finishRow()
+    }
+
+    return rows
+}
+
+export async function parseCsvFile(
+    file: File,
+    onProgress: FileReadProgress,
+): Promise<ParsedImportRow[]> {
     const content = await readCsvFile(file, (progress) => {
         onProgress(progress * 0.9)
     })

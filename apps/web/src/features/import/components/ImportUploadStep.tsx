@@ -1,10 +1,24 @@
-import { useEffect, useState, type ChangeEvent, type DragEvent } from 'react'
-import type {ImportFileError, ImportFormat, ImportSelection, ParsedImportRow} from '../types/import-types'
+import {
+    useEffect,
+    useRef,
+    useState,
+} from 'react'
+import {
+    Button,
+    FileUploader,
+    Notice,
+    Panel,
+    type UploadItem,
+} from '@evalune/ui'
+import type {
+    ImportFileError,
+    ImportFormat,
+    ImportSelection,
+    ParsedImportRow,
+} from '../types/import-types'
 import { parseCsvFile } from '../parsers/csv-parser'
-import { parseDocxFile } from '../parsers/docx-parser'
 import { downloadCsvTemplate } from '../templates/csv-template'
-import { downloadDocxTemplate } from '../templates/docx-template'
-import '../styles/import-upload.css'
+import { validateImportFile } from '../validation/import-file-validator'
 
 const MAX_FILE_SIZE = 1024 * 1024
 
@@ -26,12 +40,30 @@ function detectImportFormat(file: File): ImportFormat | null {
     return null
 }
 
-export function ImportUploadStep({ onParsedRowsChange }: ImportUploadStepProps) {
+function formatFileSize(size: number): string {
+    if (size < 1024) {
+        return `${size} B`
+    }
+
+    return `${(size / 1024).toFixed(1)} KB`
+}
+
+export function ImportUploadStep({
+    onParsedRowsChange,
+}: ImportUploadStepProps) {
     const [error, setError] = useState<ImportFileError | null>(null)
     const [selection, setSelection] = useState<ImportSelection | null>(null)
-    const [isDragging, setIsDragging] = useState(false)
+    const [currentFile, setCurrentFile] = useState<File | null>(null)
     const [processingProgress, setProcessingProgress] = useState<number | null>(null)
     const [targetProgress, setTargetProgress] = useState<number | null>(null)
+    const [templateError, setTemplateError] = useState<string | null>(null)
+    const processingRun = useRef(0)
+
+    useEffect(() => {
+        return () => {
+            processingRun.current += 1
+        }
+    }, [])
 
     useEffect(() => {
         if (processingProgress === null || targetProgress === null) {
@@ -64,7 +96,9 @@ export function ImportUploadStep({ onParsedRowsChange }: ImportUploadStepProps) 
         return () => window.clearTimeout(updateProgress)
     }, [processingProgress, targetProgress])
 
-    function handleRemoveFile() {
+    function clearFile() {
+        processingRun.current += 1
+        setCurrentFile(null)
         setSelection(null)
         setError(null)
         setProcessingProgress(null)
@@ -73,6 +107,9 @@ export function ImportUploadStep({ onParsedRowsChange }: ImportUploadStepProps) 
     }
 
     async function processFile(file: File): Promise<void> {
+        const run = processingRun.current + 1
+        processingRun.current = run
+        setCurrentFile(file)
         setSelection(null)
         setError(null)
         setProcessingProgress(0)
@@ -88,7 +125,6 @@ export function ImportUploadStep({ onParsedRowsChange }: ImportUploadStepProps) 
             })
             setProcessingProgress(null)
             setTargetProgress(null)
-
             return
         }
 
@@ -101,205 +137,153 @@ export function ImportUploadStep({ onParsedRowsChange }: ImportUploadStepProps) 
             })
             setProcessingProgress(null)
             setTargetProgress(null)
-
             return
         }
 
-        setSelection({
-            file,
-            format,
-        })
+        setSelection({ file, format })
 
         try {
-            const rows = format === 'csv'
-                ? await parseCsvFile(file, setTargetProgress)
-                : await parseDocxFile(file, setTargetProgress)
+            const contentError = validateImportFile(file, format)
+
+            if (run !== processingRun.current) {
+                return
+            }
+
+            if (contentError) {
+                setSelection(null)
+                setProcessingProgress(null)
+                setTargetProgress(null)
+                setError({ fileName: file.name, message: contentError })
+                return
+            }
+
+            const updateTargetProgress = (progress: number) => {
+                if (run === processingRun.current) {
+                    setTargetProgress(progress)
+                }
+            }
+            let rows: ParsedImportRow[]
+
+            if (format === 'csv') {
+                rows = await parseCsvFile(file, updateTargetProgress)
+            } else {
+                const { parseDocxFile } = await import('../parsers/docx-parser')
+                rows = await parseDocxFile(file, updateTargetProgress)
+            }
+
+            if (run !== processingRun.current) {
+                return
+            }
 
             onParsedRowsChange(rows)
-        } catch (error) {
-            const message = error instanceof Error
-                ? error.message
+        } catch (caughtError) {
+            if (run !== processingRun.current) {
+                return
+            }
+
+            const message = caughtError instanceof Error
+                ? caughtError.message
                 : `Unable to parse the ${format.toUpperCase()} file.`
 
             setSelection(null)
             setProcessingProgress(null)
             setTargetProgress(null)
-            setError({
-                fileName: file.name,
-                message,
-            })
+            setError({ fileName: file.name, message })
         }
     }
 
-    function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-        const file = event.target.files?.[0]
+    function handleCsvTemplateDownload() {
+        setTemplateError(null)
 
-        if (!file) {
-            return
+        try {
+            downloadCsvTemplate()
+        } catch {
+            setTemplateError('The CSV template could not be downloaded.')
         }
-
-        void processFile(file)
-        event.target.value = ''
     }
 
-    function handleDragOver(event: DragEvent<HTMLDivElement>) {
-        event.preventDefault()
-        setIsDragging(true)
-    }
+    async function handleDocxTemplateDownload() {
+        setTemplateError(null)
 
-    function handleDragLeave() {
-        setIsDragging(false)
-    }
-
-    function handleDrop(event: DragEvent<HTMLDivElement>) {
-        event.preventDefault()
-        setIsDragging(false)
-
-        const file = event.dataTransfer.files[0]
-
-        if (!file) {
-            return
+        try {
+            const { downloadDocxTemplate } = await import(
+                '../templates/docx-template'
+            )
+            await downloadDocxTemplate()
+        } catch {
+            setTemplateError('The DOCX template could not be downloaded.')
         }
-
-        void processFile(file)
     }
+
+    const uploadItem: UploadItem | null = error && currentFile
+        ? {
+            name: error.fileName,
+            size: formatFileSize(currentFile.size),
+            status: 'error',
+            error: error.message,
+            canRetry: true,
+        }
+        : selection
+            ? {
+                name: selection.file.name,
+                size: formatFileSize(selection.file.size),
+                status: processingProgress === null ? 'done' : 'uploading',
+                progress: processingProgress ?? undefined,
+            }
+            : null
 
     return (
-        <section className="import-upload">
-            <header className="import-upload-header">
-                <h1>Import questions</h1>
-            </header>
-
-            <div className="import-upload-content">
-                <div
-                    className={
-                        isDragging
-                            ? 'import-upload-dropzone import-upload-dropzone--dragging'
-                            : 'import-upload-dropzone'
+        <Panel title="Import questions">
+            <FileUploader
+                label="CSV or DOCX file"
+                accept=".csv,text/csv,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                hint="CSV or DOCX up to 1 MB"
+                item={uploadItem}
+                onSelect={(file) => {
+                    void processFile(file)
+                }}
+                onCancel={clearFile}
+                onRetry={() => {
+                    if (currentFile) {
+                        void processFile(currentFile)
                     }
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
+                }}
+                onDelete={clearFile}
+            />
+
+            <div className="import-upload-templates">
+                <Button
+                    type="button"
+                    size="sm"
+                    icon="download"
+                    onClick={handleCsvTemplateDownload}
                 >
-                    <svg className="import-upload-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 3v12" />
-                        <path d="m17 8-5-5-5 5" />
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    </svg>
+                    CSV template
+                </Button>
 
-                    <p className="import-upload-instruction">
-                        Drag a CSV or DOCX file here, or{' '}
-                        <label className="import-upload-file-label" htmlFor="import-file">
-                            choose a file
-                        </label>
-                    </p>
+                <Button
+                    type="button"
+                    size="sm"
+                    icon="download"
+                    onClick={() => {
+                        void handleDocxTemplateDownload()
+                    }}
+                >
+                    DOCX template
+                </Button>
 
-                    <input id="import-file" className="import-upload-file-input" type="file" accept=".csv,.docx" onChange={handleFileChange}/>
-
-                    <p className="import-upload-file-hint">
-                        CSV or DOCX up to 1 MB
-                    </p>
-                </div>
-
-                <div className="import-upload-status">
-                {error && (
-                    <div className="import-upload-error-row">
-                    <svg className="import-upload-file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <path d="M14 2v6h6" />
-                    </svg>
-
-                    <div className="import-upload-file-details">
-                        <p className="import-upload-file-name">
-                            {error.fileName}
-                        </p>
-
-                        <p className="import-upload-error-message">
-                            {error.message}
-                        </p>
-                    </div>
-
-                    <label className="import-upload-retry-button" htmlFor="import-file">
-                        Retry
-                    </label>
-                    </div>
-                )}
-
-                {selection && (
-                    <div className="import-upload-selected-row">
-                    <svg className="import-upload-file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <path d="M14 2v6h6" />
-                    </svg>
-
-                    <div className="import-upload-file-details">
-                        <p className="import-upload-file-name">
-                            {selection.file.name}
-                        </p>
-
-                        <p className="import-upload-file-format">
-                            {selection.format.toUpperCase()} file
-                        </p>
-
-                        {processingProgress !== null && (
-                            <div className="import-upload-progress">
-                                <div className="import-upload-progress__track">
-                                    <div
-                                        className="import-upload-progress__bar"
-                                        style={{
-                                            width: `${Math.round(processingProgress * 100)}%`,
-                                        }}
-                                    />
-                                </div>
-
-                                <span>
-                                    {Math.round(processingProgress * 100)}%
-                                </span>
-                            </div>
-                        )}
-                    </div>
-
-                    <button className="import-upload-remove-button" type="button" onClick={handleRemoveFile}>
-                        ×
-                    </button>
-                    </div>
-                )}
-                </div>
-
-                <div className="import-upload-templates">
-                    <button className="import-upload-template-button" type="button" onClick={downloadCsvTemplate}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M12 15V3" />
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <path d="m7 10 5 5 5-5" />
-                        </svg>
-                        CSV template
-                    </button>
-
-                    <button className="import-upload-template-button" type="button" onClick={downloadDocxTemplate}>
-                        <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        >
-                        <path d="M12 15V3" />
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <path d="m7 10 5 5 5-5" />
-                        </svg>
-
-                        DOCX template
-                    </button>
-
-                    <p className="import-upload-template-hint">
-                        Templates include the required fields and example questions.
-                    </p>
-                </div>
+                <p className="import-upload-template-hint">
+                    Templates include the required fields and example questions.
+                </p>
             </div>
-        </section>
+
+            {templateError && (
+                <div className="import-upload-template-error">
+                    <Notice tone="error" title="Template download failed">
+                        {templateError}
+                    </Notice>
+                </div>
+            )}
+        </Panel>
     )
 }

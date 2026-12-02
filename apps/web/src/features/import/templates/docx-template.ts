@@ -1,4 +1,9 @@
-import {Document, Packer, Paragraph, TextRun} from 'docx'
+import {
+    Document,
+    Packer,
+    Paragraph,
+    TextRun,
+} from 'docx'
 
 function createLine(text: string): Paragraph {
     return new Paragraph({
@@ -69,8 +74,12 @@ export async function downloadDocxTemplate(): Promise<void> {
 
     link.href = url
     link.download = 'evalune-questions-template.docx'
+    document.body.append(link)
 
-    link.click()
-
-    URL.revokeObjectURL(url)
+    try {
+        link.click()
+    } finally {
+        link.remove()
+        URL.revokeObjectURL(url)
+    }
 }

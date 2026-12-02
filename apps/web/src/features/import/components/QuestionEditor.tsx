@@ -1,7 +1,20 @@
 import { useState, type SubmitEvent } from 'react'
-import { validateImportedQuestion } from '../validation/import-validator'
-import type { ImportedQuestion, ImportQuestionType } from '../types/import-types'
-import { ImportQuestionImageField } from './ImportQuestionImageField'
+import {
+    Difficulty,
+    QuestionType,
+} from '@evalune/contracts'
+import {
+    Button,
+    Checkbox,
+    IconButton,
+    Segmented,
+} from '@evalune/ui'
+import {
+    MAX_IMPORT_POINTS,
+    MAX_IMPORT_OPTIONS,
+    validateImportedQuestion,
+} from '../validation/import-validator'
+import type { ImportedQuestion } from '../types/import-types'
 
 interface EditorOption {
     text: string
@@ -15,22 +28,21 @@ interface QuestionEditorProps {
     onCancel: () => void
 }
 
-const TYPE_LABELS: Record<ImportQuestionType, string> = {
+const TYPE_LABELS: Record<QuestionType, string> = {
     qcm_single: 'Single choice',
     qcm_multiple: 'Multiple choice',
     short: 'Short answer',
 }
 
-function getQuestionType(type: string): ImportQuestionType {
-    if (
-        type === 'qcm_single' ||
-        type === 'qcm_multiple' ||
-        type === 'short'
-    ) {
-        return type
-    }
+const TYPE_OPTIONS = Object.values(QuestionType).map((value) => ({
+    value,
+    label: TYPE_LABELS[value],
+}))
 
-    return 'qcm_single'
+function getQuestionType(type: string): QuestionType | '' {
+    return Object.values(QuestionType).includes(type as QuestionType)
+        ? type as QuestionType
+        : ''
 }
 
 function getEditorOptions(question: ImportedQuestion): EditorOption[] {
@@ -48,8 +60,13 @@ function getEditorOptions(question: ImportedQuestion): EditorOption[] {
     })
 }
 
-export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEditorProps) {
-    const [type, setType] = useState<ImportQuestionType>(() => {
+export function QuestionEditor({
+    mode,
+    question,
+    onSave,
+    onCancel,
+}: QuestionEditorProps) {
+    const [type, setType] = useState<QuestionType | ''>(() => {
         return getQuestionType(question.type)
     })
     const [text, setText] = useState(question.text)
@@ -59,18 +76,20 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
     const [referenceAnswer, setReferenceAnswer] = useState(question.referenceAnswer)
     const [gradingNotes, setGradingNotes] = useState(question.gradingNotes ?? '')
     const [points, setPoints] = useState(question.points === null ? '' : String(question.points))
-    const [difficulty, setDifficulty] = useState(
-        question.difficulty === 'medium' || question.difficulty === 'hard'
-            ? question.difficulty
-            : 'easy',
+    const [difficulty, setDifficulty] = useState<Difficulty | ''>(() => {
+        return Object.values(Difficulty).includes(
+            question.difficulty as Difficulty,
+        )
+            ? question.difficulty as Difficulty
+            : ''
+    })
+    const [partialCredit, setPartialCredit] = useState<boolean | null>(
+        question.partialCredit,
     )
-    const [partialCredit, setPartialCredit] = useState(question.partialCredit === true)
     const [tags, setTags] = useState(question.tags)
-    const [imageFileId, setImageFileId] = useState(question.imageFileId ?? null)
-    const [imageUploading, setImageUploading] = useState(false)
     const [issues, setIssues] = useState<string[]>([])
 
-    function handleTypeChange(nextType: ImportQuestionType) {
+    function handleTypeChange(nextType: QuestionType) {
         setType(nextType)
         setIssues([])
 
@@ -125,6 +144,10 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
     }
 
     function handleAddOption() {
+        if (options.length >= MAX_IMPORT_OPTIONS) {
+            return
+        }
+
         setOptions((currentOptions) => {
             return [
                 ...currentOptions,
@@ -143,10 +166,6 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
 
     function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault()
-
-        if (imageUploading) {
-            return
-        }
 
         const rawPoints = points.trim()
         const parsedPoints = Number(rawPoints)
@@ -182,7 +201,6 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                 ? partialCredit
                 : false,
             tags: tags.trim(),
-            imageFileId,
         }
 
         const validationIssues = validateImportedQuestion(updatedQuestion)
@@ -212,16 +230,14 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                         <h2>
                             {mode === 'add' ? 'Add question' : 'Edit question'}
                         </h2>
-                        <p>{TYPE_LABELS[type]}</p>
+                        <p>{type ? TYPE_LABELS[type] : 'Choose a type'}</p>
                     </div>
 
-                    <button
-                        type="button"
-                        className="import-preview-editor__close"
+                    <IconButton
+                        icon="x"
+                        label="Close question editor"
                         onClick={onCancel}
-                    >
-                        ×
-                    </button>
+                    />
                 </header>
 
                 <form
@@ -234,26 +250,17 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                                 Type
                             </span>
 
-                            <div className="import-preview-editor__types">
-                                {(Object.keys(TYPE_LABELS) as ImportQuestionType[]).map(
-                                    (questionType) => (
-                                        <button
-                                            type="button"
-                                            className={
-                                                type === questionType
-                                                    ? 'active'
-                                                    : ''
-                                            }
-                                            onClick={() => {
-                                                handleTypeChange(questionType)
-                                            }}
-                                            key={questionType}
-                                        >
-                                            {TYPE_LABELS[questionType]}
-                                        </button>
-                                    ),
-                                )}
-                            </div>
+                            <Segmented<QuestionType | ''>
+                                options={TYPE_OPTIONS}
+                                value={type}
+                                label="Question type"
+                                className="import-preview-editor__type-selector"
+                                onChange={(nextType) => {
+                                    if (nextType) {
+                                        handleTypeChange(nextType)
+                                    }
+                                }}
+                            />
                         </div>
 
                         <div className="import-preview-editor__field">
@@ -315,54 +322,41 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                                                     }}
                                                 />
 
-                                                <button
-                                                    type="button"
-                                                    className="import-preview-editor__remove-option"
+                                                <IconButton
+                                                    icon="trash"
+                                                    label={`Remove option ${letter}`}
+                                                    tone="danger"
+                                                    size="sm"
                                                     onClick={() => {
                                                         handleRemoveOption(index)
                                                     }}
-                                                >
-                                                    <svg
-                                                        viewBox="0 0 24 24"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        strokeWidth="2"
-                                                        strokeLinecap="round"
-                                                        strokeLinejoin="round"
-                                                    >
-                                                        <path d="M3 6h18" />
-                                                        <path d="M8 6V4h8v2" />
-                                                        <path d="M19 6l-1 14H6L5 6" />
-                                                        <path d="M10 11v5" />
-                                                        <path d="M14 11v5" />
-                                                    </svg>
-                                                </button>
+                                                />
                                             </div>
                                         )
                                     })}
                                 </div>
 
-                                <button
+                                <Button
                                     type="button"
-                                    className="import-preview-editor__add-option"
+                                    variant="tertiary"
+                                    size="sm"
+                                    icon="plus"
+                                    disabled={options.length >= MAX_IMPORT_OPTIONS}
                                     onClick={handleAddOption}
                                 >
-                                    + Add option {nextOptionLetter}
-                                </button>
+                                    {options.length >= MAX_IMPORT_OPTIONS
+                                        ? `Maximum ${MAX_IMPORT_OPTIONS} options`
+                                        : `Add option ${nextOptionLetter}`}
+                                </Button>
                             </div>
                         )}
 
                         {type === 'qcm_multiple' && (
-                            <label className="import-preview-editor__checkbox">
-                                <input
-                                    type="checkbox"
-                                    checked={partialCredit}
-                                    onChange={(event) => {
-                                        setPartialCredit(event.target.checked)
-                                    }}
-                                />
-                                Allow partial credit
-                            </label>
+                            <Checkbox
+                                checked={partialCredit === true}
+                                onChange={setPartialCredit}
+                                label="Allow partial credit"
+                            />
                         )}
 
                         {type === 'short' && (
@@ -410,6 +404,7 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                                     id="import-question-points"
                                     type="number"
                                     min="0.01"
+                                    max={MAX_IMPORT_POINTS}
                                     step="0.01"
                                     value={points}
                                     onChange={(event) => {
@@ -426,9 +421,10 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                                     id="import-question-difficulty"
                                     value={difficulty}
                                     onChange={(event) => {
-                                        setDifficulty(event.target.value)
+                                        setDifficulty(event.target.value as Difficulty | '')
                                     }}
                                 >
+                                    <option value="">Choose difficulty</option>
                                     <option value="easy">Easy</option>
                                     <option value="medium">Medium</option>
                                     <option value="hard">Hard</option>
@@ -451,12 +447,6 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                             </div>
                         </div>
 
-                        <ImportQuestionImageField
-                            value={imageFileId}
-                            onChange={setImageFileId}
-                            onUploadingChange={setImageUploading}
-                        />
-
                         {issues.length > 0 && (
                             <div className="import-preview-editor__errors">
                                 <ul>
@@ -468,17 +458,22 @@ export function QuestionEditor({mode, question, onSave, onCancel}: QuestionEdito
                         )}
                     </div>
 
-                    <footer className="import-preview-editor__actions">
-                        <button type="button" onClick={onCancel}>
+                    <footer className="import-preview-editor__footer">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            className="import-preview-editor__cancel-button"
+                            onClick={onCancel}
+                        >
                             Cancel
-                        </button>
-                        <button type="submit" disabled={imageUploading}>
-                            {imageUploading
-                                ? 'Uploading image...'
-                                : mode === 'add'
-                                    ? 'Add question'
-                                    : 'Apply'}
-                        </button>
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            className="import-preview-editor__apply-button"
+                        >
+                            {mode === 'add' ? 'Add question' : 'Apply'}
+                        </Button>
                     </footer>
                 </form>
             </div>

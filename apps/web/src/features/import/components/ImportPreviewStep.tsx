@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button, Notice, Segmented } from '@evalune/ui'
 import { QuestionCard } from './QuestionCard'
 import type { ParsedImportRow } from '../types/import-types'
 
@@ -7,12 +8,28 @@ type ImportPreviewFilter = 'all' | 'OK' | 'Error'
 interface ImportPreviewStepProps {
     rows: ParsedImportRow[]
     onEdit: (index: number) => void
-    onDelete: (index: number) => void
+    onDelete: (rowId: string) => void
     onAdd: () => void
-    onSave: () => void
+    onSave: () => void | Promise<void>
+    saveStatus: 'idle' | 'saving' | 'success' | 'error'
+    saveMessage: string | null
 }
 
-export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: ImportPreviewStepProps) {
+const FILTER_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'OK', label: 'OK' },
+    { value: 'Error', label: 'Error' },
+] as const
+
+export function ImportPreviewStep({
+    rows,
+    onEdit,
+    onDelete,
+    onAdd,
+    onSave,
+    saveStatus,
+    saveMessage,
+}: ImportPreviewStepProps) {
     const [activeFilter, setActiveFilter] = useState<ImportPreviewFilter>('all')
     const okCount = rows.filter((row) => row.status === 'OK').length
     const errorCount = rows.filter((row) => row.status === 'Error').length
@@ -22,7 +39,7 @@ export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: Impor
 
     const visibleRows = rows
         .map((row, index) => ({ row, index }))
-        .filter((item) => 
+        .filter((item) =>
             activeFilter === 'all' || item.row.status === activeFilter
         )
 
@@ -41,31 +58,12 @@ export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: Impor
     return (
         <section className="import-preview-step">
             <div className="import-preview-toolbar">
-                <div className="import-preview-filters">
-                    <button
-                        type="button"
-                        className={activeFilter === 'all' ? 'active' : ''}
-                        onClick={() => setActiveFilter('all')}
-                    >
-                        All
-                    </button>
-
-                    <button
-                        type="button"
-                        className={activeFilter === 'OK' ? 'active' : ''}
-                        onClick={() => setActiveFilter('OK')}
-                    >
-                        OK
-                    </button>
-
-                    <button
-                        type="button"
-                        className={activeFilter === 'Error' ? 'active' : ''}
-                        onClick={() => setActiveFilter('Error')}
-                    >
-                        Error
-                    </button>
-                </div>
+                <Segmented
+                    options={FILTER_OPTIONS}
+                    value={activeFilter}
+                    label="Question status"
+                    onChange={setActiveFilter}
+                />
 
                 <div className="import-preview-summary">
                     <span className="import-preview-summary__ok">
@@ -85,25 +83,15 @@ export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: Impor
                     </span>
                 </div>
 
-                <button
+                <Button
                     type="button"
-                    className="import-preview-add-button"
+                    size="sm"
+                    icon="plus"
+                    className="import-preview-add-control"
                     onClick={onAdd}
                 >
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <path d="M12 5v14" />
-                        <path d="M5 12h14" />
-                    </svg>
-
                     Add question
-                </button>
+                </Button>
             </div>
 
             <div className="import-preview-questions">
@@ -114,15 +102,27 @@ export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: Impor
                 ) : (
                     visibleRows.map(({ row, index }) => (
                         <QuestionCard
-                            key={index}
+                            key={row.id}
                             row={row}
                             questionNumber={index + 1}
                             onEdit={() => onEdit(index)}
-                            onDelete={() => onDelete(index)}
+                            onDelete={() => onDelete(row.id)}
                         />
                     ))
                 )}
             </div>
+
+            {saveStatus === 'success' && saveMessage && (
+                <Notice tone="success" title="Questions saved">
+                    {saveMessage}
+                </Notice>
+            )}
+
+            {saveStatus === 'error' && saveMessage && (
+                <Notice tone="error" title="Questions could not be saved">
+                    {saveMessage}
+                </Notice>
+            )}
 
             <footer className="import-preview-footer">
                 <p>
@@ -131,25 +131,24 @@ export function ImportPreviewStep({rows, onEdit, onDelete, onAdd, onSave}: Impor
                         : 'All questions are ready to save.'}
                 </p>
 
-                <button
+                <Button
                     type="button"
-                    className="import-preview-save-button"
-                    onClick={onSave}
-                    disabled={errorCount > 0 || rows.length === 0}
+                    variant="primary"
+                    iconRight="chevronR"
+                    className="import-preview-save-control"
+                    loading={saveStatus === 'saving'}
+                    onClick={() => {
+                        void onSave()
+                    }}
+                    disabled={
+                        errorCount > 0 ||
+                        rows.length === 0 ||
+                        saveStatus === 'saving' ||
+                        saveStatus === 'success'
+                    }
                 >
-                    Save questions
-
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <path d="m9 18 6-6-6-6" />
-                    </svg>
-                </button>
+                    {saveStatus === 'saving' ? 'Saving questions' : 'Save questions'}
+                </Button>
             </footer>
         </section>
     )
