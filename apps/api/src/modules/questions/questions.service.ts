@@ -1,8 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import type {
-  MembershipRole, QuestionBankResponse, QuestionInput, QuestionResponse, QuestionTagDiscoveryResponse,
+  CreateQuestionRequest, MembershipRole, QuestionBankResponse, QuestionInput, QuestionResponse,
+  QuestionTagDiscoveryResponse,
 } from '@evalune/contracts'
+import { plainToInstance } from 'class-transformer'
+import { validate } from 'class-validator'
 import { AppError } from '../../common/errors/app-error'
+import { toFieldErrors } from '../../common/validation/validation-exception.factory'
 import { Prisma } from '../../generated/prisma/client'
 import { isForeignKeyViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -12,8 +16,9 @@ import { OrganizationsService } from '../organizations/organizations.service'
 import type { QuestionBankQueryDto } from './dto/question-bank-query.dto'
 import type { QuestionTagQueryDto } from './dto/question-tag-query.dto'
 import type { UpdateQuestionDto } from './dto/question.dto'
+import { CreateQuestionDto } from './dto/question.dto'
 import { QuestionTagCursor } from './question-tag-cursor'
-import { mergeQuestionPatch } from './question-validation'
+import { mergeQuestionPatch, toCreateQuestionInput, type QuestionFieldErrors } from './question-validation'
 import {
   questionBankSelect,
   questionResponseSelect,
@@ -47,6 +52,10 @@ const QUESTION_REFERENCE_CONSTRAINTS = new Set([
 ])
 
 class QuestionReferenceDeleteBlocked extends Error {}
+
+export type ImportDraftValidationResult =
+  | { input: QuestionInput; fieldErrors?: never }
+  | { input?: never; fieldErrors: QuestionFieldErrors }
 
 @Injectable()
 export class QuestionsService {
@@ -121,6 +130,65 @@ export class QuestionsService {
     const items = rows.slice(0, limit).map(({ tag }) => tag)
     const nextCursor = rows.length > limit ? await this.tagCursor.issue(scope, items[items.length - 1]) : null
     return { items, nextCursor }
+  }
+
+  /** Validate an import preview row with the manual POST rules, without persistence. */
+  async validateImportDraft(input: unknown): Promise<ImportDraftValidationResult> {
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+      return { fieldErrors: { draft: ['Question draft must be an object.'] } }
+    }
+    const dto = plainToInstance(CreateQuestionDto, input)
+    const errors = toFieldErrors(await validate(dto, { whitelist: true, forbidNonWhitelisted: true, stopAtFirstError: true }))
+    if (dto.imageFileId !== null && dto.imageFileId !== undefined) {
+      errors.imageFileId = ['Imported questions cannot include images.']
+    }
+    if (Object.keys(errors).length) return { fieldErrors: errors }
+    try {
+      return { input: toCreateQuestionInput(dto) }
+    } catch (error) {
+      if (!(error instanceof AppError) || error.getStatus() !== HttpStatus.UNPROCESSABLE_ENTITY) throw error
+      return { fieldErrors: (error.getResponse() as { fieldErrors: QuestionFieldErrors }).fieldErrors }
+    }
+  }
+
+  /** Import Save owns the transaction. Every row is checked before the first write. */
+  async bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]> {
+    const membership = await this.organizations.getMembership(organizationId, ownerId, tx)
+    if (!membership) throw organizationNotFound()
+    if (!QUESTION_WRITER_ROLES.includes(membership.role)) throw forbidden()
+    await this.organizations.requireWritable(organizationId, tx)
+
+    const inputs: QuestionInput[] = []
+    const fieldErrors: QuestionFieldErrors = {}
+    for (const [index, draft] of drafts.entries()) {
+      const result = await this.validateImportDraft(draft)
+      if (result.fieldErrors) {
+        for (const [field, messages] of Object.entries(result.fieldErrors)) fieldErrors[`rows.${index}.${field}`] = messages
+      } else inputs.push(result.input)
+    }
+    if (Object.keys(fieldErrors).length) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', { fieldErrors })
+    }
+
+    const ids: string[] = []
+    for (const input of inputs) {
+      const question = await tx.question.create({
+        data: {
+          organizationId, ownerId, type: input.type, text: input.text,
+          options: input.options.map(({ id, text }) => ({ id, text })),
+          correctOptionIds: input.correctOptionIds, partialCredit: input.partialCredit,
+          referenceAnswer: input.referenceAnswer, gradingNotes: input.gradingNotes,
+          points: input.points, tags: input.tags, difficulty: input.difficulty, imageFileId: null,
+        },
+        select: { id: true },
+      })
+      await this.audit.record(tx, {
+        actorId: ownerId, action: 'question.created', targetType: 'question', targetId: question.id,
+        organizationId, details: { type: input.type },
+      })
+      ids.push(question.id)
+    }
+    return ids
   }
 
   /** Load an owner-facing question while hiding missing and inaccessible resources alike. */

@@ -235,6 +235,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | --- | --- | --- | --- |
 | `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
 | `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
+| `validateImportDraft(input)` | canonical `QuestionInput` or `QuestionFieldErrors` | import (preview and commit) | Same DTO and question rules as manual creation; no writes |
 | `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
 
 **`exams`**: `ExamsService`
@@ -245,7 +246,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
-| `appendQuestions(tx, examId, questionIds[])` | nothing | import (commit) | Imported questions join the draft |
+| `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
@@ -253,6 +254,8 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
+
+For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
 
 **`exam-sessions`**: `ExamSessionsService`
 

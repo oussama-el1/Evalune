@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
+import { AuditService } from '../access-control/audit.service'
 import type { DraftSettings } from './draft-exam-settings'
 
 const draftSettingsSelect = {
@@ -62,7 +63,50 @@ export interface ExamJoinInfo extends ExamAccessInfo {
  */
 @Injectable()
 export class ExamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** The caller verifies organization access and supplies Question IDs validated for this owner and organization. */
+  async appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void> {
+    const exam = await tx.exam.findFirst({
+      where: { id: examId, ownerId },
+      select: { ownerId: true, organizationId: true, status: true, archivedAt: true, updatedAt: true },
+    })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    if (exam.status !== 'draft' || exam.archivedAt !== null) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an active draft exam can change questions.')
+    }
+    if (questionIds.length === 0) return
+    if (new Set(questionIds).size !== questionIds.length) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Questions must be unique in an exam.')
+    }
+
+    const claim = await tx.exam.updateMany({
+      where: {
+        id: examId, ownerId, organizationId: exam.organizationId,
+        status: 'draft', archivedAt: null, updatedAt: exam.updatedAt,
+      },
+      data: { updatedAt: new Date(Math.max(Date.now(), exam.updatedAt.getTime() + 1)) },
+    })
+    if (claim.count !== 1) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam changed. Reload it and try again.')
+    }
+
+    const existing = await tx.examQuestion.findMany({
+      where: { examId }, select: { questionId: true, position: true },
+    })
+    const used = new Set(existing.map(({ questionId }) => questionId))
+    if (questionIds.some((id) => used.has(id))) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Questions must be unique in an exam.')
+    }
+    const start = existing.reduce((max, row) => Math.max(max, row.position), -1) + 1
+    await tx.examQuestion.createMany({
+      data: questionIds.map((questionId, index) => ({ examId, questionId, position: start + index })),
+    })
+    await this.audit.record(tx, {
+      actorId: ownerId, action: 'exam.questions_appended', targetType: 'exam', targetId: examId,
+      organizationId: exam.organizationId, details: { addedQuestionCount: questionIds.length },
+    })
+  }
 
   /** Insert a draft for an authorized teacher using the caller's transaction. */
   async createDraft(
