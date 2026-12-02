@@ -1,0 +1,18 @@
+// Owner: Member 2
+import { Module } from '@nestjs/common'
+import { AccessControlModule } from '../access-control/access-control.module'
+import { AuditModule } from '../access-control/audit.module'
+import { OrganizationsModule } from '../organizations/organizations.module'
+import { QuestionsModule } from '../questions/questions.module'
+import { DraftExamsController } from './draft-exams.controller'
+import { DraftExamsService } from './draft-exams.service'
+import { ExamQuestionsController } from './exam-questions.controller'
+import { ExamQuestionsService } from './exam-questions.service'
+import { ExamsModule } from './exams.module'
+
+@Module({
+  imports: [AccessControlModule, AuditModule, OrganizationsModule, QuestionsModule, ExamsModule],
+  controllers: [ExamQuestionsController, DraftExamsController],
+  providers: [ExamQuestionsService, DraftExamsService],
+})
+export class ExamQuestionsModule {}

@@ -1,5 +1,7 @@
 // Questions and exams (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+import type { PageMeta } from './admin'
+
 export const QuestionType = {
   qcm_single: 'qcm_single',
   qcm_multiple: 'qcm_multiple',
@@ -123,6 +125,46 @@ export type QuestionResponse = QuestionInput & {
   updatedAt: string
 }
 
+export type QuestionBankSortField = 'createdAt' | 'updatedAt' | 'text' | 'points'
+export type QuestionBankSortDirection = 'asc' | 'desc'
+
+/** Optional search inputs before the API applies defaults. Send each tag as a repeated `tags` key. */
+export interface QuestionBankQuery {
+  q?: string
+  type?: QuestionType
+  difficulty?: Difficulty
+  tags?: string[]
+  sortBy?: QuestionBankSortField
+  sortDir?: QuestionBankSortDirection
+  page?: number
+  pageSize?: number
+}
+
+/** Explicit listing projection without answer content or internal ownership and archival fields. */
+export interface QuestionBankSummary extends QuestionMetadata {
+  id: string
+  organizationId: string
+  type: QuestionType
+  createdAt: string
+  updatedAt: string
+}
+
+export interface QuestionBankResponse {
+  items: QuestionBankSummary[]
+  meta: PageMeta
+}
+
+export interface QuestionTagDiscoveryQuery {
+  q?: string
+  limit?: number
+  cursor?: string
+}
+
+export interface QuestionTagDiscoveryResponse {
+  items: string[]
+  nextCursor: string | null
+}
+
 /** Complete ordered replacement of the questions selected for one draft exam. */
 export interface ReplaceExamQuestionsRequest {
   /** Array order becomes the persisted exam-question order; an empty draft selection is valid. */
@@ -144,6 +186,24 @@ export const ExamType = {
 } as const
 export type ExamType = (typeof ExamType)[keyof typeof ExamType]
 
+export interface CreateDraftExamRequest {
+  title: string
+  description?: string | null
+  group?: string | null
+  type?: ExamType
+}
+
+export interface CreateDraftExamResponse {
+  id: string
+  organizationId: string
+  title: string
+  description: string | null
+  group: string | null
+  type: ExamType
+  status: 'draft'
+  updatedAt: string
+}
+
 export const ExamStatus = {
   draft: 'draft',
   published: 'published',
@@ -160,3 +220,29 @@ export const ResultsVisibility = {
   score_and_corrections: 'score_and_corrections',
 } as const
 export type ResultsVisibility = (typeof ResultsVisibility)[keyof typeof ResultsVisibility]
+
+export interface PatchDraftExamRequest {
+  title?: string
+  description?: string | null
+  group?: string | null
+  type?: ExamType
+  windowStartsAt?: string | null
+  windowEndsAt?: string | null
+  durationMinutes?: number | null
+  lateJoinMinutes?: number | null
+  shuffleQuestions?: boolean
+  shuffleOptions?: boolean
+  drawCount?: number | null
+  resultsVisibility?: ResultsVisibility
+}
+
+export interface PatchDraftExamResponse extends CreateDraftExamResponse {
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  durationMinutes: number | null
+  lateJoinMinutes: number | null
+  shuffleQuestions: boolean
+  shuffleOptions: boolean
+  drawCount: number | null
+  resultsVisibility: ResultsVisibility
+}

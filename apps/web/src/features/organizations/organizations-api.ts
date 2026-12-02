@@ -22,6 +22,8 @@ export const organizationsApi = {
   members: (organizationId: string) => api<OrganizationMembers>(`${base(organizationId)}/members`),
   invite: (organizationId: string, emails: string[]) =>
     api<InviteTeachersResult>(`${base(organizationId)}/member-invitations`, { method: 'POST', body: { emails } }),
+  inviteContacts: (organizationId: string, userIds: string[]) =>
+    api<InviteTeachersResult>(`${base(organizationId)}/member-invitations/contacts`, { method: 'POST', body: { userIds } }),
   revokeInvitation: (organizationId: string, invitationId: string) =>
     api(`${base(organizationId)}/member-invitations/${invitationId}`, { method: 'DELETE' }),
   transferOwnership: (organizationId: string, membershipId: string) =>

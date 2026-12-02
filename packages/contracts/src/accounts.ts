@@ -27,6 +27,29 @@ export const OAuthProvider = {
 } as const
 export type OAuthProvider = (typeof OAuthProvider)[keyof typeof OAuthProvider]
 
+export const OAuthProviderSegment = {
+  google: 'google',
+  forty_two: '42',
+} as const
+export type OAuthProviderSegment = (typeof OAuthProviderSegment)[OAuthProvider]
+
+export const OAuthOutcome = {
+  success: 'success',
+  confirm: 'confirm',
+  denied: 'denied',
+  error: 'error',
+} as const
+export type OAuthOutcome = (typeof OAuthOutcome)[keyof typeof OAuthOutcome]
+
+export type OAuthErrorCode =
+  | 'OAUTH_STATE_MISMATCH'
+  | 'OAUTH_PROVIDER_ERROR'
+  | 'OAUTH_EMAIL_NOT_VERIFIED'
+  | 'OAUTH_USE_OTHER_PROVIDER'
+  | 'OAUTH_NOT_CONFIGURED'
+  | 'OAUTH_ALREADY_LINKED'
+  | 'ACCOUNT_SUSPENDED'
+
 /** Another User in lists. */
 export interface UserSummary {
   id: string
@@ -70,11 +93,36 @@ export interface AuthSession {
   expiresAt: string
 }
 
+
+export type SignedOutReason = 'never' | 'expired' | 'revoked'
+
+export interface SignedOutSession {
+  user: null
+  reason: SignedOutReason
+}
+
+/** Answer of GET /auth/session. */
+export type AuthSessionState = AuthSession | SignedOutSession
+
 export interface RegisterRequest {
   name: string
   email: string
   password: string
   acceptTerms: true
+}
+
+export interface OAuthConfirmRequest {
+  password: string
+}
+
+export interface SignInMethods {
+  hasPassword: boolean
+  providers: LinkedProvider[]
+}
+
+export interface LinkedProvider {
+  provider: OAuthProvider
+  linkedAt: string
 }
 
 export interface ConfirmEmailRequest {

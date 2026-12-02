@@ -12,7 +12,7 @@ and every module applies them to its HTTP routes and socket events.
 | Student | Signed-in user with the platform role `student` |
 | Teacher (Member) | Signed-in teacher with a `member` membership in the organization concerned |
 | Teacher (Owner) | Signed-in teacher with an `owner` membership in the organization concerned |
-| Exam owner | The teacher who created the exam |
+| Exam owner | The teacher who created the exam, while they are a member of its organization (B11) |
 | Admin | Platform administrator |
 
 ## How to read the tables
@@ -35,6 +35,7 @@ and every module applies them to its HTTP routes and socket events.
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
 | Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
 | The request body fails validation | `422` |
+| A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
 
 Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
@@ -47,10 +48,13 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | --- | --- | --- | --- | --- |
 | Sign up, log in, forgot or reset password, OAuth (Google, 42) | Yes | n/a | n/a | n/a |
 | Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
-| Log out, read own session | No | Yes | Yes | Yes |
+| Log out | No | Yes | Yes | Yes |
+| Read own session (a visitor gets `user: null` and the reason, A46) | Yes | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
-| Search users, add or remove contacts, see who is online | No | Yes | Yes | No |
+| See own sign-in methods; link or unlink Google or 42 (never the last way to sign in, A45) | No | Own | Own | Own |
+| Search users; send, accept, decline or cancel a contact request; remove a contact; see accepted contacts online (A27); only own requests and contacts | No | Own | Own | No |
+| Receive `presence:update` | No | Of own accepted contacts | Of own accepted contacts | No |
 | Read and mark own notifications | No | Own | Own | Own |
 | Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
 | Read a file's details or delete a file (someone else's answers 404) | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
@@ -66,7 +70,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
 | Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
-| Invite teachers, resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
+| Invite teachers (by email or from own teacher contacts, I35), resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
 | Accept an organization invitation (only the invited email, verified; a student or admin account gets `403`, O9) | Only if invited | n/a | n/a | No | No |
 | Remove a member (access is lost at once; refused with `409` while the member owns an exam that is Published, Open, Closed or In review, O4; the Owner cannot be removed, O10) | No | No | Yes | No | No |
 | Transfer ownership, the only way to change a role (O6) | No | No | Yes | No | No |
@@ -99,7 +103,7 @@ sharing between teachers in the MVP. In the tables below, "Other teacher" is the
 | --- | --- | --- | --- | --- | --- |
 | Read the public exam summary from a link code (no private data) | Yes | Yes | Yes | Yes | Yes |
 | Join from a link, or request approval | Must sign up or log in first | Yes, if invited or if the link is open | n/a | n/a | No (admins do not take exams) |
-| Invite by email list, manage the open link, approve or deny, resend, revoke | No | No | Yes | No | No |
+| Invite by email list or from own student contacts (I35), manage the open link, approve or deny, resend, revoke | No | No | Yes | No | No |
 | See invitation statuses (opened, joined, started) | No | No | Yes | No | No |
 
 Invite-only exams accept only the invited email addresses. Revoked invitations and links stop working
@@ -140,7 +144,8 @@ at once, and every link stops working when the exam window closes.
 
 | Action | Admin | Anyone else |
 | --- | --- | --- |
-| Dashboard, user list and detail, edit safe fields | Yes | No |
+| Dashboard, user list and detail, edit a user's name | Yes | No |
+| Change a user's email (A33) | No | No |
 | Change a platform role (applies on the user's next page load) | Yes | No |
 | Suspend or restore a user (suspending revokes their sessions), delete or anonymize a user | Yes | No |
 | Organizations, exams, sessions, audit log, statistics, settings | Yes | No |

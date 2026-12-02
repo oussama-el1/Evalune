@@ -63,6 +63,11 @@ enum OrganizationInvitationStatus {
   expired
 }
 
+enum ContactStatus {
+  pending
+  accepted
+}
+
 enum InvitationSource {
   email
   link
@@ -231,19 +236,21 @@ model OrganizationInvitation {
   @@map("organization_invitations")
 }
 
-// One-way: userId added contactId (A9).
+// request is one pending row (userId asked contactId). Accepting turns it into two accepted
 model Contact {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  contactId String   @map("contact_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  contactId String        @map("contact_id") @db.Uuid
+  status    ContactStatus @default(pending)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user    User @relation("ContactOwner", fields: [userId], references: [id], onDelete: Cascade)
   contact User @relation("ContactTarget", fields: [contactId], references: [id], onDelete: Cascade)
 
   @@unique([userId, contactId])
-  // Presence: "who has me as a contact" when I go online.
-  @@index([contactId])
+  // Incoming requests, and Presence when I connect.
+  @@index([contactId, status])
   @@map("contacts")
 }
 

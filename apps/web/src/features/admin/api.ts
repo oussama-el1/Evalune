@@ -85,6 +85,8 @@ export const ACTIONS_LABELS : Record<string , string> = {
   'organization.deleted': 'Deleted organization',
   'organization.suspended': 'Suspended organization',
   'organization.restored': 'Reactivated organization',
+  'exam.integrity_policy_updated' : 'Exam integrity policy updated',
+  'exam.location_rule_updated' : 'Exam location rule updated'
 }
 
 export interface AdminAuditEvent {
@@ -151,10 +153,10 @@ export interface AdminDashboardStats {
   alertsToday: string
   alertsEscalatedLabel: string
   completionRate: string
-  autosaveLatency: string
+  autosaveLatency: string | null
   suspendedAccounts: string
   suspendedDelta: string
-  uptimePct: string
+  uptimePct: string | null
   growth: DashboardGrowthData
   alertsByType: DashboardAlertPoint[]
 }
@@ -331,7 +333,7 @@ export async function getAdminUser(userId: string): Promise<AdminUser | null>
 }
 
 /** PATCH /admin/users/:userId */
-export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name' | 'email'>>): Promise<AdminUser>
+export async function updateAdminUser(userId: string, patch: Partial<Pick<AdminUser, 'name'>>): Promise<AdminUser>
 {
   const updated = await api<AdminUserDetailResponse>(`/admin/users/${userId}`,
     {
@@ -388,7 +390,7 @@ export interface OrganizationFilterParams {
   search?: string
   status?: string
   page?: number
-  pageSize?: number
+  pageSize?: number 
 }
 
 export async function getAdminOrganizationsPage(params?: OrganizationFilterParams): Promise<AdminOrganizationsPage>
@@ -455,9 +457,9 @@ export async function getAdminAuditEventsPage(params ?: AuditEventFilterParams) 
 
 
 /** GET /admin/audit-events */
-export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]>
+export async function getAdminAuditEvents(params?: AuditEventFilterParams): Promise<AdminAuditEvent[]>
 {
-    const res = await getAdminAuditEventsPage();
+    const res = await getAdminAuditEventsPage(params);
 
     return res.items;
 
@@ -560,5 +562,5 @@ export async function getAdminIntegrityCasesPage(params?: AdminIntegrityFilterPa
   return await api<AdminIntegrityCasesPageResponse>(
     query ? `/admin/integrity-cases?${query}` : '/admin/integrity-cases',
   )
-  
+
 }

@@ -38,13 +38,13 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
-| `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized) | `users` / `auth` | US-01–04, US-11 |
+| `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized; what other tables keep: A34) | `users` / `auth` | US-01–04, US-11 |
 | `AuthToken` | Hash of an email-verification or password-reset token, expiry, used time | `auth` | US-01, US-02 |
 | `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user (stretch) | `auth` | US-01, US-02 |
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
 | `Membership` | A teacher in an organization, as `owner` or `member`; one owner per organization (O1) | `organizations` | US-05, US-06 |
 | `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry. Expiry is checked when read: a `pending` row past `expiresAt` is reported as `expired`, no job rewrites it (O2) | `organizations` | US-05 |
-| `Contact` | One user added another as a contact (one-way, A9) | `users` | US-04 |
+| `Contact` | A contact request (`pending`, one row) or an accepted contact (two `accepted` rows, one per direction) (A27) | `users` | US-04 |
 | `ExamJoinLink` | Open-link policy of an exam: enabled, approval required, capacity (I3) | `invitations` | US-08, US-10 |
 | `ExamInvitation` | One person invited to, or joining, an exam: email, user, source, status, opened, joined, approved, started, revoked (I1, I2) | `invitations` | US-07–10 |
 | `Notification` | Category, type, title, body, payload, target URL, read time | `notifications` | US-41 |
@@ -91,7 +91,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Data | Owner | Why not a table |
 | --- | --- | --- |
 | Auth sessions and the session ids of each user | Member 1 | Read on every request; revoked in bulk (A1) |
-| Presence (who is online) | Member 1 | Changes every second (A11) |
+| Presence (who is online): a set `presence:<userId>` of that user's socket ids, cleared when the API starts (A31) | Member 1 | Changes every second (A11) |
 | Live attempt state: socket id, last heartbeat, connection quality | Members 2 and 4 | Changes every 10 seconds; the status in `Attempt` is the durable part |
 | Job queues and timers (auto-submit, open and close exams, emails, AI jobs) | Each job's owner | Redis is the queue |
 | Rate limits | Member 4 | Short-lived counters |
@@ -193,8 +193,9 @@ erDiagram
     }
     Contact {
         uuid id PK
-        uuid userId FK
+        uuid userId FK "who asked"
         uuid contactId FK "unique with userId"
+        enum status "pending, accepted"
     }
     Notification {
         uuid id PK
@@ -603,8 +604,8 @@ stateDiagram-v2
     opened --> revoked : teacher revokes
     pending_approval --> revoked : teacher revokes
     joined --> revoked : teacher revokes, before start
-    revoked --> [*]
-    denied --> [*]
+    revoked --> invited : address pasted again (I8)
+    denied --> invited : address pasted again (I8)
 ```
 
 `startedAt` is set by Invitations when it receives the `attempt.started` event (I2).
@@ -612,6 +613,12 @@ stateDiagram-v2
 Refused with `409`: joining after the window closes, when revoked or denied, or over capacity;
 revoking after the student started (I5); approving or denying anything but `pending_approval`;
 resending anything but `invited` or `opened`.
+
+The open-link capacity counts `source = link` rows that are `joined` or `pending_approval` (I10).
+`ExamJoinLink.revokedAt` is not used (I9).
+
+Deleting a user is a soft delete, so `userId` keeps pointing at the deleted account. Joining moves it
+to the new account with the same email, unless `startedAt` is set (`409`, I25).
 
 ## The exam from join to results
 
@@ -680,6 +687,7 @@ Shared enumerations live in `packages/contracts` with exactly the spelling used 
 | `OrganizationStatus` | `active`, `suspended` |
 | `MembershipRole` | `owner`, `member` |
 | `OrganizationInvitationStatus` | `pending`, `accepted`, `revoked`, `expired` |
+| `ContactStatus` | `pending`, `accepted` |
 | `AuthTokenType` | `email_verification`, `password_reset` |
 | `OAuthProvider` | `google`, `forty_two` (URL segment `42`) |
 | `NotificationCategory` | `invite`, `alert`, `update`, `result`, `message` |
@@ -730,4 +738,20 @@ pnpm --filter @evalune/api prisma:seed                  # on an empty database
 pnpm --filter @evalune/api exec prisma migrate reset    # start over (deletes all data), then seed again
 ```
 
-Passwords are empty until the auth module exists; Member 1 then adds a shared development password.
+Set `EVALUNE_FIXTURE_PASSWORD` in your ignored `apps/api/.env` before running a seed. For Postman, set `demoPassword` as a private local value. Changing the environment variable only affects hashes that a seed writes. Reset existing affected accounts separately.
+
+Apply the checked-in migrations before adding examples for empty tables in a local database.
+
+```bash
+pnpm --filter @evalune/api prisma:deploy &&
+  pnpm --filter @evalune/api prisma:seed:missing
+```
+
+The seed adds named access-control and location fixtures and prints the exam and attempt IDs.
+It also adds four types of integrity alerts and an escalated case to the admin dashboard.
+Use `teacher@fixtures.evalune.test` to try reading and writing the two draft exams in active and
+suspended organizations. For the open on-site exam, use `lobby@fixtures.evalune.test` or
+`live@fixtures.evalune.test` for location checks, and `denied@fixtures.evalune.test`,
+`revoked@fixtures.evalune.test`, or `uninvited@fixtures.evalune.test` to check the student 404s.
+The on-site exam's join window lasts 28 minutes from the first seed. The import and export samples
+write CSV files under the API's `UPLOADS_DIR` (default `uploads`).

@@ -9,7 +9,7 @@ import type { NotifyInput, SendAfterCommit } from './notifications.types'
 
 export const DEFAULT_PAGE_SIZE = 20
 export const MAX_PAGE_SIZE = 50
-const TITLE_MAX = 200
+export const TITLE_MAX = 200
 const BODY_MAX = 2000
 
 /** Notifications Service. */

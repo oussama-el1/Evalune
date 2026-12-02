@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { cx, EvaluneLogo, Icon } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
@@ -12,8 +12,10 @@ import type { SignOutControls } from './useSignOut'
 /**
  * StudentShell: The student sidebar.
  */
-export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: SignOutControls }) {
+export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: SignOutControls })
+{
   const [moreOpen, setMoreOpen] = useState(false)
+  const lobby = useMatch('/student/exams/:examId/lobby')
   const bottom = studentBottomBar.map((to) => studentNav.find((item) => item.to === to)!)
   const more = [
     ...studentNav.filter((item) => !studentBottomBar.includes(item.to)),
@@ -37,7 +39,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
       </header>
 
       <div className="mx-auto flex max-w-[1200px] gap-8 px-5 py-8">
-        <nav aria-label="Student" className="hidden w-[196px] shrink-0 md:block">
+        {!lobby && <nav aria-label="Student" className="hidden w-[196px] shrink-0 md:block">
           <ul className="sticky top-24 flex flex-col gap-0.5">
             {studentNav.map((item) => (
               <NavItemLink key={item.to} item={item} dense />
@@ -54,42 +56,44 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
               </button>
             </li>
           </ul>
-        </nav>
+        </nav>}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
           <Outlet />
         </main>
       </div>
 
-      <nav aria-label="Student, phone" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface md:hidden">
-        {bottom.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px]', isActive ? 'font-semibold text-ever' : 'text-muted')
-            }
+      { !lobby && 
+        <nav aria-label="Student, phone" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface md:hidden">
+          {bottom.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px]', isActive ? 'font-semibold text-ever' : 'text-muted')
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 bg-ever" />}
+                  <Icon name={item.icon} size={20} />
+                  {item.label}
+                </>
+              )}
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(true)}
+            className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted"
           >
-            {({ isActive }) => (
-              <>
-                {isActive && <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 bg-ever" />}
-                <Icon name={item.icon} size={20} />
-                {item.label}
-              </>
-            )}
-          </NavLink>
-        ))}
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen(true)}
-          className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted"
-        >
-          <Icon name="more" size={20} />
-          More
-        </button>
-      </nav>
+            <Icon name="more" size={20} />
+            More
+          </button>
+        </nav>
+      }
       <NavSheet open={moreOpen} onClose={() => setMoreOpen(false)} side="bottom" label="More">
         <div aria-hidden="true" className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
         <ul>

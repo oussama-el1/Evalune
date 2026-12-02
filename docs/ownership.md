@@ -40,10 +40,10 @@ Frontend
 
 - [x] Sign-up, login, logout pages (US-01, US-02)
 - [x] Profile page with edit form and avatar upload (US-03)
-- [ ] Contacts list with add, remove and online dot (US-04)
-- [ ] Organization pages: create, members list, invite teachers, change role, remove (US-05, US-06)
-- [ ] Exam invitation page: paste emails, copy the open link, approval list, status per student, resend, revoke (US-07, US-08, US-10)
-- [ ] Join page for students who arrive from a link (US-09)
+- [x] Contacts list with add, remove and online dot (US-04)
+- [x] Organization pages: create, members list, invite teachers, change role, remove (US-05, US-06)
+- [x] Exam invitation page: paste emails, copy the open link, approval list, status per student, resend, revoke (US-07, US-08, US-10)
+- [x] Join page for students who arrive from a link (US-09)
 - [x] Notification bell, list and toasts (US-41)
 - [x] Upload component with preview, progress bar, delete (US-42)
 - [x] Privacy Policy and Terms of Service pages, linked in the footer (US-43)
@@ -51,9 +51,9 @@ Frontend
 Backend
 
 - [x] Auth module: hashed passwords, sessions, logout
-- [ ] Users module: profile, avatar, contacts, online status
-- [ ] Organizations module: organizations, memberships, Owner/Member
-- [ ] Invitations module: link codes, email invitations through Redis jobs and SMTP, join, approve, revoke, expiry
+- [x] Users module: profile, avatar, contacts, online status
+- [x] Organizations module: organizations, memberships, Owner/Member
+- [x] Invitations module: link codes, email invitations through Redis jobs and SMTP, join, approve, revoke, expiry
 - [x] Notifications module: `notify(tx, …)` used by every member (returns `send()` for after the commit); save and push live
 - [x] Files module: type and size checks, storage, access control, delete
 - [ ] Prisma schema co-owner (with Member 2): data model design, review every table change

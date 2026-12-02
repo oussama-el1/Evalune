@@ -1,6 +1,61 @@
 // Owner: Member 2
-import { Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
+import { AuthContext } from '../access-control/auth-context'
+import { AuditService } from '../access-control/audit.service'
+import type { DraftSettings } from './draft-exam-settings'
+
+const draftSettingsSelect = {
+  id: true,
+  organizationId: true,
+  status: true,
+  archivedAt: true,
+  updatedAt: true,
+  title: true,
+  description: true,
+  group: true,
+  type: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+  durationMinutes: true,
+  lateJoinMinutes: true,
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  drawCount: true,
+  resultsVisibility: true,
+} satisfies Prisma.ExamSelect
+
+type DraftSettingsRow = Prisma.ExamGetPayload<{ select: typeof draftSettingsSelect }>
+
+export interface ExamAccessInfo {
+  id: string
+  organizationId: string
+  ownerId: string
+  status: ExamStatus
+  type: ExamType
+  code: string | null
+  windowStartsAt: Date | null
+  windowEndsAt: Date | null
+  durationMinutes: number | null
+  lateJoinMinutes: number | null
+}
+
+export interface ExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  code: string | null
+  windowStartsAt: Date | null
+  windowEndsAt: Date | null
+}
+
+export interface ExamJoinInfo extends ExamAccessInfo {
+  title: string
+}
 
 /**
  * Started by Member 1 with the one method the organizations module needs (decisions O3, O4), using
@@ -8,7 +63,136 @@ import { PrismaService } from '../../prisma/prisma.service'
  */
 @Injectable()
 export class ExamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** The caller verifies organization access and supplies Question IDs validated for this owner and organization. */
+  async appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void> {
+    const exam = await tx.exam.findFirst({
+      where: { id: examId, ownerId },
+      select: { ownerId: true, organizationId: true, status: true, archivedAt: true, updatedAt: true },
+    })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    if (exam.status !== 'draft' || exam.archivedAt !== null) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an active draft exam can change questions.')
+    }
+    if (questionIds.length === 0) return
+    if (new Set(questionIds).size !== questionIds.length) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Questions must be unique in an exam.')
+    }
+
+    const claim = await tx.exam.updateMany({
+      where: {
+        id: examId, ownerId, organizationId: exam.organizationId,
+        status: 'draft', archivedAt: null, updatedAt: exam.updatedAt,
+      },
+      data: { updatedAt: new Date(Math.max(Date.now(), exam.updatedAt.getTime() + 1)) },
+    })
+    if (claim.count !== 1) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam changed. Reload it and try again.')
+    }
+
+    const existing = await tx.examQuestion.findMany({
+      where: { examId }, select: { questionId: true, position: true },
+    })
+    const used = new Set(existing.map(({ questionId }) => questionId))
+    if (questionIds.some((id) => used.has(id))) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Questions must be unique in an exam.')
+    }
+    const start = existing.reduce((max, row) => Math.max(max, row.position), -1) + 1
+    await tx.examQuestion.createMany({
+      data: questionIds.map((questionId, index) => ({ examId, questionId, position: start + index })),
+    })
+    await this.audit.record(tx, {
+      actorId: ownerId, action: 'exam.questions_appended', targetType: 'exam', targetId: examId,
+      organizationId: exam.organizationId, details: { addedQuestionCount: questionIds.length },
+    })
+  }
+
+  /** Insert a draft for an authorized teacher using the caller's transaction. */
+  async createDraft(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    ownerId: string,
+    input: CreateDraftExamRequest,
+  ): Promise<CreateDraftExamResponse> {
+    const exam = await tx.exam.create({
+      data: {
+        organizationId,
+        ownerId,
+        title: input.title,
+        status: 'draft',
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.group !== undefined && { group: input.group }),
+        ...(input.type !== undefined && { type: input.type }),
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        title: true,
+        description: true,
+        group: true,
+        type: true,
+        status: true,
+        updatedAt: true,
+      },
+    })
+    if (exam.status !== 'draft') throw new Error('Expected a newly created draft exam.')
+
+    return { ...exam, status: exam.status, updatedAt: exam.updatedAt.toISOString() }
+  }
+
+  findOwnedDraftSettings(examId: string, ownerId: string, tx?: Prisma.TransactionClient): Promise<DraftSettingsRow | null> {
+    return (tx ?? this.prisma).exam.findFirst({
+      where: { id: examId, ownerId },
+      select: draftSettingsSelect,
+    })
+  }
+
+  async updateDraftSettings(
+    tx: Prisma.TransactionClient,
+    observed: Pick<DraftSettingsRow, 'id' | 'organizationId' | 'updatedAt'>,
+    ownerId: string,
+    changes: Partial<DraftSettings>,
+  ): Promise<DraftSettingsRow | null> {
+    const { count } = await tx.exam.updateMany({
+      where: {
+        id: observed.id,
+        ownerId,
+        organizationId: observed.organizationId,
+        status: 'draft',
+        archivedAt: null,
+        updatedAt: observed.updatedAt,
+      },
+      data: { ...changes, updatedAt: new Date(Math.max(Date.now(), observed.updatedAt.getTime() + 1)) },
+    })
+    return count === 1 ? this.findOwnedDraftSettings(observed.id, ownerId, tx) : null
+  }
+
+  /** Serialize an eligible Location edit with other writers of the parent Exam. */
+  async claimOnSiteDraftLocationUpdate(
+    tx: Prisma.TransactionClient,
+    examId: string,
+    ownerId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const scope = { id: examId, ownerId, organizationId }
+    const exam = await tx.exam.findFirst({
+      where: scope,
+      select: { status: true, archivedAt: true, type: true, updatedAt: true },
+    })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    if (exam.status !== 'draft' || exam.type !== 'on_site' || exam.archivedAt !== null) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an active on-site draft can change location settings.')
+    }
+
+    const { count } = await tx.exam.updateMany({
+      where: { ...scope, status: 'draft', type: 'on_site', archivedAt: null, updatedAt: exam.updatedAt },
+      data: { updatedAt: new Date(Math.max(Date.now(), exam.updatedAt.getTime() + 1)) },
+    })
+    if (count !== 1) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam changed. Reload it and try again.')
+    }
+  }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */
   async countActive(filter: { organizationId: string; ownerId?: string }): Promise<number> {
@@ -19,5 +203,85 @@ export class ExamsService {
         status: { in: ['published', 'open', 'closed', 'in_review'] },
       },
     })
+  }
+
+
+
+
+   // added By Delyassss
+  async getAccessInfo(examId: string): Promise<ExamAccessInfo | null> {
+    return await this.prisma.exam.findUnique({
+      where: { id: examId },
+      select: {
+        id: true,
+        organizationId: true,
+        ownerId: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
+        durationMinutes: true,
+        lateJoinMinutes: true,
+      },
+    })
+  }
+
+  async getSummary(examId: string): Promise<ExamSummary | null> {
+    return this.prisma.exam.findUnique({
+      where: { id: examId },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
+      },
+    })
+  }
+
+  async getByCode(code: string): Promise<ExamJoinInfo | null> {
+    return this.prisma.exam.findUnique({
+      where: { code },
+      select: {
+        id: true,
+        organizationId: true,
+        ownerId: true,
+        title: true,
+        status: true,
+        type: true,
+        code: true,
+        windowStartsAt: true,
+        windowEndsAt: true,
+        durationMinutes: true,
+        lateJoinMinutes: true,
+      },
+    })
+  }
+
+  async findExamforPolicy(examId : string , auth : AuthContext)
+  {
+     const data  =  await this.prisma.exam.findUnique({
+				where : { id : examId},
+				select : {
+					id : true ,
+					title : true,
+					type : true,
+					integrityPolicy : true ,
+					ownerId : true ,
+					attempts : {
+						where : { studentId : auth.userId},
+						select : { id: true, status: true }
+					},
+					invitations : {where : { userId : auth.userId}},
+          status : true
+
+				}
+			})
+      if (!data)
+          return null
+      return data
   }
 }

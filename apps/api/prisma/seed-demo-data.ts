@@ -1,5 +1,5 @@
 import 'dotenv/config'
-import * as argon2 from 'argon2'
+import { hashFixturePassword } from './fixture-password'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '../src/generated/prisma/client'
 
@@ -7,17 +7,9 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 })
 
-const HASH_OPTIONS = {
-  type: argon2.argon2id,
-  memoryCost: 19_456,
-  timeCost: 2,
-  parallelism: 1,
-} as const
-
 async function main() {
   console.log('Seeding rich demo data (organizations, users, exams)...')
-  const defaultPassword = 'Evalune2026Demo!'
-  const passwordHash = await argon2.hash(defaultPassword, HASH_OPTIONS)
+  const passwordHash = await hashFixturePassword()
   const now = new Date()
 
   // Helper to upsert a user
@@ -69,20 +61,50 @@ async function main() {
       })
     }
 
-    // Owner membership
-    await prisma.membership.upsert({
-      where: { organizationId_userId: { organizationId: org.id, userId: ownerId } },
-      update: { role: 'owner' },
-      create: { organizationId: org.id, userId: ownerId, role: 'owner' },
+    // Ensure the designated owner is the single owner of this organization
+    const currentOwner = await prisma.membership.findFirst({
+      where: { organizationId: org.id, role: 'owner' },
     })
+
+    if (currentOwner && currentOwner.userId !== ownerId) {
+      // Demote existing owner first to avoid violating memberships_one_owner_per_organization
+      await prisma.membership.update({
+        where: { id: currentOwner.id },
+        data: { role: 'member' },
+      })
+    }
+
+    if (!currentOwner || currentOwner.userId !== ownerId) {
+      const existingOwnerMembership = await prisma.membership.findUnique({
+        where: { organizationId_userId: { organizationId: org.id, userId: ownerId } },
+      })
+      if (existingOwnerMembership) {
+        await prisma.membership.update({
+          where: { id: existingOwnerMembership.id },
+          data: { role: 'owner' },
+        })
+      } else {
+        await prisma.membership.create({
+          data: { organizationId: org.id, userId: ownerId, role: 'owner' },
+        })
+      }
+    }
 
     // Member memberships
     for (const memId of memberIds) {
-      await prisma.membership.upsert({
+      const existing = await prisma.membership.findUnique({
         where: { organizationId_userId: { organizationId: org.id, userId: memId } },
-        update: { role: 'member' },
-        create: { organizationId: org.id, userId: memId, role: 'member' },
       })
+      if (!existing) {
+        await prisma.membership.create({
+          data: { organizationId: org.id, userId: memId, role: 'member' },
+        })
+      } else if (existing.role !== 'member') {
+        await prisma.membership.update({
+          where: { id: existing.id },
+          data: { role: 'member' },
+        })
+      }
     }
 
     // Exams
@@ -150,13 +172,30 @@ async function main() {
     ]
   )
 
+  // Exam owned by admin
+  const existingAdminExam = await prisma.exam.findFirst({
+    where: { organizationId: org1.id, title: 'Admin Assessment: Systems Architecture' },
+  })
+  if (!existingAdminExam) {
+    await prisma.exam.create({
+      data: {
+        organizationId: org1.id,
+        ownerId: admin.id,
+        title: 'Admin Assessment: Systems Architecture',
+        status: 'draft',
+        type: 'on_site',
+        durationMinutes: 60,
+      },
+    })
+  }
+
   console.log('\n✅ Demo data seeded successfully!')
   console.log('Organizations created:')
   console.log('  1. Northfield Demo University (Owner: Dr. Amara Okafor, 3 exams)')
   console.log('  2. École 42 Paris (Owner: Sophie Martin, 2 exams)')
   console.log('  3. Metropolitan Tech Institute (Owner: Prof. Carlos Mendez, 2 exams)')
   console.log('  4. Global AI & Data Academy (Owner: Dr. Amara Okafor, 1 exam)')
-  console.log('\nUsers ready to sign in with password: ' + defaultPassword)
+  console.log('\nDemo users ready to sign in:')
   console.log('  - Admin:   admin@evalune.test')
   console.log('  - Teacher: amara.okafor@northfield.test')
   console.log('  - Student: lea.moreau@student.test')

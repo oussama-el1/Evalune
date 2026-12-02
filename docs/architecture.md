@@ -11,7 +11,7 @@ modules.
 | Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
 | AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
-| Email | SMTP; Mailpit in development and evaluation |
+| Email | SMTP; Mailpit in development and evaluation; a real service (for example Gmail) through `SMTP_USER` and `SMTP_PASSWORD` (N7) |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
 
@@ -74,7 +74,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 | Module (`apps/api/src/modules/`) | Job | Owner |
 | --- | --- | --- |
 | `auth` | Sign up, log in, sessions, password hashing, OAuth | Member 1 |
-| `users` | Profiles, avatars, contacts, online status | Member 1 |
+| `users` | Profiles, avatars, contacts, online status. Contacts and presence are a child module, `ContactsModule` in `users/contacts/` (M7) | Member 1 |
 | `organizations` | Organizations, members, Owner/Member roles | Member 1 |
 | `invitations` | Exam links, email invitations, join flow, approvals | Member 1 |
 | `notifications` | Save and push notifications | Member 1 |
@@ -149,6 +149,7 @@ password-reset tokens.
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
+| `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
 | `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
@@ -175,9 +176,12 @@ password-reset tokens.
 | `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
 | `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
+| `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
+| `markStarted(examId, studentId, startedAt)` | nothing | exam-sessions, on `attempt.started` (I14) | Sets `startedAt` (I2) |
 
 Listens to: `exam.published` (email and notify the invited students), `exam.cancelled` (notify them;
 links stop working), `attempt.started` (set `startedAt`, I2).
+Until those events exist, the two methods above are called directly (I14).
 
 **`notifications`**: `NotificationsService`
 
@@ -204,8 +208,15 @@ session ends (sign-out, a new sign-in, "sign out everywhere"). The Socket.IO gat
 `AuthGuard` and puts it in the rooms `user:<id>` and `session:<sid>`.
 
 `notifications` also exports `MailService.send({ to, subject, text, html? })`, the only way to send
-an email (SMTP; Mailpit in development). It sends directly for now; when the team adds the Redis
-queue, only its inside changes (decisions.md B7).
+an email (SMTP; Mailpit in development). It sends directly, with no queue: a failed send is logged,
+and the person can ask for the email again (Resend).
+
+**Sending real email (N7).** Mailpit needs no login. A real service does: set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD` in `.env` (root `.env` for Docker, `apps/api/.env` for
+`pnpm dev:api`). With a login the connection must be encrypted, or nothing is sent: `SMTP_SECURE=true`
+for port 465, `false` for port 587 (upgraded with STARTTLS). For Gmail: a team Gmail account with
+2-Step Verification and an **app password**, `smtp.gmail.com`, port 587, and `MAIL_FROM` with that same
+address. A free Gmail account sends about 500 emails a day. The password lives only in `.env`, never in git.
 
 **`files`**: `FilesService`
 
@@ -224,6 +235,7 @@ queue, only its inside changes (decisions.md B7).
 | --- | --- | --- | --- |
 | `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
 | `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
+| `validateImportDraft(input)` | canonical `QuestionInput` or `QuestionFieldErrors` | import (preview and commit) | Same DTO and question rules as manual creation; no writes |
 | `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
 
 **`exams`**: `ExamsService`
@@ -231,9 +243,10 @@ queue, only its inside changes (decisions.md B7).
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
-| `getByCode(code)` | public summary (title, type, window, duration, organization name, status) | invitations | `GET /public/exams/join/{code}` |
+| `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
+| `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
-| `appendQuestions(tx, examId, questionIds[])` | nothing | import (commit) | Imported questions join the draft |
+| `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
@@ -241,6 +254,8 @@ queue, only its inside changes (decisions.md B7).
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
+
+For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
 
 **`exam-sessions`**: `ExamSessionsService`
 
@@ -410,7 +425,9 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
 - A GET never changes data: `POST`, `PUT`, `PATCH` and `DELETE` from another origin are refused
   (`403 ORIGIN_NOT_ALLOWED`), which is our CSRF protection (B3). `APP_URL` must be the exact address
   users open.
-- In `apps/api`, import from `@evalune/contracts` with `import type` only (B6).
+- `@evalune/contracts` is compiled to CommonJS in `packages/contracts/dist/`, so `apps/api` and `apps/web` can
+  import its values (enums, constants) as well as its types. The root `dev:*`, `build`, `typecheck` and `test`
+  scripts build it first; after changing a contract, restart a running dev server (B6).
 - **Web app:** `useSession()` (`apps/web/src/lib/session.tsx`) gives every page the signed-in user, or
   why nobody is signed in. Put a page that needs a signed-in user with a chosen role under the
   `RequireSession` layout route in `apps/web/src/app/routes.tsx`: visitors go to sign-in, an expired
@@ -424,8 +441,11 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
   notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
   Pictures and examples of all of them: [ui-components.md](ui-components.md).
-- OAuth providers are `google` and `42`, using PKCE and `state`. Redirect URIs and client secrets are
-  server configuration only. Never commit real OAuth credentials.
+- OAuth providers are `google` and `42`, using PKCE and `state` (A35 to A44). The API runs the whole
+  flow; the web app only links to `/api/v1/auth/oauth/{provider}/start` and shows the page the
+  callback sends it to. The redirect URI is `APP_URL` + `/api/v1/auth/oauth/{provider}/callback`, so
+  register one per way of running the app (development and production-style). Client ids and
+  secrets are server configuration only (`OAUTH_*` in `.env`). Never commit real OAuth credentials.
 - Socket connections authenticate with the same session and are checked by the same guards.
 
 ## Implementation order
@@ -485,10 +505,17 @@ pnpm dev:infra:down     # stop the containers (data is kept)
 ```bash
 pnpm dev:infra:down     # free the ports first if the dev containers are running
 docker compose up --build
+pnpm db:tunnel          # optional: open the database to this machine only (127.0.0.1:5432)
+pnpm db:tunnel:stop     # close it; do this before pnpm dev:infra, which uses the same port
 docker compose down     # stop; add -v only if you want to DELETE the database
 ```
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
+
+In this mode the database has no port on your machine, so Prisma Studio (`pnpm --filter @evalune/api exec
+prisma studio`) cannot reach it. `pnpm db:tunnel` starts a small container from the API image
+(`infra/docker/db-tunnel.js`) that forwards `127.0.0.1:5432` to the `db` service; `apps/api/.env` then works
+as in development.
 
 Before opening a pull request, run from the repository root: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 and `pnpm build`.

@@ -4,12 +4,14 @@ import { PrismaModule } from './prisma/prisma.module'
 import { RedisModule } from './redis/redis.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { UsersModule } from './modules/users/users.module'
+import { ContactsModule } from './modules/users/contacts/contacts.module'
 import { OrganizationsModule } from './modules/organizations/organizations.module'
 import { InvitationsModule } from './modules/invitations/invitations.module'
 import { NotificationsModule } from './modules/notifications/notifications.module'
 import { FilesModule } from './modules/files/files.module'
 import { QuestionsModule } from './modules/questions/questions.module'
 import { ExamsModule } from './modules/exams/exams.module'
+import { ExamQuestionsModule } from './modules/exams/exam-questions.module'
 import { ExamSessionsModule } from './modules/exam-sessions/exam-sessions.module'
 import { ImportModule } from './modules/import/import.module'
 import { GradingModule } from './modules/grading/grading.module'
@@ -34,9 +36,9 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
     AuditModule,
 
     // Member 1
-    AuthModule, UsersModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
+    AuthModule, UsersModule, ContactsModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
-    QuestionsModule, ExamsModule, ExamSessionsModule,
+    QuestionsModule, ExamsModule, ExamQuestionsModule, ExamSessionsModule,
     // Member 3
     ImportModule, GradingModule, AnalyticsModule, AiClientModule,
     // Member 4

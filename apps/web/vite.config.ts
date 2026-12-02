@@ -7,6 +7,12 @@ import path from 'node:path'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+  optimizeDeps: { include: ['@evalune/contracts'] },
+  build: {
+    commonjsOptions: {
+      include: [/node_modules/, /[\\/]packages[\\/]contracts[\\/]dist[\\/]/],
+    },
+  },
   server: {
     port: 5173,
     proxy: {
