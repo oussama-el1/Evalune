@@ -51,7 +51,7 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
-import { TeacherExamsIndex } from '@/features/exams/TeacherExamsIndex'
+import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   const { examId } = useParams()

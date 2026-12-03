@@ -1,6 +1,7 @@
 import {
   ExamStatus,
   ExamType,
+  TeacherExamSort,
   type ExamStatus as ExamStatusValue,
   type ExamType as ExamTypeValue,
   type TeacherExamListItem,
@@ -13,6 +14,7 @@ const MAX_PAGE = 1_000_000
 export const MAX_EXAM_INDEX_SEARCH_LENGTH = 100
 const STATUSES = Object.values(ExamStatus)
 const TYPES = Object.values(ExamType)
+const SORTS = Object.values(TeacherExamSort)
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 export class TeacherExamListResponseError extends Error {
@@ -26,6 +28,7 @@ export interface ExamIndexSearch {
   q: string
   status?: ExamStatusValue
   type?: ExamTypeValue
+  sort: TeacherExamSort
   page: number
 }
 
@@ -40,6 +43,7 @@ export function parseExamIndexSearch(params: URLSearchParams): ExamIndexSearch {
     q: normalizeExamIndexSearchText(params.get('q') ?? ''),
     status: enumValue(params.get('status'), STATUSES),
     type: enumValue(params.get('type'), TYPES),
+    sort: enumValue(params.get('sort'), SORTS) ?? TeacherExamSort.newest,
     page: Number.isSafeInteger(parsedPage) && parsedPage >= 1 && parsedPage <= MAX_PAGE ? parsedPage : 1,
   }
 }
@@ -51,7 +55,7 @@ export function normalizeExamIndexSearchParams(params: URLSearchParams): URLSear
   setOrDelete(next, 'status', search.status)
   setOrDelete(next, 'type', search.type)
   setOrDelete(next, 'page', search.page > 1 ? String(search.page) : undefined)
-  setOrDelete(next, 'sort', params.get('sort') === 'newest' ? 'newest' : undefined)
+  setOrDelete(next, 'sort', search.sort === TeacherExamSort.newest ? undefined : search.sort)
   next.delete('pageSize')
   return next
 }
@@ -61,7 +65,7 @@ export function buildExamIndexUrl(organizationId: string, query: ExamIndexSearch
   if (query.q) params.set('q', query.q)
   if (query.status) params.set('status', query.status)
   if (query.type) params.set('type', query.type)
-  params.set('sort', 'newest')
+  params.set('sort', query.sort)
   params.set('page', String(query.page))
   params.set('pageSize', String(EXAM_INDEX_PAGE_SIZE))
   return `/organizations/${encodeURIComponent(organizationId)}/exams?${params.toString()}`

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import type { ExamStatus, ExamType, TeacherExamListResponse } from '@evalune/contracts'
+import type { ExamStatus, ExamType, TeacherExamListItem, TeacherExamListResponse, TeacherExamSort } from '@evalune/contracts'
 import { Button, EmptyState, Icon, Input, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
@@ -38,6 +38,13 @@ const TYPES: { value: ExamType; label: string }[] = [
   { value: 'remote', label: 'Remote' },
   { value: 'on_site', label: 'On-site' },
 ]
+
+const SORTS: { value: TeacherExamSort; label: string }[] = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'title', label: 'Title A–Z' },
+]
+
+const SELECT_CLASS = 'h-10 rounded-lg border border-line-strong bg-surface px-3 text-[14px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ever/30'
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ever focus-visible:ring-offset-2'
 
 export function TeacherExamsIndex() {
@@ -59,6 +66,7 @@ export function TeacherExamsIndex() {
     query.q,
     query.status,
     query.type,
+    query.sort,
     query.page,
   ])
   const [search, setSearch] = useState(query.q)
@@ -132,7 +140,7 @@ export function TeacherExamsIndex() {
       controller.abort()
       if (activeRequest.current === request) activeRequest.current = null
     }
-  }, [attempt, needsNormalization, organization?.id, query.page, query.q, query.status, query.type, scope, setParams, userId])
+  }, [attempt, needsNormalization, organization?.id, query.page, query.q, query.status, query.type, query.sort, scope, setParams, userId])
 
   async function refreshOrganizationAccess() {
     const request = activeRequest.current
@@ -157,6 +165,16 @@ export function TeacherExamsIndex() {
       const next = new URLSearchParams(current)
       if (value) next.set(key, value)
       else next.delete(key)
+      next.delete('page')
+      return next
+    })
+  }, [setParams])
+
+  const setSort = useCallback((value: string) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value === 'newest') next.delete('sort')
+      else next.set('sort', value)
       next.delete('page')
       return next
     })
@@ -188,7 +206,7 @@ export function TeacherExamsIndex() {
   const activeFilters = Boolean(query.q || query.status || query.type)
 
   return (
-    <div className="@container w-full max-w-[70rem]">
+    <div className="@container w-full min-w-0">
       <title>Exams · Evalune</title>
       <PageHeader
         eyebrow="Plan"
@@ -213,6 +231,7 @@ export function TeacherExamsIndex() {
             onSearch={(value) => setSearch(value.replaceAll('\0', ''))}
             onStatus={(value) => setFilter('status', value)}
             onType={(value) => setFilter('type', value)}
+            onSort={setSort}
             onClear={clearFilters}
           />
 
@@ -274,13 +293,14 @@ export function TeacherExamsIndex() {
   )
 }
 
-function FilterToolbar({ query, search, activeFilters, onSearch, onStatus, onType, onClear }: {
+function FilterToolbar({ query, search, activeFilters, onSearch, onStatus, onType, onSort, onClear }: {
   query: ExamIndexSearch
   search: string
   activeFilters: boolean
   onSearch: (value: string) => void
   onStatus: (value: string) => void
   onType: (value: string) => void
+  onSort: (value: string) => void
   onClear: () => void
 }) {
   return (
@@ -304,7 +324,7 @@ function FilterToolbar({ query, search, activeFilters, onSearch, onStatus, onTyp
         aria-label="Status"
         value={query.status ?? ''}
         onChange={(event) => onStatus(event.target.value)}
-        className="h-10 min-w-32 rounded-lg border border-line-strong bg-surface px-3 text-[14px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ever/30"
+        className={`${SELECT_CLASS} min-w-32`}
       >
         <option value="">All statuses</option>
         {STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
@@ -315,14 +335,15 @@ function FilterToolbar({ query, search, activeFilters, onSearch, onStatus, onTyp
         aria-label="Exam type"
         value={query.type ?? ''}
         onChange={(event) => onType(event.target.value)}
-        className="h-10 min-w-28 rounded-lg border border-line-strong bg-surface px-3 text-[14px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ever/30"
+        className={`${SELECT_CLASS} min-w-28`}
       >
         <option value="">All types</option>
         {TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
       </select>
-      <span aria-label="Sort order: newest first" className="inline-flex h-10 items-center rounded-lg border border-line px-3 text-[13px] text-ink-2">
-        Newest first
-      </span>
+      <label className="sr-only" htmlFor="exam-sort">Sort</label>
+      <select id="exam-sort" aria-label="Sort" value={query.sort} onChange={(event) => onSort(event.target.value)} className={`${SELECT_CLASS} min-w-32`}>
+        {SORTS.map((sort) => <option key={sort.value} value={sort.value}>{sort.label}</option>)}
+      </select>
       {activeFilters && (
         <Button className={FOCUS_RING} variant="tertiary" size="sm" onClick={onClear}>Clear filters</Button>
       )}
@@ -363,7 +384,7 @@ function Results({ data, query, onPage }: {
                 <td className="px-3 py-1.5">{exam.type === 'on_site' ? 'On-site' : 'Remote'}</td>
                 <td className="whitespace-nowrap px-3 py-1.5">{formatExamDate(exam.windowStartsAt)}</td>
                 <td className="px-3 py-1.5 text-center tabular-nums">{exam.questionCount}</td>
-                <td className="px-3 py-1.5 text-center tabular-nums">{exam.submittedAttemptCount}</td>
+                <td className="px-3 py-1.5 text-center tabular-nums"><SubmittedCount exam={exam} /></td>
                 <td className="max-w-40 truncate px-3 py-1.5" title={exam.owner.name}>{exam.owner.name}</td>
                 <td className="px-3 py-1.5 text-right"><ExamAction exam={exam} /></td>
               </tr>
@@ -387,7 +408,7 @@ function Results({ data, query, onPage }: {
                 <div><dt className="text-muted">Type</dt><dd>{exam.type === 'on_site' ? 'On-site' : 'Remote'}</dd></div>
                 <div><dt className="text-muted">Date</dt><dd>{formatExamDate(exam.windowStartsAt)}</dd></div>
                 <div><dt className="text-muted">Questions</dt><dd className="tabular-nums">{exam.questionCount}</dd></div>
-                <div><dt className="text-muted">Submitted</dt><dd className="tabular-nums">{exam.submittedAttemptCount}</dd></div>
+                <div><dt className="text-muted">Submitted</dt><dd className="tabular-nums"><SubmittedCount exam={exam} /></dd></div>
                 <div className="col-span-2"><dt className="text-muted">Owner</dt><dd>{exam.owner.name}</dd></div>
               </dl>
               <div className="mt-3 flex justify-end"><ExamAction exam={exam} /></div>
@@ -409,7 +430,7 @@ function ExamAction({ exam }: { exam: TeacherExamListResponse['items'][number] }
       </LinkButton>
     )
   }
-  if (exam.status === 'published') {
+  if (exam.status === 'published' || exam.status === 'open') {
     return (
       <LinkButton className={FOCUS_RING} size="sm" to={`/teacher/exams/${exam.id}/invitations`}>
         <span aria-hidden="true">Invitations</span><span className="sr-only">Invitations for {exam.title}</span>
@@ -417,6 +438,14 @@ function ExamAction({ exam }: { exam: TeacherExamListResponse['items'][number] }
     )
   }
   return <span aria-label={`No available action for ${exam.title}`} className="text-muted">—</span>
+}
+
+/** "2/4": submitted attempts out of invited students, as in the design. */
+function SubmittedCount({ exam }: { exam: TeacherExamListItem }) {
+  const { submittedAttemptCount: submitted, eligibleInvitationCount: invited } = exam
+  if (invited === 0 && submitted === 0) return <span aria-label="No students invited">—</span>
+  if (invited === 0) return <>{submitted}</>
+  return <span aria-label={`${submitted} of ${invited} invited students submitted`}>{submitted}/{invited}</span>
 }
 
 function Pagination({ data, query, onPage }: {
