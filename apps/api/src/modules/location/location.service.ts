@@ -6,7 +6,7 @@ import { AttemptStatus, ExamInvitationStatus, ExamStatus, GetLocationRuleRespons
 import { AppError } from "../../common/errors/app-error";
 import { AuthContext } from "../access-control/auth-context";
 import { LocationCheck, LocationRule, Prisma } from "../../generated/prisma/client";
-import { randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
 import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
 import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
 import { LocationCheckRequestDto, LocationRecheckRequestDto } from "./dto/location-check.dto";
