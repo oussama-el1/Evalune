@@ -143,10 +143,9 @@ We used AI (Claude Code) as a tool, mainly for two jobs:
   in `docs/` and listed possible bugs, missing permission checks and gaps in the contract.
 
 A member always checked the result. The owner of the feature read every suggestion, ran the tests
-and decided what to keep; nothing was merged on the AI's word alone. The rules any AI assistant
-must follow in this repository are written in [AGENTS.md](AGENTS.md): read the specification
-first, work on one user story at a time, stay inside the owner's area, and stop and ask when the
-docs do not answer.
+and decided what to keep; nothing was merged on the AI's word alone. Any AI assistant had to follow
+the same rules as us: read the specification first, work on one user story at a time, stay inside
+the owner's area, and stop and ask when the docs do not answer.
 
 ## Team Information
 
