@@ -1548,6 +1548,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations/bulk:
     post:
       tags:
@@ -1701,6 +1703,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Invitations
@@ -5300,6 +5304,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
@@ -5393,6 +5399,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Integrity
@@ -5585,12 +5593,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetLocationRuleResponse'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5603,6 +5605,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Location
@@ -5637,12 +5641,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocationRule'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5731,12 +5729,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RoomCode'
-        '400':
-          description: The exam ID is missing or invalid.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5749,6 +5741,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:

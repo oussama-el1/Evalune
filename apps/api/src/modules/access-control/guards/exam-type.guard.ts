@@ -48,7 +48,7 @@ export class ExamTypeGuard implements CanActivate {
         
         const ids = [examId, attemptId].filter((item) => typeof item.id === 'string' && isUUID(item.id))
       
-        if (ids.length === 0)  throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'Missing or invalid exam or attempt ID.')
+        if (ids.length === 0)  throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
       
         const idToUse = ids[0] // Use the first valid ID found (examId preferred over attemptId)
 

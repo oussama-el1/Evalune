@@ -26,7 +26,7 @@ export class ExamOwnerGuard implements CanActivate
 
         const examId = req.params?.['examId']
         if (!examId || typeof examId !== 'string' || !isUUID(examId))
-            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'Missing exam ID parameter.')
+            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
 
         const exam = await this.examService.getAccessInfo(examId)
         if (!exam)
