@@ -210,6 +210,19 @@ state.
 A real modal (`<dialog>`): the page behind is blocked, Escape and a click outside close it, and the
 focus goes back to the button that opened it.
 
+### Drawer
+
+```tsx
+<Drawer open={!!student} onClose={() => setStudent(null)} title={student.name} description={student.studentId}
+  footer={<><Button>Message</Button><Button variant="primary">Unlock</Button></>}>
+  …details…
+</Drawer>
+```
+
+A side panel that slides in from the right (480 px, `size="lg"` for 640 px; full width on a phone). Same
+modal behaviour as `Dialog`. Use it to show or edit one row of a list without leaving the page: the live
+monitor's student, the admin's user, a question from the question bank.
+
 ### FileUploader
 
 The drop zone and file row in the picture above (FileUploadField). It only **displays**: you give it an

@@ -18,14 +18,17 @@ type QuestionBankSelection = {
   onChange: (id: string, checked: boolean) => void
 }
 
-export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, newQuestion, selection }: {
+export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, newQuestion, onEdit, selection }: {
   state: QuestionBankState
   query: QuestionBankQueryState
   onPage: (page: number) => void
   onFilterChange: (change: QuestionBankFilterChange) => void
   onRetry: () => void
   onClearFilters: () => void
-} & ({ newQuestion: string; selection?: never } | { selection: QuestionBankSelection; newQuestion?: never })) {
+} & (
+  | { newQuestion: string; onEdit: (questionId: string) => void; selection?: never }
+  | { selection: QuestionBankSelection; newQuestion?: never; onEdit?: never }
+)) {
   const region = useRef<HTMLDivElement>(null)
   const sortFocus = useRef<ColumnSort | null>(null)
   const ready = state.status === 'ready' ? state : null
@@ -104,7 +107,7 @@ export function QuestionBankResults({ state, query, onPage, onFilterChange, onRe
       {ready?.pageKind === 'results' && (
         selection
           ? <QuestionChoices items={ready.response.items} selection={selection} />
-          : <QuestionTable items={ready.response.items} sort={query} onSort={sortColumn} />
+          : <QuestionTable items={ready.response.items} sort={query} onSort={sortColumn} onEdit={onEdit} />
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-3 py-2 text-meta text-muted">
         {meta && <QuestionPagination page={query.page} meta={meta} onPage={(next) => withinResults(() => onPage(next))} />}
@@ -146,10 +149,11 @@ function QuestionChoices({ items, selection }: { items: QuestionBankSummary[]; s
   )
 }
 
-function QuestionTable({ items, sort, onSort }: {
+function QuestionTable({ items, sort, onSort, onEdit }: {
   items: QuestionBankSummary[]
   sort: Sort
   onSort: (field: ColumnSort) => void
+  onEdit?: (questionId: string) => void
 }) {
   return (
     <div tabIndex={0} role="region" aria-label="Scrollable question table" className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-ever">
@@ -192,13 +196,13 @@ function QuestionTable({ items, sort, onSort }: {
               <td className="px-3 py-2"><QuestionDifficultyBadge difficulty={item.difficulty} /></td>
               <td className="px-3 py-2 text-right font-mono tabular-nums text-ink-2">{item.points}</td>
               <td className="py-1 pr-2 text-right">
-                <LinkButton
-                  to={`/teacher/questions/${encodeURIComponent(item.id)}/edit`} size="sm" variant="tertiary"
+                <Button
+                  size="sm" variant="tertiary" aria-haspopup="dialog" onClick={() => onEdit?.(item.id)}
                   className="focus-visible:outline-2 focus-visible:outline-ever"
                 >
                   <span aria-hidden="true">Edit</span>
                   <span className="sr-only">{`Edit question: ${item.text.slice(0, 100)}${item.text.length > 100 ? '…' : ''}`}</span>
-                </LinkButton>
+                </Button>
               </td>
             </tr>
           ))}
