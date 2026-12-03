@@ -30,9 +30,9 @@ export function StudentLocationCheck()
   if (!examId || !attemptId)
     {
       return (
-        <main className="mx-auto max-w-[720px] px-4 py-8">
+        <div className="mx-auto max-w-[720px] px-4 py-8">
           <p className="text-[14px] text-[var(--muted)]">Open the location check from your exam lobby.</p>
-        </main>
+        </div>
       )
     }
 
@@ -179,7 +179,7 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
           .join(', ') || 'Check your exam location requirements.'
 
   return (
-    <main className="mx-auto max-w-[720px] px-4 py-8 md:px-0 md:py-10">
+    <div className="mx-auto max-w-[720px] px-4 py-8 md:px-0 md:py-10">
       {/* ── Page Header & Breadcrumb ─────────────────────────────────────── */}
       <header className="mb-6">
         <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1 text-[13px] leading-[18px] text-[var(--muted)]">
@@ -564,6 +564,6 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
           )}
         </>
       )}
-    </main>
+    </div>
   )
 }

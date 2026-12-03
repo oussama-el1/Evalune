@@ -214,7 +214,7 @@ export function TeacherProjectorRoomCode()
             </div>
         </header>
         {/* Main Content */}
-        <main className="flex-1 grid place-items-center px-10">
+        <div className="flex-1 grid place-items-center px-10">
             <div className="text-center">
             <p className="text-[22px] text-muted">Enter this room code in Evalune</p>
             {error ? (
@@ -268,7 +268,7 @@ export function TeacherProjectorRoomCode()
                 </>
             )}
             </div>
-        </main>
+        </div>
         {/* Footer */}
         <footer className="flex justify-center gap-10 border-t border-line py-5 text-[18px]">
             <span>
