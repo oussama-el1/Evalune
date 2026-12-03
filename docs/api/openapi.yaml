@@ -4971,7 +4971,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'Organization detail: counts, weekly usage, members and newest exams.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5047,9 +5051,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendOrganizationRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Organization suspended; every member is notified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspendOrganizationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5078,7 +5092,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Organization active again; every member is notified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestoreOrganizationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5102,7 +5120,11 @@ paths:
       - US-20
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of exams across all organizations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminExamsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5120,7 +5142,11 @@ paths:
       - US-30
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Live attempt counts, overall and per organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminActiveSessionsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5237,7 +5263,11 @@ paths:
       - US-37
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of integrity cases escalated to the admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIntegrityCasesPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5859,7 +5889,7 @@ components:
       name: examId
       in: path
       required: true
-      description: The exam's id. A malformed id answers `400 BAD_REQUEST` (the exam guard checks it first).
+      description: The exam's id. A malformed id answers `422 VALIDATION_FAILED` (the exam guard checks it first).
       schema:
         type: string
         format: uuid
@@ -5946,11 +5976,11 @@ components:
         message:
           type: string
     ValidationError:
+      description: '`fieldErrors` (field path → messages) is present when named body or query fields
+        failed. A malformed path id or an invalid page cursor answers `code` and `message` only (B14).'
       allOf:
       - $ref: '#/components/schemas/Error'
       - type: object
-        required:
-        - fieldErrors
         properties:
           fieldErrors:
             type: object
@@ -6841,17 +6871,28 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    SuspendOrganizationRequest:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          description: Trimmed before the check.
+          minLength: 1
+          maxLength: 500
     AdminDeleteUserResponse:
       type: object
       required:
-      - deleted
-      - userId
+      - id
+      - deletedAt
       properties:
-        deleted:
-          type: boolean
-        userId:
+        id:
           type: string
           format: uuid
+        deletedAt:
+          type: string
+          format: date-time
     AdminOrganizationSummary:
       type: object
       required:
@@ -6946,6 +6987,291 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminAuditEventSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminOrganizationDetailResponse:
+      type: object
+      required:
+      - id
+      - name
+      - owner
+      - ownerCreatedAt
+      - status
+      - createdAt
+      - suspendedAt
+      - suspendReason
+      - membersCount
+      - examsCount
+      - attempts30d
+      - alerts30d
+      - cancelledAttempts
+      - usage
+      - members
+      - recentExams
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+          description: The Owner's name, or `No Owner`.
+        ownerCreatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the Owner joined the organization.
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        membersCount:
+          type: integer
+        examsCount:
+          type: integer
+        attempts30d:
+          type: integer
+          description: Attempts started in the organization's exams in the last 30 days.
+        alerts30d:
+          type: integer
+          description: Integrity events received in the last 30 days.
+        cancelledAttempts:
+          type: integer
+        usage:
+          type: array
+          description: Attempts per week for the last 6 weeks, oldest first.
+          items:
+            type: object
+            required:
+            - k
+            - v
+            properties:
+              k:
+                type: string
+                description: Week label.
+              v:
+                type: integer
+        members:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - email
+            - avatarUrl
+            - role
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              email:
+                type: string
+                format: email
+              avatarUrl:
+                type:
+                - string
+                - 'null'
+                description: Signed link to the avatar (10-20 minutes), or null.
+              role:
+                type: string
+                enum:
+                - Owner
+                - Member
+        recentExams:
+          type: array
+          description: The 5 newest exams.
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - status
+            - createdAt
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              status:
+                $ref: '#/components/schemas/ExamStatus'
+              createdAt:
+                type: string
+                format: date-time
+    SuspendOrganizationResponse:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - suspendReason
+      - suspendedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - suspended
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    RestoreOrganizationResponse:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+    AdminExamSummary:
+      type: object
+      required:
+      - id
+      - title
+      - owner
+      - type
+      - students
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        owner:
+          type: string
+          description: The owning teacher's name.
+        type:
+          $ref: '#/components/schemas/ExamType'
+        students:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminExamsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminExamSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminActiveSessionsResponse:
+      type: object
+      required:
+      - liveAttempts
+      - disconnected
+      - locked
+      - heartbeatP95Ms
+      - byOrganization
+      properties:
+        liveAttempts:
+          type: integer
+        disconnected:
+          type: integer
+        locked:
+          type: integer
+        heartbeatP95Ms:
+          type:
+          - integer
+          - 'null'
+        byOrganization:
+          type: array
+          items:
+            type: object
+            required:
+            - organizationId
+            - organizationName
+            - liveCount
+            properties:
+              organizationId:
+                type: string
+                format: uuid
+              organizationName:
+                type: string
+              liveCount:
+                type: integer
+    AdminIntegrityCaseSummary:
+      type: object
+      required:
+      - id
+      - organizationId
+      - organizationName
+      - examTitle
+      - source
+      - status
+      - detail
+      - escalatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        examTitle:
+          type: string
+        source:
+          $ref: '#/components/schemas/IntegrityCaseSource'
+        status:
+          $ref: '#/components/schemas/IntegrityCaseStatus'
+        detail:
+          type: string
+        escalatedAt:
+          type: string
+          format: date-time
+    AdminIntegrityCasesPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminIntegrityCaseSummary'
         meta:
           $ref: '#/components/schemas/PageMeta'
     OrganizationMembershipSummary:
