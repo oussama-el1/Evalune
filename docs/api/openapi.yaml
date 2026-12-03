@@ -2710,10 +2710,11 @@ paths:
         cross-owner exam visibility, including for organization Owners. The owner is derived from
         the session and cannot be supplied by the client. Suspended organizations remain readable.
         Search is a trimmed, case-insensitive literal substring over title and group; an empty
-        search is ignored. The default and only supported sort is newest first (createdAt descending,
-        then id ascending). Question counts are
+        search is ignored. Sort `newest` (default) orders by createdAt descending, then id ascending;
+        `title` orders by title A to Z, ignoring case and accents, with numbers in number order
+        ("Exam 2" before "Exam 10"), then id. Question counts are
         ExamQuestion association counts. submittedAttemptCount counts attempts with submittedAt
-        set. eligibleInvitationCount counts unique invitation rows in invited, opened,
+        set (from ExamSessionsService). eligibleInvitationCount (from InvitationsService) counts unique invitation rows in invited, opened,
         pending_approval or joined states; denied and revoked invitations are excluded. The
         response exposes these counts separately and does not define a formatted ratio.
       x-owner: Member 2
@@ -2740,11 +2741,12 @@ paths:
           $ref: '#/components/schemas/ExamType'
       - name: sort
         in: query
-        description: The only supported sort; defaults to newest first.
+        description: Newest first (default) or title A to Z.
         schema:
           type: string
           enum:
           - newest
+          - title
           default: newest
       - name: page
         in: query
@@ -5956,16 +5958,18 @@ components:
         title:
           type: string
         group:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
         status:
           $ref: '#/components/schemas/ExamStatus'
         type:
           $ref: '#/components/schemas/ExamType'
         windowStartsAt:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
-          nullable: true
           description: Scheduled start; null for an unscheduled draft.
         owner:
           type: object

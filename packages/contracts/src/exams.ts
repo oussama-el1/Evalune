@@ -216,6 +216,7 @@ export type ExamStatus = (typeof ExamStatus)[keyof typeof ExamStatus]
 
 export const TeacherExamSort = {
   newest: 'newest',
+  title: 'title',
 } as const
 export type TeacherExamSort = (typeof TeacherExamSort)[keyof typeof TeacherExamSort]
 
