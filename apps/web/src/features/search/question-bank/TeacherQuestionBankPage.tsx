@@ -5,6 +5,7 @@ import { LinkButton } from '@/components/LinkButton'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { QuestionEditDrawer } from '@/features/question-editor/QuestionEditDrawer'
 import { getAuthenticationGeneration } from '@/lib/api'
+import { useSession } from '@/lib/session'
 import { QuestionBankFilters, type QuestionBankFilterChange } from './QuestionBankFilters'
 import { QuestionBankResults } from './QuestionBankResults'
 import {
@@ -17,6 +18,8 @@ const searchDelay = 300
 const newQuestion = '/teacher/questions/new'
 
 export function TeacherQuestionBankPage() {
+  const { state: session } = useSession()
+  const ownerId = session.status === 'signed-in' ? session.session.user.id : undefined
   const organization = useCurrentOrganization()
   const organizationId = organization?.id
   const location = useLocation()
@@ -41,7 +44,9 @@ export function TeacherQuestionBankPage() {
   }, [params, resetPage])
   const canonical = serializeQuestionBankQuery(query).toString()
   const { state, retry } = useQuestionBank(organizationId, query)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const editorScope = useMemo(() => ({ organizationId, ownerId, authentication }), [organizationId, ownerId, authentication])
+  const [editing, setEditing] = useState<{ id: string; scope: typeof editorScope } | null>(null)
+  if (editing && editing.scope !== editorScope) setEditing(null)
   const [searchDraft, setSearchDraft] = useState<{ scope: typeof scope; text: string } | null>(null)
   const draft = searchDraft?.scope === scope ? searchDraft.text : null
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -103,9 +108,9 @@ export function TeacherQuestionBankPage() {
     commit((current) => ({ ...current, page }))
   }
 
-  const closeEditor = useCallback(() => setEditingId(null), [])
+  const closeEditor = useCallback(() => setEditing(null), [])
   const closeEditorAfterSave = useCallback(() => {
-    setEditingId(null)
+    setEditing(null)
     retry()
   }, [retry])
 
@@ -150,7 +155,7 @@ export function TeacherQuestionBankPage() {
                 }))
               }}
               newQuestion={newQuestion}
-              onEdit={setEditingId}
+              onEdit={(id) => setEditing({ id, scope: editorScope })}
             />
           </>
         ) : (
@@ -162,7 +167,10 @@ export function TeacherQuestionBankPage() {
           />
         )}
       </Panel>
-      <QuestionEditDrawer questionId={editingId} onClose={closeEditor} onSaved={closeEditorAfterSave} />
+      {editing?.scope === editorScope && organizationId && ownerId && (
+        <QuestionEditDrawer questionId={editing.id} organizationId={organizationId} ownerId={ownerId}
+          onClose={closeEditor} onSaved={closeEditorAfterSave} />
+      )}
     </div>
   )
 }

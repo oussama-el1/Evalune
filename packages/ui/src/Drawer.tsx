@@ -35,6 +35,17 @@ export function Drawer({ open, onClose, title, description, children, footer, si
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element)) return
+        const target = event.target.closest('dialog')
+        if (!target?.open || !event.currentTarget.contains(target)) return
+        // A browser close request can become non-cancelable on repeated Escapes.
+        // Give only the focused dialog's cancel handler a chance to dismiss it.
+        event.preventDefault()
+        if (!event.repeat && target.dispatchEvent(new Event('cancel', { cancelable: true })) && target.open) {
+          target.close()
+        }
+      }}
       onCancel={(event) => {
         // React passes a nested dialog's Escape up to this one; only our own closes the panel.
         if (event.target !== event.currentTarget) return
@@ -45,7 +56,8 @@ export function Drawer({ open, onClose, title, description, children, footer, si
         if (event.target === event.currentTarget) onClose()
       }}
       onClose={(event) => {
-        if (open && event.target === event.currentTarget) onClose()
+        // Strict Mode can reopen the drawer before a close queued by cleanup arrives.
+        if (open && event.target === event.currentTarget && !event.currentTarget.open) onClose()
       }}
       className={cx(
         'my-0 mr-0 ml-auto h-dvh max-h-none w-full max-w-none bg-surface p-0 text-ink',

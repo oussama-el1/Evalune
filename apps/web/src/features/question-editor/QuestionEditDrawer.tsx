@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { QuestionResponse } from '@evalune/contracts'
 import { useBlocker } from 'react-router'
 import { Button, ConfirmDialog, Dialog, Drawer, Spinner } from '@evalune/ui'
+import { getAuthenticationGeneration } from '@/lib/api'
 import { QuestionEditorNotices } from './QuestionEditorNotices'
 import { QuestionForm } from './QuestionForm'
 import { QuestionImageField } from './QuestionImageField'
@@ -8,21 +10,29 @@ import { QuestionPreviewDialog } from './QuestionPreviewDialog'
 import { useQuestionEditor } from './use-question-editor'
 
 /** Edits one saved question in a side panel, so the list behind it keeps its filters and page. A save closes it. */
-export function QuestionEditDrawer({ questionId, onClose, onSaved }: {
-  questionId: string | null
+export function QuestionEditDrawer(props: {
+  questionId: string
+  organizationId: string
+  ownerId: string
   onClose: () => void
   onSaved: () => void
 }) {
-  if (!questionId) return null
-  return <QuestionEditPanel key={questionId} questionId={questionId} onClose={onClose} onSaved={onSaved} />
+  return <QuestionEditPanel key={props.questionId} {...props} />
 }
 
-function QuestionEditPanel({ questionId, onClose, onSaved }: {
+function QuestionEditPanel({ questionId, organizationId, ownerId, onClose, onSaved }: {
   questionId: string
+  organizationId: string
+  ownerId: string
   onClose: () => void
   onSaved: () => void
 }) {
-  const editor = useQuestionEditor({ questionId })
+  const authentication = getAuthenticationGeneration()
+  const validateResponse = useCallback((question: QuestionResponse) =>
+    authentication === getAuthenticationGeneration() &&
+    question?.id === questionId && question.organizationId === organizationId && question.ownerId === ownerId,
+  [authentication, questionId, organizationId, ownerId])
+  const editor = useQuestionEditor({ questionId, validateResponse })
   const { draft, images, loading, saving } = editor
   const [confirmClose, setConfirmClose] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
