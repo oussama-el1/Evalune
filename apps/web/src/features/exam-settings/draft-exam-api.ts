@@ -1,4 +1,4 @@
-import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, ReplaceExamQuestionsRequest, ResultsVisibility } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, PublishedExamOverviewResponse, PublishExamResponse, ReplaceExamQuestionsRequest, ResultsVisibility } from '@evalune/contracts'
 import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 import type { SchedulePatch } from './schedule-draft'
@@ -32,6 +32,12 @@ const selectionResponseKeys = {
   updatedAt: true,
 } satisfies Record<keyof ExamQuestionSelectionResponse, true>
 
+const publicationKeys = {
+  examId: true, status: true, code: true, url: true, publishedAt: true, updatedAt: true,
+} satisfies Record<keyof PublishExamResponse, true>
+
+const publicationStatuses = new Set(['published', 'open', 'closed', 'in_review', 'results_published'])
+
 export class DraftExamResponseError extends Error {
   constructor(readonly kind: 'identity' | 'malformed', readonly resource: 'exam' | 'selection') {
     super(resource === 'exam' ? 'The server did not return a usable draft exam.' : 'The server did not return a usable question selection.')
@@ -51,9 +57,10 @@ function isIsoTimestamp(value: unknown): value is string {
 }
 
 // The shared client decodes JSON, but its result type does not validate the response at runtime.
-function confirmBasics<T extends CreateDraftExamResponse>(response: T, identity: { id?: string; organizationId?: string }): T {
+function confirmBasics<T extends Omit<CreateDraftExamResponse, 'status'>>(response: T, identity: { id?: string; organizationId?: string }, draftOnly = true): T {
   if (!response || !isUuid(response.id) || !isUuid(response.organizationId) ||
-    response.status !== 'draft' || typeof response.title !== 'string' || !response.title.trim() ||
+    (draftOnly && (!('status' in response) || response.status !== 'draft')) ||
+    typeof response.title !== 'string' || !response.title.trim() ||
     (response.description !== null && typeof response.description !== 'string') ||
     (response.group !== null && typeof response.group !== 'string') ||
     (response.type !== 'remote' && response.type !== 'on_site') ||
@@ -72,8 +79,8 @@ export async function createDraftExam(organizationId: string, body: CreateDraftE
   return confirmBasics(response, { organizationId })
 }
 
-function confirmDraftSettings(exam: PatchDraftExamResponse): PatchDraftExamResponse {
-  if (Object.keys(exam).some((key) => !Object.hasOwn(draftExamResponseKeys, key)) || !isIsoTimestamp(exam.updatedAt) ||
+function confirmDraftSettings<T extends Omit<PatchDraftExamResponse, 'status'>>(exam: T, allowedKeys: object = draftExamResponseKeys): T {
+  if (Object.keys(exam).some((key) => !Object.hasOwn(allowedKeys, key)) || !isIsoTimestamp(exam.updatedAt) ||
     (exam.windowStartsAt !== null && !isIsoTimestamp(exam.windowStartsAt)) ||
     (exam.windowEndsAt !== null && !isIsoTimestamp(exam.windowEndsAt)) ||
     (exam.durationMinutes !== null && !Number.isInteger(exam.durationMinutes)) ||
@@ -89,6 +96,45 @@ function confirmDraftSettings(exam: PatchDraftExamResponse): PatchDraftExamRespo
 export async function getDraftExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse> {
   const exam = confirmBasics(await api<PatchDraftExamResponse>(examPath(id), { signal }), { id })
   return confirmDraftSettings(exam)
+}
+
+function isStudentLink(code: unknown, value: unknown): boolean {
+  if (typeof code !== 'string' || !code.trim() || typeof value !== 'string') return false
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username && !url.password && !url.search && !url.hash &&
+      url.pathname === `/exam/${encodeURIComponent(code)}`
+  } catch {
+    return false
+  }
+}
+
+const overviewResponseKeys = {
+  ...draftExamResponseKeys, code: true, url: true, publishedAt: true, questionCount: true,
+} satisfies Record<keyof PublishedExamOverviewResponse, true>
+
+export async function getOwnedExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse | PublishedExamOverviewResponse> {
+  const exam = await api<PatchDraftExamResponse | PublishedExamOverviewResponse>(examPath(id), { signal })
+  if (exam?.status === 'draft') return confirmDraftSettings(confirmBasics(exam, { id }))
+  const overview = confirmDraftSettings(confirmBasics(exam, { id }, false), overviewResponseKeys)
+  if ((overview.status !== 'cancelled' && !publicationStatuses.has(overview.status)) ||
+    !isStudentLink(overview.code, overview.url) || !isIsoTimestamp(overview.publishedAt) ||
+    !Number.isInteger(overview.questionCount) || overview.questionCount < 1) {
+    throw new DraftExamResponseError('malformed', 'exam')
+  }
+  return overview
+}
+
+export async function publishExam(id: string, signal: AbortSignal): Promise<PublishExamResponse> {
+  const result = await api<PublishExamResponse>(`${examPath(id)}/publish`, { method: 'POST', signal })
+  if (!result || Object.keys(result).some((key) => !Object.hasOwn(publicationKeys, key)) ||
+    !isUuid(result.examId) || result.examId.toLowerCase() !== id.toLowerCase() ||
+    !publicationStatuses.has(result.status) || !isStudentLink(result.code, result.url) ||
+    !isIsoTimestamp(result.publishedAt) || !isIsoTimestamp(result.updatedAt)) {
+    throw new DraftExamResponseError('malformed', 'exam')
+  }
+  return result
 }
 
 export async function getDraftExamSelection(id: string, signal?: AbortSignal): Promise<ExamQuestionSelectionResponse> {

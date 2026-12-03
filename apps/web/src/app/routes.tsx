@@ -13,6 +13,7 @@ import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { JoinExamPage } from '@/features/invitations/JoinExamPage'
 import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
+import { ExamOverviewPage, ExamPublicationSuccessPage } from '@/features/exam-settings/ExamOverviewPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
@@ -178,6 +179,8 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="teacher" />,
                 children: [
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
+                  { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
                   {
                     element: <ExamBuilderPage />,
                     children: examBuilderRoutes,

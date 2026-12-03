@@ -11,6 +11,7 @@ const base = (organizationId: string) => `/organizations/${organizationId}`
 
 /** The organization routes. */
 export const organizationsApi = {
+  get: (organizationId: string, signal?: AbortSignal) => api<Organization>(base(organizationId), { signal }),
   create: (body: CreateOrganizationRequest) => api<Organization>('/organizations', { method: 'POST', body }),
   acceptInvitation: (token: string) =>
     api<UserOrganization>('/organization-invitations/accept', { method: 'POST', body: { token } }),

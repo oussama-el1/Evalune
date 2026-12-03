@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useMatch, useParams } from 'react-router'
+import { Navigate, useMatch, useParams } from 'react-router'
+import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { useSession } from '@/lib/session'
 import { ExamBasicsEditor, type SavedBasics } from './ExamBasicsPage'
 import { ExamDeliveryPage } from './ExamDeliveryPage'
@@ -71,6 +72,7 @@ function PersistedExamBuilder({ examId, initial, step }: { examId: string; initi
     },
   }
 
+  if (state.status === 'published') return <Navigate to={examOverviewPath(state.exam.id)} replace />
   if (step === 'review') return <ExamReviewPage examId={examId} hydration={hydration} />
   if (step === 'location') return <TeacherExamWizardLocation examId={examId} hydration={hydration} />
   if (step === 'security') return <TeacherExamWizardSecurity examId={examId} hydration={hydration} />
