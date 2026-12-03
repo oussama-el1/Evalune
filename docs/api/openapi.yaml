@@ -2702,27 +2702,83 @@ paths:
       - Exams
       operationId: getOrganizationsByOrganizationIdExams
       summary: Teacher exam search/filter/sort/pagination
-      description: 'Screens: TeacherExamsIndex.'
+      description: >-
+        Screens: TeacherExamsIndex. Requires an authenticated teacher who is a current member
+        of the path organization. Lists only nonarchived exams owned by that authenticated
+        teacher in that organization; organization Owners do not see another teacher's exams.
+        The Figma "All owners" filter is not supported because the authorization matrix prohibits
+        cross-owner exam visibility, including for organization Owners. The owner is derived from
+        the session and cannot be supplied by the client. Suspended organizations remain readable.
+        Search is a trimmed, case-insensitive literal substring over title and group; an empty
+        search is ignored. Sort `newest` (default) orders by createdAt descending, then id ascending;
+        `title` orders by title A to Z, ignoring case and accents, with numbers in number order
+        ("Exam 2" before "Exam 10"), then id. Question counts are
+        ExamQuestion association counts. submittedAttemptCount counts attempts with submittedAt
+        set (from ExamSessionsService). eligibleInvitationCount (from InvitationsService) counts unique invitation rows in invited, opened,
+        pending_approval or joined states; denied and revoked invitations are excluded. The
+        response exposes these counts separately and does not define a formatted ratio.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-20
       parameters:
-      - name: organizationId
-        in: path
-        required: true
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: q
+        in: query
+        description: Trimmed, case-insensitive literal substring search over title and group.
         schema:
           type: string
-          format: uuid
+          maxLength: 100
+      - name: status
+        in: query
+        description: Filter by Exam status.
+        schema:
+          $ref: '#/components/schemas/ExamStatus'
+      - name: type
+        in: query
+        description: Filter by Exam type.
+        schema:
+          $ref: '#/components/schemas/ExamType'
+      - name: sort
+        in: query
+        description: Newest first (default) or title A to Z.
+        schema:
+          type: string
+          enum:
+          - newest
+          - title
+          default: newest
+      - name: page
+        in: query
+        description: One-based page number.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: pageSize
+        in: query
+        description: Number of items per page.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Safe page of nonarchived exams owned by the authenticated teacher in the path organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherExamListResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       tags:
       - Exams
@@ -5870,6 +5926,75 @@ components:
           type: integer
         pageCount:
           type: integer
+    TeacherExamListResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherExamListItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TeacherExamListItem:
+      type: object
+      required:
+      - id
+      - title
+      - group
+      - status
+      - type
+      - windowStartsAt
+      - owner
+      - questionCount
+      - submittedAttemptCount
+      - eligibleInvitationCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        group:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Scheduled start; null for an unscheduled draft.
+        owner:
+          type: object
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              description: Safe display name only; no email or credentials.
+        questionCount:
+          type: integer
+          minimum: 0
+          description: Number of selected ExamQuestion associations; question contents are not returned.
+        submittedAttemptCount:
+          type: integer
+          minimum: 0
+          description: Attempts with submittedAt set, including any later attempt state that retains the timestamp.
+        eligibleInvitationCount:
+          type: integer
+          minimum: 0
+          description: Unique invitation rows in invited, opened, pending_approval or joined state; denied and revoked are excluded.
     PlatformRole:
       type: string
       enum:
