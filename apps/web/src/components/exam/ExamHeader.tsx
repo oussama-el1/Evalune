@@ -15,6 +15,7 @@ export interface ExamHeaderExam {
   status: ExamStatus
   type: ExamType
   code: string | null
+  url?: string
   windowStartsAt: string | null
   windowEndsAt: string | null
   organizationId?: string
@@ -32,18 +33,19 @@ export function ExamHeader({ exam, active, actions, menuItems = [] }: {
   const toast = useToast()
   useFollowOrganization(exam.organizationId)
 
-  async function copyLink(code: string) {
+  async function copyLink(url: string) {
     try {
-      await navigator.clipboard.writeText(examLink(code))
-      toast.show({ tone: 'success', title: 'Link copied', body: examLink(code) })
+      await navigator.clipboard.writeText(url)
+      toast.show({ tone: 'success', title: 'Link copied', body: url })
     } catch {
-      toast.show({ tone: 'error', title: "The link wasn't copied", body: examLink(code) })
+      toast.show({ tone: 'error', title: "The link wasn't copied", body: url })
     }
   }
 
+  const url = exam.url ?? (exam.code ? examLink(exam.code) : null)
   const items: MenuItem[] = [
     ...menuItems,
-    ...(exam.code ? [{ label: 'Copy exam link', icon: 'link' as const, onSelect: () => void copyLink(exam.code!) }] : []),
+    ...(url ? [{ label: 'Copy exam link', icon: 'link' as const, onSelect: () => void copyLink(url) }] : []),
   ]
 
   return (
