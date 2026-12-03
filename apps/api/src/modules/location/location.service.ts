@@ -241,7 +241,7 @@ export class LocationService {
         const howManyChecks = (rule?.mapEnabled ? 1 : 0) + (rule?.networkEnabled ? 1 : 0) + (rule?.roomCodeEnabled ? 1 : 0)
         const checks : Prisma.LocationCheckUncheckedCreateInput[] = buildLocationChecks(attempt , dto , clientIp, 'initial' )
          if (checks.length !== howManyChecks)
-            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam’s map verification is misconfigured.',)
 
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
@@ -278,9 +278,6 @@ export class LocationService {
 
 async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, clientIp: string, auth: AuthContext,): Promise<LocationVerificationResult>
 {
-    if (!attemptId || !clientIp)
-        throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , 'bad request !')
-
     const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
@@ -307,7 +304,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     const checks  = buildLocationChecks(attempt , dto , clientIp, 'recheck')
 
     if (checks.length !== howManyChecks - (rule?.roomCodeEnabled ? 1 : 0)) // room code is not checked on recheck
-        throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The exam’s map verification is misconfigured.',)
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam’s map verification is misconfigured.',)
 
        const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
