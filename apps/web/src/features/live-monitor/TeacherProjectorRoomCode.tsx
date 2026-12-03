@@ -98,7 +98,7 @@ export function TeacherProjectorRoomCode()
     return (
         <div className="min-h-screen bg-surface flex flex-col font-sans">
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-line px-10 h-20">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 sm:h-20 sm:px-10 sm:py-0">
             <div className="flex items-center gap-3">
             {/* Evalune Doorway Brand Logo */}
             <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -125,7 +125,7 @@ export function TeacherProjectorRoomCode()
                 <p className="text-muted text-[15px]">{info_label}</p>
             </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
             {/* Hide / Show Code Toggle */}
             <button
                 onClick={() => setHidden((h) => !h)}
@@ -214,7 +214,7 @@ export function TeacherProjectorRoomCode()
             </div>
         </header>
         {/* Main Content */}
-        <main className="flex-1 grid place-items-center px-10">
+        <div className="flex-1 grid place-items-center px-10">
             <div className="text-center">
             <p className="text-[22px] text-muted">Enter this room code in Evalune</p>
             {error ? (
@@ -268,7 +268,7 @@ export function TeacherProjectorRoomCode()
                 </>
             )}
             </div>
-        </main>
+        </div>
         {/* Footer */}
         <footer className="flex justify-center gap-10 border-t border-line py-5 text-[18px]">
             <span>

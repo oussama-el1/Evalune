@@ -10,7 +10,8 @@ info:
     Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
     the Auth routes for sign-up, email verification, sign-in, sign-out, session, onboarding and password
     reset (US-01, US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
-    answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
+    answers 403 `ORIGIN_NOT_ALLOWED`. Above 20 requests a second per IP address (bursts of 40), the proxy
+    answers 429 `TOO_MANY_REQUESTS`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
@@ -1547,6 +1548,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations/bulk:
     post:
       tags:
@@ -1700,6 +1703,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Invitations
@@ -4762,7 +4767,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/role:
@@ -4803,7 +4812,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/suspend:
@@ -4844,7 +4857,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/restore:
@@ -4961,6 +4978,59 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Admin
+      operationId: deleteAdminOrganizationsByOrganizationId
+      summary: Delete an organization; admin only
+      description: 'Screens: AdminOrganizationDetail. The same soft delete as the Owner route (O3): the
+        organization gets `deletedAt`, its memberships and pending invitations are removed, and every
+        member is notified (`organization.deleted`). Exams and results are kept. Refused while an exam of
+        the organization is Published, Open, Closed or In review. Recorded in the audit log
+        (`organization.deleted`).'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - deletedAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  deletedAt:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ORGANIZATION_HAS_ACTIVE_EXAMS`: an exam is Published, Open, Closed or In review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/organizations/{organizationId}/suspend:
     post:
       tags:
@@ -5246,6 +5316,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
@@ -5339,6 +5411,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Integrity
@@ -5531,12 +5605,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetLocationRuleResponse'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5549,6 +5617,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Location
@@ -5583,12 +5653,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocationRule'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5610,7 +5674,7 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationChecks
       summary: Validate coordinates accuracy/distance, request IP and/or room code
-      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby.
+      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5630,12 +5694,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/LocationVerification'
-        '400':
-          description: The request IP is unavailable or the map rule is misconfigured.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5677,12 +5735,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RoomCode'
-        '400':
-          description: The exam ID is missing or invalid.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5695,13 +5747,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry.
+      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5721,12 +5775,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/LocationVerification'
-        '400':
-          description: The request IP is unavailable or the map rule is misconfigured.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

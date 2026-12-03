@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import type { SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from '@evalune/contracts'
 import { Button, Icon, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { ApiError } from '@/lib/api'
@@ -77,7 +77,8 @@ function Lobby({ examId }: { examId: string }) // get system check policy and di
       <PageHeader
         breadcrumb={policy && (
           <nav aria-label="Breadcrumb"className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
-           <Link to={`/student/exams/${examId}`} className="hover:text-[var(--graphite)] underline-offset-2 hover:underline" > {policy?.examTitle ?? 'Exam ...'} </Link>
+            {/* Plain text until the exam page /student/exams/:examId exists (US-21). */}
+            <span>{policy.examTitle}</span>
             <Icon name="chevronR" size={12} />
             <span aria-current="page" className="text-ink-2">Lobby</span>
           </nav>
@@ -116,6 +117,12 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const { attempt, examId, examType } = policy
   const ready = attempt?.status === 'ready'
  
+
+  function continueLabel(): string {
+    if (routing) return 'Loading...'
+    if (examType === 'on_site' && !ready) return 'Continue to location check'
+    return 'Continue'
+  }
 
   async function handleContinue()
   {
@@ -333,7 +340,7 @@ useEffect(() =>
           disabled={!canContinue || routing}
           onClick={handleContinue}
         >
-          {routing ? 'Loading...' : 'Continue'}
+          {continueLabel()}
         </Button>
         {routingError && (
           <Notice

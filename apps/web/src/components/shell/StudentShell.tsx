@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { cx, EvaluneLogo, Icon } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
+import { AppFooter } from './AppFooter'
 import { Bell } from '@/features/notifications/Bell'
 import { NavItemLink } from './NavItemLink'
 import { NavSheet } from './NavSheet'
@@ -24,7 +25,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
   ]
 
   return (
-    <div className="min-h-screen bg-canvas pb-20 md:pb-0">
+    <div className="flex min-h-screen flex-col bg-canvas pb-20 md:pb-0">
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-5">
           <Link to="/student" aria-label="Evalune, your dashboard">
@@ -38,7 +39,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1200px] gap-8 px-5 py-8">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-1 gap-8 px-5 py-8">
         {!lobby && <nav aria-label="Student" className="hidden w-[196px] shrink-0 md:block">
           <ul className="sticky top-24 flex flex-col gap-0.5">
             {studentNav.map((item) => (
@@ -61,6 +62,7 @@ export function StudentShell({ user, signOut }: { user: CurrentUser; signOut: Si
           <Outlet />
         </main>
       </div>
+      <AppFooter className="mx-5 xl:mx-auto xl:w-full xl:max-w-[1160px]" />
 
       { !lobby && 
         <nav aria-label="Student, phone" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface md:hidden">

@@ -436,7 +436,7 @@ export function AdminDashboard() {
   }, [range])
 
   return (
-    <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
       {/* ── Page Header & Time Range Toggle ─────────────────────────────── */}
       <header className="mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -670,6 +670,6 @@ export function AdminDashboard() {
           )}
         </DashboardPanel>
       </div>
-    </main>
+    </div>
   )
 }

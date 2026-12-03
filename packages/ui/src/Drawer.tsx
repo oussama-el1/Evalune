@@ -1,6 +1,22 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './Icon'
+
+/** Escape closes the open dialog that has the focus, once per key press. */
+function closeFocusedDialogOnEscape(event: KeyboardEvent<HTMLDialogElement>): void {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (!(event.target instanceof Element)) return
+
+  const focused = event.target.closest('dialog')
+  if (!focused?.open || !event.currentTarget.contains(focused)) return
+
+  // Repeated Escapes can make the browser's close request non-cancelable, so we close it ourselves.
+  event.preventDefault()
+  if (event.repeat) return
+
+  const allowed = focused.dispatchEvent(new Event('cancel', { cancelable: true }))
+  if (allowed && focused.open) focused.close()
+}
 
 /**
  * A panel that slides in from the right (prototype: Drawer in ui.tsx). Built on `showModal()` like Dialog:
@@ -35,17 +51,7 @@ export function Drawer({ open, onClose, title, description, children, footer, si
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element)) return
-        const target = event.target.closest('dialog')
-        if (!target?.open || !event.currentTarget.contains(target)) return
-        // A browser close request can become non-cancelable on repeated Escapes.
-        // Give only the focused dialog's cancel handler a chance to dismiss it.
-        event.preventDefault()
-        if (!event.repeat && target.dispatchEvent(new Event('cancel', { cancelable: true })) && target.open) {
-          target.close()
-        }
-      }}
+      onKeyDown={closeFocusedDialogOnEscape}
       onCancel={(event) => {
         // React passes a nested dialog's Escape up to this one; only our own closes the panel.
         if (event.target !== event.currentTarget) return
