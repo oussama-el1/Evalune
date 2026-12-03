@@ -2,7 +2,7 @@
 
 A Python FastAPI service in `apps/ai/`, owned by Member 3. It runs in the `ai` container. Only the
 NestJS `ai-client` module calls it, through `AI_SERVICE_URL`. The browser never calls it. It does not read
-imported files (decision IM5).
+imported files: the browser reads CSV and template DOCX files (decisions IM1, IM5).
 
 ## Principles
 

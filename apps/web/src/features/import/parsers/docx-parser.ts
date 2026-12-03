@@ -1,210 +1,116 @@
 import mammoth from 'mammoth'
-import type {
-    ImportedQuestion,
-    ParsedImportRow,
-} from '../types/import-types'
-import { validateImportedQuestion } from '../validation/import-validator'
-import { createImportRowId } from '../utils/create-import-row-id'
-import {
-    readFileAsArrayBuffer,
-    type FileReadProgress,
-} from './file-reader'
+import { MAX_IMPORT_SAVE_QUESTIONS } from '@evalune/contracts'
+import { emptyRawQuestion, toImportRow, type ImportRow, type RawQuestion } from '../import-row'
+import { ImportFileError } from './csv-parser'
 
-function createQuestion(text: string, points: number | null): ImportedQuestion {
-    return {
-        type: '',
-        text,
-        options: [],
-        correctOptions: [],
-        referenceAnswer: '',
-        gradingNotes: null,
-        points,
-        difficulty: '',
-        partialCredit: null,
-        tags: '',
-    }
+const QUESTION_LINE = /^(\d+)[.)]\s+(.*?)(?:\s*\[\s*([^\]]*?)\s*points?\s*\])?\s*$/i
+const OPTION_LINE = /^([A-Fa-f])[).](?:\s+(.*))?$/
+const FIELD_LINE = /^(answer|type|reference|difficulty|tags)\s*:\s*(.*)$/i
+const POINTS_AT_END = /^(.*?)\s*\[\s*([^\]]*?)\s*points?\s*\]\s*$/i
+const NO_POINTS = 'No points found, so it counts 1 point.'
+
+/** What the last line filled, so a following plain line can continue it. */
+type Continues = 'text' | 'reference' | 'nothing'
+
+type Reading = { raw: RawQuestion; number: number; continues: Continues }
+
+export async function parseDocxFile(file: File): Promise<ImportRow[]> {
+  let html: string
+  try {
+    const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() })
+    html = value
+  } catch {
+    throw new ImportFileError('This file is not a Word document (.docx) that can be opened.')
+  }
+  return parseDocxText(htmlToText(html))
 }
 
-function finishQuestion(question: ImportedQuestion, parsingIssues: string[]): ParsedImportRow {
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' }
 
-    const issues = [
-        ...parsingIssues,
-        ...validateImportedQuestion(question),
-    ]
-
-    return {
-        id: createImportRowId(),
-        status: issues.length === 0 ? 'OK' : 'Error',
-        data: question,
-        issues,
-    }
+/** Mammoth's plain-text mode drops Shift+Enter breaks, so read its HTML: each paragraph and break is a line. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>|<\/(p|li|h\d|td|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_match, name: string) => ENTITIES[name] ?? '')
 }
 
-function parseBoolean(value: string): boolean | null {
-    const normalizedValue = value.trim().toLowerCase()
+/** Reads the template of docs/features.md. Lines before question 1 (a title, instructions) are skipped. */
+export function parseDocxText(text: string): ImportRow[] {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const questions: Reading[] = []
 
-    if (normalizedValue === 'true') {
-        return true
+  for (const line of lines) {
+    const start = QUESTION_LINE.exec(line)
+    if (start) {
+      questions.push(startQuestion(start, questions.at(-1)?.number))
+      continue
     }
+    const current = questions.at(-1)
+    if (current) readLine(current, line)
+  }
 
-    if (normalizedValue === 'false') {
-        return false
-    }
-
-    return null
+  if (questions.length === 0) {
+    throw new ImportFileError(
+      'No numbered questions found: this file does not follow the DOCX template. Download the template below '
+      + 'and start each question with its number, like "1. What is…". Word\'s automatic list numbering is not read.',
+    )
+  }
+  if (questions.length > MAX_IMPORT_SAVE_QUESTIONS) {
+    throw new ImportFileError(`The file has ${questions.length} questions. Import at most ${MAX_IMPORT_SAVE_QUESTIONS} at a time.`)
+  }
+  return questions.map(({ raw }) => toImportRow(withPointsNote(raw)))
 }
 
-export function parseDocxParagraphs(paragraphs: string[]): ParsedImportRow[] {
-    const rows: ParsedImportRow[] = []
-    let currentQuestion: ImportedQuestion | null = null
-    let currentIssues: string[] = []
-    let expectedQuestionNumber = 1
-
-    for (const paragraph of paragraphs) {
-
-        const questionMatch = paragraph.match(
-            /^(\d+)\.\s+(.+?)\s+\[(\d+(?:\.\d{1,2})?)\s+points?\]$/i,
-        )
-
-        if (questionMatch) {
-            if (currentQuestion) {
-                rows.push(finishQuestion(currentQuestion, currentIssues))
-            }
-
-            const questionNumber = Number(questionMatch[1])
-            const questionText = questionMatch[2]?.trim() ?? ''
-            const points = Number(questionMatch[3])
-
-            currentQuestion = createQuestion(
-                questionText,
-                Number.isFinite(points) ? points : null,
-            )
-            currentIssues = []
-
-            if (questionNumber !== expectedQuestionNumber) {
-                currentIssues.push(
-                    `Expected question ${expectedQuestionNumber}, found question ${questionNumber}.`,
-                )
-            }
-
-            expectedQuestionNumber = questionNumber + 1
-            continue
-        }
-
-        if (!currentQuestion) {
-            continue
-        }
-
-        const typeMatch = paragraph.match(/^Type:\s*(.+)$/i)
-        if (typeMatch) {
-            currentQuestion.type = typeMatch[1]?.trim().toLowerCase() ?? ''
-            continue
-        }
-
-        const optionMatch = paragraph.match(/^([A-F])\)\s*(.+)$/i)
-        if (optionMatch) {
-            const optionLetter = optionMatch[1]?.toUpperCase() ?? ''
-            const expectedLetter = String.fromCharCode(
-                65 + currentQuestion.options.length,
-            )
-
-            if (optionLetter !== expectedLetter) {
-                currentIssues.push(
-                    `Expected option ${expectedLetter}, found option ${optionLetter}.`,
-                )
-            }
-
-            currentQuestion.options.push(optionMatch[2]?.trim() ?? '')
-            continue
-        }
-
-        const answerMatch = paragraph.match(/^Answer:\s*(.*)$/i)
-        if (answerMatch) {
-            currentQuestion.correctOptions = (answerMatch[1] ?? '')
-                .split('|')
-                .map((answer) => answer.trim().toUpperCase())
-                .filter(Boolean)
-            continue
-        }
-
-        const referenceMatch = paragraph.match(/^Reference:\s*(.*)$/i)
-        if (referenceMatch) {
-            currentQuestion.referenceAnswer = referenceMatch[1]?.trim() ?? ''
-            continue
-        }
-
-        const gradingNotesMatch = paragraph.match(/^Grading notes:\s*(.*)$/i)
-        if (gradingNotesMatch) {
-            currentQuestion.gradingNotes =
-                gradingNotesMatch[1]?.trim() || null
-            continue
-        }
-
-        const difficultyMatch = paragraph.match(/^Difficulty:\s*(.*)$/i)
-        if (difficultyMatch) {
-            currentQuestion.difficulty =
-                difficultyMatch[1]?.trim().toLowerCase() ?? ''
-            continue
-        }
-
-        const partialCreditMatch = paragraph.match(/^Partial credit:\s*(.*)$/i)
-        if (partialCreditMatch) {
-            currentQuestion.partialCredit = parseBoolean(
-                partialCreditMatch[1] ?? '',
-            )
-            continue
-        }
-
-        const tagMatch = paragraph.match(/^Tag:\s*(.*)$/i)
-        if (tagMatch) {
-            currentQuestion.tags = tagMatch[1]?.trim() ?? ''
-            continue
-        }
-
-        throw new Error(
-            `The DOCX contains an unsupported line: "${paragraph}".`,
-        )
-    }
-
-    if (currentQuestion) {
-        rows.push(finishQuestion(currentQuestion, currentIssues))
-    }
-
-    if (rows.length === 0) {
-        throw new Error('The DOCX file contains no questions.')
-    }
-
-    return rows
+function withPointsNote(raw: RawQuestion): RawQuestion {
+  if (!raw.points) raw.notes.unshift(NO_POINTS)
+  return raw
 }
 
-async function readDocxParagraphs(
-    file: File,
-    onProgress: FileReadProgress,
-): Promise<string[]> {
-    try {
-        const arrayBuffer = await readFileAsArrayBuffer(file, (progress) => {
-            onProgress(progress * 0.8)
-        })
-        const result = await mammoth.extractRawText({ arrayBuffer })
-
-        onProgress(0.9)
-
-        return result.value
-            .split(/\r?\n\s*\r?\n/)
-            .map((paragraph) => paragraph.trim())
-            .filter(Boolean)
-    } catch {
-        throw new Error('Unable to read the DOCX file.')
-    }
+function startQuestion(match: RegExpExecArray, previousNumber: number | undefined): Reading {
+  const number = Number(match[1])
+  const raw = emptyRawQuestion()
+  raw.text = match[2] ?? ''
+  raw.points = match[3] ?? ''
+  if (previousNumber !== undefined && number !== previousNumber + 1) {
+    raw.notes.push(`The numbering jumps from ${previousNumber} to ${number}. Check that no question is missing.`)
+  }
+  return { raw, number, continues: 'text' }
 }
 
-export async function parseDocxFile(
-    file: File,
-    onProgress: FileReadProgress,
-): Promise<ParsedImportRow[]> {
-    const paragraphs = await readDocxParagraphs(file, onProgress)
-    const rows = parseDocxParagraphs(paragraphs)
+function readLine(reading: Reading, line: string): void {
+  const { raw } = reading
+  const option = OPTION_LINE.exec(line)
+  if (option) {
+    raw.options.push(option[2] ?? '')
+    reading.continues = 'nothing'
+    return
+  }
 
-    onProgress(1)
-    return rows
+  const field = FIELD_LINE.exec(line)
+  if (field) {
+    readField(reading, (field[1] ?? '').toLowerCase(), (field[2] ?? '').trim())
+    return
+  }
+
+  if (reading.continues === 'text') continueText(raw, line)
+  else if (reading.continues === 'reference') raw.referenceAnswer = `${raw.referenceAnswer}\n${line}`
+  else raw.problems.push(`This line was not understood: "${line}".`)
+}
+
+/** A question over several lines may give its points at the end of its last line. */
+function continueText(raw: RawQuestion, line: string): void {
+  const points = raw.points ? null : POINTS_AT_END.exec(line)
+  raw.text = `${raw.text}\n${points ? points[1] : line}`
+  if (points) raw.points = points[2] ?? ''
+}
+
+function readField(reading: Reading, name: string, value: string): void {
+  const { raw } = reading
+  reading.continues = name === 'reference' ? 'reference' : 'nothing'
+  if (name === 'answer') raw.correct = value.split(/[;,\s]+/).filter(Boolean)
+  if (name === 'type') raw.type = value
+  if (name === 'reference') raw.referenceAnswer = value
+  if (name === 'difficulty') raw.difficulty = value
+  if (name === 'tags') raw.tags = value.split(';').map((tag) => tag.trim()).filter(Boolean)
 }

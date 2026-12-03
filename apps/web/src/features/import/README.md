@@ -2,35 +2,11 @@
 
 Owner: Member 3
 
-The feature parses strict CSV and DOCX templates in the browser, stores the
-draft per exam, and lets the teacher review and correct questions before they
-are saved.
+The exam wizard's "Import upload" and "Import preview" steps (US-12 to US-15). The browser reads CSV files
+and template DOCX files (`parsers/`), turns each question into the question editor's draft (`import-row.ts`)
+and keeps the preview in `sessionStorage` (`import-storage.ts`). Rows are checked with Member 2's
+`validateDraft`, edited with Member 2's `QuestionForm` in a `Drawer`, and saved with
+`POST /exams/{examId}/import-questions`, which creates them and adds them to the exam in one transaction.
 
-## Wizard integration
-
-The exam wizard renders the page-level components. Their child components are
-internal presentation components.
-
-```tsx
-<ImportUploadPage
-    examId={examId}
-    onBack={openAddQuestions}
-    onReview={openImportPreview}
-/>
-
-<ImportPreviewPage
-    examId={examId}
-    onBack={openImportUpload}
-    onNext={openSchedule}
-    onSaveQuestions={saveImportedQuestions}
-/>
-```
-
-`onSaveQuestions` receives payloads compatible with the question creation
-contract. The parent owns the organization and exam state, so it must create
-the questions, append the returned IDs to the existing exam question IDs, and
-replace the exam's ordered question selection. `onNext` advances to scheduling
-only after the save succeeds and the teacher clicks Continue.
-
-Do not register temporary import routes. The real exam wizard supplies the
-exam ID and navigation callbacks.
+Word files must follow the template; other layouts are refused (no AI reading). Formats, statuses and limits:
+`docs/features.md#exam-import-from-docx-and-csv`. Decisions IM1 to IM5 in `docs/decisions.md`.
