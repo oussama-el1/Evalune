@@ -27,7 +27,7 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 
 | Container | Technology | What it does |
 | --- | --- | --- |
-| `proxy` | Nginx | The only entry point. Handles HTTPS and rate limits, serves the built React app, and forwards `/api` and `/socket.io` to NestJS |
+| `proxy` | Nginx | The only entry point. Handles HTTPS and rate limits (20 requests a second per IP, bursts of 40, then `429 TOO_MANY_REQUESTS`), serves the built React app, and forwards `/api` and `/socket.io` to NestJS |
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |

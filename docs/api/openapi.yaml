@@ -10,7 +10,8 @@ info:
     Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
     the Auth routes for sign-up, email verification, sign-in, sign-out, session, onboarding and password
     reset (US-01, US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
-    answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
+    answers 403 `ORIGIN_NOT_ALLOWED`. Above 20 requests a second per IP address (bursts of 40), the proxy
+    answers 429 `TOO_MANY_REQUESTS`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
