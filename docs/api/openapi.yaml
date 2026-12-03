@@ -10,7 +10,8 @@ info:
     Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
     the Auth routes for sign-up, email verification, sign-in, sign-out, session, onboarding and password
     reset (US-01, US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
-    answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
+    answers 403 `ORIGIN_NOT_ALLOWED`. Above 20 requests a second per IP address (bursts of 40), the proxy
+    answers 429 `TOO_MANY_REQUESTS`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
@@ -1547,6 +1548,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations/bulk:
     post:
       tags:
@@ -1700,6 +1703,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Invitations
@@ -2702,27 +2707,83 @@ paths:
       - Exams
       operationId: getOrganizationsByOrganizationIdExams
       summary: Teacher exam search/filter/sort/pagination
-      description: 'Screens: TeacherExamsIndex.'
+      description: >-
+        Screens: TeacherExamsIndex. Requires an authenticated teacher who is a current member
+        of the path organization. Lists only nonarchived exams owned by that authenticated
+        teacher in that organization; organization Owners do not see another teacher's exams.
+        The Figma "All owners" filter is not supported because the authorization matrix prohibits
+        cross-owner exam visibility, including for organization Owners. The owner is derived from
+        the session and cannot be supplied by the client. Suspended organizations remain readable.
+        Search is a trimmed, case-insensitive literal substring over title and group; an empty
+        search is ignored. Sort `newest` (default) orders by createdAt descending, then id ascending;
+        `title` orders by title A to Z, ignoring case and accents, with numbers in number order
+        ("Exam 2" before "Exam 10"), then id. Question counts are
+        ExamQuestion association counts. submittedAttemptCount counts attempts with submittedAt
+        set (from ExamSessionsService). eligibleInvitationCount (from InvitationsService) counts unique invitation rows in invited, opened,
+        pending_approval or joined states; denied and revoked invitations are excluded. The
+        response exposes these counts separately and does not define a formatted ratio.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-20
       parameters:
-      - name: organizationId
-        in: path
-        required: true
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: q
+        in: query
+        description: Trimmed, case-insensitive literal substring search over title and group.
         schema:
           type: string
-          format: uuid
+          maxLength: 100
+      - name: status
+        in: query
+        description: Filter by Exam status.
+        schema:
+          $ref: '#/components/schemas/ExamStatus'
+      - name: type
+        in: query
+        description: Filter by Exam type.
+        schema:
+          $ref: '#/components/schemas/ExamType'
+      - name: sort
+        in: query
+        description: Newest first (default) or title A to Z.
+        schema:
+          type: string
+          enum:
+          - newest
+          - title
+          default: newest
+      - name: page
+        in: query
+        description: One-based page number.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: pageSize
+        in: query
+        description: Number of items per page.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Safe page of nonarchived exams owned by the authenticated teacher in the path organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherExamListResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       tags:
       - Exams
@@ -4450,7 +4511,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/role:
@@ -4491,7 +4556,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/suspend:
@@ -4532,7 +4601,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/restore:
@@ -4649,6 +4722,59 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Admin
+      operationId: deleteAdminOrganizationsByOrganizationId
+      summary: Delete an organization; admin only
+      description: 'Screens: AdminOrganizationDetail. The same soft delete as the Owner route (O3): the
+        organization gets `deletedAt`, its memberships and pending invitations are removed, and every
+        member is notified (`organization.deleted`). Exams and results are kept. Refused while an exam of
+        the organization is Published, Open, Closed or In review. Recorded in the audit log
+        (`organization.deleted`).'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - deletedAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  deletedAt:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ORGANIZATION_HAS_ACTIVE_EXAMS`: an exam is Published, Open, Closed or In review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/organizations/{organizationId}/suspend:
     post:
       tags:
@@ -4934,6 +5060,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
@@ -5027,6 +5155,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Integrity
@@ -5219,12 +5349,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetLocationRuleResponse'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5237,6 +5361,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Location
@@ -5271,12 +5397,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocationRule'
-        '400':
-          description: Missing or malformed Exam ID.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5298,7 +5418,7 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationChecks
       summary: Validate coordinates accuracy/distance, request IP and/or room code
-      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby.
+      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5318,12 +5438,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/LocationVerification'
-        '400':
-          description: The request IP is unavailable or the map rule is misconfigured.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5365,12 +5479,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RoomCode'
-        '400':
-          description: The exam ID is missing or invalid.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5383,13 +5491,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry.
+      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5409,12 +5519,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/LocationVerification'
-        '400':
-          description: The request IP is unavailable or the map rule is misconfigured.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5614,6 +5718,75 @@ components:
           type: integer
         pageCount:
           type: integer
+    TeacherExamListResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherExamListItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TeacherExamListItem:
+      type: object
+      required:
+      - id
+      - title
+      - group
+      - status
+      - type
+      - windowStartsAt
+      - owner
+      - questionCount
+      - submittedAttemptCount
+      - eligibleInvitationCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        group:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Scheduled start; null for an unscheduled draft.
+        owner:
+          type: object
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              description: Safe display name only; no email or credentials.
+        questionCount:
+          type: integer
+          minimum: 0
+          description: Number of selected ExamQuestion associations; question contents are not returned.
+        submittedAttemptCount:
+          type: integer
+          minimum: 0
+          description: Attempts with submittedAt set, including any later attempt state that retains the timestamp.
+        eligibleInvitationCount:
+          type: integer
+          minimum: 0
+          description: Unique invitation rows in invited, opened, pending_approval or joined state; denied and revoked are excluded.
     PlatformRole:
       type: string
       enum:

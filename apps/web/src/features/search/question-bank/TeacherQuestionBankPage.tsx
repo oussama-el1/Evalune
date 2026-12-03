@@ -3,7 +3,9 @@ import { useLocation, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Panel } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { QuestionEditDrawer } from '@/features/question-editor/QuestionEditDrawer'
 import { getAuthenticationGeneration } from '@/lib/api'
+import { useSession } from '@/lib/session'
 import { QuestionBankFilters, type QuestionBankFilterChange } from './QuestionBankFilters'
 import { QuestionBankResults } from './QuestionBankResults'
 import {
@@ -16,6 +18,8 @@ const searchDelay = 300
 const newQuestion = '/teacher/questions/new'
 
 export function TeacherQuestionBankPage() {
+  const { state: session } = useSession()
+  const ownerId = session.status === 'signed-in' ? session.session.user.id : undefined
   const organization = useCurrentOrganization()
   const organizationId = organization?.id
   const location = useLocation()
@@ -40,6 +44,9 @@ export function TeacherQuestionBankPage() {
   }, [params, resetPage])
   const canonical = serializeQuestionBankQuery(query).toString()
   const { state, retry } = useQuestionBank(organizationId, query)
+  const editorScope = useMemo(() => ({ organizationId, ownerId, authentication }), [organizationId, ownerId, authentication])
+  const [editing, setEditing] = useState<{ id: string; scope: typeof editorScope } | null>(null)
+  if (editing && editing.scope !== editorScope) setEditing(null)
   const [searchDraft, setSearchDraft] = useState<{ scope: typeof scope; text: string } | null>(null)
   const draft = searchDraft?.scope === scope ? searchDraft.text : null
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -101,6 +108,12 @@ export function TeacherQuestionBankPage() {
     commit((current) => ({ ...current, page }))
   }
 
+  const closeEditor = useCallback(() => setEditing(null), [])
+  const closeEditorAfterSave = useCallback(() => {
+    setEditing(null)
+    retry()
+  }, [retry])
+
   const total = state.status === 'ready' && state.pageKind !== 'out-of-range' ? state.response.meta.total : null
   const filtered = Boolean(query.q || query.type || query.difficulty || query.tags.length)
   const count = total === null ? null : `${total.toLocaleString()} ${filtered ? 'matching ' : ''}${total === 1 ? 'question' : 'questions'}`
@@ -142,6 +155,7 @@ export function TeacherQuestionBankPage() {
                 }))
               }}
               newQuestion={newQuestion}
+              onEdit={(id) => setEditing({ id, scope: editorScope })}
             />
           </>
         ) : (
@@ -153,6 +167,10 @@ export function TeacherQuestionBankPage() {
           />
         )}
       </Panel>
+      {editing?.scope === editorScope && organizationId && ownerId && (
+        <QuestionEditDrawer questionId={editing.id} organizationId={organizationId} ownerId={ownerId}
+          onClose={closeEditor} onSaved={closeEditorAfterSave} />
+      )}
     </div>
   )
 }

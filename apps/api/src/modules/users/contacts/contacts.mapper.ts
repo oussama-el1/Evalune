@@ -17,13 +17,6 @@ export const contactableUser = {
   emailVerifiedAt: { not: null },
 } satisfies Prisma.UserWhereInput
 
-/**
- * Makes `%`, `_` and `\` plain characters in a LIKE pattern.
- */
-export function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (character) => `\\${character}`)
-}
-
 export type ContactRow = { userId: string; contactId: string; status: 'pending' | 'accepted' }
 
 export function relationsFrom(meId: string, rows: ContactRow[]): Map<string, ContactRelation> {

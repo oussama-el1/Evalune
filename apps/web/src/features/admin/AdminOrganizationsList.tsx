@@ -110,7 +110,7 @@ export function AdminOrganizationsList() {
 
 
   return (
-    <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
       {/* Page Header */}
       <header className="mb-6">
         <p className="mb-1 text-[13px] leading-[18px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
@@ -326,6 +326,6 @@ export function AdminOrganizationsList() {
           </div>
         </nav>
       </section>
-    </main>
+    </div>
   )
 }

@@ -20,7 +20,6 @@ import {
   LocationCheckRequestDto,
   LocationRecheckRequestDto,
 } from './dto/location-check.dto'
-import { AppError } from '../../common/errors/app-error'
 import { AttemptOwnerGuard } from '../access-control/guards/attempt-owner.guard'
 import { TypeOfExam } from '../access-control/decorators/exam-types.decorator'
 import { ExamTypeGuard } from '../access-control/guards/exam-type.guard'
@@ -30,6 +29,13 @@ import { ExamTypeGuard } from '../access-control/guards/exam-type.guard'
 
 
 
+/** Express always knows the caller's address; without one the server is misconfigured (500). */
+function clientIpOf(req: Request): string
+{
+  const clientIp = req.ip ?? req.socket.remoteAddress
+  if (!clientIp) throw new Error('The request has no client IP address.')
+  return clientIp
+}
 
 @UseGuards(RolesGuard , AttemptOwnerGuard , ExamTypeGuard )
 @Controller('attempts')
@@ -43,9 +49,7 @@ export class AttemptLocationController
   @HttpCode(HttpStatus.OK)
   async verifyLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationCheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext,): Promise<LocationVerificationResult>
   {
-    const clientIp = req.ip ?? req.socket.remoteAddress ?? ''
-    if (!clientIp)
-        throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , "Ip address required !")
+    const clientIp = clientIpOf(req)
 
     return await this.locationService.verifyAttemptLocation(
       attemptId,
@@ -60,9 +64,7 @@ export class AttemptLocationController
   @HttpCode(HttpStatus.OK)
   async recheckLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationRecheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext,): Promise<LocationVerificationResult>
   {
-    const clientIp = req.ip ?? req.socket.remoteAddress ?? ''
-    if (!clientIp)
-        throw new AppError(HttpStatus.BAD_REQUEST , 'BAD_REQUEST' , "Ip address required !")
+    const clientIp = clientIpOf(req)
 
     return await this.locationService.recheckAttemptLocation(
       attemptId,

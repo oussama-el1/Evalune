@@ -1,10 +1,11 @@
 import { CanActivate, ExecutionContext, HttpStatus, Injectable } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { ExamsService } from "../../exams/exams.service";
 import type { Request } from 'express'
 import { AppError } from "../../../common/errors/app-error";
-import { PrismaService } from "../../../prisma/prisma.service";
 import { isUUID } from 'class-validator'
 import { OrganizationsService } from '../../organizations/organizations.service'
+import { InvitationsService } from '../../invitations/invitations.service'
 
 const examNotFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
 
@@ -13,9 +14,15 @@ export class ExamOwnerGuard implements CanActivate
 {
     constructor (
         private readonly examService : ExamsService,
-        private readonly prisma : PrismaService,
         private readonly organizations : OrganizationsService,
+        private readonly moduleRef : ModuleRef,
     ){}
+
+    // InvitationsModule imports this module, so the service is looked up at request time (no import cycle).
+    private invitations(): InvitationsService
+    {
+        return this.moduleRef.get(InvitationsService, { strict: false })
+    }
     async canActivate(context: ExecutionContext): Promise<boolean>
     {
         const req = context.switchToHttp().getRequest<Request>();
@@ -26,7 +33,7 @@ export class ExamOwnerGuard implements CanActivate
 
         const examId = req.params?.['examId']
         if (!examId || typeof examId !== 'string' || !isUUID(examId))
-            throw new AppError(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'Missing exam ID parameter.')
+            throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
 
         const exam = await this.examService.getAccessInfo(examId)
         if (!exam)
@@ -45,7 +52,7 @@ export class ExamOwnerGuard implements CanActivate
             if (exam.status === 'draft') // exam is still being prepared by the teacher
                 throw examNotFound()
 
-            const inv = await this.prisma.examInvitation.findFirst({ where: { examId, userId: auth.userId }, select: { id : true, status: true } })
+            const inv = await this.invitations().findForStudent(examId, auth.userId)
             if (!inv || ['revoked' , 'denied'].includes(inv.status))
                 throw examNotFound()
             if (inv.status === 'pending_approval')

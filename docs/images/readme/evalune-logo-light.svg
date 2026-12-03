@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="64" viewBox="0 0 260 64" role="img" aria-label="Evalune">
+  <g transform="translate(4 4) scale(1.75)" fill="none">
+    <path d="M6 28V13a10 10 0 0 1 20 0v3" stroke="#123F36" stroke-width="3.25" stroke-linecap="square"/>
+    <path d="M12 20.5l4.5 4.5L28 13.5" stroke="#1B5347" stroke-width="3.25" stroke-linecap="square" stroke-linejoin="miter"/>
+  </g>
+  <text x="70" y="45" fill="#171B1A" font-family="'Instrument Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="600" letter-spacing="-0.5">Evalune</text>
+</svg>
