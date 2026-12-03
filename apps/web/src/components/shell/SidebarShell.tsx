@@ -3,6 +3,7 @@ import { Link, Outlet } from 'react-router'
 import { Avatar, cx, EvaluneLogo, EvaluneMark, Icon, IconButton, Tooltip } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
+import { AppFooter } from './AppFooter'
 import { Bell } from '@/features/notifications/Bell'
 import { NavItemLink } from './NavItemLink'
 import { NavSheet } from './NavSheet'
@@ -162,6 +163,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, 
         <main id="main" tabIndex={-1} className="w-full min-w-0 flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
           <Outlet />
         </main>
+        <AppFooter className="mx-4 lg:mx-8" />
       </div>
     </div>
   )
