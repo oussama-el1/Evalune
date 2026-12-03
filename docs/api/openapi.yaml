@@ -4767,7 +4767,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/role:
@@ -4808,7 +4812,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/suspend:
@@ -4849,7 +4857,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/restore:
