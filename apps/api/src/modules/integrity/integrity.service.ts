@@ -6,7 +6,7 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
+import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityWarning, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
 import { isDesktopChrome } from "./utils/desktop-chrome.util";
@@ -14,7 +14,7 @@ import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
 import { request } from "express";
-import { CLIENT_EVENT_TYPES, getIntegrityAction } from "./utils/integrity-event-rules";
+import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, getIntegrityAction, MAX_EVENTS_PER_ATTEMPT, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
@@ -302,20 +302,88 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
   if (attempt.exam?.status !== 'open')
 	throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Exam is not in a valid state for integrity events.',)
 
-  const policy = attempt.exam.integrityPolicy ?? { securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null }
-  const check = dto.events.find((ev) => {!CLIENT_EVENT_TYPES.has(ev.type)})
+  const policy = attempt.exam.integrityPolicy ?? { securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null } as const
+
+  const check = dto.events.find((ev) => !CLIENT_EVENT_TYPES.has(ev.type)) // Check for invalid event types
   if (check)
 	throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Invalid event type: ${check.type}`)
 
-   for (const event of dto.events)
-   {
-		const countAction = getIntegrityAction(event.type, policy.securityLevel) === 'count'
-   }
+  const seen  = new Set<string>()
+ const eventsWithCounts = dto.events.filter((ev) => {
+    if (seen.has(ev.clientEventId)) return false
+    seen.add(ev.clientEventId)
+    return true
+ 				 }).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
+   
+	return await this.prisma.$transaction(async (tx) => {
+		const [lockedAttempt] = await tx.$queryRaw<{ status: AttemptStatus , ends_at: Date | null }[]>`SELECT status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
+		
+		if (!lockedAttempt)
+			throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+		if (lockedAttempt.status !== 'in_progress')
+			throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for integrity events.')
+		if (!lockedAttempt.ends_at ||  Date.now() > lockedAttempt?.ends_at?.getTime() ) 
+			throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt has expired.')
+		
+		const existingCount = await tx.integrityEvent.count({ where: { attemptId , type : { in : [...CLIENT_EVENT_TYPES] } } }) // how many events already exist for this attempt
+		const eventThatalreadyexists = await tx.integrityEvent.findMany({ where: { attemptId , clientEventId : { in : eventsWithCounts.map((ev) => ev.clientEventId) }, select: { clientEventId: true } } }) // check if there is duplicate
+		const existingIds = new Set(eventThatalreadyexists.map((ev) => ev.clientEventId))
+		const newEvents = eventsWithCounts.filter((ev) => !existingIds.has(ev.clientEventId))
 
+		if (existingCount + newEvents.length > MAX_EVENTS_PER_ATTEMPT)
+		{
+			// we may need to auto-submit the exam if the student is submitting too many events, but for now we just throw an error 
+			// if the we decide to just lock the student out of the exam, we can do that here instead of throwing an error
+			throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt. Ask your teacher to admit you.')
+		}
+			
+		 const insertedEvents = await  tx.integrityEvent.createManyAndReturn({
+			data : newEvents.map((ev) => ({
+				attemptId,
+				examId: attempt.examId,
+				clientEventId: ev.clientEventId,
+				type: ev.type,
+				severity : EVENT_SEVERITY[ev.type] ?? 'low',
+				occurredAt: new Date(ev.occurredAt),
+				durationMs: ev.durationMs ?? null,
+				details: ev.details  as Prisma.InputJsonObject | undefined,
+				countsAsViolation: ev.counted,
+			})),
+			skipDuplicates : true			
+		})
 
+		const eventThatCountAsViolations = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } }) // count all events that count as violations for this attempt
 
+		const thresholdReached = policy.violationRule !== 'warn_only' && policy.violationThreshold !== null && eventThatCountAsViolations >= policy.violationThreshold
+		
+		const remainingWarnings = (policy.violationRule === 'warn_only' || policy.violationThreshold === null) ? null : Math.max(0, policy.violationThreshold - eventThatCountAsViolations)
+		const countedEvents = insertedEvents.filter((event) => event.countsAsViolation) // filter the events that count as violations for this attempt
+		const warnings: IntegrityWarning[] = countedEvents.map(
+														(event) => ({
+															eventId: event.id,
+															type: event.type,
+															message: WARNING_MESSAGES[event.type] ?? 'An exam rule was violated.',
+														})
+														)
+			if (thresholdReached) // MEMEBER 2 :  Lock or auto-submit the exam if the threshold is reached, depending on the policy
+			{
+				if (policy.violationRule === 'lock_after')
+				{
+					// Lock the attempt
+				}
 
-  // Remaining logic
+				if (policy.violationRule === 'auto_submit_after')
+				{
+					// Automatically submit the attempt
+				}
+			}													
+			return {
+					attemptId: attempt.id,
+					violationCount: eventThatCountAsViolations,
+					warningsRemaining: remainingWarnings,
+					warnings,
+					}											
+	})
 }
 
 

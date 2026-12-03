@@ -15,9 +15,10 @@ import {
 import { Type } from 'class-transformer'
 
 import {
+  IntegrityEventInput,
+  IntegrityEventRequest,
   IntegrityEventType,
-  type IntegrityEventInput,
-  type IntegrityEventRequest,
+
 } from '@evalune/contracts'
 
 export class IntegrityEventDto implements IntegrityEventInput

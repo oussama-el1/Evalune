@@ -1,4 +1,16 @@
-import { IntegrityEventType, SecurityLevel } from "@evalune/contracts"
+import { IntegrityEventInput, IntegrityEventType, IntegritySeverity, SecurityLevel } from "@evalune/contracts"
+
+
+
+
+
+
+
+
+
+
+
+ export const MAX_EVENTS_PER_ATTEMPT = 200 // the student has a maximum of 100 integrity events per attempt, to avoid abuse and excessive data storage if 
 
 export const CLIENT_EVENT_TYPES = new Set<IntegrityEventType>([
   'FULLSCREEN_EXIT',
@@ -19,7 +31,6 @@ export const WARNING_MESSAGES: Partial<Record<IntegrityEventType, string>> =
 {
   FULLSCREEN_EXIT: 'You exited fullscreen mode.',
   TAB_HIDDEN: 'You switched away from the exam tab.',
-  WINDOW_BLUR: 'The exam window lost focus.',
   COPY_ATTEMPT: 'Copying is not permitted.',
   PASTE_ATTEMPT: 'Pasting is not permitted.',
   CUT_ATTEMPT: 'Cutting is not permitted.',
@@ -29,11 +40,22 @@ export const WARNING_MESSAGES: Partial<Record<IntegrityEventType, string>> =
   SHORTCUT_BLOCKED: 'You used a restricted shortcut.',
   SECOND_SCREEN: 'An additional display was detected.',
   WINDOW_TOO_SMALL: 'Your exam window is too small.',
+  WINDOW_BLUR: 'The exam window lost focus for more than 10 seconds.'
 }
 
 export function getIntegrityAction(type: IntegrityEventType, level: SecurityLevel,): IntegrityAction
 {
 	return INTEGRITY_EVENT_RULES[type][level]
+}
+export function countsAsViolation(event: IntegrityEventInput, level: SecurityLevel,): boolean // return true it count as violation for the integrity policy, false otherwise
+{
+
+  if (event.type === 'WINDOW_BLUR')
+  {
+    return ( level !== 'standard' && (event.durationMs ?? 0) > 10_000 && event.details?.tabStayedVisible === true )
+  }
+
+  return getIntegrityAction(event.type, level) === 'count'
 }
 
 export type IntegrityAction = | 'log' | 'count' | 'refuse' | 'lock' | 'review'
@@ -125,4 +147,24 @@ export type IntegrityAction = | 'log' | 'count' | 'refuse' | 'lock' | 'review'
     strict: 'review',
     maximum: 'review',
   },
+}
+
+export const EVENT_SEVERITY: Record<IntegrityEventType, IntegritySeverity> = {
+  FULLSCREEN_EXIT: 'medium',
+  TAB_HIDDEN: 'medium',
+  WINDOW_BLUR: 'low',
+  COPY_ATTEMPT: 'medium',
+  PASTE_ATTEMPT: 'medium',
+  CUT_ATTEMPT: 'medium',
+  CONTEXT_MENU: 'low',
+  SELECT_ATTEMPT: 'low',
+  PRINT_ATTEMPT: 'medium',
+  SHORTCUT_BLOCKED: 'low',
+  SECOND_SCREEN: 'high',
+  WINDOW_TOO_SMALL: 'low',
+  SECOND_SESSION: 'high',
+  DISCONNECTED: 'info',
+  RECONNECTED: 'info',
+  OUT_OF_AREA: 'high',
+  SIMILAR_ANSWERS: 'high',
 }
