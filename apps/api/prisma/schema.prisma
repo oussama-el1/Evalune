@@ -545,6 +545,8 @@ model Attempt {
   lockReason   String?       @map("lock_reason")
   // The teacher let the student in after a failed location check.
   admittedAt   DateTime?     @map("admitted_at") @db.Timestamptz(3)
+  // The student's server-recorded acknowledgment of this Exam's rules.
+  rulesAcceptedAt DateTime?  @map("rules_accepted_at") @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 

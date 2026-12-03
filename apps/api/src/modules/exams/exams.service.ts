@@ -57,6 +57,19 @@ export interface ExamJoinInfo extends ExamAccessInfo {
   title: string
 }
 
+export interface SessionExamInfo extends ExamJoinInfo {
+  archivedAt: Date | null
+  shuffleQuestions: boolean
+  shuffleOptions: boolean
+  drawCount: number | null
+}
+
+const sessionExamSelect = {
+  id: true, organizationId: true, ownerId: true, title: true, status: true, type: true,
+  code: true, windowStartsAt: true, windowEndsAt: true, durationMinutes: true,
+  lateJoinMinutes: true, archivedAt: true, shuffleQuestions: true, shuffleOptions: true, drawCount: true,
+} satisfies Prisma.ExamSelect
+
 /**
  * Started by Member 1 with the one method the organizations module needs (decisions O3, O4), using
  * the signature agreed in docs/architecture.md. Member 2 owns this service and extends it.
@@ -64,6 +77,27 @@ export interface ExamJoinInfo extends ExamAccessInfo {
 @Injectable()
 export class ExamsService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** Parent Exam lock precedes invitation and Attempt locks in the session protocol. */
+  async lockForSession(tx: Prisma.TransactionClient, examId: string): Promise<SessionExamInfo | null> {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM exams WHERE id = ${examId}::uuid FOR UPDATE
+    `
+    if (!locked) return null
+    return tx.exam.findUnique({ where: { id: examId }, select: sessionExamSelect })
+  }
+
+  findOwnedSession(examId: string, ownerId: string): Promise<SessionExamInfo | null> {
+    return this.prisma.exam.findFirst({ where: { id: examId, ownerId }, select: sessionExamSelect })
+  }
+
+  /** Frozen Exam-owned selection; the caller must never serialize `frozen` to students. */
+  frozenSelection(tx: Prisma.TransactionClient, examId: string) {
+    return tx.examQuestion.findMany({
+      where: { examId }, orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { id: true, position: true, frozen: true, frozenAt: true },
+    })
+  }
 
   /** The caller verifies organization access and supplies Question IDs validated for this owner and organization. */
   async appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void> {

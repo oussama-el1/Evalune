@@ -46,6 +46,32 @@ export class LocationService {
     private readonly organizations: OrganizationsService,
   ) {}
 
+  /** All enabled methods must pass in the most recent initial check batch. */
+  async hasPassedInitialGate(tx: Prisma.TransactionClient, examId: string, attemptId: string): Promise<boolean> {
+    const rule = await tx.locationRule.findUnique({
+      where: { examId },
+      select: { mapEnabled: true, networkEnabled: true, roomCodeEnabled: true },
+    })
+    if (!rule) return false
+    const required = [
+      rule.mapEnabled ? 'map_area' : null,
+      rule.networkEnabled ? 'school_network' : null,
+      rule.roomCodeEnabled ? 'room_code' : null,
+    ].filter((method): method is 'map_area' | 'school_network' | 'room_code' => method !== null)
+    if (required.length === 0) return false
+    const latest = await tx.locationCheck.findFirst({
+      where: { attemptId, examId, kind: 'initial' }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }],
+      select: { checkedAt: true },
+    })
+    if (!latest) return false
+    const batch = await tx.locationCheck.findMany({
+      where: { attemptId, examId, kind: 'initial', checkedAt: latest.checkedAt },
+      select: { method: true, passed: true },
+    })
+    // Timestamp collisions may reject a valid batch, but cannot turn a failed check into a pass.
+    return batch.every((check) => check.passed) && required.every((method) => batch.some((check) => check.method === method))
+  }
+
     async getRule(examId: string): Promise<GetLocationRuleResponse> {
     const rule = await this.prisma.locationRule.findUnique({ where: { examId }, select: responseSelect })
     return rule ? toResponse(rule) : null
@@ -277,6 +303,12 @@ export class LocationService {
 
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
+            // Match ExamSessions' Exam -> Attempt lock order before the LocationCheck FK read.
+            const [exam_locked] = await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
+            `
+            if (!exam_locked)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
             const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
             if (!attempt_locked)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
@@ -340,6 +372,11 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
 
        const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
+             const [exam_locked] = await tx.$queryRaw<{ id: string }[]>`
+                 SELECT id FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
+             `
+             if (!exam_locked)
+                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
              const [attempt_locked] = await tx.$queryRaw<{ id: string; status: AttemptStatus }[]
                                         >`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
                     if (!attempt_locked)

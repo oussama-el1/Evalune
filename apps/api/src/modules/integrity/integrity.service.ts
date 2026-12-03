@@ -22,6 +22,14 @@ const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 export class IntegrityService
 {
 	constructor (private readonly prisma : PrismaService , private readonly examsService : ExamsService , private readonly auditService : AuditService , private readonly organizations : OrganizationsService ) {}
+	/** Published policy is immutable; the latest persisted lobby result is authoritative. */
+	async hasPassedSystemGate(tx: Prisma.TransactionClient, attemptId: string): Promise<boolean> {
+		const latest = await tx.systemCheck.findFirst({
+			where: { attemptId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+			select: { passed: true },
+		})
+		return latest?.passed === true
+	}
 	/** The caller holds the parent Exam lock; no row is the valid S1 default. */
 	async assertReadyForPublication(tx: Prisma.TransactionClient, examId: string): Promise<void> {
 		const policy = await tx.integrityPolicy.findUnique({

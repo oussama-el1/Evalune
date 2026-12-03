@@ -3185,7 +3185,9 @@ paths:
       - ExamSessions
       operationId: getExamsByExamIdLiveSession
       summary: Teacher live-session summary and server time
-      description: 'Screens: TeacherDashboard, TeacherLiveSessions.'
+      description: >-
+        Owner-only authoritative monitor summary. Reading it does not itself open the Exam;
+        the server reconciles a due Published Exam according to its scheduled start.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3199,19 +3201,29 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Current Exam lifecycle and server time; no answers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveSessionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       tags:
       - ExamSessions
       operationId: postExamsByExamIdLiveSession
-      summary: Open a published exam session
-      description: 'Screens: Teacher exam overview.'
+      summary: Validate and initialize the teacher monitor
+      description: >-
+        Bodyless and idempotent. Does not create a session entity or change the Exam status.
+        The server's scheduled opening, not this request, changes Published to Open.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3225,7 +3237,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Current monitor state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveSessionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3301,7 +3317,11 @@ paths:
       - ExamSessions
       operationId: postExamsByExamIdAttemptsPrepare
       summary: Create/recover student's single attempt and return gate state
-      description: 'Screens: StudentExamDetails, StudentLobby.'
+      description: >-
+        Bodyless, student-only, and idempotent within the lobby window. Requires the student's
+        joined invitation and active organization. Creates at most one invited Attempt per
+        student and Exam; persisted system and applicable location checks plus the server-recorded
+        Exam-rules acknowledgment determine readiness.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3320,7 +3340,52 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Existing or newly prepared Attempt and authoritative gate state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareAttemptResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/rules/accept:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdRulesAccept
+      summary: Acknowledge this Exam's rules for the student's own Attempt
+      description: >-
+        Bodyless and idempotent. Only the authenticated Attempt owner may acknowledge the
+        Exam rules while in the lobby. The server records rulesAcceptedAt once, audits that
+        change, and recomputes readiness from persisted system and applicable Location checks.
+        A repeated request returns the original timestamp. A new acknowledgment after start
+        or submission is refused; submitted Attempts cannot use this operation.
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-22
+      - US-24
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Authoritative Attempt and gate state with persisted acknowledgment time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3365,7 +3430,13 @@ paths:
       - ExamSessions
       operationId: postAttemptsByAttemptIdStart
       summary: Start after gates pass; freeze personal question order and end time
-      description: 'Screens: StudentWaitingRoom.'
+      description: >-
+        Bodyless, student-only start. Requires the joined invitation, persisted system check
+        and on-site location verification (or recorded manual location admission), a persisted
+        Exam-rules acknowledgment, and a
+        server time inside the Exam start window. Frozen questions and option IDs are assigned
+        once; retries return the same assignment and deadline. The individual deadline may
+        extend beyond the Exam's entry-window end. Answer keys are never returned.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3380,7 +3451,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Stable Attempt timing and assigned question/option order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8630,6 +8705,63 @@ components:
           type: [integer, 'null']
         resultsVisibility:
           $ref: '#/components/schemas/ResultsVisibility'
+    LiveSessionResponse:
+      type: object
+      additionalProperties: false
+      required: [examId, title, status, windowStartsAt, windowEndsAt, serverTime, canMonitor, canInitialize]
+      properties:
+        examId: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
+        canMonitor: { type: boolean }
+        canInitialize: { type: boolean }
+    AttemptGateState:
+      type: object
+      additionalProperties: false
+      required: [systemPassed, locationPassed, rulesAccepted, ready]
+      properties:
+        systemPassed: { type: boolean }
+        locationPassed: { type: boolean }
+        rulesAccepted: { type: boolean }
+        ready: { type: boolean }
+    PrepareAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, gates, rulesAcceptedAt, serverTime]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        gates: { $ref: '#/components/schemas/AttemptGateState' }
+        rulesAcceptedAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
+    AssignedQuestionResponse:
+      type: object
+      additionalProperties: false
+      required: [examQuestionId, position, optionOrder]
+      properties:
+        examQuestionId: { type: string, format: uuid }
+        position: { type: integer, minimum: 0 }
+        optionOrder:
+          type: array
+          items: { type: string }
+    StartAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, startedAt, endsAt, serverTime, questions]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        startedAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/AssignedQuestionResponse' }
     PublishedExamOverviewResponse:
       type: object
       additionalProperties: false
