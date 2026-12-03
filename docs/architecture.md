@@ -174,6 +174,7 @@ password-reset tokens.
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
+| `findForStudent(examId, userId)` | `{ id, status }` or `null` | access-control (`ExamOwnerGuard`, `ExamInvitationGuard`, looked up at request time because invitations imports access-control) | Student access to an exam and its lobby |
 | `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index) | US-20 "Submitted 2/4" |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
 | `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |

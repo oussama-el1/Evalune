@@ -72,6 +72,14 @@ export class InvitationsService {
     return new Map(rows.map((row) => [row.examId, row._count._all]))
   }
 
+  /** A student's invitation to one exam, for the access guards */
+  async findForStudent(examId: string, userId: string): Promise<{ id: string; status: ExamInvitationStatus } | null> {
+    return this.prisma.examInvitation.findFirst({
+      where: { examId, userId },
+      select: { id: true, status: true },
+    })
+  }
+
   /** The exams a student joined */
   async listExamIdsForUser(userId: string): Promise<string[]> {
     const rows = await this.prisma.examInvitation.findMany({
