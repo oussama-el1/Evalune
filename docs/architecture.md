@@ -27,7 +27,7 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 
 | Container | Technology | What it does |
 | --- | --- | --- |
-| `proxy` | Nginx | The only entry point. Handles HTTPS and rate limits, serves the built React app, and forwards `/api` and `/socket.io` to NestJS |
+| `proxy` | Nginx | The only entry point. Handles HTTPS and rate limits (20 requests a second per IP, bursts of 40, then `429 TOO_MANY_REQUESTS`), serves the built React app, and forwards `/api` and `/socket.io` to NestJS |
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
@@ -150,7 +150,7 @@ password-reset tokens.
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
-| `getSummaries(userIds[])` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit |
+| `getSummaries(userIds[], tx?)` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit; `tx` joins the caller's transaction (exams index) |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
 | `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
@@ -174,6 +174,8 @@ password-reset tokens.
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
+| `findForStudent(examId, userId)` | `{ id, status }` or `null` | access-control (`ExamOwnerGuard`, `ExamInvitationGuard`, looked up at request time because invitations imports access-control) | Student access to an exam and its lobby |
+| `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index) | US-20 "Submitted 2/4" |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
 | `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
 | `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
@@ -235,6 +237,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | --- | --- | --- | --- |
 | `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
 | `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
+| `validateImportDraft(input)` | canonical `QuestionInput` or `QuestionFieldErrors` | import (preview and commit) | Same DTO and question rules as manual creation; no writes |
 | `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
 
 **`exams`**: `ExamsService`
@@ -245,7 +248,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
-| `appendQuestions(tx, examId, questionIds[])` | nothing | import (commit) | Imported questions join the draft |
+| `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
@@ -254,11 +257,14 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
 
+For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
+
 **`exam-sessions`**: `ExamSessionsService`
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
 | `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
 | `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
 | `submit(tx, attemptId, reason)` | new status | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |

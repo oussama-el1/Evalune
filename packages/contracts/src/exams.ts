@@ -1,4 +1,5 @@
 // Questions and exams (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+import type { PageMeta } from './admin'
 
 export const QuestionType = {
   qcm_single: 'qcm_single',
@@ -123,6 +124,46 @@ export type QuestionResponse = QuestionInput & {
   updatedAt: string
 }
 
+export type QuestionBankSortField = 'createdAt' | 'updatedAt' | 'text' | 'points'
+export type QuestionBankSortDirection = 'asc' | 'desc'
+
+/** Optional search inputs before the API applies defaults. Send each tag as a repeated `tags` key. */
+export interface QuestionBankQuery {
+  q?: string
+  type?: QuestionType
+  difficulty?: Difficulty
+  tags?: string[]
+  sortBy?: QuestionBankSortField
+  sortDir?: QuestionBankSortDirection
+  page?: number
+  pageSize?: number
+}
+
+/** Explicit listing projection without answer content or internal ownership and archival fields. */
+export interface QuestionBankSummary extends QuestionMetadata {
+  id: string
+  organizationId: string
+  type: QuestionType
+  createdAt: string
+  updatedAt: string
+}
+
+export interface QuestionBankResponse {
+  items: QuestionBankSummary[]
+  meta: PageMeta
+}
+
+export interface QuestionTagDiscoveryQuery {
+  q?: string
+  limit?: number
+  cursor?: string
+}
+
+export interface QuestionTagDiscoveryResponse {
+  items: string[]
+  nextCursor: string | null
+}
+
 /** Complete ordered replacement of the questions selected for one draft exam. */
 export interface ReplaceExamQuestionsRequest {
   /** Array order becomes the persisted exam-question order; an empty draft selection is valid. */
@@ -172,6 +213,42 @@ export const ExamStatus = {
   cancelled: 'cancelled',
 } as const
 export type ExamStatus = (typeof ExamStatus)[keyof typeof ExamStatus]
+
+export const TeacherExamSort = {
+  newest: 'newest',
+  title: 'title',
+} as const
+export type TeacherExamSort = (typeof TeacherExamSort)[keyof typeof TeacherExamSort]
+
+export interface TeacherExamListQuery {
+  q?: string
+  status?: ExamStatus
+  type?: ExamType
+  sort?: TeacherExamSort
+  page?: number
+  pageSize?: number
+}
+
+export interface TeacherExamListItem {
+  id: string
+  title: string
+  group: string | null
+  status: ExamStatus
+  type: ExamType
+  windowStartsAt: string | null
+  owner: {
+    id: string
+    name: string
+  }
+  questionCount: number
+  submittedAttemptCount: number
+  eligibleInvitationCount: number
+}
+
+export interface TeacherExamListResponse {
+  items: TeacherExamListItem[]
+  meta: PageMeta
+}
 
 export const ResultsVisibility = {
   score_only: 'score_only',

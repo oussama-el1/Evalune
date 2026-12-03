@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, matchPath } from 'react-router'
-import type { QuestionResponse } from '@evalune/contracts'
+import type { MembershipRole, QuestionResponse } from '@evalune/contracts'
 import { Button, ConfirmDialog, Field, Icon, IconButton, Input, Notice, Panel, cx } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { LinkButton } from '@/components/LinkButton'
-import { ApiError } from '@/lib/api'
+import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { replaceDraftExamSelection } from './draft-exam-api'
 import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
@@ -16,6 +16,7 @@ import { useQuestionReorder } from './use-question-reorder'
 import { ExamQuestionDropMarker, ExamQuestionReorderHandle } from './ExamQuestionReorderHandle'
 import { examStepPath, examStepPattern } from './exam-builder-steps'
 import { ExamManualQuestionsPage, type QuestionAssociation, type QuestionWork, validateExamQuestion } from './ExamManualQuestionsPage'
+import { ExamQuestionBankPicker } from './ExamQuestionBankPicker'
 
 const emptySelection: readonly string[] = []
 
@@ -34,6 +35,14 @@ type Recovery =
 type Check =
   | { kind: 'save'; key: symbol; intent: 'draft' | 'next'; submitted: readonly string[]; association?: true }
   | { kind: 'recover'; key: symbol }
+
+type BankPickerScope = {
+  examId: string
+  organizationId: string
+  userId: string
+  membershipRole: MembershipRole
+  authentication: ReturnType<typeof getAuthenticationGeneration>
+}
 
 export function ExamQuestionWorkflow({ examId, step, hydration }: {
   examId: string
@@ -58,6 +67,8 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   const [saveError, setSaveError] = useState('')
   const [locked, setLocked] = useState('')
   const [recovery, setRecovery] = useState<Recovery | null>(null)
+  const [bankPicker, setBankPicker] = useState<BankPickerScope | null>(null)
+  const [bankOpenMessage, setBankOpenMessage] = useState('')
   const snapshot = hydration.state.status === 'ready' ? hydration.state.snapshot : null
   const loadFailure = hydration.state.status === 'error' ? hydration.state.failure : null
   const dirty = Boolean(editor && !sameQuestionOrder(editor.saved, editor.draft))
@@ -316,8 +327,9 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
 
   const organizationId = editor?.exam.organizationId
   const teacher = session.status === 'signed-in' ? session.session.user : null
-  const member = session.status === 'signed-in' && session.session.organizations.some((org) =>
-    org.id === organizationId && (org.role === 'owner' || org.role === 'member'))
+  const member = session.status === 'signed-in'
+    ? session.session.organizations.find((org) => org.id === organizationId && (org.role === 'owner' || org.role === 'member'))
+    : undefined
   // Retain the verified scope across this editor's own association refresh and PUT.
   const scopeVerified = snapshot
     ? snapshot.exam.id.toLowerCase() === examId.toLowerCase() && snapshot.exam.organizationId === organizationId
@@ -328,6 +340,71 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   const canAssociate = canAuthor && !recovery && !checking && !saving && !creating && !navigation.waiting
   const combinedPending = creating || association?.status === 'adding'
   const requiresSelectionSave = dirty || Boolean(recovery)
+
+  const authentication = getAuthenticationGeneration()
+  const bankReady = Boolean(snapshot && scopeVerified)
+  const bankBusy = checking || saving || adding || combinedPending || confirmClear || navigation.blocked ||
+    navigation.waiting || bankOperationPending()
+  const bankUnavailable = bankUnavailableReason()
+  const bankAvailable = step === 'source' && !bankUnavailable
+  const bankDisabledReason = bankUnavailable ||
+    (hydration.state.status === 'loading' ? 'Checking the draft before opening the Question Bank.'
+      : snapshot && !bankReady ? 'The verified draft does not match this exam’s organization.'
+        : !bankReady && hydration.state.status !== 'invalidated' ? 'Verify the draft before browsing the Question Bank.' : '')
+  const canOpenBank = bankAvailable && !bankDisabledReason
+  const showBank = Boolean(bankPicker && bankAvailable && bankPicker.examId === examId && bankPicker.organizationId === organizationId &&
+    bankPicker.userId === teacher?.id && bankPicker.membershipRole === member?.role && bankPicker.authentication === authentication &&
+    hydration.state.status !== 'invalidated' && (!snapshot || bankReady))
+
+  useEffect(() => {
+    if (bankPicker && !showBank) setBankPicker(null)
+  }, [bankPicker, showBank])
+
+  function bankOperationPending() {
+    return Boolean(check.current || pending.current || addRequest.current || associationPending.current || navigation.acceptedLeave.current)
+  }
+
+  function bankUnavailableReason() {
+    if (readOnly) return 'Unavailable while this Exam is read-only.'
+    if (teacher?.role !== 'teacher' || authentication.ended) return 'Sign in as a teacher to browse the Question Bank.'
+    if (!member) return 'You need access to this exam’s organization.'
+    if (!editor || editor.exam.id.toLowerCase() !== examId.toLowerCase() || editor.exam.status !== 'draft' ||
+      !organizationId || !questionIdPattern.test(organizationId)) return 'An editable draft is required to browse the Question Bank.'
+    if (recovery) return 'Review the saved selection before browsing the Question Bank.'
+    if (bankBusy) return 'Finish the current exam action before browsing the Question Bank.'
+    return ''
+  }
+
+  function openQuestionBank() {
+    if (authentication !== getAuthenticationGeneration()) {
+      setBankOpenMessage('Your session changed. Wait for the draft to reload before trying again.')
+      return
+    }
+    if (bankOperationPending()) {
+      setBankOpenMessage('Finish the current exam action before browsing the Question Bank.')
+      return
+    }
+    if (!canOpenBank || !organizationId || !teacher || !member) return
+    setBankOpenMessage('')
+    if (!bankReady) hydration.retry()
+    setBankPicker({ examId, organizationId, userId: teacher.id, membershipRole: member.role, authentication })
+  }
+
+  function appendFromBank(ids: readonly string[]) {
+    if (!showBank || !bankReady || bankOperationPending() || bankPicker?.authentication !== getAuthenticationGeneration()) return
+    editSelection((current) => {
+      const seen = new Set(current.map((id) => id.toLowerCase()))
+      const additions: string[] = []
+      for (const value of ids) {
+        const id = value.toLowerCase()
+        if (!questionIdPattern.test(id) || seen.has(id)) continue
+        seen.add(id)
+        additions.push(id)
+      }
+      return additions.length ? [...current, ...additions] : current
+    })
+    setBankPicker(null)
+  }
 
   function rememberQuestion(question: QuestionResponse) {
     setAssociation((current) => current?.question.id === question.id ? { ...current, question } : current)
@@ -461,7 +538,9 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
         )}
         {editor && (
           <>
-            <QuestionAcquisitionMethods examId={examId} />
+            <QuestionAcquisitionMethods examId={examId} canOpenBank={canOpenBank}
+              bankDisabledReason={bankDisabledReason} onOpenBank={openQuestionBank} />
+            {bankOpenMessage && !bankDisabledReason && <p role="status" className="text-meta text-muted">{bankOpenMessage}</p>}
             <Panel title="Add by Question ID">
               <form noValidate onSubmit={(event) => void addQuestion(event)} className="max-w-lg space-y-3">
                 <Field label="Question ID" hint="If you already know the ID, enter it to add a Question from this Exam’s organization." error={candidateError || undefined}>
@@ -520,6 +599,10 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
           </>
         )}
       </div>
+      {/* Keep the native Dialog mounted closed so Strict Mode cannot replay its opening effect. */}
+      <ExamQuestionBankPicker open={showBank} organizationId={showBank && bankReady ? organizationId : undefined}
+        organizationName={member?.name ?? ''} proposedIds={proposedIds} onClose={() => setBankPicker(null)} onAppend={appendFromBank}
+        scopeFeedback={<ExamHydrationFeedback state={hydration.state} retry={() => startCheck('initial')} hasSaved={Boolean(editor)} />} />
       <ConfirmDialog open={confirmClear} title="Clear the question selection?" confirmLabel="Clear selection"
         body="This removes every question from the proposed Exam selection. Save the draft to apply it."
         onClose={() => setConfirmClear(false)} onConfirm={() => editSelection(() => [])} danger />
@@ -531,13 +614,18 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   )
 }
 
-function QuestionAcquisitionMethods({ examId }: { examId: string }) {
+function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, onOpenBank }: {
+  examId: string
+  canOpenBank: boolean
+  bankDisabledReason: string
+  onOpenBank: () => void
+}) {
   const id = useId()
   const methods = [
     { title: 'Import DOCX', icon: 'file', description: 'Import questions from a Word document.', unavailable: 'Document import unavailable' },
     { title: 'Import CSV', icon: 'list', description: 'Import questions from a spreadsheet saved as CSV.', unavailable: 'CSV import unavailable' },
     { title: 'Create manually', icon: 'edit', description: 'Write single-choice, multiple-choice, and short-answer questions.', to: examStepPath(examId, 'manual') },
-    { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.', unavailable: 'Bank search unavailable' },
+    { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.' },
   ] as const
 
   return (
@@ -548,7 +636,7 @@ function QuestionAcquisitionMethods({ examId }: { examId: string }) {
           const descriptionId = `${titleId}-description`
           const content = (
             <>
-              <Icon name={method.icon} size={20} className={'to' in method ? 'text-ever' : 'text-muted'} />
+              <Icon name={method.icon} size={20} className={'to' in method || (method.icon === 'bank' && canOpenBank) ? 'text-ever' : 'text-muted'} />
               <h3 id={titleId} className="mt-2 text-body font-semibold text-ink">{method.title}</h3>
               <p id={descriptionId} className="text-meta text-muted">{method.description}</p>
             </>
@@ -567,7 +655,14 @@ function QuestionAcquisitionMethods({ examId }: { examId: string }) {
               ) : (
                 <div className="flex h-full flex-col items-start rounded-lg border border-line bg-surface-2 p-4">
                   {content}
-                  <p className="mt-auto pt-2 text-meta font-medium text-muted">{method.unavailable}</p>
+                  {method.icon === 'bank' ? (
+                    <div className="mt-auto pt-2">
+                      <Button size="sm" aria-labelledby={titleId} aria-haspopup="dialog"
+                        aria-describedby={bankDisabledReason ? `${descriptionId} ${titleId}-disabled` : descriptionId}
+                        disabled={!canOpenBank} onClick={onOpenBank}>Browse questions</Button>
+                      {bankDisabledReason && <p id={`${titleId}-disabled`} className="mt-1 text-meta text-muted">{bankDisabledReason}</p>}
+                    </div>
+                  ) : <p className="mt-auto pt-2 text-meta font-medium text-muted">{method.unavailable}</p>}
                 </div>
               )}
             </li>

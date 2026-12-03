@@ -7,12 +7,19 @@ import {
 } from '@nestjs/common'
 import { isUUID } from 'class-validator'
 import type { Request } from 'express'
+import { ModuleRef } from '@nestjs/core'
 import { AppError } from '../../../common/errors/app-error'
 import { PrismaService } from '../../../prisma/prisma.service'
+import { InvitationsService } from '../../invitations/invitations.service'
 
 @Injectable()
 export class ExamInvitationGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly moduleRef: ModuleRef) {}
+
+  // InvitationsModule imports this module, so the service is looked up at request time (no import cycle).
+  private invitations(): InvitationsService {
+    return this.moduleRef.get(InvitationsService, { strict: false })
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>()
@@ -52,10 +59,7 @@ export class ExamInvitationGuard implements CanActivate {
       throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
     }
     request.attempt = { id: attemptId, examId: attempt.examId , status: attempt.status , exam: attempt.exam };
-    const invitation = request?.examInvitation ?? await this.prisma.examInvitation.findFirst({
-      where: { examId: attempt.examId, userId: auth.userId },
-      select: {id : true,  status: true },
-    })
+    const invitation = request?.examInvitation ?? await this.invitations().findForStudent(attempt.examId, auth.userId)
 
     request.examInvitation = invitation ?? undefined
 

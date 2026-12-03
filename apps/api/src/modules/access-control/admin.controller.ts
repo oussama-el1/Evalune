@@ -44,6 +44,9 @@ import { suspendOrganizationDTO } from './dto/suspend-organization.dto'
 import { QueryAdminExamsDto } from './dto/query-admin-exams.dto'
 import { QueryAdminIntegrityCasesDto } from './dto/query-admin-integrity-cases.dto'
 import { AdminUsersService } from '../users/admin-users.services'
+import { NotificationsService } from '../notifications/notifications.service'
+import { accountChangeNotice } from './account-change-notice'
+import { AppError } from '../../common/errors/app-error'
 
 
 
@@ -53,7 +56,21 @@ import { AdminUsersService } from '../users/admin-users.services'
 @Roles('admin')
 export class AdminController {
 
-  constructor(private auditservice: AuditService, private usersservice: UsersService, private readonly sessionService: SessionService, private readonly adminUsersService: AdminUsersService, private readonly dashboardService: AdminDashboardService, private readonly adminService: AdminService, private readonly adminOganService: AdminOrganizationsService) { }
+  constructor(private auditservice: AuditService, private usersservice: UsersService, private readonly sessionService: SessionService, private readonly adminUsersService: AdminUsersService, private readonly dashboardService: AdminDashboardService, private readonly adminService: AdminService, private readonly adminOganService: AdminOrganizationsService, private readonly notifications: NotificationsService) { }
+
+  /** An admin never locks themselves out */
+  private refuseOwnAccount(userId: string, admin: SessionUser): void {
+    if (userId !== admin.userId) return
+    throw new AppError(HttpStatus.CONFLICT, 'OWN_ADMIN_ACCOUNT', 'You cannot change the role of, suspend or delete your own account. Ask another admin.')
+  }
+
+  /** the user hears about an admin's change to their account; an admin changing their own gets no notification. */
+  private async notifyAccountChange(before: AdminUserDetailResponse, after: AdminUserDetailResponse, actorId: string): Promise<void> {
+    const notice = accountChangeNotice(before, after)
+    if (!notice || after.id === actorId) return
+    const send = await this.notifications.notify(null, { userIds: [after.id], targetUrl: '/profile', ...notice })
+    send()
+  }
 
   @Get('dashboard')
   async getDashboard(@Query() query: QueryAdminDashboardDto): Promise<AdminDashboardResponse> {
@@ -76,7 +93,9 @@ export class AdminController {
 
   @Patch('users/:userId')
   async patchUserById(@Param('userId', ParseUuidPipe) userId: string, @Body() dto: PatchAdminUserDto, @CurrentUser() admin: SessionUser): Promise<AdminUserDetailResponse> {
+    const before = await this.adminUsersService.adminGet(userId)
     const updated = await this.adminUsersService.adminUpdate(userId, dto);
+    await this.notifyAccountChange(before, updated, admin.userId)
     await this.auditservice.record(null, {
       actorId: admin.userId,
       action: 'user.updated',
@@ -90,6 +109,7 @@ export class AdminController {
 
   @Delete('users/:userId')
   async deleteById(@Param('userId', ParseUuidPipe) userId: string, @CurrentUser() admin: SessionUser): Promise<AdminDeleteUserResponse> {
+    this.refuseOwnAccount(userId, admin)
     const deleted = await this.usersservice.delete(userId);
     await this.sessionService.revokeAllForUser(userId)
 
@@ -106,7 +126,10 @@ export class AdminController {
 
   @Patch('users/:userId/role')
   async patchUserRoleById(@Param('userId', ParseUuidPipe) userId: string, @Body() dto: ChangeUserRoleDto, @CurrentUser() user: SessionUser): Promise<AdminUserDetailResponse> {
+    this.refuseOwnAccount(userId, user)
+    const before = await this.adminUsersService.adminGet(userId)
     const updated = await this.adminUsersService.adminsetRole(userId, dto.role)
+    await this.notifyAccountChange(before, updated, user.userId)
 
     await this.auditservice.record(null, {
       actorId: user.userId,
@@ -121,7 +144,10 @@ export class AdminController {
   @Post('users/:userId/suspend')
   @HttpCode(HttpStatus.OK)
   async postUserSuspend(@Param('userId', ParseUuidPipe) userId: string, @Body() dto: SuspendUserDto, @CurrentUser() admin: SessionUser): Promise<AdminUserDetailResponse> {
+    this.refuseOwnAccount(userId, admin)
+    const before = await this.adminUsersService.adminGet(userId)
     const updated = await this.adminUsersService.adminsuspend(userId, dto.reason);
+    await this.notifyAccountChange(before, updated, admin.userId)
 
     await this.sessionService.revokeAllForUser(userId) // remove their session form redis
 
@@ -145,7 +171,9 @@ export class AdminController {
   @Post('users/:userId/restore')
   @HttpCode(HttpStatus.OK)
   async postUserRestore(@Param('userId', ParseUuidPipe) userId: string, @CurrentUser() admin: SessionUser): Promise<AdminUserDetailResponse> {
+    const before = await this.adminUsersService.adminGet(userId)
     const updated = await this.adminUsersService.adminrestore(userId)
+    await this.notifyAccountChange(before, updated, admin.userId)
 
     await this.auditservice.record(null, {
       actorId: admin.userId,

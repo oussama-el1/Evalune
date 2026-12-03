@@ -1,8 +1,12 @@
 // Owner: Member 1
 import { Injectable } from '@nestjs/common'
 import type { CanStartResult, ExamInvitationStatus } from '@evalune/contracts'
+import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { InvitationDeliveryService } from './invitation-delivery.service'
+
+/** Invitations that can still lead to an attempt; denied and revoked ones cannot. */
+const ELIGIBLE_STATUSES: ExamInvitationStatus[] = ['invited', 'opened', 'pending_approval', 'joined']
 
 export interface ExamParticipant {
   userId: string | null
@@ -53,6 +57,26 @@ export class InvitationsService {
     return this.prisma.examInvitation.findMany({
       where: { examId },
       select: { userId: true, email: true, status: true, startedAt: true },
+    })
+  }
+
+  /** Eligible invitations per exam; an exam without any is missing from the map */
+  async countEligible(examIds: readonly string[], tx?: Prisma.TransactionClient): Promise<Map<string, number>> {
+    if (examIds.length === 0) return new Map()
+
+    const rows = await (tx ?? this.prisma).examInvitation.groupBy({
+      by: ['examId'],
+      where: { examId: { in: [...examIds] }, status: { in: ELIGIBLE_STATUSES } },
+      _count: { _all: true },
+    })
+    return new Map(rows.map((row) => [row.examId, row._count._all]))
+  }
+
+  /** A student's invitation to one exam, for the access guards */
+  async findForStudent(examId: string, userId: string): Promise<{ id: string; status: ExamInvitationStatus } | null> {
+    return this.prisma.examInvitation.findFirst({
+      where: { examId, userId },
+      select: { id: true, status: true },
     })
   }
 

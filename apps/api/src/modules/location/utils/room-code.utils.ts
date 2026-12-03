@@ -1,4 +1,4 @@
-import { createHmac } from 'crypto'
+import { createHmac } from 'node:crypto'
 
 export const ROOM_CODE_PERIOD_SECONDS = 60
 export const ROOM_CODE_GRACE_SECONDS = 15
