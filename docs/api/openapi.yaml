@@ -2834,23 +2834,16 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamId
-      summary: Read saved settings for an owned draft exam
+      summary: Read an owned draft or published exam overview
       description: >-
-        Initial scope (US-17): an authenticated teacher can read an unarchived draft exam they
-        own while they are a current member of its organization, including when the organization
-        is suspended. Organization ownership alone does not grant access to another teacher's
-        exam. Missing, foreign, inaccessible, archived, and non-draft exams all return the
-        same hidden 404. A malformed examId returns 422.
-
-        The response carries the parent Exam.updatedAt. The wizard may compare it with the
-        token from the independently loaded selection to detect a mismatch. Matching tokens
-        cover the Exam settings and selection under the parent-version convention. They do not
-        establish a snapshot of Integrity, Location, or live Question content, and these GET
-        tokens do not provide stale-client write protection.
-
-        The initial scope is draft hydration for the TeacherExamWizard. The full role-aware
-        published and student Exam overview (TeacherExamOverview and StudentExamDetails) is
-        reserved for future US-19 and US-21 work.
+        An authenticated teacher can read their own unarchived exam while a current member of
+        its organization, including when the organization is suspended. A draft retains the
+        US-17 settings response. A published or later lifecycle exam returns its current status,
+        stable link, publication timestamp and selected-question count without answer content
+        or invitations. Organization ownership does not grant access to another teacher's exam.
+        Missing, foreign, inaccessible and archived exams return the same hidden 404.
+        A malformed examId returns 422. The update timestamp is the parent Exam token, not a
+        snapshot of independently managed Integrity, Location or Question data.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2866,11 +2859,13 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Persisted draft exam settings and the parent Exam update timestamp.
+          description: Owned draft settings or published lifecycle overview.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PatchDraftExamResponse'
+                oneOf:
+                - $ref: '#/components/schemas/PatchDraftExamResponse'
+                - $ref: '#/components/schemas/PublishedExamOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3097,8 +3092,18 @@ paths:
       tags:
       - Exams
       operationId: postExamsByExamIdPublish
-      summary: Validate all sections, publish and return active link
-      description: 'Screens: Wizard, overview.'
+      summary: Publish a ready draft and return its stable link
+      description: >-
+        Bodyless, teacher-only publication. The owner must remain a member of a writable
+        organization. The server validates persisted exam settings, selected Questions and
+        applicable Integrity and Location rules, freezes Question content and image references,
+        and records the transition atomically. Repeating the request for an already published
+        exam returns its persisted link and current lifecycle status without another transition.
+        The entry window must end in the future so the returned link is active.
+        Cancelled or archived exams cannot be republished. Invitation delivery starts after
+        commit and is retried when an earlier dispatch is interrupted. Email itself can be
+        duplicated if SMTP accepts it but the process stops before recording success.
+        Idempotency-Key is unsupported and rejected with 422; retries use Exam state.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -3110,10 +3115,13 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Stable publication identity and current lifecycle status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8622,6 +8630,66 @@ components:
           type: [integer, 'null']
         resultsVisibility:
           $ref: '#/components/schemas/ResultsVisibility'
+    PublishedExamOverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      - code
+      - url
+      - publishedAt
+      - questionCount
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        group: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/ExamType' }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published, cancelled]
+        updatedAt: { type: string, format: date-time }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        durationMinutes: { type: [integer, 'null'] }
+        lateJoinMinutes: { type: [integer, 'null'] }
+        shuffleQuestions: { type: boolean }
+        shuffleOptions: { type: boolean }
+        drawCount: { type: [integer, 'null'] }
+        resultsVisibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        questionCount: { type: integer, minimum: 1 }
+    PublishExamResponse:
+      type: object
+      additionalProperties: false
+      required: [examId, status, code, url, publishedAt, updatedAt]
+      properties:
+        examId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published]
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false

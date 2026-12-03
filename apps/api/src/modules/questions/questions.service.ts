@@ -18,7 +18,7 @@ import type { QuestionTagQueryDto } from './dto/question-tag-query.dto'
 import type { UpdateQuestionDto } from './dto/question.dto'
 import { CreateQuestionDto } from './dto/question.dto'
 import { QuestionTagCursor } from './question-tag-cursor'
-import { mergeQuestionPatch, toCreateQuestionInput, type QuestionFieldErrors } from './question-validation'
+import { assertValidQuestionInput, mergeQuestionPatch, toCreateQuestionInput, type QuestionFieldErrors } from './question-validation'
 import {
   questionBankSelect,
   questionResponseSelect,
@@ -56,6 +56,13 @@ class QuestionReferenceDeleteBlocked extends Error {}
 export type ImportDraftValidationResult =
   | { input: QuestionInput; fieldErrors?: never }
   | { input?: never; fieldErrors: QuestionFieldErrors }
+
+/** Exam-owned association data derived from a locked, validated Question row. */
+export interface PublishableQuestionSnapshot {
+  questionId: string
+  frozen: Prisma.InputJsonObject
+  imageFileId: string | null
+}
 
 @Injectable()
 export class QuestionsService {
@@ -228,6 +235,71 @@ export class QuestionsService {
 
     if (questions.length !== questionIds.length) throw questionNotFound()
     if (questions.some((question) => question.archivedAt !== null)) throw archivedQuestionSelectionConflict()
+  }
+
+  /** Hold shared row locks until the caller commits its publication transaction. */
+  async snapshotsForPublication(
+    tx: Prisma.TransactionClient,
+    input: { questionIds: readonly string[]; organizationId: string; ownerId: string },
+  ): Promise<PublishableQuestionSnapshot[]> {
+    const questionIds = [...new Set(input.questionIds)]
+    if (questionIds.length !== input.questionIds.length) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+        fieldErrors: { questionIds: ['Selected questions must be unique.'] },
+      })
+    }
+    if (questionIds.length === 0) return []
+
+    // Stable lock order prevents competing publications from taking these row locks in opposite orders.
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM questions
+      WHERE id IN (${Prisma.join(questionIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND organization_id = ${input.organizationId}::uuid
+        AND owner_id = ${input.ownerId}::uuid
+      ORDER BY id FOR SHARE
+    `
+    if (locked.length !== questionIds.length) throw questionNotFound()
+
+    const rows = await tx.question.findMany({
+      where: { id: { in: questionIds }, organizationId: input.organizationId, ownerId: input.ownerId },
+      select: questionResponseSelect,
+    })
+    if (rows.length !== questionIds.length) throw questionNotFound()
+    if (rows.some((row) => row.archivedAt !== null)) throw archivedQuestionSelectionConflict()
+
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    return questionIds.map((questionId) => {
+      const row = byId.get(questionId)!
+      const input = {
+        type: row.type, text: row.text, options: row.options,
+        correctOptionIds: row.correctOptionIds, partialCredit: row.partialCredit,
+        referenceAnswer: row.referenceAnswer, gradingNotes: row.gradingNotes,
+        points: row.points.toNumber(), tags: row.tags, difficulty: row.difficulty,
+        imageFileId: row.imageFileId,
+      }
+      try {
+        assertValidQuestionInput(input)
+      } catch (error) {
+        if (!(error instanceof AppError) || error.getStatus() !== HttpStatus.UNPROCESSABLE_ENTITY) throw error
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+          fieldErrors: { questionIds: ['A selected question has invalid content.'] },
+        })
+      }
+      return {
+        questionId,
+        frozen: {
+          type: input.type,
+          text: input.text,
+          options: input.options.map(({ id, text }) => ({ id, text })),
+          correctOptionIds: [...input.correctOptionIds],
+          partialCredit: input.partialCredit,
+          referenceAnswer: input.referenceAnswer,
+          gradingNotes: input.gradingNotes,
+          points: input.points,
+        },
+        imageFileId: input.imageFileId,
+      }
+    })
   }
 
   /** Edit an owned, active question using a compare-and-set on its last observed update time. */

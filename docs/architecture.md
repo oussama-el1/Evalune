@@ -184,6 +184,14 @@ password-reset tokens.
 Listens to: `exam.published` (email and notify the invited students), `exam.cancelled` (notify them;
 links stop working), `attempt.started` (set `startedAt`, I2).
 Until those events exist, the two methods above are called directly (I14).
+Publication calls `sendPendingInvitations` only after the Exam transaction commits. For pending
+publication invitations, the delivery service claims rows atomically, records `lastSentAt` after
+SMTP succeeds, and scans
+pending invitations for still-sendable Published or Open exams on startup and every minute.
+An interrupted or failed send is eligible again after a 15-minute lease while the entry window
+and organization remain active. A crash after SMTP accepts an email but before the success
+timestamp is stored can cause one duplicate email; the database notification is not duplicated.
+Reinviting a denied or revoked address resets its send counter for the new invitation cycle.
 
 **`notifications`**: `NotificationsService`
 
@@ -256,6 +264,15 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
+
+`ExamPublicationModule` composes Exams, Questions, Organizations, Integrity, Location, Files,
+Invitations and Audit without adding a dependency from `ExamsModule` to `InvitationsModule`.
+Its owner-only bodyless POST locks the parent Exam, checks current membership and organization
+state, validates persisted readiness through each owning service, freezes selected Question
+content and image references, updates the Exam once and records `exam.published` in the same
+Read Committed transaction. Repeated publication returns the existing code and current status.
+`GET /exams/{examId}` returns draft settings or an owner-only published overview without answer
+keys or invitation details.
 
 For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
 

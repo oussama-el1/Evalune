@@ -34,6 +34,8 @@ const INVITED_AGAIN = {
   source: 'email',
   userId: null,
   lastSentAt: null,
+  // A reinvitation begins a new delivery cycle; a prior claim must not delay its first send.
+  sendCount: 0,
   openedAt: null,
   joinedAt: null,
   approvedAt: null,

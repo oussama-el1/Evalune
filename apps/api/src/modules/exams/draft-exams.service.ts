@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { CreateDraftExamRequest, CreateDraftExamResponse, PatchDraftExamRequest, PatchDraftExamResponse } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, PatchDraftExamRequest, PatchDraftExamResponse, PublishedExamOverviewResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { organizationNotFound } from '../organizations/organization-errors'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { AppLinksService } from '../notifications/mail/app-links.service'
 import { buildDraftSettingsUpdate, toPatchDraftExamResponse } from './draft-exam-settings'
 import { ExamsService } from './exams.service'
 
@@ -15,6 +16,7 @@ export class DraftExamsService {
     private readonly organizations: OrganizationsService,
     private readonly exams: ExamsService,
     private readonly audit: AuditService,
+    private readonly links: AppLinksService,
   ) {}
 
   async create(
@@ -38,12 +40,26 @@ export class DraftExamsService {
     })
   }
 
-  async getOwned(examId: string, ownerId: string): Promise<PatchDraftExamResponse> {
-    const exam = await this.exams.findOwnedDraftSettings(examId, ownerId)
-    if (!exam || exam.status !== 'draft' || exam.archivedAt !== null) throw examNotFound()
-    if (!(await this.organizations.getMembership(exam.organizationId, ownerId))) throw examNotFound()
+  async getOwned(examId: string, ownerId: string): Promise<PatchDraftExamResponse | PublishedExamOverviewResponse> {
+    const current = await this.exams.findOwnedDraftSettings(examId, ownerId)
+    if (!current || current.archivedAt !== null) throw examNotFound()
+    if (!(await this.organizations.getMembership(current.organizationId, ownerId))) throw examNotFound()
+    if (current.status === 'draft') return toPatchDraftExamResponse(current)
 
-    return toPatchDraftExamResponse(exam)
+    const exam = await this.exams.findOwnedOverview(examId, ownerId)
+    if (!exam) throw examNotFound()
+    if (!exam.code || !exam.publishedAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Published exam data is incomplete.')
+    return {
+      id: exam.id, organizationId: exam.organizationId, title: exam.title,
+      description: exam.description, group: exam.group, type: exam.type, status: exam.status,
+      updatedAt: exam.updatedAt.toISOString(), windowStartsAt: exam.windowStartsAt?.toISOString() ?? null,
+      windowEndsAt: exam.windowEndsAt?.toISOString() ?? null, durationMinutes: exam.durationMinutes,
+      lateJoinMinutes: exam.lateJoinMinutes, shuffleQuestions: exam.shuffleQuestions,
+      shuffleOptions: exam.shuffleOptions, drawCount: exam.drawCount,
+      resultsVisibility: exam.resultsVisibility, code: exam.code,
+      url: this.links.url(`/exam/${encodeURIComponent(exam.code)}`),
+      publishedAt: exam.publishedAt.toISOString(), questionCount: exam._count.examQuestions,
+    }
   }
 
   async patchOwned(

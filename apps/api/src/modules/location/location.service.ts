@@ -11,6 +11,7 @@ import { UpdateLocationRuleRequestDto } from "./dto/update-location-rule.dto";
 import { generateRoomCode, ROOM_CODE_PERIOD_SECONDS, verifyRoomCode } from "./utils/room-code.utils";
 import { LocationCheckRequestDto, LocationRecheckRequestDto } from "./dto/location-check.dto";
 import { buildLocationChecks } from "./utils/build-location-checks";
+import { isValidCidr } from './utils/ip-match.util'
 import { OrganizationsService } from "../organizations/organizations.service";
 
 
@@ -48,6 +49,37 @@ export class LocationService {
     async getRule(examId: string): Promise<GetLocationRuleResponse> {
     const rule = await this.prisma.locationRule.findUnique({ where: { examId }, select: responseSelect })
     return rule ? toResponse(rule) : null
+  }
+
+  /** The caller holds the parent Exam lock; inspect the persisted rule in that transaction. */
+  async assertReadyForPublication(tx: Prisma.TransactionClient, examId: string): Promise<void> {
+    const rule = await tx.locationRule.findUnique({
+      where: { examId },
+      select: {
+        mapEnabled: true, centerLat: true, centerLng: true, radiusM: true,
+        networkEnabled: true, ipRanges: true, roomCodeEnabled: true, roomCodeSecret: true,
+      },
+    })
+    const fieldErrors: Record<string, string[]> = {}
+    if (!rule || !(rule.mapEnabled || rule.networkEnabled || rule.roomCodeEnabled)) {
+      fieldErrors.locationRule = ['Enable at least one location verification method.']
+    } else {
+      if (rule.mapEnabled && (rule.centerLat === null || rule.centerLng === null
+        || rule.centerLat.toNumber() < -90 || rule.centerLat.toNumber() > 90
+        || rule.centerLng.toNumber() < -180 || rule.centerLng.toNumber() > 180
+        || rule.radiusM === null || rule.radiusM < 50 || rule.radiusM > 500)) {
+        fieldErrors.locationRule = ['Map verification is incomplete.']
+      }
+      if (rule.networkEnabled && (rule.ipRanges.length === 0 || rule.ipRanges.some((range) => !isValidCidr(range)))) {
+        fieldErrors.locationRule = ['Network verification needs at least one IP range.']
+      }
+      if (rule.roomCodeEnabled && !rule.roomCodeSecret) {
+        fieldErrors.locationRule = ['Room-code verification is incomplete.']
+      }
+    }
+    if (Object.keys(fieldErrors).length) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', { fieldErrors })
+    }
   }
 
   async getStudentRule(examId: string): Promise<StudentLocationRuleResponse | null> {
