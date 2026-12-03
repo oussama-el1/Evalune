@@ -156,7 +156,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | Tab or window switch | Detected with the time away; alert `TAB_HIDDEN` or `WINDOW_BLUR` |
 | Copy, paste, cut, right-click, text selection, print | Blocked on the exam page; attempts logged (`COPY_ATTEMPT`, `PASTE_ATTEMPT`, ...) |
 | Common shortcuts (Ctrl+C, Ctrl+V, Ctrl+P, F12, ...) | Blocked when the browser allows it; logged `SHORTCUT_BLOCKED` |
-| Second screen | Checked in the lobby (cannot start) and during the exam; alert `SECOND_SCREEN` |
+| Second screen | Checked in the lobby and during the exam: blocks the start at Strict and Maximum; logged at Standard; alert `SECOND_SCREEN` |
 | Very small window (split screen) | Alert `WINDOW_TOO_SMALL` |
 | Second tab or device | Refused; alert `SECOND_SESSION` |
 | Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
@@ -169,9 +169,43 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 
 | Level | Fullscreen | One screen | Default rule |
 | --- | --- | --- | --- |
-| Standard | Asked | Checked | Warn only |
+| Standard | Asked | Logged (not required) | Warn only |
 | Strict | Required | Required | Lock after 3 violations |
 | Maximum | Required | Required | Lock at the first violation |
+
+### Lobby (system check before the exam)
+
+- Opens 15 minutes before the exam window starts and stays open until the window ends, for an exam
+  that is Published or Open. Before that the student sees when it opens (in UTC); after it, that the
+  time to join has passed. An exam without a window cannot be joined yet.
+- Checks by level: the **browser** at every level (desktop Google Chrome, checked by the server from
+  the request headers, S15); **fullscreen** and **one screen** only at Strict and Maximum. At Standard
+  only the browser is required.
+- The student must also be online and tick "I understand the exam rules" before **Continue**.
+- An attempt keeps at most 50 saved checks (S13). A suspended organization's lobby refuses checks (S16).
+- On an on-site exam the next step is the location check (**Continue to location check**); the room
+  code accepts the previous code for 15 seconds after it changes (S14).
+- Fixing a problem in the lobby never uses a warning: violations count only during the exam (S17).
+
+### Which events count as a violation (issue #74, S17)
+
+Count: recorded, explained to the student, and one violation added. Log: recorded only.
+
+| Event | Standard | Strict | Maximum |
+| --- | --- | --- | --- |
+| `TAB_HIDDEN`, `PRINT_ATTEMPT` | Count | Count | Count |
+| `FULLSCREEN_EXIT`, `COPY_ATTEMPT`, `PASTE_ATTEMPT`, `CUT_ATTEMPT`, `SECOND_SCREEN` | Log | Count | Count |
+| `WINDOW_BLUR` | Log | Count when focus stays away more than 10 s and the tab stays visible; otherwise log | Same as Strict |
+| `CONTEXT_MENU`, `SELECT_ATTEMPT`, `SHORTCUT_BLOCKED`, `WINDOW_TOO_SMALL`, `DISCONNECTED`, `RECONNECTED` | Log | Log | Log |
+| `SECOND_SESSION` | Refuse and log | Refuse and log | Refuse and log |
+| `OUT_OF_AREA` | Lock when confirmed | Lock when confirmed | Lock when confirmed |
+| `SIMILAR_ANSWERS` | Flag for review | Flag for review | Flag for review |
+
+- The browser may send only the 12 browser events; `SECOND_SESSION`, `DISCONNECTED`, `RECONNECTED`,
+  `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
+- On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
+  long press on Esc and one accidental key press does not lock the attempt.
+- What makes an `OUT_OF_AREA` recheck "confirmed" is still to be written by Member 4 (asked in #74).
 
 ### Violation rule (chosen per exam)
 
