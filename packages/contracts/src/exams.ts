@@ -292,11 +292,23 @@ export interface PatchDraftExamResponse extends CreateDraftExamResponse {
   resultsVisibility: ResultsVisibility
 }
 
-/** Owner-only settings overview after publication; no Question content or invitation details. */
+/** One frozen question as the owner sees it on the overview: never options or answers. */
+export interface PublishedExamQuestionSummary {
+  position: number
+  type: QuestionType
+  text: string
+  points: number
+}
+
+/** Owner-only overview after publication; no answer content or invitation details. */
 export interface PublishedExamOverviewResponse extends Omit<PatchDraftExamResponse, 'status'> {
   status: Exclude<ExamStatus, 'draft'>
   code: string
   url: string
   publishedAt: string
   questionCount: number
+  questions: PublishedExamQuestionSummary[]
+  totalPoints: number
+  invitedCount: number
+  submittedCount: number
 }

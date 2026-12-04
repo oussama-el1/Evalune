@@ -152,8 +152,12 @@ export class ExamsService {
   findOwnedOverview(examId: string, ownerId: string) {
     return this.prisma.exam.findFirst({
       where: { id: examId, ownerId, archivedAt: null },
-      select: { ...draftSettingsSelect, code: true, publishedAt: true,
-        _count: { select: { examQuestions: true } } },
+      select: {
+        ...draftSettingsSelect,
+        code: true,
+        publishedAt: true,
+        examQuestions: { orderBy: { position: 'asc' }, select: { position: true, frozen: true } },
+      },
     })
   }
 

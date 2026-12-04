@@ -1,4 +1,4 @@
-import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, PublishedExamOverviewResponse, PublishExamResponse, ReplaceExamQuestionsRequest, ResultsVisibility } from '@evalune/contracts'
+import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamQuestionSelectionResponse, PatchDraftExamRequest, PatchDraftExamResponse, PublishedExamOverviewResponse, PublishedExamQuestionSummary, PublishExamResponse, ReplaceExamQuestionsRequest, ResultsVisibility } from '@evalune/contracts'
 import { api, ApiError } from '@/lib/api'
 import type { BasicsPatch } from './exam-draft'
 import type { SchedulePatch } from './schedule-draft'
@@ -112,7 +112,32 @@ function isStudentLink(code: unknown, value: unknown): boolean {
 
 const overviewResponseKeys = {
   ...draftExamResponseKeys, code: true, url: true, publishedAt: true, questionCount: true,
+  questions: true, totalPoints: true, invitedCount: true, submittedCount: true,
 } satisfies Record<keyof PublishedExamOverviewResponse, true>
+
+const questionTypes = new Set<unknown>(['qcm_single', 'qcm_multiple', 'short'])
+
+function isCount(value: unknown): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+function isPoints(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function isQuestionSummary(value: PublishedExamQuestionSummary): boolean {
+  return Boolean(value) && isCount(value.position) && questionTypes.has(value.type) &&
+    typeof value.text === 'string' && isPoints(value.points)
+}
+
+function hasValidQuestions(overview: PublishedExamOverviewResponse): boolean {
+  const { questions } = overview
+  return Array.isArray(questions) && questions.length === overview.questionCount && questions.every(isQuestionSummary)
+}
+
+function hasValidTotals(overview: PublishedExamOverviewResponse): boolean {
+  return isPoints(overview.totalPoints) && isCount(overview.invitedCount) && isCount(overview.submittedCount)
+}
 
 export async function getOwnedExam(id: string, signal?: AbortSignal): Promise<PatchDraftExamResponse | PublishedExamOverviewResponse> {
   const exam = await api<PatchDraftExamResponse | PublishedExamOverviewResponse>(examPath(id), { signal })
@@ -120,7 +145,8 @@ export async function getOwnedExam(id: string, signal?: AbortSignal): Promise<Pa
   const overview = confirmDraftSettings(confirmBasics(exam, { id }, false), overviewResponseKeys)
   if ((overview.status !== 'cancelled' && !publicationStatuses.has(overview.status)) ||
     !isStudentLink(overview.code, overview.url) || !isIsoTimestamp(overview.publishedAt) ||
-    !Number.isInteger(overview.questionCount) || overview.questionCount < 1) {
+    !Number.isInteger(overview.questionCount) || overview.questionCount < 1 ||
+    !hasValidQuestions(overview) || !hasValidTotals(overview)) {
     throw new DraftExamResponseError('malformed', 'exam')
   }
   return overview
