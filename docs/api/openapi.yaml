@@ -3723,7 +3723,13 @@ paths:
       - US-34
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's published, open, closed and in-review exams, newest window first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GradingExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3734,7 +3740,8 @@ paths:
       - Grading
       operationId: getExamsByExamIdGrading
       summary: Counts, progress and blockers
-      description: 'Screens: TeacherGradingOverview.'
+      description: 'Screens: TeacherGradingOverview. Exam owner only (other teachers get 404). QCM answers are
+        scored when the attempt is submitted (`attempt.submitted`), from the key frozen at publish (E1).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3749,7 +3756,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Submission counts, how many questions were scored automatically, and the first likely wrong QCM key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradingOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3762,7 +3773,8 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingQcm
       summary: QCM summary and answer distribution
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. `suggestedOptionId` is set when at least 3 students
+        submitted and one option outside the key was picked by half of them or more (a likely wrong key).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3776,7 +3788,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every QCM question in exam order, with its correct rate, mean score and answer distribution over submitted attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcmSummaryResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3789,7 +3805,11 @@ paths:
       - Grading
       operationId: patchQuestionsByQuestionIdAnswerKey
       summary: Correct key with explicit reason
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Owner of the exam in the body only. 404 for an unknown exam,
+        another teacher''s exam, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
+        review (published results never change, G2); 409 `ORGANIZATION_SUSPENDED` in a suspended organization. 422
+        when an option id is not one of the question''s, a single-answer question gets more than one, the question
+        is a short answer, or the key is unchanged. The reason is kept in the audit log (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3801,9 +3821,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectAnswerKeyRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The key was corrected in the bank and in the exam's frozen copy, and every submitted answer to this question was regraded in the same transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3814,13 +3844,25 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: the key is stored in Member 2''s tables and Grading may not write it (G4), so
+            a valid request answers `NOT_IMPLEMENTED` until `QuestionsService.updateAnswerKey` and
+            `ExamsService.updateFrozenAnswerKey` exist. All checks above still run first.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /exams/{examId}/grading/qcm/regrade:
     post:
       tags:
       - Grading
       operationId: postExamsByExamIdGradingQcmRegrade
       summary: Regrade affected answers atomically
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. Recomputes every submitted QCM answer from the
+        frozen key and writes any missing grade. A score a teacher confirmed keeps its final score; only its
+        automatic score changes. 409 `CONFLICT` unless the exam is Open, Closed or In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as `grading.qcm_regraded`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3834,7 +3876,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every submitted QCM answer of the exam was scored again from the frozen key in one transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8588,6 +8634,114 @@ components:
           items:
             type: string
             format: uuid
+    GradingExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, scheduledDate, submittedCount, studentCount, pendingReviewCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+        scheduledDate: { type: string, description: 'Display date such as "Thu, 1 Oct 2026", or "Not scheduled".' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0, description: Invited, opened or joined invitations. }
+        pendingReviewCount: { type: integer, minimum: 0, description: Short answers with an AI status and no confirmed score. }
+    GradingExamHeader:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+    GradingChoiceQuestionIssue:
+      type: object
+      additionalProperties: false
+      required: [questionId, questionNumber, message]
+      properties:
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        message: { type: string }
+    GradingOverviewResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        autoGradedQuestionCount: { type: integer, minimum: 0, description: QCM questions, scored automatically on submit. }
+        totalQuestionCount: { type: integer, minimum: 0 }
+        choiceQuestionIssue:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/GradingChoiceQuestionIssue'
+    QcmAnswerDistribution:
+      type: object
+      additionalProperties: false
+      required: [optionId, optionText, chosenPercentage, isAnswerKey]
+      properties:
+        optionId: { type: string }
+        optionText: { type: string }
+        chosenPercentage: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts that picked it. }
+        isAnswerKey: { type: boolean }
+    QcmQuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [id, examId, questionNumber, questionText, type, points, partialCredit, submittedCount, correctRate, averageScore, suggestedOptionId, answerDistribution]
+      properties:
+        id: { type: string, format: uuid, description: The bank question id (the answer-key route target). }
+        examId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        questionText: { type: string }
+        type: { type: string, enum: [qcm_single, qcm_multiple] }
+        points: { type: number }
+        partialCredit: { type: boolean }
+        submittedCount: { type: integer, minimum: 0 }
+        correctRate: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts with full points. }
+        averageScore: { type: number, description: Mean final score over submitted attempts; a missing answer counts as 0. }
+        suggestedOptionId: { type: string, nullable: true }
+        answerDistribution:
+          type: array
+          items: { $ref: '#/components/schemas/QcmAnswerDistribution' }
+    QcmSummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, questions]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/QcmQuestionSummary' }
+    CorrectAnswerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [examId, correctOptionIds, reason]
+      properties:
+        examId: { type: string, format: uuid }
+        correctOptionIds:
+          type: array
+          minItems: 1
+          maxItems: 26
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
+          description: Option ids of the question; exactly one for qcm_single.
+        reason: { type: string, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log. }
+    RegradeQcmResponse:
+      type: object
+      additionalProperties: false
+      required: [regradedCount]
+      properties:
+        regradedCount: { type: integer, minimum: 0 }
     PublishedExamOverviewResponse:
       type: object
       additionalProperties: false

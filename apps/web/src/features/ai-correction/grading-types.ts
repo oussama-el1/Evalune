@@ -2,7 +2,18 @@ import type {
     ExamStatus,
     ExamType,
     IntegrityEventType,
+    QcmQuestionSummary,
 } from '@evalune/contracts'
+
+export type {
+    GradingExamHeader,
+    GradingOverviewResponse,
+    QcmQuestionSummary,
+    QcmSummaryResponse,
+} from '@evalune/contracts'
+
+/** One QCM question as GET /exams/{examId}/grading/qcm returns it; also a ChoiceQuestionAnalysis. */
+export type LiveChoiceQuestionAnalysis = QcmQuestionSummary
 
 export interface GradingExamSummary {
     id: string

@@ -1,0 +1,422 @@
+import 'reflect-metadata'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { it, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { Global, HttpStatus, Module, ValidationPipe } from '@nestjs/common'
+import { APP_GUARD, NestFactory } from '@nestjs/core'
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter'
+import type { NestExpressApplication } from '@nestjs/platform-express'
+import type { GradingOverviewResponse, QcmSummaryResponse } from '@evalune/contracts'
+import { AppError } from '../../src/common/errors/app-error'
+import { ATTEMPT_SUBMITTED, type AttemptSubmitted } from '../../src/common/events'
+import { HttpExceptionFilter } from '../../src/common/filters/http-exception.filter'
+import { validationExceptionFactory } from '../../src/common/validation/validation-exception.factory'
+import type { ExamStatus, Prisma } from '../../src/generated/prisma/client'
+import { PrismaService } from '../../src/prisma/prisma.service'
+import { AuditService } from '../../src/modules/access-control/audit.service'
+import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
+import { ExamOwnerGuard } from '../../src/modules/access-control/guards/exam-owner.guard'
+import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
+import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamsService } from '../../src/modules/exams/exams.service'
+import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
+import { GradingController } from '../../src/modules/grading/grading.controller'
+import { GradingListener } from '../../src/modules/grading/grading.listener'
+import { GradingService } from '../../src/modules/grading/grading.service'
+import { InvitationsService } from '../../src/modules/invitations/invitations.service'
+import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
+import { UsersService } from '../../src/modules/users/users.service'
+import type { Request } from 'express'
+
+const teacherId: string = randomUUID()
+const otherTeacherId: string = randomUUID()
+const studentId: string = randomUUID()
+const adminId: string = randomUUID()
+const examId: string = randomUUID()
+const organizationId = randomUUID()
+const singleId: string = randomUUID()
+const partialId: string = randomUUID()
+const shortId: string = randomUUID()
+const attemptIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+
+const options = (...ids: string[]) => ids.map((id) => ({ id, text: `Option ${id.toUpperCase()}` }))
+const frozen = {
+  // Q1: the key says "a", but 3 of 4 students chose "b" (a likely wrong key).
+  [singleId]: { type: 'qcm_single', text: 'Capital of Morocco?', options: options('a', 'b', 'c'), correctOptionIds: ['a'], partialCredit: false, points: 1 },
+  [partialId]: { type: 'qcm_multiple', text: 'Prime numbers?', options: options('a', 'b', 'c', 'd'), correctOptionIds: ['a', 'b'], partialCredit: true, points: 2 },
+  [shortId]: { type: 'short', text: 'Explain photosynthesis.', options: [], correctOptionIds: [], partialCredit: false, points: 4 },
+}
+
+interface StoredAnswer { id: string; attemptId: string; questionId: string; selectedOptionIds: string[]; text: string | null }
+interface StoredGrade {
+  answerId: string
+  attemptId: string
+  examId: string
+  questionId: string
+  autoScore: number
+  finalScore: number
+  confirmedAt: Date | null
+}
+
+const decimal = (value: number) => ({ toNumber: () => value })
+
+async function startApi(test: TestContext, options: { status?: ExamStatus; suspended?: boolean } = {}) {
+  const answers: StoredAnswer[] = [
+    ...attemptIds.map((attemptId, index) => ({
+      id: randomUUID(), attemptId, questionId: singleId, selectedOptionIds: [index === 0 ? 'a' : 'b'], text: null,
+    })),
+    // Full, partial (1 of 2 right, no wrong), zero (1 right, 1 wrong) and full again.
+    ...[['a', 'b'], ['a'], ['a', 'c'], ['b', 'a']].map((selectedOptionIds, index) => ({
+      id: randomUUID(), attemptId: attemptIds[index]!, questionId: partialId, selectedOptionIds, text: null,
+    })),
+    { id: randomUUID(), attemptId: attemptIds[0]!, questionId: shortId, selectedOptionIds: [], text: 'Light to sugar.' },
+  ]
+  const state = {
+    grades: [] as StoredGrade[],
+    audits: [] as Prisma.AuditEventUncheckedCreateInput[],
+  }
+  const exam = {
+    id: examId,
+    organizationId,
+    ownerId: teacherId,
+    title: 'Biology midterm',
+    status: options.status ?? 'closed',
+    type: 'remote',
+    code: 'BIO-123',
+    windowStartsAt: new Date('2026-10-01T09:00:00.000Z'),
+    windowEndsAt: new Date('2026-10-01T11:00:00.000Z'),
+    durationMinutes: 60,
+    lateJoinMinutes: 0,
+    _count: { invitations: 5, attempts: attemptIds.length },
+  }
+  const examQuestions = [singleId, partialId, shortId].map((questionId, position) => ({
+    id: randomUUID(), examId, questionId, position, frozen: frozen[questionId],
+  }))
+  const inIds = (filter: { in: string[] } | undefined, value: string) => !filter || filter.in.includes(value)
+
+  const prisma = {
+    exam: {
+      findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? exam : null),
+    },
+    examQuestion: {
+      findMany: async ({ where }: { where: { examId: string } }) =>
+        examQuestions.filter((row) => row.examId === where.examId),
+      findUnique: async ({ where }: { where: { examId_questionId: { examId: string; questionId: string } } }) =>
+        examQuestions.find((row) =>
+          row.examId === where.examId_questionId.examId && row.questionId === where.examId_questionId.questionId) ?? null,
+    },
+    answer: {
+      // Every fixture attempt is submitted and belongs to the exam.
+      findMany: async ({ where }: { where: { questionId?: { in: string[] } } }) =>
+        answers.filter((answer) => inIds(where.questionId, answer.questionId)),
+    },
+    answerGrade: {
+      findMany: async ({ where }: { where: { examId: string; questionId?: { in: string[] } } }) =>
+        state.grades
+          .filter((grade) => grade.examId === where.examId && inIds(where.questionId, grade.questionId))
+          .map((grade) => ({ ...grade, autoScore: decimal(grade.autoScore), finalScore: decimal(grade.finalScore) })),
+      createMany: async ({ data, skipDuplicates }: { data: Omit<StoredGrade, 'confirmedAt'>[]; skipDuplicates: boolean }) => {
+        assert.equal(skipDuplicates, true)
+        let count = 0
+        for (const row of data) {
+          if (state.grades.some((grade) => grade.answerId === row.answerId)) continue
+          state.grades.push({ ...row, confirmedAt: null })
+          count++
+        }
+        return { count }
+      },
+      updateMany: async ({ where, data }: {
+        where: { answerId: { in: string[] }; confirmedAt: null | { not: null } }
+        data: Partial<StoredGrade>
+      }) => {
+        const rows = state.grades.filter((grade) =>
+          where.answerId.in.includes(grade.answerId) &&
+          (where.confirmedAt === null ? grade.confirmedAt === null : grade.confirmedAt !== null))
+        for (const row of rows) Object.assign(row, data)
+        return { count: rows.length }
+      },
+    },
+    auditEvent: {
+      create: async ({ data }: { data: Prisma.AuditEventUncheckedCreateInput }) => {
+        state.audits.push(data)
+        return { id: randomUUID() }
+      },
+    },
+    async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
+      const grades = structuredClone(state.grades)
+      const audits = [...state.audits]
+      try {
+        return await run(prisma)
+      } catch (error) {
+        state.grades = grades
+        state.audits = audits
+        throw error
+      }
+    },
+  }
+
+  @Global()
+  @Module({
+    providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
+    exports: [PrismaService, AuditService],
+  })
+  class TestPersistenceModule {}
+
+  @Module({
+    imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
+    controllers: [GradingController, ExamGradingController],
+    providers: [
+      GradingService,
+      GradingListener,
+      ExamsService,
+      ExamOwnerGuard,
+      RolesGuard,
+      { provide: APP_GUARD, useClass: AuthGuard },
+      { provide: OrganizationsService, useValue: {
+        getMembership: async (orgId: string, userId: string) =>
+          orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
+        requireWritable: async () => {
+          if (options.suspended) {
+            throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')
+          }
+          return { id: organizationId, name: 'Lycée' }
+        },
+      } },
+      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: SessionService, useValue: {
+        endIfRevoked: async () => false,
+        getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
+      } },
+      { provide: UsersService, useValue: {
+        getAccessProfile: async (userId: string) => ({
+          role: userId === adminId ? 'admin' : userId === studentId ? 'student' : 'teacher',
+          status: 'active',
+          emailVerified: true,
+          onboarded: true,
+          deleted: false,
+        }),
+      } },
+    ],
+  })
+  class TestModule {}
+
+  const app = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false, abortOnError: false })
+  test.after(() => app.close())
+  app.setGlobalPrefix('api/v1')
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    stopAtFirstError: true,
+    transform: true,
+    exceptionFactory: validationExceptionFactory,
+  }))
+  app.useGlobalFilters(new HttpExceptionFilter())
+  await app.listen(0, '127.0.0.1')
+  const url = await app.getUrl()
+
+  const request = (method: string, path: string, userId: string | null, body?: unknown) =>
+    fetch(`${url}/api/v1${path}`, {
+      method,
+      headers: {
+        ...(userId && { 'x-test-user': userId }),
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+
+  /** What ExamSessionsService.submit emits after its commit, for every fixture attempt. */
+  async function submitAll() {
+    const emitter = app.get(EventEmitter2)
+    for (const attemptId of attemptIds) {
+      const event: AttemptSubmitted = {
+        attemptId,
+        examId,
+        studentId: randomUUID(),
+        submittedAt: new Date(),
+        reason: 'student',
+        answers: answers
+          .filter((answer) => answer.attemptId === attemptId)
+          .map(({ id, questionId, selectedOptionIds, text }) => ({ answerId: id, questionId, selectedOptionIds, text })),
+      }
+      await emitter.emitAsync(ATTEMPT_SUBMITTED, event)
+    }
+    await waitFor(() => state.grades.length === attemptIds.length * 2)
+  }
+
+  return {
+    state,
+    answers,
+    submitAll,
+    overview: (userId: string | null = teacherId, id: string = examId) => request('GET', `/exams/${id}/grading`, userId),
+    qcm: (userId: string | null = teacherId, id: string = examId) => request('GET', `/exams/${id}/grading/qcm`, userId),
+    regrade: (userId: string | null = teacherId, id: string = examId) => request('POST', `/exams/${id}/grading/qcm/regrade`, userId),
+    correctKey: (body: unknown, userId: string | null = teacherId, questionId: string = singleId) =>
+      request('PATCH', `/questions/${questionId}/answer-key`, userId, body),
+  }
+}
+
+async function waitFor(done: () => boolean) {
+  for (let i = 0; i < 100 && !done(); i++) await delay(5)
+  assert.ok(done(), 'timed out waiting for the grading listener')
+}
+
+async function assertError(response: Response, status: number, code: string) {
+  const body = await response.json()
+  assert.equal(response.status, status, JSON.stringify(body))
+  assert.equal(body.code, code)
+  return body
+}
+
+const scoresOf = (grades: StoredGrade[], questionId: string) =>
+  grades.filter((grade) => grade.questionId === questionId).map((grade) => grade.finalScore)
+
+it('scores every QCM answer as soon as the attempt is submitted, and only once', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+
+  assert.deepEqual(scoresOf(api.state.grades, singleId), [1, 0, 0, 0])
+  assert.deepEqual(scoresOf(api.state.grades, partialId), [2, 1, 0, 2])
+  assert.deepEqual(scoresOf(api.state.grades, shortId), [], 'short answers wait for US-35')
+  assert.ok(api.state.grades.every((grade) => grade.autoScore === grade.finalScore))
+
+  await api.submitAll()
+  assert.equal(api.state.grades.length, attemptIds.length * 2, 'a repeated event does not add grades')
+})
+
+it('summarizes the exam and flags a likely wrong key', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+
+  const response = await api.overview()
+  const body: GradingOverviewResponse = await response.json()
+  assert.equal(response.status, 200, JSON.stringify(body))
+  assert.equal(body.exam.title, 'Biology midterm')
+  assert.equal(body.exam.windowStartsAt, '2026-10-01T09:00:00.000Z')
+  assert.equal(body.submittedCount, 4)
+  assert.equal(body.studentCount, 5)
+  assert.equal(body.autoGradedQuestionCount, 2)
+  assert.equal(body.totalQuestionCount, 3)
+  assert.deepEqual(body.choiceQuestionIssue, {
+    questionId: singleId,
+    questionNumber: 1,
+    message: '75% of students chose option b, which is not in the answer key.',
+  })
+})
+
+it('returns the QCM summary with correct rates and the answer distribution', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+
+  const response = await api.qcm()
+  const body: QcmSummaryResponse = await response.json()
+  assert.equal(response.status, 200, JSON.stringify(body))
+  assert.deepEqual(body.questions.map((question) => question.id), [singleId, partialId])
+
+  const [single, partial] = body.questions
+  assert.equal(single!.questionNumber, 1)
+  assert.equal(single!.correctRate, 25)
+  assert.equal(single!.suggestedOptionId, 'b')
+  assert.deepEqual(single!.answerDistribution.map((row) => [row.optionId, row.chosenPercentage, row.isAnswerKey]), [
+    ['a', 25, true], ['b', 75, false], ['c', 0, false],
+  ])
+  assert.equal(partial!.correctRate, 50)
+  assert.equal(partial!.averageScore, 1.25)
+  assert.equal(partial!.suggestedOptionId, null)
+})
+
+it('regrades every submitted QCM answer, keeps confirmed scores and records it', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+  // A lost event: one grade never written. A teacher-confirmed score on another answer.
+  api.state.grades.splice(0, 1)
+  const confirmed = api.state.grades.find((grade) => grade.questionId === partialId)!
+  Object.assign(confirmed, { finalScore: 1.5, confirmedAt: new Date() })
+
+  const response = await api.regrade()
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { regradedCount: 8 })
+  assert.equal(api.state.grades.length, 8)
+  assert.equal(confirmed.autoScore, 2)
+  assert.equal(confirmed.finalScore, 1.5)
+  assert.equal(api.state.audits.length, 1)
+  assert.equal(api.state.audits[0]!.action, 'grading.qcm_regraded')
+  assert.equal(api.state.audits[0]!.actorId, teacherId)
+})
+
+it('requires a signed-in exam owner on every grading route', async (test) => {
+  const api = await startApi(test)
+  for (const call of [api.overview, api.qcm, api.regrade]) {
+    await assertError(await call(null), 401, 'UNAUTHENTICATED')
+    await assertError(await call(studentId), 403, 'FORBIDDEN')
+    await assertError(await call(adminId), 403, 'FORBIDDEN')
+    await assertError(await call(otherTeacherId), 404, 'NOT_FOUND')
+    await assertError(await call(teacherId, 'not-a-uuid'), 422, 'VALIDATION_FAILED')
+    await assertError(await call(teacherId, randomUUID()), 404, 'NOT_FOUND')
+  }
+  const body = { examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }
+  await assertError(await api.correctKey(body, null), 401, 'UNAUTHENTICATED')
+  await assertError(await api.correctKey(body, studentId), 403, 'FORBIDDEN')
+  await assertError(await api.correctKey(body, otherTeacherId), 404, 'NOT_FOUND')
+  await assertError(await api.correctKey({ ...body, examId: randomUUID() }), 404, 'NOT_FOUND')
+  await assertError(await api.correctKey(body, teacherId, randomUUID()), 404, 'NOT_FOUND')
+  await assertError(await api.correctKey(body, teacherId, 'not-a-uuid'), 422, 'VALIDATION_FAILED')
+})
+
+it('validates the answer-key correction', async (test) => {
+  const api = await startApi(test)
+  const valid = { examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }
+  const cases: [unknown, string, string?][] = [
+    [{ ...valid, examId: 'nope' }, 'examId'],
+    [{ ...valid, correctOptionIds: [] }, 'correctOptionIds'],
+    [{ ...valid, correctOptionIds: ['b', 'b'] }, 'correctOptionIds'],
+    [{ ...valid, reason: '  x ' }, 'reason'],
+    [{ ...valid, reason: undefined }, 'reason'],
+    [{ ...valid, extra: true }, 'extra'],
+    [{ ...valid, correctOptionIds: ['z'] }, 'correctOptionIds'],
+    [{ ...valid, correctOptionIds: ['a', 'b'] }, 'correctOptionIds'],
+    [{ ...valid, correctOptionIds: ['a'] }, 'correctOptionIds'],
+    [valid, 'correctOptionIds', shortId],
+  ]
+  for (const [body, field, questionId] of cases) {
+    const error = await assertError(await api.correctKey(body, teacherId, questionId), 422, 'VALIDATION_FAILED')
+    assert.ok(error.fieldErrors?.[field], `${JSON.stringify(body)} → ${JSON.stringify(error)}`)
+  }
+})
+
+it('answers 501 for a valid answer-key correction until Member 2 ships the key update (G4)', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+  const before = structuredClone(api.state.grades)
+  await assertError(
+    await api.correctKey({ examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }),
+    501,
+    'NOT_IMPLEMENTED',
+  )
+  assert.deepEqual(api.state.grades, before)
+})
+
+for (const status of ['results_published', 'cancelled', 'published'] as const) {
+  it(`refuses to change scores when the exam is ${status}`, async (test) => {
+    const api = await startApi(test, { status })
+    await assertError(await api.regrade(), 409, 'CONFLICT')
+    await assertError(
+      await api.correctKey({ examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }),
+      409,
+      'CONFLICT',
+    )
+    assert.equal((await api.qcm()).status, 200, 'reading stays allowed')
+    assert.deepEqual(api.state.audits, [])
+  })
+}
+
+it('refuses changes in a suspended organization', async (test) => {
+  const api = await startApi(test, { suspended: true })
+  await assertError(await api.regrade(), 409, 'ORGANIZATION_SUSPENDED')
+  await assertError(
+    await api.correctKey({ examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }),
+    409,
+    'ORGANIZATION_SUSPENDED',
+  )
+  assert.equal((await api.overview()).status, 200)
+})

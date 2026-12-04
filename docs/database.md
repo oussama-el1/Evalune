@@ -393,6 +393,22 @@ erDiagram
     File |o--o| ExportJob : "output of"
 ```
 
+**QCM grades (US-34).** When ExamSessions emits `attempt.submitted`, Grading writes one `AnswerGrade` per
+`qcm_single` or `qcm_multiple` answer, in one transaction: `autoScore` from the key frozen at publish (E1),
+`finalScore` equal to it, `aiStatus` null. Short answers are left to the AI flow (US-35). The write is idempotent
+(one grade per answer, G1), so a repeated event changes nothing. A regrade
+(`POST /exams/{examId}/grading/qcm/regrade`, allowed while the exam is Open, Closed or In review) recomputes
+`autoScore` for every submitted QCM answer and creates any missing grade. A grade with `confirmedAt` set keeps the
+teacher's `finalScore`; the others follow `autoScore`. Scoring rule (G8):
+
+| Question | Score |
+| --- | --- |
+| `qcm_single` | `points` when exactly the key option is picked, else 0 |
+| `qcm_multiple` | `points` when every key option and no other is picked, else 0 |
+| `qcm_multiple` with `partialCredit` | `points × max(0, (right picked − wrong picked) / key size)`, rounded to 2 decimals |
+
+An empty answer scores 0. A question the student never answered has no `Answer` and no grade, and counts as 0.
+
 ### Integrity, location, audit and settings (Member 4)
 
 ```mermaid
