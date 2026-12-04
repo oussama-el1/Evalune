@@ -26,6 +26,7 @@ import {
 export function StudentDashboardPage() {
   const { state } = useSession()
   const { load, retry } = useStudentExams()
+  if (load.kind === 'idle') return null
   const name = state.status === 'signed-in' ? state.session.user.name : ''
   const now = new Date()
 

@@ -10,19 +10,18 @@ import { useStudentExams } from './student-exams-api'
 import { countOf, lobbyPath, startActionFor } from './student-exam-view'
 
 const RULES: [IconName, string][] = [
-  ['monitor', 'Desktop Chrome, fullscreen, one screen only.'],
-  ['lock', 'Copy, paste, and printing are blocked during the exam.'],
-  ['eye', 'Leaving fullscreen or switching tabs is recorded and shared with your teacher.'],
-  ['shield', 'No camera, microphone, or screen recording is used.'],
+  ['monitor', 'Check your teacher’s instructions for browser requirements and permitted materials.'],
+  ['shield', 'Follow the instructions shown before you start and complete any required checks.'],
 ]
 
-const ON_SITE_RULE: [IconName, string] = ['pin', 'You must be in the exam room. Location and a room code are checked.']
+const ON_SITE_RULE: [IconName, string] = ['pin', 'Go to the exam venue and follow your teacher’s check-in instructions.']
 
 /** One exam of mine (US-21): the rules, when it happens, and the way to its lobby. */
 export function StudentExamDetailsPage() {
   const { examId = '' } = useParams()
   const { load, retry } = useStudentExams()
 
+  if (load.kind === 'idle') return null
   if (load.kind === 'loading') {
     return (
       <div role="status" aria-label="Loading the exam" className="flex justify-center py-16 text-ever">
@@ -91,13 +90,13 @@ function CancelledNotice({ exam }: { exam: StudentExam }) {
 
 function BeforeYouStart({ exam }: { exam: StudentExam }) {
   const rules: [IconName, string][] = [
-    ['clock', `${countOf(exam.durationMinutes, 'minute')} once you start. The timer keeps running if you leave.`],
+    ['clock', `Allow ${countOf(exam.durationMinutes, 'minute')} for the exam.`],
     ...RULES,
     ...(exam.type === 'on_site' ? [ON_SITE_RULE] : []),
   ]
 
   return (
-    <Panel title="Before you start">
+    <Panel title="General guidance before you start">
       <ul className="space-y-3 text-[14px]">
         {rules.map(([icon, text]) => (
           <li key={text} className="flex gap-3">
