@@ -75,7 +75,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
 | `IntegrityPolicy` | Security level, violation rule and threshold of an exam (S1) | `integrity` | US-17, US-28 |
-| `IntegrityEvent` | Event code, severity, client and server time, duration, details, client event id (S2) | `integrity` | US-28, US-31, US-37 |
+| `IntegrityEvent` | Event code, severity, timestamps, details, retry ID and whether the event counted as a violation (S2) | `integrity` | US-28, US-31, US-37 |
 | `IntegrityDecision` | Accept, penalty (points) or cancel, comment, who decided (S4) | `integrity` | US-37 |
 | `IntegrityCase` | A case to review: source, similarity pair, status, escalated to the admin (S5) | `integrity` | US-36, US-37 |
 | `SystemCheck` | Lobby check results of an attempt (browser, fullscreen, screens) and pass or fail | `integrity` | US-22 |
@@ -415,6 +415,7 @@ erDiagram
         int durationMs
         jsonb details
         text clientEventId "unique with attemptId"
+        boolean countsAsViolation "not null, default false"
     }
     IntegrityDecision {
         uuid id PK
@@ -487,6 +488,15 @@ erDiagram
     Attempt ||--o{ LocationCheck : runs
     User |o--o{ AuditEvent : performs
 ```
+
+For US-28, migration `20261202104906_integrity_event_count` adds
+`integrity_events.counts_as_violation` as `BOOLEAN NOT NULL DEFAULT false`.
+Existing rows receive `false` without reclassifying historical events. When saving a browser event,
+the API records whether the exam policy counts it as a violation. Warning totals count the attempt's
+saved rows where the column is `true`, so unlocking an attempt preserves its count.
+
+The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
+without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
 
 ## Lifecycles
 

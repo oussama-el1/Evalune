@@ -37,7 +37,7 @@ export class ExamInvitationGuard implements CanActivate {
       throw new AppError(
         HttpStatus.FORBIDDEN,
         'FORBIDDEN',
-        'Only students can submit lobby checks.',
+        'Only students can access this resource',
       )
     }
 

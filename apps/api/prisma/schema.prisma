@@ -845,6 +845,8 @@ model IntegrityEvent {
   // Makes HTTP batches safe to retry (S2).
   clientEventId String?            @map("client_event_id")
 
+  countsAsViolation Boolean @default(false) @map("counts_as_violation") // we check if this event counts as a violation for the integrity policy
+
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)
 

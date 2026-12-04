@@ -6,9 +6,11 @@ import { IntegrityController } from './integrity.controller';
 import { ExamsModule } from '../exams/exams.module';
 import { AccessControlModule } from '../access-control/access-control.module';
 import { IntegrityAttemptsController } from './integrity-attempts.controller';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module';
 
 @Module({
-  imports: [ExamsModule , AccessControlModule],
+  imports: [ExamsModule , AccessControlModule, NotificationsModule, ExamSessionsModule],
   controllers: [IntegrityController, IntegrityAttemptsController],
   providers: [IntegrityService],
   exports: [IntegrityService],

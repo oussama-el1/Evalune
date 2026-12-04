@@ -5168,8 +5168,10 @@ paths:
       tags:
       - Integrity
       operationId: getExamsByExamIdIntegrityPolicy
-      summary: Security level, monitored events and violation rule
-      description: 'Screens: Wizard/secure exam.'
+      summary: Read the exam security level and violation policy
+      description: |
+        Available to the exam owner with an organization membership and to students with
+        an eligible invitation for a non-draft exam. A pending invitation requires approval.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5256,7 +5258,20 @@ paths:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityEvents
       summary: HTTP fallback/batch ingestion for client events
-      description: 'Screens: StudentSecureExam.'
+      description: |
+        The student must own the attempt and have an eligible invitation. Submit 1 to 100 browser
+        events while the exam is open and scheduled and the attempt is in progress with time
+        remaining. The server returns the attempt-wide violation count and messages for counted
+        events in this request. Display each message once per eventId and show warningsRemaining
+        when it is a number, including zero.
+
+        While the attempt is active, retry with the same payload and clientEventId to recover the
+        same warning eventId. Retries do not add violations or consume the browser event limit.
+        The count and remaining warnings reflect the current totals when the retry is processed.
+
+        After commit, each new counted violation emits an internal integrity alert. At or above a
+        configured threshold, a new counted violation locks the attempt or submits it as flagged,
+        according to the policy, and the exam owner receives a notification.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5269,9 +5284,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrityEventRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Current violation count and warnings for this batch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityEventResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5279,9 +5304,22 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: The exam is closed or unscheduled, the attempt is inactive or expired, or the invitation is pending, denied or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: |
+            The batch would pass 200 saved counted violations for the attempt (S18). Nothing in the
+            batch is saved and the attempt is not locked. Log-only events never cause a 429: after
+            200 saved ones, later log-only events are accepted but not saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/integrity:
     get:
       tags:
@@ -6013,6 +6051,102 @@ components:
       - OUT_OF_AREA
       - SIMILAR_ANSWERS
       description: Codes stay UPPER_SNAKE, as shown on screen (decision C4).
+    BrowserIntegrityEventType:
+      type: string
+      enum:
+      - FULLSCREEN_EXIT
+      - TAB_HIDDEN
+      - WINDOW_BLUR
+      - COPY_ATTEMPT
+      - PASTE_ATTEMPT
+      - CUT_ATTEMPT
+      - CONTEXT_MENU
+      - SELECT_ATTEMPT
+      - PRINT_ATTEMPT
+      - SHORTCUT_BLOCKED
+      - SECOND_SCREEN
+      - WINDOW_TOO_SMALL
+    IntegrityEventRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/IntegrityEventInput'
+    IntegrityEventInput:
+      type: object
+      additionalProperties: false
+      required: [clientEventId, type, occurredAt]
+      properties:
+        clientEventId:
+          type: string
+          format: uuid
+          description: Unique within the attempt. Reuse this ID and the original event data on retry.
+        type:
+          $ref: '#/components/schemas/BrowserIntegrityEventType'
+        occurredAt:
+          type: string
+          format: date-time
+          description: The browser's clock, stored as sent. The server also stores when it received the event.
+        durationMs:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+        details:
+          type: [object, 'null']
+          description: At most 2 KB as JSON; a larger one gets 422.
+      if:
+        properties:
+          type:
+            const: WINDOW_BLUR
+      then:
+        required: [durationMs, details]
+        properties:
+          durationMs:
+            type: integer
+          details:
+            type: object
+            required: [tabStayedVisible]
+            properties:
+              tabStayedVisible:
+                type: boolean
+                description: True if the exam tab stayed visible throughout the focus-loss episode.
+    IntegrityEventResponse:
+      type: object
+      required: [attemptId, violationCount, warningsRemaining, warnings]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        violationCount:
+          type: integer
+          minimum: 0
+          description: Total counted violations for the attempt, including earlier requests.
+        warningsRemaining:
+          type: [integer, 'null']
+          minimum: 0
+          description: Warnings until the configured threshold, clamped to zero. Null for warn-only.
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrityWarning'
+    IntegrityWarning:
+      type: object
+      required: [eventId, type, message]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Saved event ID. Use it to display each warning once, including after a retry.
+        type:
+          $ref: '#/components/schemas/BrowserIntegrityEventType'
+        message:
+          type: string
+          description: Student-facing explanation of what happened.
     IntegritySeverity:
       type: string
       enum:
@@ -9151,32 +9285,6 @@ components:
           - 'null'
           minimum: 1
           maximum: 2147483647
-    IntegrityEventInput:
-      type: object
-      description: One event sent by the exam page; `clientEventId` makes retries safe (decision S2).
-      required:
-      - clientEventId
-      - type
-      - occurredAt
-      properties:
-        clientEventId:
-          type: string
-          maxLength: 64
-        type:
-          $ref: '#/components/schemas/IntegrityEventType'
-        occurredAt:
-          type: string
-          format: date-time
-        durationMs:
-          type:
-          - integer
-          - 'null'
-          minimum: 0
-        details:
-          type:
-          - object
-          - 'null'
-          additionalProperties: true
     IntegrityEvent:
       type: object
       required:

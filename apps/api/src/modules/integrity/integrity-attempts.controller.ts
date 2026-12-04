@@ -1,4 +1,4 @@
-import { SystemCheckResponse } from "@evalune/contracts";
+import { IntegrityEventResponse, SystemCheckResponse } from "@evalune/contracts";
 import { Controller, UseGuards, Post, Param, Body, Req, HttpStatus, HttpCode } from "@nestjs/common";
 import { ParseUuidPipe } from "../../common/validation/parse-uuid.pipe";
 import { AuthContext } from "../access-control/auth-context";
@@ -10,6 +10,7 @@ import { CurrentAuth } from "../auth/session/current-user.decorator";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
 import { IntegrityService } from "./integrity.service";
 import { Request } from "express";
+import { SubmitIntegrityEventsDto } from "./dto/submit-integrity-events.dto";
 
 
 
@@ -28,6 +29,16 @@ async submitSystemCheck(@Param('attemptId', ParseUuidPipe) attemptId: string, @B
 {
   return this.integrityService.submitSystemCheck(attemptId, dto, auth, req);
 }
+
+
+@HttpCode(HttpStatus.OK)
+@Post(':attemptId/integrity-events')
+async submitIntegrityEvents(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: SubmitIntegrityEventsDto, @CurrentAuth() auth: AuthContext, @Req() req: Request,): Promise<IntegrityEventResponse>
+{
+  return this.integrityService.submitIntegrityEvents(attemptId, dto, auth, req,)
+}
+
+
 
 
 }

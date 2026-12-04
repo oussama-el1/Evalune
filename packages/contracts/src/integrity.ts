@@ -130,3 +130,30 @@ export interface SystemCheckLobbyResponse extends SystemCheckPolicyResponse {
   examType: ExamType
   attempt: { id: string; status: AttemptStatus } | null
 }
+
+
+export interface IntegrityEventInput {
+  clientEventId: string
+  type: IntegrityEventType
+  occurredAt: string
+  durationMs?: number
+  details?: Record<string, unknown>
+}
+
+export interface IntegrityEventRequest {
+  events: IntegrityEventInput[]
+}
+
+export interface IntegrityWarning {
+  eventId: string
+  type: IntegrityEventType
+  message: string
+}
+
+export interface IntegrityEventResponse {
+  attemptId: string
+  violationCount: number
+  warningsRemaining: number | null
+  warnings: IntegrityWarning[]
+}
+

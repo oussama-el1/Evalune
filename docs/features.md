@@ -150,10 +150,10 @@ Rules:
 - The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
 
-Built so far: the lobby check and the recheck endpoints check every enabled method and record each
-result, and an unset or all-off rule on an open on-site exam is refused as misconfigured. Not built
-yet: passing the check unlocking the start (`recordGateResult`), the 5-minute recheck from the exam
-screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
+The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
+on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
+attempt and produces an integrity alert. The start gate (`recordGateResult`), scheduled five-minute
+rechecks, live-monitor updates, and manual admit are pending.
 
 ## Student dashboard
 
@@ -244,7 +244,12 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
   `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
 - On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
   long press on Esc and one accidental key press does not lock the attempt.
-- What makes an `OUT_OF_AREA` recheck "confirmed" is still to be written by Member 4 (asked in #74).
+- An `OUT_OF_AREA` recheck is confirmed when the map check has a position and its distance from the
+  centre is more than the radius plus the reported accuracy, counted for at most 50 m (a missing
+  accuracy counts as 50 m), the same margin as the map check. A recheck without a position fails
+  but does not lock.
+- Event limits per attempt (S18): at most 200 log-only events are saved (later ones are accepted,
+  not saved); counted violations are always saved, up to 200 (then `429`). A limit never locks.
 
 ### Violation rule (chosen per exam)
 
