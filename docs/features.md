@@ -275,7 +275,8 @@ notifications already sent and in the audit log (A34). The Privacy Policy lists 
 
 Stories: US-34 to US-36. Owner: Member 3.
 
-AI runs on our own server (Python service). No exam content is sent to an outside AI company.
+AI runs in our Python service, which calls OpenAI's models through their API (decision G7). Only the
+question, the reference answer, the grading notes and the answer text are sent: never a name or an email.
 
 ### QCM
 
