@@ -24,6 +24,7 @@ import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
 import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
 import { StudentWaitingRoom } from '@/features/live-exam/StudentWaitingRoom'
+import { StudentExamSession } from '@/features/live-exam/StudentExamSession'
 import { StudentSecureExam } from '@/features/live-exam/StudentSecureExam'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
@@ -169,8 +170,14 @@ export const routes: RouteObject[] = [
                   { path: 'student', element: <StudentDashboardPage /> },
                   { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
-                  { path: 'student/exams/:examId/waiting', element: <StudentWaitingRoom /> },
-                  { path: 'student/exams/:examId/secure', element: <StudentSecureExam /> },
+                  {
+                    path: 'student/exams/:examId',
+                    element: <StudentExamSession />,
+                    children: [
+                      { path: 'waiting', element: <StudentWaitingRoom /> },
+                      { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+                    ],
+                  },
                 ],
               },
 

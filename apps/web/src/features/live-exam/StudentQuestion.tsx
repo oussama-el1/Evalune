@@ -1,28 +1,38 @@
+import { useState } from 'react'
+import { Button, Spinner } from '@evalune/ui'
 import type { QuestionType } from '@evalune/contracts'
 
-/** Presentation-only projection. An authoritative student-safe API must supply this in US-24B. */
+/** Presentation data projected from the student-safe frozen assignment. */
 export type StudentQuestionView = {
   id: string
   type: QuestionType
   text: string
+  imageUrl?: string | null
   points: number
   options: { id: string; text: string }[]
 }
 
 export type LocalAnswer = { selectedOptionIds: string[]; text: string }
 
-export function StudentQuestion({ question, number, total, value, onChange }: {
+export function StudentQuestion({ question, number, total, value, onChange, unsaved = true, onRefreshImage, refreshingImage, imageRevision }: {
   question: StudentQuestionView
   number: number
   total: number
   value: LocalAnswer
   onChange: (value: LocalAnswer) => void
+  unsaved?: boolean
+  onRefreshImage?: () => void
+  refreshingImage?: boolean
+  imageRevision?: number
 }) {
   const kind = question.type === 'qcm_single' ? 'Single choice' : question.type === 'qcm_multiple' ? 'Multiple choice' : 'Short answer'
   return (
     <section aria-labelledby="student-question-title" className="max-w-[720px]">
       <p className="text-meta text-muted">Question {number} of {total} · {kind} · {question.points} {question.points === 1 ? 'pt' : 'pts'}</p>
       <h2 id="student-question-title" className="mt-5 text-[22px] font-semibold leading-[30px] text-ink">{question.text}</h2>
+      {question.imageUrl && (
+        <QuestionImage key={`${question.imageUrl}:${imageRevision ?? 0}`} url={question.imageUrl} refresh={onRefreshImage} refreshing={refreshingImage} />
+      )}
       {question.type === 'short' ? (
         <label className="mt-8 block text-[14px] text-ink-2">
           Your answer
@@ -47,7 +57,26 @@ export function StudentQuestion({ question, number, total, value, onChange }: {
           })}
         </fieldset>
       )}
-      <p className="mt-5 text-meta text-muted">This response is local to this page and has not been saved.</p>
+      {unsaved && <p className="mt-5 text-meta text-muted">Your changes have not been saved.</p>}
     </section>
+  )
+}
+
+function QuestionImage({ url, refresh, refreshing }: { url: string; refresh?: () => void; refreshing?: boolean }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
+  // The committed API issues same-origin signed file-content URLs only.
+  const authorized = /^\/api\/v1\/files\/[\w-]+\/content\?exp=\d+&sig=[\w-]+$/.test(url)
+  if (!authorized || state === 'error') return (
+    <div className="mt-4 flex items-center gap-3 text-meta text-muted" role="status">
+      Question image unavailable.
+      {refresh && <Button size="sm" loading={refreshing} onClick={refresh}>Refresh image</Button>}
+    </div>
+  )
+  return (
+    <div className="mt-4">
+      {state === 'loading' && <div role="status" className="flex gap-2 text-meta text-muted"><Spinner /> Loading question image…</div>}
+      <img src={url} alt="Image accompanying this question" className="max-h-96 max-w-full rounded-lg object-contain"
+        onLoad={() => setState('loaded')} onError={() => setState('error')} />
+    </div>
   )
 }
