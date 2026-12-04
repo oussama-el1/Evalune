@@ -7,7 +7,7 @@ import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { NotFoundPage } from '@/features/public/SystemPages'
 import { LoadError } from './StudentDashboardPage'
 import { useStudentExams } from './student-exams-api'
-import { countOf, lobbyPath, startActionFor } from './student-exam-view'
+import { countOf, studentExamAction } from './student-exam-view'
 
 const RULES: [IconName, string][] = [
   ['monitor', 'Check your teacher’s instructions for browser requirements and permitted materials.'],
@@ -110,7 +110,7 @@ function BeforeYouStart({ exam }: { exam: StudentExam }) {
 }
 
 function When({ exam }: { exam: StudentExam }) {
-  const action = startActionFor(exam)
+  const action = studentExamAction(exam)
 
   return (
     <Panel title="When">
@@ -120,8 +120,9 @@ function When({ exam }: { exam: StudentExam }) {
         <Fact label="Questions" value={String(exam.questionCount)} mono />
       </dl>
       <div className="mt-5">
-        {action.kind === 'lobby' ? (
-          <LinkButton variant="primary" className="w-full" to={lobbyPath(exam)}>Go to lobby</LinkButton>
+        {action.kind === 'recovery' && <p className="mb-2 text-meta text-muted">{action.statusLabel}</p>}
+        {action.kind !== 'disabled' ? (
+          <LinkButton variant="primary" className="w-full" to={action.to} state={{ examTitle: exam.title }}>{action.label}</LinkButton>
         ) : (
           <Button disabled className="w-full">{action.label}</Button>
         )}

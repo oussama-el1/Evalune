@@ -100,7 +100,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
+const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
 
 export const routes: RouteObject[] = [
   {
@@ -168,6 +168,7 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
                   { path: 'student', element: <StudentDashboardPage /> },
+                  { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   {
