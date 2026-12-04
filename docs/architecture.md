@@ -10,7 +10,7 @@ modules.
 | Frontend | React, Vite, TypeScript, Tailwind CSS, React Router (`apps/web`) |
 | Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
-| AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
+| AI service | Python, FastAPI, OpenAI models through their API (`apps/ai`, decision G7) |
 | Email | SMTP; Mailpit in development and evaluation; a real service (for example Gmail) through `SMTP_USER` and `SMTP_PASSWORD` (N7) |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
@@ -31,11 +31,11 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
-| `ai` | Python, FastAPI | Short-answer scoring, similarity check |
+| `ai` | Python, FastAPI, OpenAI API | Short-answer scoring, similarity check, help answers (RAG) |
 | `mail` | Mailpit | Catches emails so we can test them without a real mail server; replaced by a real SMTP service in production |
 
-Uploaded files, database data, AI model files and certificates are kept in Docker volumes
-(`uploads`, `pgdata`, `models`, `certs`). Configuration comes from `.env` (template: `.env.example`).
+Uploaded files, database data and certificates are kept in Docker volumes
+(`uploads`, `pgdata`, `certs`). Configuration comes from `.env` (template: `.env.example`).
 
 ### How the containers communicate
 

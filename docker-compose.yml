@@ -37,7 +37,7 @@ services:
 
   ai:               # Python FastAPI, internal only
     build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
-    volumes: [models:/app/models]
+    environment: [OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL, OPENAI_EMBEDDING_MODEL, AI_SERVICE_TOKEN]
     restart: unless-stopped
 
   mail:             # Mailpit: test SMTP + inbox UI
@@ -48,5 +48,4 @@ services:
 volumes:
   pgdata:
   uploads:
-  models:
   certs:
