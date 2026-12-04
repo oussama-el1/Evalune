@@ -19,7 +19,8 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const current = options.findIndex((option) => option.value === value)
+    const selected = options.findIndex((option) => option.value === value)
+    const current = selected === -1 ? 0 : selected
     const last = options.length - 1
     const next = {
       ArrowRight: current === last ? 0 : current + 1,

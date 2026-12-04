@@ -26,8 +26,8 @@ export function PublicHeader() {
   )
 }
 
-/** US-43: the Privacy Policy and Terms of Service links. In the design, this footer is on the public
-    and sign-in pages only; the dashboards (teacher, student, admin) have none and link to Help. */
+/** US-43: the Privacy Policy and Terms of Service links on public and sign-in pages.
+    Signed-in pages use the smaller `AppFooter` (A47). */
 export function PublicFooter() {
   const link = 'text-ink-2 underline-offset-2 hover:text-ink hover:underline'
   return (

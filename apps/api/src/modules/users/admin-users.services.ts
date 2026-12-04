@@ -194,10 +194,16 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
   {
      await this.adminGet(userId)
 
-     await this.prisma.user.update({
-      where : { id : userId , deletedAt : null } ,
-      data : { role }
-     })
+     await this.prisma.$transaction([
+      this.prisma.user.update({
+        where : { id : userId , deletedAt : null } ,
+        data : { role }
+      }),
+      this.prisma.user.updateMany({
+        where : { id : userId , onboardedAt : null } ,
+        data : { onboardedAt : new Date() }
+      }),
+     ])
      return await this.adminGet(userId);
   }
 

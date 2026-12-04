@@ -1,6 +1,6 @@
 ## Navigating the teacher workspace
 
-The teacher navigation is organized into four groups. Plan contains the Dashboard, Exams, Question bank, and New exam action. Run contains Invitations and Live sessions. Review contains Grading, Integrity, Results, and Analytics. Organization owners also see Members and Organization settings. Help is available from the utility navigation.
+The teacher navigation is organized into four groups. Plan contains the Dashboard, Exams, Question bank, and New exam action. Run contains Invitations and Live sessions. Review contains Grading, Integrity, Results, and Analytics. The Organization group shows Members to every member of the organization, and Settings only to its owner. Help is available from the utility navigation.
 
 ## Creating questions manually
 
@@ -64,7 +64,7 @@ Evalune displays real-time notification toasts and saves notifications in the no
 
 ## Managing organization members
 
-An organization owner can invite other teachers as members. Owners can view membership and invitation states, change member roles, remove members, and transfer organization ownership. Removing a member removes their organization access. The Members and Organization settings navigation is visible only to organization owners.
+An organization owner can invite other teachers as members. Owners can view membership and invitation states, change member roles, remove members, and transfer organization ownership. Removing a member removes their organization access. Every member sees the Members page; only the owner sees Organization settings.
 
 ## Uploading files
 

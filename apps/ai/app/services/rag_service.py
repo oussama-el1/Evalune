@@ -1,5 +1,6 @@
 """Load reviewed Markdown once, retrieve evidence, then stream a grounded answer."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -48,6 +49,7 @@ class KnowledgeIndex:
 
 
 _index: KnowledgeIndex | None = None
+_index_lock = asyncio.Lock()
 
 
 def load_knowledge_chunks(directory: Path = KNOWLEDGE_DIR) -> list[Chunk]:
@@ -81,20 +83,21 @@ async def initialize_knowledge() -> None:
                             hashlib.sha256(fingerprint).hexdigest())
 
 
-def get_knowledge_index() -> KnowledgeIndex:
-    if _index is None:
-        raise RuntimeError("The knowledge index is not initialized.")
+async def get_knowledge_index() -> KnowledgeIndex:
+    async with _index_lock:
+        if _index is None:
+            await initialize_knowledge()
     return _index
 
 
-def knowledge_stats() -> dict:
-    index = get_knowledge_index()
+async def knowledge_stats() -> dict:
+    index = await get_knowledge_index()
     return {"documents": len({chunk.file for chunk in index.chunks}), "chunks": len(index.chunks),
             "characters": sum(len(chunk.text) for chunk in index.chunks), "version": index.version}
 
 
 async def retrieve_context(question: str) -> list[tuple[Chunk, float]]:
-    index = get_knowledge_index()
+    index = await get_knowledge_index()
     query = await embed_texts([question])
     semantic = np.clip(index.embeddings @ query[0], 0, 1)
     lexical = cosine_similarity(index.vectorizer.transform([question]), index.lexical)[0]

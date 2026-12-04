@@ -61,12 +61,10 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `AttemptQuestion` | The questions this student got, in their order, with their option order | `exam-sessions` | US-24 |
 | `Answer` | The student's answer (chosen options or text), version, last saved time | `exam-sessions` | US-25, US-27, US-29 |
 
-### Member 3: imports, grades, results, exports
+### Member 3: grades, results, exports
 
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
-| `ImportJob` | Exam, uploaded file, format, status, parser used, progress, failure reason, commit time | `import` | US-12, US-13 |
-| `ImportRow` | One preview question: position, OK / Check / Error, issues, the parsed question (jsonb) | `import` | US-12, US-15 |
 | `AnswerGrade` | Automatic score, AI suggestion (status, score, reason, confidence), final score, comment, who confirmed it and when (G1) | `grading` | US-34, US-35 |
 | `AttemptResult` | Frozen result at publication: total, maximum, penalty, final score, cancelled (G2) | `grading` | US-38, US-39 |
 | `SimilarityPair` | Two answers to the same question that look alike, score, status (G5) | `grading` | US-36 |
@@ -77,7 +75,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
 | `IntegrityPolicy` | Security level, violation rule and threshold of an exam (S1) | `integrity` | US-17, US-28 |
-| `IntegrityEvent` | Event code, severity, client and server time, duration, details, client event id (S2) | `integrity` | US-28, US-31, US-37 |
+| `IntegrityEvent` | Event code, severity, timestamps, details, retry ID and whether the event counted as a violation (S2) | `integrity` | US-28, US-31, US-37 |
 | `IntegrityDecision` | Accept, penalty (points) or cancel, comment, who decided (S4) | `integrity` | US-37 |
 | `IntegrityCase` | A case to review: source, similarity pair, status, escalated to the admin (S5) | `integrity` | US-36, US-37 |
 | `SystemCheck` | Lobby check results of an attempt (browser, fullscreen, screens) and pass or fail | `integrity` | US-22 |
@@ -125,8 +123,6 @@ erDiagram
     Answer ||--o| AnswerGrade : "graded by"
     Attempt ||--o| AttemptResult : "result of"
     Answer ||--o{ SimilarityPair : "compared in"
-    Exam ||--o{ ImportJob : "imported by"
-    ImportJob ||--o{ ImportRow : previews
     Exam ||--o{ ExportJob : "exported by"
     Exam ||--o| IntegrityPolicy : "secured by"
     Exam ||--o| LocationRule : "located by"
@@ -338,29 +334,10 @@ erDiagram
     Question ||--o{ Answer : "answered in"
 ```
 
-### Import, grading, results and exports (Member 3)
+### Grading, results and exports (Member 3)
 
 ```mermaid
 erDiagram
-    ImportJob {
-        uuid id PK
-        uuid examId FK
-        uuid fileId FK "File, Restrict"
-        uuid createdById FK
-        enum format "csv, docx"
-        enum status "queued, processing, ready, failed, committed"
-        enum parser "rules, ai"
-        int progress
-        text errorMessage
-    }
-    ImportRow {
-        uuid id PK
-        uuid importJobId FK
-        int position
-        enum status "ok, check, error"
-        jsonb issues
-        jsonb draft "parsed question"
-    }
     AnswerGrade {
         uuid id PK
         uuid answerId FK "unique"
@@ -407,9 +384,6 @@ erDiagram
         uuid fileId FK "output, SetNull"
         timestamptz expiresAt
     }
-    Exam ||--o{ ImportJob : "imported by"
-    File ||--o{ ImportJob : "read by"
-    ImportJob ||--o{ ImportRow : previews
     Answer ||--o| AnswerGrade : "graded by"
     Attempt ||--o{ AnswerGrade : has
     Attempt ||--o| AttemptResult : "result of"
@@ -441,6 +415,7 @@ erDiagram
         int durationMs
         jsonb details
         text clientEventId "unique with attemptId"
+        boolean countsAsViolation "not null, default false"
     }
     IntegrityDecision {
         uuid id PK
@@ -514,6 +489,15 @@ erDiagram
     User |o--o{ AuditEvent : performs
 ```
 
+For US-28, migration `20261202104906_integrity_event_count` adds
+`integrity_events.counts_as_violation` as `BOOLEAN NOT NULL DEFAULT false`.
+Existing rows receive `false` without reclassifying historical events. When saving a browser event,
+the API records whether the exam policy counts it as a violation. Warning totals count the attempt's
+saved rows where the column is `true`, so unlocking an attempt preserves its count.
+
+The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
+without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
+
 ## Lifecycles
 
 Each status lives in one table and is changed by one module. Another module that needs a change calls
@@ -544,7 +528,13 @@ stateDiagram-v2
 | `closed` | `in_review` | Every submitted attempt has its automatic scores (L2) | Grading → Exams |
 | `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while a score is unconfirmed or an integrity case is open | Grading → Exams |
 
-Refused with `409`: publishing twice or publishing an invalid exam; editing settings or questions
+Publishing an already published (or subsequently Open, Closed, In review or Results published)
+exam returns its existing code and current status without another freeze or audit event. A
+cancelled or archived exam cannot be republished. Pending invitation email delivery is retried
+after commit; SMTP acceptance followed by a process crash can cause a duplicate email.
+
+Publication readiness failures return `422` with field errors. Refused with `409`: a cancelled
+publication state; editing settings or questions
 after `draft` (E2); cancelling once `open`; deleting anything but a `draft` without attempts; any
 move backwards; anything after `cancelled`.
 
@@ -701,10 +691,6 @@ Shared enumerations live in `packages/contracts` with exactly the spelling used 
 | `ResultsVisibility` | `score_only`, `score_and_corrections` |
 | `AttemptStatus` | `invited`, `ready`, `in_progress`, `disconnected`, `locked`, `submitted`, `flagged`, `graded` |
 | `SubmitReason` | `student`, `time_up`, `teacher`, `violation_rule`, `session_ended` |
-| `ImportFormat` | `csv`, `docx` |
-| `ImportStatus` | `queued`, `processing`, `ready`, `failed`, `committed` |
-| `ImportParser` | `rules`, `ai` |
-| `ImportRowStatus` | `ok`, `check`, `error` |
 | `AiSuggestionStatus` | `pending`, `ready`, `failed` |
 | `SimilarityStatus` | `open`, `dismissed`, `escalated` |
 | `ExportFormat` | `pdf`, `csv`, `json`, `xml` |
@@ -738,4 +724,20 @@ pnpm --filter @evalune/api prisma:seed                  # on an empty database
 pnpm --filter @evalune/api exec prisma migrate reset    # start over (deletes all data), then seed again
 ```
 
-Passwords are empty until the auth module exists; Member 1 then adds a shared development password.
+Set `EVALUNE_FIXTURE_PASSWORD` in your ignored `apps/api/.env` before running a seed. For Postman, set `demoPassword` as a private local value. Changing the environment variable only affects hashes that a seed writes. Reset existing affected accounts separately.
+
+Apply the checked-in migrations before adding examples for empty tables in a local database.
+
+```bash
+pnpm --filter @evalune/api prisma:deploy &&
+  pnpm --filter @evalune/api prisma:seed:missing
+```
+
+The seed adds named access-control and location fixtures and prints the exam and attempt IDs.
+It also adds four types of integrity alerts and an escalated case to the admin dashboard.
+Use `teacher@fixtures.evalune.test` to try reading and writing the two draft exams in active and
+suspended organizations. For the open on-site exam, use `lobby@fixtures.evalune.test` or
+`live@fixtures.evalune.test` for location checks, and `denied@fixtures.evalune.test`,
+`revoked@fixtures.evalune.test`, or `uninvited@fixtures.evalune.test` to check the student 404s.
+The on-site exam's join window lasts 28 minutes from the first seed. The import and export samples
+write CSV files under the API's `UPLOADS_DIR` (default `uploads`).

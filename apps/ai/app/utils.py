@@ -38,12 +38,44 @@ def check_student_answer(text: str) -> None:
         raise PromptInjectionError("Possible model instructions in student answer. Teacher review is required.")
 
 
+def openai_api_key() -> str:
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if key.startswith("CHANGE_ME"):
+        return ""
+    return key
+
+
+def openai_is_configured() -> bool:
+    return bool(openai_api_key())
+
+
+OPENAI_DEFAULT_URL = "https://api.openai.com/v1"
+
+
+def openai_base_url() -> str:
+    # Empty means OpenAI; another value points to a compatible provider such as Gemini.
+    return os.getenv("OPENAI_BASE_URL", "").strip() or OPENAI_DEFAULT_URL
+
+
+def provider_options() -> dict:
+    # Only OpenAI knows "store"; other providers such as Gemini refuse the call if it is sent.
+    if openai_base_url() == OPENAI_DEFAULT_URL:
+        return {"store": False}
+    return {}
+
+
 @lru_cache(maxsize=1)
 def get_openai_client() -> AsyncOpenAI:
-    key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not key:
+    if not openai_is_configured():
         raise RuntimeError("OPENAI_API_KEY is required.")
-    return AsyncOpenAI(api_key=key, timeout=30.0, max_retries=0)
+    return AsyncOpenAI(api_key=openai_api_key(), base_url=openai_base_url(), timeout=30.0, max_retries=0)
+
+
+async def close_openai_client() -> None:
+    if get_openai_client.cache_info().currsize == 0:
+        return
+    await get_openai_client().close()
+    get_openai_client.cache_clear()
 
 
 def generation_model() -> str:
@@ -54,7 +86,7 @@ async def stream_text(system: str, prompt: str):
     async with get_openai_client().chat.completions.stream(
         model=generation_model(),
         messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-        max_completion_tokens=2048, store=False,
+        max_completion_tokens=2048, **provider_options(),
     ) as stream:
         async for event in stream:
             if event.type == "content.delta":
@@ -90,8 +122,9 @@ async def embed_texts(texts: list[str]) -> np.ndarray:
             response = await get_openai_client().embeddings.create(
                 model=model, input=batch, encoding_format="float",
             )
-        items = sorted(response.data, key=lambda item: item.index)
-        if [item.index for item in items] != list(range(len(batch))):
+        # Gemini leaves out index 0 (sends None), so a missing index means 0.
+        items = sorted(response.data, key=lambda item: item.index or 0)
+        if [item.index or 0 for item in items] != list(range(len(batch))):
             raise ModelOutputError("The embedding response was incomplete.")
         return [item.embedding for item in items]
 
@@ -144,6 +177,14 @@ def service_token() -> str:
     return token
 
 
+def service_token_is_configured() -> bool:
+    try:
+        service_token()
+    except RuntimeError:
+        return False
+    return True
+
+
 def require_service_token(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> None:
     try:
         expected = service_token()
@@ -152,3 +193,8 @@ def require_service_token(credentials: HTTPAuthorizationCredentials | None = Dep
     supplied = credentials.credentials if credentials else ""
     if not secrets.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(401, "Invalid AI service credentials.")
+
+
+def require_openai() -> None:
+    if not openai_is_configured():
+        raise HTTPException(503, "The AI provider is not configured.")

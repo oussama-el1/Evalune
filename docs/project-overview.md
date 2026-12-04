@@ -56,7 +56,6 @@ operations are marked `x-scope: stretch` in [api/openapi.yaml](api/openapi.yaml)
 
 - Google and 42 OAuth sign-in, and the admin settings page that toggles it
 - Duplicate an exam
-- AI answer-key suggestions for imported questions with an unclear answer
 
 ### Later (not in the MVP)
 
@@ -160,14 +159,14 @@ does not fully work counts 0.
 | User Management | Organization system | Major | 2 | Member 1 | Create, edit, delete organizations; add and remove members; act inside the organization |
 | Modules of choice | Secure Exam Mode with location check (custom) | Major | 2 | Member 4 | All anti-cheating protections, the location check, live alerts, integrity report |
 | Web | ORM | Minor | 1 | Members 1 and 2 | Prisma schema and migrations |
-| Web | Notification system | Minor | 1 | Member 1 | A notification for every create, update and delete |
+| Web | Notification system | Minor | 1 | Member 1 | A notification for every create, update and delete that concerns another user, live (toast and bell) and in the notification center (decision N9) |
 |  | Total |  | 14 |  |  |
 
 ### Bonus modules (7 planned, 5 counted)
 
 | Category | Module | Type | Points | Lead | What we show at evaluation |
 | --- | --- | --- | --- | --- | --- |
-| AI | LLM system interface | Major | 2 | Member 3 | AI reads .docx files, suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user |
+| AI | LLM system interface | Major | 2 | Member 3 | AI suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user |
 | Data and Analytics | Advanced analytics dashboard | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, date and group filters |
 | Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as CSV, JSON and XML |
 | Web | File upload and management | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; progress; delete |
@@ -186,6 +185,6 @@ If we run late, we drop Advanced search first, then Data export and import. We n
 ### Requirements that are easy to miss
 
 - Contacts with online status are required by the user management module. Without them, the module counts 0.
-- Notifications are sent for every create, update and delete, not only for exam events.
+- Notifications are sent for every create, update and delete that concerns another user, not only for exam events (organizations, invitations, contacts, admin changes). The person who acted sees a toast (decision N9).
 - The LLM module requires streaming: the AI reason must appear word by word.
 - The justification of the custom module must be in the project README.

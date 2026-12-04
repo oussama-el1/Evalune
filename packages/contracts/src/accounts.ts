@@ -93,6 +93,17 @@ export interface AuthSession {
   expiresAt: string
 }
 
+
+export type SignedOutReason = 'never' | 'expired' | 'revoked'
+
+export interface SignedOutSession {
+  user: null
+  reason: SignedOutReason
+}
+
+/** Answer of GET /auth/session. */
+export type AuthSessionState = AuthSession | SignedOutSession
+
 export interface RegisterRequest {
   name: string
   email: string

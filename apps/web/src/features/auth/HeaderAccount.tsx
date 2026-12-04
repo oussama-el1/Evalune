@@ -36,8 +36,8 @@ export function HeaderAccount() {
     setSigningOut(true)
     setFailed(false)
     try {
-      await signOut()
-      navigate('/signed-out', { replace: true })
+      const result = await signOut()
+      if (result.status === 'signed-out' && result.isCurrent()) navigate('/signed-out', { replace: true })
     } catch {
       setFailed(true) // the server didn't confirm: never pretend the user is signed out
     } finally {

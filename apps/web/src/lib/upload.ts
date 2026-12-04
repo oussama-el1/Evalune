@@ -1,5 +1,5 @@
 import { MAX_UPLOAD_BYTES, UploadRules, type FileInfo, type UploadPurpose } from '@evalune/contracts'
-import { api, ApiError, errorFromAnswer, networkError, parseJson } from './api'
+import { api, ApiError, errorFromAnswer, getAuthenticationGeneration, networkError, parseJson } from './api'
 
 const UPLOAD_PATH = '/files'
 
@@ -14,6 +14,7 @@ export function uploadFile(
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError())
 
+    const requestAuthentication = getAuthenticationGeneration()
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/v1${UPLOAD_PATH}`)
 
@@ -25,7 +26,7 @@ export function uploadFile(
       const data = parseJson(xhr.responseText)
       if (xhr.status >= 200 && xhr.status < 300) return resolve(data as FileInfo)
       if (xhr.status === 413 && data === undefined) return reject(tooLarge(MAX_UPLOAD_BYTES)) // nginx 413
-      reject(errorFromAnswer(UPLOAD_PATH, xhr.status, data, xhr.getResponseHeader('Retry-After')))
+      reject(errorFromAnswer(UPLOAD_PATH, xhr.status, data, xhr.getResponseHeader('Retry-After'), requestAuthentication))
     }
     xhr.onerror = () => {
       signal?.removeEventListener('abort', cancel)

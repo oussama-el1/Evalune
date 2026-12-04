@@ -18,14 +18,16 @@ from app.utils import (
     PromptInjectionError,
     acquire_inference,
     check_student_answer,
-    get_openai_client,
+    close_openai_client,
+    openai_is_configured,
+    require_openai,
     require_service_token,
-    service_token,
+    service_token_is_configured,
 )
 from app.schemas.rag import RagAskRequest, RagAskResponse
 from app.schemas.scoring import ScoreShortRequest, ScoreShortResponse
 from app.schemas.similarity import SimilarityRequest, SimilarityResponse
-from app.services.rag_service import answer_platform_question, ask_events, initialize_knowledge
+from app.services.rag_service import answer_platform_question, ask_events
 from app.services.scoring_service import grade_events, score_short_answer
 from app.services.similarity_service import find_similar_answers
 
@@ -33,33 +35,29 @@ logger = logging.getLogger("evalune.ai")
 REQUEST_TIMEOUT = 90
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    app.state.ready = False
-    service_token()
-    get_openai_client()
+def check_retrieval_threshold() -> None:
     threshold = float(os.getenv("AI_RETRIEVAL_MIN_SCORE", "0.15"))
     if not math.isfinite(threshold) or not 0 <= threshold <= 1:
         raise RuntimeError("AI_RETRIEVAL_MIN_SCORE must be between 0 and 1.")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    check_retrieval_threshold()
     try:
-        async with asyncio.timeout(REQUEST_TIMEOUT):
-            await initialize_knowledge()
-        app.state.ready = True
         yield
     finally:
-        app.state.ready = False
-        await get_openai_client().close()
-        get_openai_client.cache_clear()
+        await close_openai_client()
 
 
 app = FastAPI(title="Evalune AI", version="2.0.0", lifespan=lifespan)
-protected = [Depends(require_service_token)]
+protected = [Depends(require_service_token), Depends(require_openai)]
 
 
 @app.get("/health")
-async def health(request: Request):
-    if not getattr(request.app.state, "ready", False):
-        raise HTTPException(503, "Initialization is incomplete.")
+async def health():
+    if not service_token_is_configured() or not openai_is_configured():
+        raise HTTPException(503, "The AI service is not configured.")
     return {"status": "ok"}
 
 
