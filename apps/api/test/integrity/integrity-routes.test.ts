@@ -15,7 +15,7 @@ import { PrismaService } from '../../src/prisma/prisma.service'
 import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
-import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
+import { AttemptTransitionsService } from '../../src/modules/exam-sessions/attempt-transitions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
@@ -138,7 +138,14 @@ async function startApi(
       const locationChecks = [...state.locationChecks]
       const notifications = [...state.notifications]
       const transaction = {
-        $queryRaw: async () => [{ ...attempt, ...nextAttempt, ends_at: endsAt }],
+        $queryRaw: async (query: TemplateStringsArray) => {
+          const sql = query.join('')
+          if (sql.includes('clock_timestamp()')) return [{ now: new Date() }]
+          if (sql.includes('FROM exams')) return [{ organization_id: organizationId }]
+          if (sql.includes('FROM organizations')) return [{ id: organizationId }]
+          if (sql.includes('FROM exam_invitations')) return [{ id: randomUUID() }]
+          return [{ ...attempt, ...nextAttempt, ends_at: endsAt }]
+        },
         attempt: {
           findUnique: findAttempt,
           updateManyAndReturn: async ({ where, data }: {
@@ -224,7 +231,7 @@ async function startApi(
       IntegrityService,
       LocationService,
       ExamsService,
-      ExamSessionsService,
+      AttemptTransitionsService,
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {} },
