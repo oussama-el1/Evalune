@@ -78,6 +78,11 @@ useEffect(() => subscribe((event) => {
 }), [subscribe])
 ```
 
+The provider already reloads the session (`useSession()`) on every `organization.*` notification and
+on every reconnect, so `session.organizations` and the teacher's role stay current when someone else
+makes them Owner, removes them, or renames or deletes the organization. Pages that read the session
+need nothing extra.
+
 ### Calling the API: `api()` and `ApiError`
 
 ```tsx
@@ -114,18 +119,17 @@ Import any of them from `@evalune/ui`.
 The picture, or the initials on a soft colour when there is none (or the link expired). Decorative by
 default; pass `label` when it is the only thing that names the person.
 
-### IconButton and Tooltip
+### IconButton
 
-![icon button](images/ui/iconbutton.png) ![tooltip](images/ui/tooltip.png)
+![icon button](images/ui/iconbutton.png)
 
 ```tsx
 <IconButton icon="trash" label="Delete exam.docx" tone="danger" onClick={remove} />
-<Tooltip label="Expand navigation"><Button icon="sidebar">…</Button></Tooltip>
 ```
 
-`label` is the button's name **and** its tooltip (shown on hover and keyboard focus). Put what it acts
-on in the label ("Delete exam.docx", not "Delete"). Inside a box that hides overflow, use
-`<Tooltip strategy="fixed">`.
+`label` is the button's name for screen readers (`aria-label`). Put what it acts on in the label
+("Delete exam.docx", not "Delete"). There is no hover tooltip: the shared `Tooltip` was removed
+(decision W8) because it could stay stuck on screen or cover nearby controls.
 
 ### PageHeader and Panel
 
@@ -204,6 +208,19 @@ state.
 
 A real modal (`<dialog>`): the page behind is blocked, Escape and a click outside close it, and the
 focus goes back to the button that opened it.
+
+### Drawer
+
+```tsx
+<Drawer open={!!student} onClose={() => setStudent(null)} title={student.name} description={student.studentId}
+  footer={<><Button>Message</Button><Button variant="primary">Unlock</Button></>}>
+  …details…
+</Drawer>
+```
+
+A side panel that slides in from the right (480 px, `size="lg"` for 640 px; full width on a phone). Same
+modal behaviour as `Dialog`. Use it to show or edit one row of a list without leaving the page: the live
+monitor's student, the admin's user, a question from the question bank.
 
 ### FileUploader
 

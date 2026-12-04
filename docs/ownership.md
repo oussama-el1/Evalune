@@ -38,24 +38,24 @@ The backlog from the specification. Tick an item here, or move it to the board, 
 
 Frontend
 
-- [ ] Sign-up, login, logout pages (US-01, US-02)
-- [ ] Profile page with edit form and avatar upload (US-03)
-- [ ] Contacts list with add, remove and online dot (US-04)
-- [ ] Organization pages: create, members list, invite teachers, change role, remove (US-05, US-06)
-- [ ] Exam invitation page: paste emails, copy the open link, approval list, status per student, resend, revoke (US-07, US-08, US-10)
-- [ ] Join page for students who arrive from a link (US-09)
-- [ ] Notification bell, list and toasts (US-41)
-- [ ] Upload component with preview, progress bar, delete (US-42)
-- [ ] Privacy Policy and Terms of Service pages, linked in the footer (US-43)
+- [x] Sign-up, login, logout pages (US-01, US-02)
+- [x] Profile page with edit form and avatar upload (US-03)
+- [x] Contacts list with add, remove and online dot (US-04)
+- [x] Organization pages: create, members list, invite teachers, change role, remove (US-05, US-06)
+- [x] Exam invitation page: paste emails, copy the open link, approval list, status per student, resend, revoke (US-07, US-08, US-10)
+- [x] Join page for students who arrive from a link (US-09)
+- [x] Notification bell, list and toasts (US-41)
+- [x] Upload component with preview, progress bar, delete (US-42)
+- [x] Privacy Policy and Terms of Service pages, linked in the footer (US-43)
 
 Backend
 
-- [ ] Auth module: hashed passwords, sessions, logout
-- [ ] Users module: profile, avatar, contacts, online status
-- [ ] Organizations module: organizations, memberships, Owner/Member
-- [ ] Invitations module: link codes, email invitations through Redis jobs and SMTP, join, approve, revoke, expiry
-- [ ] Notifications module: `notify(tx, …)` used by every member (returns `send()` for after the commit); save and push live
-- [ ] Files module: type and size checks, storage, access control, delete
+- [x] Auth module: hashed passwords, sessions, logout
+- [x] Users module: profile, avatar, contacts, online status
+- [x] Organizations module: organizations, memberships, Owner/Member
+- [x] Invitations module: link codes, email invitations through Redis jobs and SMTP, join, approve, revoke, expiry
+- [x] Notifications module: `notify(tx, …)` used by every member (returns `send()` for after the commit); save and push live
+- [x] Files module: type and size checks, storage, access control, delete
 - [ ] Prisma schema co-owner (with Member 2): data model design, review every table change
 
 ### Member 2: exam builder and live exam
@@ -92,9 +92,9 @@ Frontend
 
 Backend
 
-- [ ] Python service: `/parse`, `/score-short`, `/similarity`
+- [ ] Python service: `/score-short`, `/similarity`
 - [ ] Pick and test the language model and the similarity model on our server
-- [ ] Import module: file upload, call to the AI service, preview storage, save into questions
+- [ ] Import module: save the previewed questions into the bank and the exam
 - [ ] AiClient module: queue in Redis, time limits, retry, clear error when AI is down
 - [ ] Grading module: listen to `attempt.submitted`, correct QCM, request short-answer suggestions, store final scores, publish results
 - [ ] Analytics module: statistics, PDF report, CSV export

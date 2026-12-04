@@ -22,3 +22,10 @@ export interface NewUser {
   name: string
   passwordHash: string
 }
+
+export interface UserSummaryWithEmail {
+  id: string
+  name: string
+  email: string
+  avatarUrl: string | null
+}

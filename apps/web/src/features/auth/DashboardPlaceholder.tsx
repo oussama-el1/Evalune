@@ -24,8 +24,8 @@ export function DashboardPlaceholder({ title, owner }: { title: string; owner: s
         <Button
           variant="primary"
           onClick={async () => {
-            await signOut()
-            navigate('/signed-out', { replace: true })
+            const result = await signOut()
+            if (result.status === 'signed-out' && result.isCurrent()) navigate('/signed-out', { replace: true })
           }}
         >
           Sign out

@@ -7,10 +7,12 @@ import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { authApi } from './auth-api'
 import { landingPath } from './landing'
+import { takeSignUpNext } from './pending-sign-up'
 
 type View =
   | { kind: 'verifying' }
-  | { kind: 'verified'; user: CurrentUser }
+  | { kind: 'verified'; user: CurrentUser; next: string | null; isCurrent: () => boolean }
+  | { kind: 'superseded' }
   | { kind: 'invalid' }
   | { kind: 'suspended' }
   | { kind: 'network' }
@@ -27,9 +29,11 @@ export function VerifyEmailPage() {
     if (!token) return
     setView({ kind: 'verifying' })
     try {
-      const user = await authApi.confirmEmail({ token })
+      const confirmation = await authApi.confirmEmail({ token })
+      if (!confirmation?.isCurrent()) return setView({ kind: 'superseded' })
       await refresh()
-      setView({ kind: 'verified', user })
+      if (!confirmation.isCurrent()) return setView({ kind: 'superseded' })
+      setView({ kind: 'verified', ...confirmation, next: takeSignUpNext(confirmation.user.email) })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'ACCOUNT_SUSPENDED') setView({ kind: 'suspended' })
@@ -44,6 +48,11 @@ export function VerifyEmailPage() {
     started.current = true
     void confirm()
   }, [])
+
+  if (view.kind === 'superseded' || (view.kind === 'verified' && !view.isCurrent())) {
+    return <StatusPage icon="user" title="Continue to Evalune" body="Continue with your current session or sign in again."
+      actions={<Link to="/sign-in" className="text-[14px] font-medium text-ever hover:underline">Continue</Link>} />
+  }
 
   switch (view.kind) {
     case 'verifying':
@@ -62,7 +71,9 @@ export function VerifyEmailPage() {
           title="Email verified"
           body="Your account is active and you are signed in."
           actions={
-            <Button variant="primary" onClick={() => navigate(landingPath(view.user), { replace: true })}>
+            <Button variant="primary" onClick={() => {
+              if (view.isCurrent()) navigate(landingPath(view.user, view.next), { replace: true })
+            }}>
               Continue
             </Button>
           }

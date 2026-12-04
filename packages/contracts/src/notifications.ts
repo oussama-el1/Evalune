@@ -1,3 +1,5 @@
+import type { PresenceUpdate } from './contacts'
+
 // Notifications (Member 1). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
 export const NotificationCategory = {
@@ -44,4 +46,5 @@ export interface MarkAllReadResult {
 
 export interface ServerToClientEvents {
   'notification:new': (item: NotificationItem) => void
+  'presence:update': (update: PresenceUpdate) => void
 }

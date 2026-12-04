@@ -25,10 +25,6 @@ type EnumsMatchContracts = {
   ResultsVisibility: Same<$Enums.ResultsVisibility, Contracts.ResultsVisibility>
   AttemptStatus: Same<$Enums.AttemptStatus, Contracts.AttemptStatus>
   SubmitReason: Same<$Enums.SubmitReason, Contracts.SubmitReason>
-  ImportFormat: Same<$Enums.ImportFormat, Contracts.ImportFormat>
-  ImportStatus: Same<$Enums.ImportStatus, Contracts.ImportStatus>
-  ImportParser: Same<$Enums.ImportParser, Contracts.ImportParser>
-  ImportRowStatus: Same<$Enums.ImportRowStatus, Contracts.ImportRowStatus>
   AiSuggestionStatus: Same<$Enums.AiSuggestionStatus, Contracts.AiSuggestionStatus>
   SimilarityStatus: Same<$Enums.SimilarityStatus, Contracts.SimilarityStatus>
   ExportFormat: Same<$Enums.ExportFormat, Contracts.ExportFormat>
@@ -64,10 +60,6 @@ export const enumsMatchContracts: EnumsMatchContracts = {
   ResultsVisibility: true,
   AttemptStatus: true,
   SubmitReason: true,
-  ImportFormat: true,
-  ImportStatus: true,
-  ImportParser: true,
-  ImportRowStatus: true,
   AiSuggestionStatus: true,
   SimilarityStatus: true,
   ExportFormat: true,

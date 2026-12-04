@@ -11,15 +11,30 @@ Stories: US-12 to US-15. Owner: Member 3.
 Teachers can upload a file instead of typing every question. The platform reads it, shows a preview,
 and saves nothing until the teacher confirms.
 
-1. The teacher uploads a .docx or .csv file (max 10 MB). The platform offers a template for each format.
-2. The backend sends the file to the Python service, which reads it.
+1. On the exam wizard's "Add questions" step, the teacher picks "Import DOCX" or "Import CSV" and uploads a
+   .docx or .csv file (max 10 MB, at most 200 questions). Both templates download from the same page.
+2. The browser reads the file with the rules below (decision IM1); nothing is sent to the server yet.
    - CSV: read row by row with the columns below.
    - DOCX that follows the template: read with simple rules (numbered question, lettered options, answer line).
-   - DOCX in another layout: the AI extracts the questions, options and answers.
-3. The teacher sees a preview table. Each question is marked OK, Check (something is missing, for example no correct answer) or Error (could not be read).
-4. The teacher edits, deletes or adds questions, then saves them into the exam.
+   - DOCX in another layout: not read. When no numbered question is found, the file is refused with a link to
+     the template (decision IM5). There is no AI reading of files.
+3. The teacher sees the preview. Each question is marked (decision IM2):
+   - **OK**: ready to save.
+   - **Check**: it can be saved, but the reader filled something in or found something odd: no points in a
+     DOCX question (counted as 1), two options with the same text, the same question twice, a numbering jump,
+     a reference answer on a choice question (left out).
+   - **Error**: it cannot be saved yet: a line or value that could not be read, no correct answer, an answer
+     letter that is not an option, a short answer without a reference answer, and every other rule of manual
+     creation. Each row says why.
+4. The teacher edits (same form as the question editor), deletes or adds questions. The preview stays in the
+   browser tab until it is saved, so leaving the step loses nothing.
+5. Save is possible when no row is an Error. It creates the questions in the teacher's question bank and adds
+   them after the exam's last question, all at once or not at all (`POST /exams/{examId}/import-questions`).
 
 ### CSV columns
+
+The first line names the columns, in any order and in any letter case. Only `type` and `question` are
+required; an unknown column refuses the file.
 
 | Column | Required | Example |
 | --- | --- | --- |
@@ -30,7 +45,10 @@ and saves nothing until the teacher confirms.
 | `reference_answer` | For short | The key idea the answer must contain |
 | `points` | No (default 1) | 2 |
 | `tags` | No | geography;capitals |
-| `difficulty` | No | easy, medium, hard |
+| `difficulty` | No (default medium) | easy, medium, hard |
+
+A multiple-choice question may have one correct answer, as in the question editor. Partial credit and grading
+notes are set in the preview.
 
 ### DOCX template
 
@@ -45,6 +63,13 @@ Answer: B
 Type: short
 Reference: Sunlight is scattered by air molecules; blue light is scattered the most.
 ```
+
+Type the question numbers yourself: Word's automatic list numbering is not read. A line under a question that
+is not an option or a field continues the question text (or the reference answer); after the options it is an
+Error for that question only. Lines before question 1 (a title, instructions) are skipped. Optional lines
+(decision IM3): `Type:` (without it, options make a choice question and several answer letters make it
+multiple choice), `Difficulty:` and `Tags:` (separated by `;`). `Answer: A;C` marks several answers. Shift+Enter
+line breaks count as new lines.
 
 ## Question types
 
@@ -72,6 +97,39 @@ Stories: US-07 to US-10. Owner: Member 1.
 - The teacher can see who opened the link, who joined, and who started. They can resend, revoke an invitation, or disable the link.
 - A link stops working after the exam window closes.
 
+Details (decisions I6 to I34):
+
+- Invitations can be prepared on a draft exam; the emails go out when the exam is published. Once
+  the exam is closed or cancelled, nothing about its invitations can change.
+- One paste holds up to 200 addresses. Addresses already on the list are skipped and reported.
+  Pasting a revoked or denied address again invites it again.
+- The open link is one switch with two settings: "Require my approval" and an optional limit on the
+  number of students who join through the link. Turning it off stops new link joins only.
+- The public page `/exam/<code>` shows the exam's title, organization, type, window and duration,
+  and my own state when I am signed in (joined, waiting for approval, revoked). It never shows other
+  students.
+- Signing in from the join page comes back to it, even before the account has chosen its role
+  (I32). "Create account and join" fills the sign-up form with the invited address when the page was
+  opened from the invitation email, and the new account comes back to the exam page: always with Google
+  or 42, and after an email sign-up when the email is confirmed in the same browser (I23).
+- Only students join. An account that has not chosen its role yet becomes a student by joining.
+- When a deleted account's email signs up again, Join gives the new account the same invitation,
+  unless the deleted account already started the exam (I25).
+- The teacher sees a student's name only once that student joins or asks to join. Pasting an address
+  never shows whether it has an account.
+- A teacher removed from the organization loses access to their exams' invitations.
+- The teacher is notified of each request to join; the student is notified when it is approved or
+  denied, and when their invitation is revoked.
+- The teacher's page shows the paste box with a live check, the open link settings and the list of
+  students with search, a status filter, approve, deny, resend, revoke and invite again (I33).
+- **From contacts** opens a list of my contacts who are students, with a name search. I tick the
+  ones I want and invite them in one step; they get the same email and notification as a pasted
+  address, and their address then shows in my list (I35).
+- **Import CSV** reads a `.csv` file (up to 1 MB) in the browser and adds every cell that contains
+  `@`, from any column, to the paste box. The live check then shows them like pasted addresses, and
+  nothing is sent until I press Send (I36).
+- Not built yet: the list of all exams with invitations (needs the exam list) and bounced emails.
+
 ## Location check for on-site exams
 
 Stories: US-18, US-23, US-32. Owner: Member 4.
@@ -82,8 +140,8 @@ exam. The teacher picks one or more methods. We recommend map area plus room cod
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
 | Map area | Pins the exam hall on a map (or clicks "use my location") and sets a radius (50 to 500 m) | The student's browser shares its location (with permission). The server checks the distance and the accuracy. | Location on laptops can be approximate; location can be faked by a technical student |
-| School network | Enters the school's public IP address or range | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
-| Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby | The code could be shared by phone for up to 60 seconds |
+| School network | Enters the school's IPv4 or IPv6 CIDR ranges with explicit prefixes | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
+| Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby; the previous code still works for the first 15 seconds after a change (S14) | The code could be shared by phone for up to 75 seconds |
 
 Rules:
 
@@ -91,6 +149,25 @@ Rules:
 - During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
 - The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
+
+The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
+on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
+attempt and produces an integrity alert. The start gate (`recordGateResult`), scheduled five-minute
+rechecks, live-monitor updates, and manual admit are pending.
+
+## Student dashboard
+
+Story: US-21. Owner: Member 2.
+
+- `/student` greets the student, shows the next exam (an open one first) with its lobby or details, then three
+  tabs: Upcoming, Awaiting results and Past (E17). Each row shows the organization, remote or on-site, the
+  window and the duration.
+- An exam I asked to join shows "Waiting for approval" while it can still be taken; a cancelled exam shows its
+  reason.
+- `/student/exams/{id}` shows the rules, the window, the duration, the number of questions, and "Go to lobby"
+  when the exam is open (or published, for on-site exams).
+- Not built yet: the "In progress" tab and "Resume" (they need attempts, US-24), and scores on past exams
+  (results, US-39).
 
 ## Live exam
 
@@ -118,7 +195,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | Tab or window switch | Detected with the time away; alert `TAB_HIDDEN` or `WINDOW_BLUR` |
 | Copy, paste, cut, right-click, text selection, print | Blocked on the exam page; attempts logged (`COPY_ATTEMPT`, `PASTE_ATTEMPT`, ...) |
 | Common shortcuts (Ctrl+C, Ctrl+V, Ctrl+P, F12, ...) | Blocked when the browser allows it; logged `SHORTCUT_BLOCKED` |
-| Second screen | Checked in the lobby (cannot start) and during the exam; alert `SECOND_SCREEN` |
+| Second screen | Checked in the lobby and during the exam: blocks the start at Strict and Maximum; logged at Standard; alert `SECOND_SCREEN` |
 | Very small window (split screen) | Alert `WINDOW_TOO_SMALL` |
 | Second tab or device | Refused; alert `SECOND_SESSION` |
 | Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
@@ -131,9 +208,48 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 
 | Level | Fullscreen | One screen | Default rule |
 | --- | --- | --- | --- |
-| Standard | Asked | Checked | Warn only |
+| Standard | Asked | Logged (not required) | Warn only |
 | Strict | Required | Required | Lock after 3 violations |
 | Maximum | Required | Required | Lock at the first violation |
+
+### Lobby (system check before the exam)
+
+- Opens 15 minutes before the exam window starts and stays open until the window ends, for an exam
+  that is Published or Open. Before that the student sees when it opens (in UTC); after it, that the
+  time to join has passed. An exam without a window cannot be joined yet.
+- Checks by level: the **browser** at every level (desktop Google Chrome, checked by the server from
+  the request headers, S15); **fullscreen** and **one screen** only at Strict and Maximum. At Standard
+  only the browser is required.
+- The student must also be online and tick "I understand the exam rules" before **Continue**.
+- An attempt keeps at most 50 saved checks (S13). A suspended organization's lobby refuses checks (S16).
+- On an on-site exam the next step is the location check (**Continue to location check**); the room
+  code accepts the previous code for 15 seconds after it changes (S14).
+- Fixing a problem in the lobby never uses a warning: violations count only during the exam (S17).
+
+### Which events count as a violation (issue #74, S17)
+
+Count: recorded, explained to the student, and one violation added. Log: recorded only.
+
+| Event | Standard | Strict | Maximum |
+| --- | --- | --- | --- |
+| `TAB_HIDDEN`, `PRINT_ATTEMPT` | Count | Count | Count |
+| `FULLSCREEN_EXIT`, `COPY_ATTEMPT`, `PASTE_ATTEMPT`, `CUT_ATTEMPT`, `SECOND_SCREEN` | Log | Count | Count |
+| `WINDOW_BLUR` | Log | Count when focus stays away more than 10 s and the tab stays visible; otherwise log | Same as Strict |
+| `CONTEXT_MENU`, `SELECT_ATTEMPT`, `SHORTCUT_BLOCKED`, `WINDOW_TOO_SMALL`, `DISCONNECTED`, `RECONNECTED` | Log | Log | Log |
+| `SECOND_SESSION` | Refuse and log | Refuse and log | Refuse and log |
+| `OUT_OF_AREA` | Lock when confirmed | Lock when confirmed | Lock when confirmed |
+| `SIMILAR_ANSWERS` | Flag for review | Flag for review | Flag for review |
+
+- The browser may send only the 12 browser events; `SECOND_SESSION`, `DISCONNECTED`, `RECONNECTED`,
+  `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
+- On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
+  long press on Esc and one accidental key press does not lock the attempt.
+- An `OUT_OF_AREA` recheck is confirmed when the map check has a position and its distance from the
+  centre is more than the radius plus the reported accuracy, counted for at most 50 m (a missing
+  accuracy counts as 50 m), the same margin as the map check. A recheck without a position fails
+  but does not lock.
+- Event limits per attempt (S18): at most 200 log-only events are saved (later ones are accepted,
+  not saved); counted violations are always saved, up to 200 (then `429`). A limit never locks.
 
 ### Violation rule (chosen per exam)
 
@@ -151,6 +267,9 @@ adds a comment.
 
 We record events on the exam page only. No camera, no microphone, no screen recording, no exact
 position stored.
+
+Deleting an account erases the profile. The email stays on invitations and the name stays in
+notifications already sent and in the audit log (A34). The Privacy Policy lists this.
 
 ## AI correction
 
@@ -181,13 +300,97 @@ Stories: US-38 to US-40. Owner: Member 3.
 - Export: PDF report and CSV grade sheet (US-40). For the "Data export and import" bonus module the
   same results also export as JSON and XML; these two formats are dropped with that module if we run late.
 
+## Sign in with Google or 42 (stretch)
+
+Stories: US-01, US-02. Owner: Member 1. Decisions A35 to A44.
+
+On the sign-in and sign-up pages, **Continue with Google** and **Continue with 42** are links to the
+API (`/api/v1/auth/oauth/{google|42}/start`, with `?next=` when the person came from a page such as
+an exam link). Under them: "By continuing with Google or 42 you accept the Terms of Service and the
+Privacy Policy" (A39). The provider asks the person to allow Evalune to read their name and email,
+then sends the browser back to the API, which signs the person in with a normal Evalune session and
+sends the browser to one of these pages (`AuthOAuthCallback`):
+
+| Page | When | What it shows |
+| --- | --- | --- |
+| `/oauth/{provider}/success` | Signed in | Goes on at once: to the role step for a new account (A21), else to `next` or the dashboard |
+| `/oauth/{provider}/confirm?next=…` | An Evalune account with this email has a password | "Link your Google account?": that password, once (A43). Cancel goes back to sign-in |
+| `/oauth/{provider}/denied` | The person clicked Cancel at the provider | "Permission was not granted", Try again, Use email instead |
+| `/oauth/{provider}/error?code=…` | Anything else (A41) | The reason in plain words, Back to sign in |
+
+Rules:
+
+- The account is found by the provider's own user id, never by the email. The first time, an
+  account with the same email is used only when that is safe (A37): a verified account with a
+  password asks for that password; an account whose email was never verified is taken over and its
+  password wiped; an account that signs in with the other provider is refused with "use the other
+  provider". A new account has no password, its email is verified, and it starts at the role step.
+- Google must say the email is verified (A38). 42 emails are trusted.
+- Nothing from the provider is kept except its user id and, for a new account, its picture as the
+  avatar (checked like an upload; skipped if it cannot be used). No token is kept (A44).
+- An account without a password cannot sign in with a password (same answer as a wrong password,
+  A17); "Forgot password" tells it to use its provider (A24). Linking or unlinking a provider is
+  done from the profile (A45).
+- A provider whose client id and secret are not set on the server is off: its button leads to the
+  error page.
+
 ## Profile
 
 Story: US-03. Owner: Member 1.
 
 A user changes their name and their avatar. The email and the role are shown but cannot be changed
-(decision A25). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
+(decision A25). An email is never changed, by an admin either (A33). Without an avatar, the initials are shown. Replacing or removing an avatar deletes
 the old image.
+
+The "Sign-in methods" card lists the password and the Google and 42 accounts (A45). A provider that
+is not linked has **Link**: the person goes through Google or 42 and comes back to the profile with
+"Google account linked". A linked one has **Unlink**, after a confirmation, except when it is the
+only way to sign in ("your only way to sign in"). An account without a password says "No password.
+You sign in with Google or 42." and has no password button.
+
+## Contacts
+
+Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.
+
+- Students and teachers have contacts; admins do not. A contact needs the other person's consent:
+  "Send request" puts it in their **Incoming** tab and in my **Sent** tab. They accept or decline;
+  I can cancel while it is pending. The person asked gets a notification, and so does the sender when
+  it is accepted. Declining, cancelling and removing notify nobody.
+- **Add contact** finds people whose name starts with what I type, or by their exact email (at
+  least 3 characters), so nobody can list every user (A10). Each result shows what to do next: Send request, Accept (they asked me first),
+  Requested, or Contact. Lists show names and avatars, never email addresses. Suspended and deleted
+  accounts are not shown.
+- The **Contacts** tab lists accepted contacts by name, 25 at a time ("Load more"), with a search box
+  that the server filters. Each contact shows a dot and "Online", "Last seen 5 minutes ago" or
+  "Offline". The dot changes live when they open or close their last tab; only accepted contacts see
+  each other's status.
+- A teacher can invite contacts to an exam (students) or to their organization (teachers) without
+  typing their address (I35).
+- Removing a contact asks first and removes it for both people. Deleting an account removes its
+  contacts and requests.
+
+## Organizations
+
+Stories: US-05, US-06. Owner: Member 1. Rules: decisions.md O1 to O15.
+
+- Every exam belongs to an organization. A teacher creates one (name of 3 to 100 characters) and
+  becomes its Owner; a teacher may belong to several.
+- A teacher in several organizations picks the one to work in from the **switcher** at the top of
+  the sidebar; its menu also has **Create organization**. Members, Settings and the sidebar follow
+  that choice, which this browser remembers (O15).
+- The Owner invites colleagues by email, up to 20 addresses at a time. Each one gets a link valid
+  7 days and joins as a Member. "Resend" sends a new link; "revoke" stops the link.
+- In the same dialog, **From contacts** lists the Owner's contacts who are teachers; the ones ticked
+  are invited exactly as if their address had been typed (I35).
+- Only the invited address can accept, once its email is verified. Someone without an account signs
+  up first and is made a teacher when they accept.
+- The Owner can rename the organization, hand the Owner role to a member, remove a member, or delete
+  the organization. Members see the organization and its member list only.
+- A removed teacher loses access on their next request. Their questions and exams stay, still theirs.
+  Their open pages update at once: a teacher made Owner, or removed, sees the change without reloading.
+  Removing a teacher, or deleting the organization, is refused while an exam concerned is Published,
+  Open, Closed or In review.
+- Deleting keeps exams and results, so students keep their grades.
 
 ## Notifications
 

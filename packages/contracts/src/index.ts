@@ -1,6 +1,7 @@
 // Re-export every domain file here.
 export * from './accounts'
 export * from './organizations'
+export * from './contacts'
 export * from './invitations'
 export * from './notifications'
 export * from './files'
@@ -12,3 +13,4 @@ export * from './analytics'
 export * from './integrity'
 export * from './location'
 export * from './errors'
+export * from './admin'

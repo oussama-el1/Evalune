@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import type { FileTypeResult } from 'file-type'
 import type { AVATAR_MIN_PIXELS as ContractAvatarMinPixels, UploadPurpose } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
-import { EXPECTED_CONTENT, type AllowedExtension } from './file-rules'
+import { EXPECTED_CONTENT, UploadRules, type AllowedExtension } from './file-rules'
 
 export const AVATAR_MIN_PIXELS = 256 satisfies typeof ContractAvatarMinPixels
 const AVATAR_SIZE = 512
@@ -34,6 +34,16 @@ export class FileInspector {
     }
     if (expected.startsWith('image/')) return this.image(purpose, buffer)
     return { data: buffer, mimeType: expected, extension }
+  }
+
+
+  async inspectAvatar(buffer: Buffer): Promise<InspectedFile> {
+    const detected = await (await this.detector())(buffer)
+    const extension = UploadRules.avatar.extensions.find((candidate) => EXPECTED_CONTENT[candidate] === detected?.mime)
+    if (!extension) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'FILE_TYPE_NOT_ALLOWED', `A picture of type ${detected?.mime ?? 'unknown'}.`)
+    }
+    return this.inspect('avatar', extension, buffer)
   }
 
   private detector(): Promise<DetectType> {

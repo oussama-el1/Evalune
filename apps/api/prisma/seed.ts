@@ -6,10 +6,9 @@
 // To start over: pnpm --filter @evalune/api exec prisma migrate reset, then seed again.
 // Times are relative to "now", so the open exam is always open when you seed.
 //
-// Passwords: passwordHash stays null until the auth module exists. Member 1 then hashes one shared
-// development password here with the same function the API uses.
 import 'dotenv/config'
 import { createHash, randomBytes } from 'node:crypto'
+import { hashFixturePassword } from './fixture-password'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient, type Prisma, type Question } from '../src/generated/prisma/client'
 
@@ -143,9 +142,19 @@ async function main() {
   }
 
   // ---- Member 1: people, organization, contacts ----
+  const defaultPasswordHash = await hashFixturePassword()
+
   const person = (email: string, name: string, role: 'admin' | 'teacher' | 'student') =>
     prisma.user.create({
-      data: { email, name, role, onboardedAt: days(-30), emailVerifiedAt: days(-30), lastSeenAt: minutes(-5) },
+      data: {
+        email,
+        name,
+        role,
+        passwordHash: defaultPasswordHash,
+        onboardedAt: days(-30),
+        emailVerifiedAt: days(-30),
+        lastSeenAt: minutes(-5),
+      },
     })
 
   const admin = await person('admin@evalune.test', 'Priya Raman', 'admin')
@@ -178,9 +187,11 @@ async function main() {
 
   await prisma.contact.createMany({
     data: [
-      { userId: students[0].id, contactId: students[1].id },
-      { userId: students[1].id, contactId: students[0].id },
-      { userId: owner.id, contactId: member.id },
+      // Accepted contact: two rows, one per direction (A27).
+      { userId: students[0].id, contactId: students[1].id, status: 'accepted' },
+      { userId: students[1].id, contactId: students[0].id, status: 'accepted' },
+      // Pending request: the owner asked the member, who sees it under Incoming.
+      { userId: owner.id, contactId: member.id, status: 'pending' },
     ],
   })
 
@@ -349,6 +360,13 @@ async function main() {
   // 1. Draft: being prepared, no code, nothing frozen.
   await exam(
     { ownerId: owner.id, title: 'Statistics for Biologists: Quiz 1', group: 'BIO 201', durationMinutes: 40 },
+    bank.slice(0, 3),
+    false,
+  )
+
+  // Draft exam owned by admin
+  await exam(
+    { ownerId: admin.id, title: 'Admin Assessment: Systems Architecture', group: 'ADM 101', durationMinutes: 60, type: 'on_site' },
     bank.slice(0, 3),
     false,
   )

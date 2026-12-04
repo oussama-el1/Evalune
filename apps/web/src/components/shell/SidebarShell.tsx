@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Outlet } from 'react-router'
-import { Avatar, cx, EvaluneLogo, EvaluneMark, Icon, IconButton, Tooltip } from '@evalune/ui'
+import { Avatar, cx, EvaluneLogo, EvaluneMark, Icon, IconButton } from '@evalune/ui'
 import type { CurrentUser } from '@evalune/contracts'
 import { AccountMenu } from './AccountMenu'
+import { AppFooter } from './AppFooter'
 import { Bell } from '@/features/notifications/Bell'
 import { NavItemLink } from './NavItemLink'
 import { NavSheet } from './NavSheet'
@@ -64,13 +65,14 @@ function Group({ group, compact }: { group: NavGroup; compact: boolean }) {
 /**
  * The teacher and admin sidebars
  */
-export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }: {
+export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, top }: {
   variant: 'teacher' | 'admin'
   groups: NavGroup[]
   user: CurrentUser
   roleLabel: string
   home: string
   signOut: SignOutControls
+  top?: ReactNode
 }) {
   const [compact, setCompact] = useCompact()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -83,7 +85,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
           {c ? <EvaluneMark size={26} /> : <EvaluneLogo size={24} />}
         </Link>
         {inDrawer ? (
-          <IconButton icon="x" label="Close navigation" tooltip={false} onClick={() => setDrawerOpen(false)} />
+          <IconButton icon="x" label="Close navigation" onClick={() => setDrawerOpen(false)} />
         ) : (
           !c && <IconButton icon="sidebar" label="Collapse navigation" size="sm" onClick={() => setCompact(true)} />
         )}
@@ -91,6 +93,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
       {variant === 'admin' && !c && (
         <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-oxide">Platform administration</p>
       )}
+      {!c && top}
       <nav aria-label="Primary" className={cx('flex-1 overflow-y-auto overflow-x-hidden pb-4', c ? 'px-2' : 'px-3')}>
         {groups.map((group) => (
           <Group key={group.label} group={group} compact={c} />
@@ -115,16 +118,14 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
           )}
         </div>
         {c && (
-          <Tooltip label="Expand navigation" side="right" strategy="fixed" className="mt-1 w-full">
-            <button
-              type="button"
-              aria-label="Expand navigation"
-              onClick={() => setCompact(false)}
-              className="flex h-10 w-full items-center justify-center rounded-md text-muted hover:bg-canvas"
-            >
-              <Icon name="sidebar" />
-            </button>
-          </Tooltip>
+          <button
+            type="button"
+            aria-label="Expand navigation"
+            onClick={() => setCompact(false)}
+            className="mt-1 flex h-10 w-full items-center justify-center rounded-md text-muted hover:bg-canvas"
+          >
+            <Icon name="sidebar" />
+          </button>
         )}
       </div>
     </div>
@@ -145,7 +146,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:px-8">
-          <IconButton icon="menu" label="Open navigation" tooltip={false} className="lg:hidden" onClick={() => setDrawerOpen(true)} />
+          <IconButton icon="menu" label="Open navigation" className="lg:hidden" onClick={() => setDrawerOpen(true)} />
           <div className="min-w-0 flex-1">
             {variant === 'admin' && (
               <span className="hidden items-center gap-2 text-meta text-muted sm:inline-flex">
@@ -157,9 +158,10 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut }
           <Bell />
           <AccountMenu user={user} roleLabel={roleLabel} signOut={signOut} />
         </header>
-        <main id="main" tabIndex={-1} className="w-full max-w-[1440px] flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
+        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
           <Outlet />
         </main>
+        <AppFooter className="mx-4 lg:mx-8" />
       </div>
     </div>
   )

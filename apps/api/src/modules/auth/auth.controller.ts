@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express'
-import type { AuthSession, CurrentUser } from '@evalune/contracts'
+import type { AuthSessionState, CurrentUser } from '@evalune/contracts'
 import { Public } from '../access-control/decorators/public.decorator'
 import { AuthService } from './auth.service'
 import { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
@@ -84,9 +84,10 @@ export class AuthController {
     return this.auth.onboard(user.userId, dto)
   }
 
-  /** getAuthSession: the signed-in user, their organizations and when the session ends. */
+  /** getAuthSession: 200 with the signed-in user, or 200 with `user: null` and the reason for a visitor. */
+  @Public()
   @Get('session')
-  session(@SignedIn() user: SessionUser, @Req() req: Request): Promise<AuthSession> {
-    return this.auth.getSession(user.userId, req)
+  session(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthSessionState> {
+    return this.auth.getSessionState(req, res)
   }
 }

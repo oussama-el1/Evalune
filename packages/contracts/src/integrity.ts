@@ -1,5 +1,8 @@
 // Integrity (Secure Exam Mode) (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+import type { ExamType } from './exams'
+import type { AttemptStatus } from './sessions'
+
 export const SecurityLevel = {
   standard: 'standard',
   strict: 'strict',
@@ -61,3 +64,96 @@ export const IntegrityCaseStatus = {
   resolved: 'resolved',
 } as const
 export type IntegrityCaseStatus = (typeof IntegrityCaseStatus)[keyof typeof IntegrityCaseStatus]
+
+export interface IntegrityPolicyDefaultsResponse {
+  examId: string
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold: number | null
+}
+
+export interface IntegrityPolicyResponse extends IntegrityPolicyDefaultsResponse {
+  id: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type GetIntegrityPolicyResponse =
+  | IntegrityPolicyDefaultsResponse
+  | IntegrityPolicyResponse
+
+export interface UpdateIntegrityPolicyDto {
+  securityLevel: SecurityLevel
+  violationRule: ViolationRule
+  violationThreshold?: number | null
+}
+
+export type SystemCheckType =
+  | 'browser'
+  | 'fullscreen'
+  | 'screens';
+
+export interface SystemCheckObservation
+{
+  check   : SystemCheckType
+  passed  : boolean
+}
+  
+export interface SystemCheckItem extends SystemCheckObservation // data stored in the database
+{
+  fix: string | null
+}
+
+export interface SystemCheckRequest // data sent by the client to the server
+{
+  results: SystemCheckObservation[]
+}
+
+
+export interface SystemCheckResponse {
+  id: string
+  attemptId: string
+  passed: boolean
+  results: SystemCheckItem[]
+  createdAt: string
+}
+
+export interface SystemCheckPolicyResponse {
+  examId: string
+  requireChrome: boolean
+  requireFullscreen: boolean
+  requireSingleDisplay: boolean
+}
+
+export interface SystemCheckLobbyResponse extends SystemCheckPolicyResponse {
+  examTitle: string
+  examType: ExamType
+  attempt: { id: string; status: AttemptStatus } | null
+}
+
+
+export interface IntegrityEventInput {
+  clientEventId: string
+  type: IntegrityEventType
+  occurredAt: string
+  durationMs?: number
+  details?: Record<string, unknown>
+}
+
+export interface IntegrityEventRequest {
+  events: IntegrityEventInput[]
+}
+
+export interface IntegrityWarning {
+  eventId: string
+  type: IntegrityEventType
+  message: string
+}
+
+export interface IntegrityEventResponse {
+  attemptId: string
+  violationCount: number
+  warningsRemaining: number | null
+  warnings: IntegrityWarning[]
+}
+

@@ -1,4 +1,12 @@
-import { createContext, useContext, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react'
 import { cx } from './cx'
 import { Icon } from './Icon'
 
@@ -74,7 +82,23 @@ export function Input({ invalid, className, ...rest }: InputProps) {
   )
 }
 
-/** A password input with a show / hide button (an eye), announced as a toggle. */
+type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }
+
+export function Textarea({ invalid, className, rows = 4, ...rest }: TextareaProps) {
+  const field = useContext(FieldContext)
+  const isInvalid = invalid ?? field?.invalid ?? false
+  return (
+    <textarea
+      id={field?.id}
+      aria-describedby={field?.describedBy}
+      rows={rows}
+      {...rest}
+      aria-invalid={isInvalid || undefined}
+      className={cx(inputClasses, 'h-auto py-2 leading-6', isInvalid ? 'border-oxide' : 'border-line-strong', className)}
+    />
+  )
+}
+
 export function PasswordInput({ className, ...rest }: Omit<InputProps, 'type'>) {
   const [visible, setVisible] = useState(false)
   return (
@@ -140,3 +164,100 @@ export function Checkbox({ checked, onChange, label, error, disabled }: {
     </div>
   )
 }
+
+export interface RadioProps {
+  checked: boolean
+  onChange: () => void
+  label: ReactNode
+  name: string
+  desc?: string
+  disabled?: boolean
+}
+
+/** A custom-styled radio button with title and optional description. */
+export function Radio({ checked, onChange, label, name, desc, disabled }: RadioProps) {
+  return (
+    <label
+      className={cx(
+        'flex items-start gap-2.5 text-[14px] cursor-pointer select-none',
+        disabled && 'cursor-not-allowed opacity-50',
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className={cx(
+          'mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-ever peer-focus-visible:ring-offset-2',
+          checked ? 'border-ever' : 'border-line-strong',
+        )}
+      >
+        {checked && <span className="h-2 w-2 rounded-full bg-ever" />}
+      </span>
+      <span>
+        <span className="text-ink">{label}</span>
+        {desc && <span className="block text-meta text-muted">{desc}</span>}
+      </span>
+    </label>
+  )
+}
+
+export interface SwitchProps {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  desc?: string
+  disabled?: boolean
+  id?: string
+}
+
+/** An accessible toggle switch for boolean settings. */
+export function Switch({ checked, onChange, label, desc, disabled, id }: SwitchProps) {
+  return (
+    <label
+      htmlFor={id}
+      className={cx(
+        'flex items-start justify-between gap-6 py-1 cursor-pointer select-none',
+        disabled && 'cursor-not-allowed opacity-50',
+      )}
+    >
+      <span>
+        <span className="block text-[14px] font-medium text-ink">{label}</span>
+        {desc && <span className="mt-0.5 block text-meta text-muted">{desc}</span>}
+      </span>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cx(
+          'relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ever focus-visible:ring-offset-2',
+          checked ? 'bg-ever' : 'bg-line-strong',
+        )}
+      >
+        <span
+          className={cx(
+            'absolute top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-150 ease-out',
+            checked ? 'translate-x-[18px]' : 'translate-x-0.5',
+          )}
+        >
+          {checked && (
+            <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 6.2L5 8.5l4.5-5" stroke="var(--evergreen)" strokeWidth="2" fill="none" />
+            </svg>
+          )}
+        </span>
+      </button>
+    </label>
+  )
+}
+

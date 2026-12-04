@@ -22,6 +22,7 @@ datasource db {
   provider = "postgresql"
 }
 
+
 // ---- Member 1: users, organizations, invitations, notifications, files ----
 
 enum PlatformRole {
@@ -60,6 +61,11 @@ enum OrganizationInvitationStatus {
   accepted
   revoked
   expired
+}
+
+enum ContactStatus {
+  pending
+  accepted
 }
 
 enum InvitationSource {
@@ -129,7 +135,6 @@ model User {
   exams                   Exam[]
   attempts                Attempt[]
   // Member 3
-  importJobs              ImportJob[]
   confirmedGrades         AnswerGrade[]
   attemptResults          AttemptResult[]
   exportJobs              ExportJob[]
@@ -230,19 +235,21 @@ model OrganizationInvitation {
   @@map("organization_invitations")
 }
 
-// One-way: userId added contactId (A9).
+// request is one pending row (userId asked contactId). Accepting turns it into two accepted
 model Contact {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  contactId String   @map("contact_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  contactId String        @map("contact_id") @db.Uuid
+  status    ContactStatus @default(pending)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user    User @relation("ContactOwner", fields: [userId], references: [id], onDelete: Cascade)
   contact User @relation("ContactTarget", fields: [contactId], references: [id], onDelete: Cascade)
 
   @@unique([userId, contactId])
-  // Presence: "who has me as a contact" when I go online.
-  @@index([contactId])
+  // Incoming requests, and Presence when I connect.
+  @@index([contactId, status])
   @@map("contacts")
 }
 
@@ -334,7 +341,6 @@ model File {
   avatarOf      User[]         @relation("UserAvatar")
   questions     Question[]
   examQuestions ExamQuestion[]
-  importJobs    ImportJob[]
   exportJobs    ExportJob[]
 
   @@index([ownerId, purpose])
@@ -475,7 +481,6 @@ model Exam {
   examQuestions      ExamQuestion[]
   attempts           Attempt[]
   // Member 3
-  importJobs         ImportJob[]
   answerGrades       AnswerGrade[]
   attemptResults     AttemptResult[]
   similarityPairs    SimilarityPair[]
@@ -602,31 +607,7 @@ model Answer {
   @@map("answers")
 }
 
-// ---- Member 3: imports, grades, AI suggestions ----
-
-enum ImportFormat {
-  csv
-  docx
-}
-
-enum ImportStatus {
-  queued
-  processing
-  ready
-  failed
-  committed
-}
-
-enum ImportParser {
-  rules
-  ai
-}
-
-enum ImportRowStatus {
-  ok
-  check
-  error
-}
+// ---- Member 3: grades, AI suggestions ----
 
 enum AiSuggestionStatus {
   pending
@@ -652,50 +633,6 @@ enum ExportStatus {
   processing
   ready
   failed
-}
-
-model ImportJob {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  examId       String        @map("exam_id") @db.Uuid
-  fileId       String        @map("file_id") @db.Uuid
-  createdById  String        @map("created_by_id") @db.Uuid
-  format       ImportFormat
-  status       ImportStatus  @default(queued)
-  // Which reader handled a .docx: the template rules or the AI.
-  parser       ImportParser?
-  // 0 to 100.
-  progress     Int           @default(0)
-  errorMessage String?       @map("error_message")
-  committedAt  DateTime?     @map("committed_at") @db.Timestamptz(3)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
-  file      File @relation(fields: [fileId], references: [id], onDelete: Restrict)
-  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
-
-  rows ImportRow[]
-
-  @@index([examId])
-  @@map("import_jobs")
-}
-
-// One preview question. `draft` has the Question fields as read from the file, not yet valid.
-model ImportRow {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  importJobId String          @map("import_job_id") @db.Uuid
-  position    Int
-  status      ImportRowStatus
-  // [{ "field": "correct", "message": "No correct answer marked" }]
-  issues      Json            @default("[]")
-  draft       Json
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  importJob ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
-
-  @@index([importJobId, position])
-  @@map("import_rows")
 }
 
 // The score of one answer (G1). examId, attemptId and questionId are copies from the
@@ -907,6 +844,8 @@ model IntegrityEvent {
   details       Json?
   // Makes HTTP batches safe to retry (S2).
   clientEventId String?            @map("client_event_id")
+
+  countsAsViolation Boolean @default(false) @map("counts_as_violation") // we check if this event counts as a violation for the integrity policy
 
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   exam    Exam    @relation(fields: [examId], references: [id], onDelete: Restrict)

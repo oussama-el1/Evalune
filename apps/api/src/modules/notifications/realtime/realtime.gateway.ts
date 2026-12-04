@@ -47,11 +47,16 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     const { userId, sessionId } = socket.data
     await socket.join([userRoom(userId), sessionRoom(sessionId)])
     this.logger.log(`socket connected: user ${userId}`)
+    await this.realtime.socketOpened(userId, socket.id)
+    if (socket.disconnected) await this.realtime.socketClosed(userId, socket.id)
     await this.keepNewest(userId)
   }
 
   handleDisconnect(socket: RealtimeSocket): void {
-    if (socket.data.userId) this.logger.log(`socket disconnected: user ${socket.data.userId}`)
+    const { userId } = socket.data
+    if (!userId) return
+    this.logger.log(`socket disconnected: user ${userId}`)
+    void this.realtime.socketClosed(userId, socket.id)
   }
 
   onModuleDestroy(): void {
@@ -62,6 +67,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     if (!isAllowedOrigin(socket.handshake.headers.origin, this.appOrigin)) throw refuse('ORIGIN_NOT_ALLOWED')
     const req = socket.request as Request
     const session = req.session
+    if (session?.revoked) throw refuse('SESSION_REVOKED')
     if (!session?.userId) throw refuse(hasSessionCookie(req) ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED')
     if (!session.absoluteExpiresAt || Date.now() >= session.absoluteExpiresAt) throw refuse('SESSION_EXPIRED')
     const profile = await this.users.getAccessProfile(session.userId)

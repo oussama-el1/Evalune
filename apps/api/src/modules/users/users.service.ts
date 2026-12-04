@@ -1,22 +1,25 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
-import type { CurrentUser } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { isUniqueViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
 import { normalizeEmail } from './email'
-import { currentUserSelect, toCurrentUser, type CurrentUserRow } from './users.mapper'
-import type { AccessProfile, LoginCandidate, NewUser } from './users.types'
+import { currentUserSelect, summarySelect, toCurrentUser, type CurrentUserRow, type SummaryRow } from './users.mapper'
+import type { AccessProfile, LoginCandidate, NewUser, UserSummaryWithEmail } from './users.types'
+import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
+import { Prisma } from '../../generated/prisma/client'
+import { AuditService } from '../access-control/audit.service'
+import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
+import { error } from 'console'
+import type { AdminUserDetailResponse, CurrentUser ,  AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
+import { AdminUsersService } from './admin-users.services'
 
-/** Service for users */ 
+
+/** Service for users */
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name)
-
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly files: FilesService,
-  ) {}
+  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly files: FilesService) {}
 
   /** New account */
   async create(data: NewUser): Promise<CurrentUser> {
@@ -50,12 +53,33 @@ export class UsersService {
     }
   }
 
+  async hasPassword(userId: string): Promise<boolean> {
+    const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } })
+    return !!row?.passwordHash
+  }
+
   async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash }, select: { id: true } })
   }
 
   async replacePendingRegistration(userId: string, data: { name: string; passwordHash: string }): Promise<boolean> {
     const { count } = await this.prisma.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data })
+    return count === 1
+  }
+
+  async createFromOAuth(tx: Prisma.TransactionClient, data: { email: string; name: string }): Promise<string> {
+    const row = await tx.user.create({
+      data: { email: normalizeEmail(data.email), name: data.name, passwordHash: null, emailVerifiedAt: new Date() },
+      select: { id: true },
+    })
+    return row.id
+  }
+
+  async takeOverUnverified(tx: Prisma.TransactionClient, userId: string, name: string): Promise<boolean> {
+    const { count } = await tx.user.updateMany({
+      where: { id: userId, emailVerifiedAt: null, deletedAt: null },
+      data: { name, passwordHash: null, emailVerifiedAt: new Date() },
+    })
     return count === 1
   }
 
@@ -72,6 +96,20 @@ export class UsersService {
       throw new AppError(HttpStatus.CONFLICT, 'ALREADY_ONBOARDED', 'You have already chosen your role.')
     }
     return this.requireUser(userId)
+  }
+
+  async onboardAsTeacher(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: 'teacher', onboardedAt: new Date() },
+    })
+  }
+
+  async onboardAsStudent(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.user.updateMany({
+      where: { id: userId, onboardedAt: null },
+      data: { role: 'student', onboardedAt: new Date() },
+    })
   }
 
   async getCurrentUser(userId: string): Promise<CurrentUser | null> {
@@ -103,6 +141,15 @@ export class UsersService {
     return this.requireUser(userId)
   }
 
+  async importAvatar(userId: string, bytes: Buffer, originalName: string): Promise<void> {
+    const fileId = await this.files.importAvatar(userId, bytes, originalName)
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, deletedAt: null, avatarFileId: null },
+      data: { avatarFileId: fileId },
+    })
+    if (count === 0) await this.discardFile(userId, fileId)
+  }
+
   async removeAvatar(userId: string): Promise<CurrentUser> {
     const previous = await this.avatarFileId(userId)
     if (previous) {
@@ -112,7 +159,7 @@ export class UsersService {
     return this.requireUser(userId)
   }
 
-  /** User by AuthGuard on every request. */
+  /** Used by AuthGuard on every request. */
   async getAccessProfile(userId: string): Promise<AccessProfile | null> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -128,20 +175,75 @@ export class UsersService {
     }
   }
 
-  private toUser(row: CurrentUserRow): CurrentUser {
-    return toCurrentUser(row, row.avatarFileId ? this.files.getDownloadUrl(row.avatarFileId) : null)
+  /** Names, emails and avatars of the given users. */
+  async getSummaries(userIds: string[], tx?: Prisma.TransactionClient): Promise<UserSummaryWithEmail[]> {
+    if (userIds.length === 0) return []
+
+    const rows = await (tx ?? this.prisma).user.findMany({
+      where: { id: { in: userIds } },
+      select: summarySelect,
+    })
+    return rows.map((row) => this.toSummary(row))
   }
 
-  private async avatarFileId(userId: string): Promise<string | null> {
+  /** The account that uses this email */
+  async findByEmail(email: string): Promise<UserSummaryWithEmail | null> {
+    const row = await this.prisma.user.findFirst({
+      where: { email: normalizeEmail(email), deletedAt: null },
+      select: summarySelect,
+    })
+    return row ? this.toSummary(row) : null
+  }
+
+  private toSummary(row: SummaryRow): UserSummaryWithEmail {
+    return { id: row.id, name: row.name, email: row.email, avatarUrl: this.avatarUrl(row.avatarFileId) }
+  }
+
+  private toUser(row: CurrentUserRow): CurrentUser {
+    return toCurrentUser(row, this.avatarUrl(row.avatarFileId))
+  }
+
+  /** A signed link to the avatar (valid 10 to 20 minutes, F5), or null without one. */
+  public avatarUrl(fileId: string | null): string | null {
+    return fileId ? this.files.getDownloadUrl(fileId) : null
+  }
+
+  public async avatarFileId(userId: string): Promise<string | null> {
     const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarFileId: true } })
     return row?.avatarFileId ?? null
   }
 
-  private async discardFile(userId: string, fileId: string): Promise<void> {
+  public async discardFile(userId: string, fileId: string): Promise<void> {
     try {
       await this.files.delete(userId, fileId)
     } catch (error) {
       this.logger.warn(`Old avatar ${fileId} of user ${userId} was not deleted: ${error instanceof Error ? error.message : error}`)
     }
   }
+
+async delete(userId: string): Promise<AdminDeleteUserResponse>
+  {
+    await this.requireUser(userId); // modified by delyassss
+    const previousAvatar = await this.avatarFileId(userId)
+
+    const  now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: 'Deleted User',
+          email: `deleted-${userId}@evalune.deleted`, // according to docs
+          passwordHash: null,
+          avatarFileId: null,
+          deletedAt: now,
+        },
+      }),
+      this.prisma.contact.deleteMany({ where: { OR: [{ userId }, { contactId: userId }] } }),
+      this.prisma.oAuthIdentity.deleteMany({ where: { userId } }),
+    ])
+    // The avatar is a photo of the person: it must not outlive the anonymized account (same path as removeAvatar).
+    if (previousAvatar) await this.discardFile(userId, previousAvatar)
+    return { id : userId , deletedAt : now.toISOString() }
+  }
+
 }

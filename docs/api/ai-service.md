@@ -1,7 +1,8 @@
 # Internal AI service
 
 A Python FastAPI service in `apps/ai/`, owned by Member 3. It runs in the `ai` container. Only the
-NestJS `ai-client` module calls it, through `AI_SERVICE_URL`. The browser never calls it.
+NestJS `ai-client` module calls it, through `AI_SERVICE_URL`. The browser never calls it. It does not read
+imported files: the browser reads CSV and template DOCX files (decisions IM1, IM5).
 
 ## Principles
 
@@ -18,10 +19,8 @@ NestJS `ai-client` module calls it, through `AI_SERVICE_URL`. The browser never 
 
 | Method | Route | Input | Output | Source |
 | --- | --- | --- | --- | --- |
-| `POST` | `/parse` | .docx or .csv file | Preview questions, each marked OK, Check or Error | Specification |
 | `POST` | `/score-short` | Question, reference answer, student answer | Suggested score, one-line reason, confidence | Specification |
 | `POST` | `/similarity` | All short answers of one question | Pairs of students with a similarity score | Specification |
-| `POST` | `/answer-key` | Imported questions with an unclear answer | Suggested answer key | Route inventory; stretch, built only after the MVP works |
 | `GET` | `/health` | None | Whether the service is ready (Docker health check, "AI is down" screens) | Route inventory |
 
 Member 3 defines the request and response schemas when building each route, and the same types are

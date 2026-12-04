@@ -3,6 +3,17 @@ packages:
   - "apps/api"
   - "packages/*"
 
+supportedArchitectures:
+  os:
+    - win32
+    - linux
+  cpu:
+    - x64
+  libc:
+    - glibc
+    # The Docker images run on Alpine Linux, which uses musl.
+    - musl
+
 # pnpm 10 blocks install scripts by default; these need them.
 onlyBuiltDependencies:
   - "@nestjs/core"
