@@ -100,6 +100,12 @@ export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy 
     this.emailInBackground(delivery, [recipient])
   }
 
+  /** A resend also reaches the account, which may have been created after the first email. */
+  async notifyAgain(tx: Prisma.TransactionClient, delivery: Delivery, recipient: Recipient): Promise<SendAfterCommit> {
+    const accountIds = await this.accountIdsByEmail([recipient])
+    return this.notifyAccounts(tx, delivery, [recipient], accountIds)
+  }
+
   // Reads
 
   private async findSendableExam(examId: string): Promise<LinkedExam | null> {

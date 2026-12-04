@@ -1957,7 +1957,8 @@ paths:
       operationId: postExamsByExamIdInvitationsByInvitationIdResend
       summary: Send the invitation email again
       description: 'Screens: TeacherExamInvitations. Only for `invited` and `opened` rows of a published
-        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. No notification.'
+        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. When the address belongs to an
+        account, it also gets the `exam.invited` notification again (I18).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
