@@ -160,7 +160,7 @@ screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
 Story: US-21. Owner: Member 2.
 
 - `/student` greets the student, shows the next exam (an open one first) with its lobby or details, then three
-  tabs: Upcoming, Awaiting results and Past (E15). Each row shows the organization, remote or on-site, the
+  tabs: Upcoming, Awaiting results and Past (E17). Each row shows the organization, remote or on-site, the
   window and the duration.
 - An exam I asked to join shows "Waiting for approval" while it can still be taken; a cancelled exam shows its
   reason.

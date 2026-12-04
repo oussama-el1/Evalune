@@ -3170,7 +3170,7 @@ paths:
       summary: My exams, for the student dashboard
       description: >-
         Every exam I joined, and every exam I asked to join while it is still Published or Open
-        (E15). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
+        (E17). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
         `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
         Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
       x-owner: Member 2
