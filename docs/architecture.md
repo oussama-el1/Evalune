@@ -263,7 +263,16 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
-| `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
+| `countAdminOpen()` | number of Open Exams | access-control dashboard | Existing admin count |
+| `listAdminExams({ page, pageSize, q?, matchingOwnerIds?, status?, type? })` | stable Exam page with owner ids | access-control | `GET /admin/exams`; when searching, UsersService supplies all owner ids matching the name, then AccessControl resolves page names and Attempt totals through their owning services |
+| `organizationIdsForExams(examIds[])` | Exam-to-organization map | access-control | Group live Attempt totals; resolve names through OrganizationsService |
+
+The admin Exam search still needs a Users-owned name-to-id lookup. It must use the same literal,
+case-insensitive substring match as Exam title search, treating `%`, `_` and backslash literally.
+It must supply the complete set of matching owner IDs before Exam filtering and pagination,
+or explicitly signal that the results are incomplete so the caller can avoid serving a partial page.
+The Exams service requires those IDs when `q` is present. AccessControl combines the Exam page
+with `UsersService.getSummaries` and `ExamSessionsService.adminAttemptCounts` for the existing fields.
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
 
@@ -296,13 +305,30 @@ creating or changing an Attempt. It reuses the frozen student projection while t
 active and before its own deadline; locked, expired and submitted Attempts receive no renderable
 questions. Submission, automatic timeout, live monitoring and teacher actions remain later work.
 
+`PUT /attempts/{attemptId}/answers/{questionId}` saves only a personally assigned Question.
+The student sends version 1 for the first answer and exactly the next integer for each change;
+an exact retry returns the original receipt even after the deadline or submission, without a
+write, while stale or conflicting content returns 409.
+An empty choice selection or null Short Answer text clears the answer. Non-null Short Answer
+text must contain a nonwhitespace character, contain no NUL, and fit within 10,000 Unicode
+code points. Accepted text is preserved as supplied. The service checks the frozen type and
+option IDs, current invitation and organization eligibility, and Attempt state. It locks Exam,
+Organization, Invitation, then Attempt in one transaction, so compliant lifecycle writers
+cannot submit or lock the Attempt between validation and the Answer write. A new version
+samples `clock_timestamp()` after the validation reads and version check, immediately before
+issuing the write. The sample must be strictly earlier than the personal deadline and supplies
+`savedAt`. The write and commit can complete after that sampled decision. Autosaves do not
+create audit rows (S8).
+
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `adminAttemptStats(startOfToday)` | total, today, in-progress and submitted Attempt counts | access-control dashboard | Existing admin counting semantics |
+| `adminLiveAttemptStats()` | live, disconnected, locked and per-Exam counts | access-control admin sessions | One grouped Attempt query |
+| `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | access-control admin Exam list | Existing students column, regardless of Attempt status |
+| `AttemptTransitionsService.lock/unlock/submit(tx, ...)` | conditional state transition; submit returns a post-commit event callback | integrity, teacher actions, exam closure | Caller holds Exam, Organization, Invitation, Attempt locks in that order and owns transaction commit |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
-| `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
-| `submit(tx, attemptId, reason)` | new status | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
@@ -310,6 +336,30 @@ questions. Submission, automatic timeout, live monitoring and teacher actions re
 | `listAnswers(examId, { questionId?, attemptId? })` | `{ answerId, attemptId, questionId, selectedOptionIds, text }[]` | grading (regrade, similarity), analytics | Final answers |
 
 Emits: `attempt.started`, `attempt.submitted`.
+
+`AttemptTransitionsModule` exports the transition service without importing Integrity. A caller
+must obtain the parent locks in the order Exam → Organization → Invitation → Attempt before
+calling it, and must invoke the returned `afterCommit` callback only after its transaction
+commits, using the application's shared `attempt.submitted` event emitter. Unlock leaves all
+IntegrityEvent rows and their cumulative violation count untouched. A new counted violation
+after unlock may therefore trigger `lock_after` again immediately. The current Integrity
+consumer on incoming main still locks Attempt first and imports `ExamSessionsModule`; its
+controlled integration must change that lock order and import `AttemptTransitionsModule`.
+
+For the later Socket.IO transport milestone, connection identity is per Attempt, never global
+user presence. Reject a second active connection before takeover and ask Integrity to record
+`SECOND_SESSION`. Record one `DISCONNECTED` event only after a confirmed connection-loss
+episode; record `RECONNECTED` only when that episode ends through an authenticated reconnection.
+These three server events use Integrity's `recordServerEvent(tx, attemptId, type)` and never
+increase violations. The authorized teacher monitor subscribes to the existing post-commit
+`INTEGRITY_ALERT` event and broadcasts `monitor:update`; a reconnecting monitor reloads its
+authoritative snapshot because events missed while offline are not replayed. No second gateway
+or event bus is introduced by this contract.
+
+Revocation after start is currently refused by invitation decision I5. Forced Exam termination
+may call `submit(tx, attemptId, 'session_ended')` for each active Attempt after the canonical
+locks; ending the entry window alone does not submit a running student's personal Attempt.
+The controlling caller must invoke each submission callback only after commit.
 
 `exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
 calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`

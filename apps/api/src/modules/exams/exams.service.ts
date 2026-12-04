@@ -1,6 +1,7 @@
 // Owner: Member 2
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
+import { escapeLike } from '../../common/search/escape-like'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
@@ -51,6 +52,17 @@ export interface ExamSummary {
   code: string | null
   windowStartsAt: Date | null
   windowEndsAt: Date | null
+}
+
+/** Admin query inputs are validated by AccessControl's HTTP DTO before reaching this service. */
+export interface AdminExamListQuery {
+  page: number
+  pageSize: number
+  q?: string
+  /** User ids whose names match q, supplied by the Users module. Required when q is present. */
+  matchingOwnerIds?: readonly string[]
+  status?: ExamStatus
+  type?: ExamType
 }
 
 export interface ExamJoinInfo extends ExamAccessInfo {
@@ -108,6 +120,61 @@ type StudentExamSelected = Prisma.ExamGetPayload<{ select: typeof studentExamSel
 @Injectable()
 export class ExamsService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  countAdminOpen(): Promise<number> {
+    return this.prisma.exam.count({ where: { status: 'open' } })
+  }
+
+  /** Stable admin page; AccessControl resolves owner names through UsersService. */
+  async listAdminExams(query: AdminExamListQuery) {
+    const skip = (query.page - 1) * query.pageSize
+    if (!Number.isSafeInteger(skip) || skip > 2147483647 || !Number.isInteger(query.page) || query.page < 1
+      || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 100) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid Exam page.')
+    }
+    const search = query.q?.trim()
+    if (search && query.matchingOwnerIds === undefined) {
+      throw new Error('Admin Exam search requires owner-name matches from UsersService.')
+    }
+    const where: Prisma.ExamWhereInput = {
+      ...(query.status && { status: query.status }),
+      ...(query.type && { type: query.type }),
+      ...(search && { OR: [
+        { title: { contains: escapeLike(search), mode: 'insensitive' } },
+        { ownerId: { in: [...(query.matchingOwnerIds ?? [])] } },
+      ] }),
+    }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.exam.findMany({
+        where, skip, take: query.pageSize,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, title: true, ownerId: true, type: true, status: true, createdAt: true,
+        },
+      }),
+      this.prisma.exam.count({ where }),
+    ], { isolationLevel: 'RepeatableRead' })
+    return {
+      items: rows.map((row) => ({ id: row.id, title: row.title, ownerId: row.ownerId,
+        type: row.type, status: row.status, createdAt: row.createdAt.toISOString() })),
+      meta: { page: query.page, pageSize: query.pageSize, total,
+        pageCount: Math.max(1, Math.ceil(total / query.pageSize)) },
+    }
+  }
+
+  /** M2-owned exam-to-organization mapping for the grouped live Attempt count. */
+  async organizationIdsForExams(examIds: readonly string[]): Promise<Map<string, string>> {
+    if (examIds.length === 0) return new Map()
+    const rows = await this.prisma.exam.findMany({
+      where: { id: { in: [...examIds] } }, select: { id: true, organizationId: true },
+    })
+    return new Map(rows.map(({ id, organizationId }) => [id, organizationId]))
+  }
+
+  /** Read an Exam-owned attribution key on the caller's already locked transaction. */
+  async sessionOrganizationId(tx: Prisma.TransactionClient, examId: string): Promise<string | null> {
+    const row = await tx.exam.findUnique({ where: { id: examId }, select: { organizationId: true } })
+    return row?.organizationId ?? null
+  }
 
   /** Parent Exam lock precedes invitation and Attempt locks in the session protocol. */
   async lockForSession(tx: Prisma.TransactionClient, examId: string): Promise<SessionExamInfo | null> {

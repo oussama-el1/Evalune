@@ -14,12 +14,13 @@ import { ExamSessionsService } from './exam-sessions.service'
 import { ExamSessionsController } from './exam-sessions.controller'
 import { StudentExamsController } from './student-exams.controller'
 import { StudentExamsService } from './student-exams.service'
+import { AttemptTransitionsModule } from './attempt-transitions.module'
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule, IntegrityModule,
+  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule, IntegrityModule, AttemptTransitionsModule,
     InvitationsModule, LocationModule, OrganizationsModule, UsersModule],
   controllers: [ExamSessionsController, StudentExamsController],
   providers: [ExamSessionsService, StudentExamsService],
-  exports: [ExamSessionsService],
+  exports: [ExamSessionsService, AttemptTransitionsModule],
 })
 export class ExamSessionsModule {}

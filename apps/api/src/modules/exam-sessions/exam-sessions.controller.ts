@@ -1,11 +1,12 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common'
-import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, UseGuards } from '@nestjs/common'
+import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
 import { ExamSessionsService } from './exam-sessions.service'
+import { SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 
 @Controller()
 @UseGuards(RolesGuard)
@@ -50,5 +51,16 @@ export class ExamSessionsController {
   @Roles('student')
   recover(@CurrentUser() user: SessionUser, @Param('attemptId', ParseUuidPipe) attemptId: string): Promise<RecoverAttemptResponse> {
     return this.sessions.recover(attemptId, user.userId)
+  }
+
+  @Put('attempts/:attemptId/answers/:questionId')
+  @Roles('student')
+  saveAnswer(
+    @CurrentUser() user: SessionUser,
+    @Param('attemptId', ParseUuidPipe) attemptId: string,
+    @Param('questionId', ParseUuidPipe) questionId: string,
+    @Body() dto: SaveAttemptAnswerDto,
+  ): Promise<SaveAttemptAnswerResponse> {
+    return this.sessions.saveAnswer(attemptId, questionId, user.userId, dto)
   }
 }
