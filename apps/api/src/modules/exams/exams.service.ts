@@ -70,6 +70,37 @@ const sessionExamSelect = {
   lateJoinMinutes: true, archivedAt: true, shuffleQuestions: true, shuffleOptions: true, drawCount: true,
 } satisfies Prisma.ExamSelect
 
+/** A published exam as a student's dashboard shows it (US-21). */
+export interface StudentExamRow {
+  id: string
+  organizationId: string
+  ownerId: string
+  title: string
+  type: ExamType
+  status: Exclude<ExamStatus, 'draft'>
+  windowStartsAt: Date
+  windowEndsAt: Date
+  durationMinutes: number
+  questionCount: number
+  cancelReason: string | null
+}
+
+const studentExamSelect = {
+  id: true,
+  organizationId: true,
+  ownerId: true,
+  title: true,
+  type: true,
+  status: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+  durationMinutes: true,
+  drawCount: true,
+  cancelReason: true,
+  _count: { select: { examQuestions: true } },
+} satisfies Prisma.ExamSelect
+
+type StudentExamSelected = Prisma.ExamGetPayload<{ select: typeof studentExamSelect }>
 /**
  * Started by Member 1 with the one method the organizations module needs (decisions O3, O4), using
  * the signature agreed in docs/architecture.md. Member 2 owns this service and extends it.
@@ -186,8 +217,12 @@ export class ExamsService {
   findOwnedOverview(examId: string, ownerId: string) {
     return this.prisma.exam.findFirst({
       where: { id: examId, ownerId, archivedAt: null },
-      select: { ...draftSettingsSelect, code: true, publishedAt: true,
-        _count: { select: { examQuestions: true } } },
+      select: {
+        ...draftSettingsSelect,
+        code: true,
+        publishedAt: true,
+        examQuestions: { orderBy: { position: 'asc' }, select: { position: true, frozen: true } },
+      },
     })
   }
 
@@ -304,6 +339,21 @@ export class ExamsService {
     })
   }
 
+  /** The published exams among these ids (never drafts), earliest window first. */
+  async listForStudent(examIds: string[]): Promise<StudentExamRow[]> {
+    if (examIds.length === 0) return []
+
+    const rows = await this.prisma.exam.findMany({
+      where: { id: { in: examIds }, status: { not: 'draft' } },
+      select: studentExamSelect,
+      orderBy: { windowStartsAt: 'asc' },
+    })
+    return rows.flatMap((row) => {
+      const exam = toStudentExamRow(row)
+      return exam ? [exam] : []
+    })
+  }
+
   async findExamforPolicy(examId : string , auth : AuthContext)
   {
      const data  =  await this.prisma.exam.findUnique({
@@ -326,5 +376,26 @@ export class ExamsService {
       if (!data)
           return null
       return data
+  }
+}
+
+/** Null for a row missing what publishing requires (a window and a duration). */
+function toStudentExamRow(row: StudentExamSelected): StudentExamRow | null {
+  const { windowStartsAt, windowEndsAt, durationMinutes, status } = row
+  if (status === 'draft' || !windowStartsAt || !windowEndsAt || durationMinutes === null) return null
+
+  const selected = row._count.examQuestions
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    ownerId: row.ownerId,
+    title: row.title,
+    type: row.type,
+    status,
+    windowStartsAt,
+    windowEndsAt,
+    durationMinutes,
+    questionCount: row.drawCount === null ? selected : Math.min(row.drawCount, selected),
+    cancelReason: row.cancelReason,
   }
 }

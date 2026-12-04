@@ -61,7 +61,7 @@ export function ExamHeader({ exam, active, actions, menuItems = [] }: {
             )}
             {actions}
             {items.length > 0 && (
-              <Menu label="Exam actions" items={items} trigger={(props) => <IconButton {...props} icon="more" label="Exam actions" tooltip={false} />} />
+              <Menu label="Exam actions" items={items} trigger={(props) => <IconButton {...props} icon="more" label="Exam actions" />} />
             )}
           </>
         }

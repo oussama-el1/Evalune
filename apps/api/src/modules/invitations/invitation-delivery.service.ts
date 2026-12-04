@@ -16,7 +16,14 @@ import { notificationTitle } from './notification-title'
 
 const RETRY_AFTER_MS = 15 * 60_000
 const RECOVERY_INTERVAL_MS = 60_000
+const RECOVERY_BATCH_SIZE = 100
 const NEVER_SENT = { source: 'email', status: 'invited', lastSentAt: null } satisfies Prisma.ExamInvitationWhereInput
+
+/** Never claimed, or claimed so long ago that the send was interrupted. */
+function dueForSending(): Prisma.ExamInvitationWhereInput {
+  const leaseStart = new Date(Date.now() - RETRY_AFTER_MS)
+  return { OR: [{ sendCount: 0 }, { updatedAt: { lt: leaseStart } }] }
+}
 
 interface Recipient {
   id: string
@@ -93,6 +100,12 @@ export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy 
     this.emailInBackground(delivery, [recipient])
   }
 
+  /** A resend also reaches the account, which may have been created after the first email. */
+  async notifyAgain(tx: Prisma.TransactionClient, delivery: Delivery, recipient: Recipient): Promise<SendAfterCommit> {
+    const accountIds = await this.accountIdsByEmail([recipient])
+    return this.notifyAccounts(tx, delivery, [recipient], accountIds)
+  }
+
   // Reads
 
   private async findSendableExam(examId: string): Promise<LinkedExam | null> {
@@ -108,7 +121,7 @@ export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy 
 
   private findNeverSent(examId: string): Promise<Recipient[]> {
     return this.prisma.examInvitation.findMany({
-      where: { examId, ...NEVER_SENT, OR: [{ sendCount: 0 }, { updatedAt: { lt: new Date(Date.now() - RETRY_AFTER_MS) } }] },
+      where: { examId, ...NEVER_SENT, ...dueForSending() },
       select: { id: true, email: true },
     })
   }
@@ -118,21 +131,43 @@ export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy 
     if (this.recovering) return
     this.recovering = true
     try {
-      const rows = await this.prisma.examInvitation.findMany({
-        where: {
-          ...NEVER_SENT,
-          OR: [{ sendCount: 0 }, { updatedAt: { lt: new Date(Date.now() - RETRY_AFTER_MS) } }],
-          exam: { status: { in: ['published', 'open'] }, archivedAt: null },
-        },
-        distinct: ['examId'], orderBy: { examId: 'asc' }, take: 100,
-        select: { examId: true },
-      })
-      for (const { examId } of rows) {
-        try { await this.sendPending(examId) }
-        catch (error) { this.logger.error(`Invitation recovery failed for exam ${examId}.`, error) }
-      }
+      await this.recoverAllBatches()
     } finally {
       this.recovering = false
+    }
+  }
+
+  private async recoverAllBatches(): Promise<void> {
+    let afterExamId: string | undefined
+    for (;;) {
+      const examIds = await this.findRecoverableExamIds(afterExamId)
+      for (const examId of examIds) await this.recoverExam(examId)
+      if (examIds.length < RECOVERY_BATCH_SIZE) return
+      afterExamId = examIds[examIds.length - 1]
+    }
+  }
+
+  private async findRecoverableExamIds(afterExamId: string | undefined): Promise<string[]> {
+    const rows = await this.prisma.examInvitation.findMany({
+      where: {
+        ...NEVER_SENT,
+        ...dueForSending(),
+        ...(afterExamId && { examId: { gt: afterExamId } }),
+        exam: { status: { in: ['published', 'open'] }, archivedAt: null, windowEndsAt: { gt: new Date() } },
+      },
+      distinct: ['examId'],
+      orderBy: { examId: 'asc' },
+      take: RECOVERY_BATCH_SIZE,
+      select: { examId: true },
+    })
+    return rows.map((row) => row.examId)
+  }
+
+  private async recoverExam(examId: string): Promise<void> {
+    try {
+      await this.sendPending(examId)
+    } catch (error) {
+      this.logger.error(`Invitation recovery failed for exam ${examId}.`, error)
     }
   }
 
@@ -152,8 +187,7 @@ export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy 
 
   private claim(tx: Prisma.TransactionClient, waiting: Recipient[]): Promise<ClaimedRecipient[]> {
     return tx.examInvitation.updateManyAndReturn({
-      where: { id: { in: waiting.map(({ id }) => id) }, ...NEVER_SENT,
-        OR: [{ sendCount: 0 }, { updatedAt: { lt: new Date(Date.now() - RETRY_AFTER_MS) } }] },
+      where: { id: { in: waiting.map(({ id }) => id) }, ...NEVER_SENT, ...dueForSending() },
       data: { sendCount: { increment: 1 } },
       select: { id: true, email: true, updatedAt: true, sendCount: true },
     })

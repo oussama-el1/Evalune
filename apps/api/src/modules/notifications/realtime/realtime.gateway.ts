@@ -67,6 +67,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     if (!isAllowedOrigin(socket.handshake.headers.origin, this.appOrigin)) throw refuse('ORIGIN_NOT_ALLOWED')
     const req = socket.request as Request
     const session = req.session
+    if (session?.revoked) throw refuse('SESSION_REVOKED')
     if (!session?.userId) throw refuse(hasSessionCookie(req) ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED')
     if (!session.absoluteExpiresAt || Date.now() >= session.absoluteExpiresAt) throw refuse('SESSION_EXPIRED')
     const profile = await this.users.getAccessProfile(session.userId)

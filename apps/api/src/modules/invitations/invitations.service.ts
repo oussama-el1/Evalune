@@ -1,6 +1,6 @@
 // Owner: Member 1
 import { Injectable } from '@nestjs/common'
-import type { CanStartResult, ExamInvitationStatus } from '@evalune/contracts'
+import type { CanStartResult, ExamInvitationStatus, StudentExamAccess } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../common/errors/app-error'
 import { HttpStatus } from '@nestjs/common'
@@ -15,6 +15,11 @@ export interface ExamParticipant {
   email: string
   status: ExamInvitationStatus
   startedAt: Date | null
+}
+
+export interface StudentInvitation {
+  examId: string
+  status: StudentExamAccess
 }
 
 @Injectable()
@@ -94,12 +99,12 @@ export class InvitationsService {
     })
   }
 
-  /** The exams a student joined */
-  async listExamIdsForUser(userId: string): Promise<string[]> {
+  /** The exams a student joined or asked to join, for their dashboard */
+  async listForStudent(userId: string): Promise<StudentInvitation[]> {
     const rows = await this.prisma.examInvitation.findMany({
-      where: { userId, status: 'joined' },
-      select: { examId: true },
+      where: { userId, status: { in: ['joined', 'pending_approval'] } },
+      select: { examId: true, status: true },
     })
-    return rows.map((row) => row.examId)
+    return rows.map((row) => ({ examId: row.examId, status: row.status as StudentExamAccess }))
   }
 }

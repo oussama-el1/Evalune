@@ -1,7 +1,5 @@
 // Owner: Member 2
 import { Module } from '@nestjs/common'
-import { ExamSessionsService } from './exam-sessions.service'
-import { ExamSessionsController } from './exam-sessions.controller'
 import { PrismaModule } from '../../prisma/prisma.module'
 import { AccessControlModule } from '../access-control/access-control.module'
 import { AuditModule } from '../access-control/audit.module'
@@ -10,12 +8,17 @@ import { IntegrityModule } from '../integrity/integrity.module'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { LocationModule } from '../location/location.module'
 import { OrganizationsModule } from '../organizations/organizations.module'
+import { UsersModule } from '../users/users.module'
+import { ExamSessionsService } from './exam-sessions.service'
+import { ExamSessionsController } from './exam-sessions.controller'
+import { StudentExamsController } from './student-exams.controller'
+import { StudentExamsService } from './student-exams.service'
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, IntegrityModule,
-    InvitationsModule, LocationModule, OrganizationsModule],
-  controllers: [ExamSessionsController],
-  providers: [ExamSessionsService],
+    InvitationsModule, LocationModule, OrganizationsModule, UsersModule],
+  controllers: [ExamSessionsController, StudentExamsController],
+  providers: [ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })
 export class ExamSessionsModule {}

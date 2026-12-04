@@ -622,9 +622,9 @@ function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, o
 }) {
   const id = useId()
   const methods = [
-    { title: 'Import DOCX', icon: 'file', description: 'Import questions from a Word document.', unavailable: 'Document import unavailable' },
-    { title: 'Import CSV', icon: 'list', description: 'Import questions from a spreadsheet saved as CSV.', unavailable: 'CSV import unavailable' },
-    { title: 'Create manually', icon: 'edit', description: 'Write single-choice, multiple-choice, and short-answer questions.', to: examStepPath(examId, 'manual') },
+    { title: 'Import DOCX', icon: 'file', description: 'Import questions from a Word document.', to: `${examStepPath(examId, 'upload')}?format=docx`, action: 'Upload a file' },
+    { title: 'Import CSV', icon: 'list', description: 'Import questions from a spreadsheet saved as CSV.', to: `${examStepPath(examId, 'upload')}?format=csv`, action: 'Upload a file' },
+    { title: 'Create manually', icon: 'edit', description: 'Write single-choice, multiple-choice, and short-answer questions.', to: examStepPath(examId, 'manual'), action: 'Open editor' },
     { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.' },
   ] as const
 
@@ -649,7 +649,7 @@ function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, o
                   className="flex h-full flex-col items-start rounded-lg border border-ever/35 bg-ever-50 p-4 transition-colors hover:border-ever hover:bg-ever-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ever">
                   {content}
                   <span aria-hidden="true" className="mt-auto inline-flex items-center gap-1 pt-2 text-meta font-medium text-ever">
-                    Open editor <Icon name="chevronR" size={14} />
+                    {method.action} <Icon name="chevronR" size={14} />
                   </span>
                 </Link>
               ) : (
@@ -662,7 +662,7 @@ function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, o
                         disabled={!canOpenBank} onClick={onOpenBank}>Browse questions</Button>
                       {bankDisabledReason && <p id={`${titleId}-disabled`} className="mt-1 text-meta text-muted">{bankDisabledReason}</p>}
                     </div>
-                  ) : <p className="mt-auto pt-2 text-meta font-medium text-muted">{method.unavailable}</p>}
+                  ) : null}
                 </div>
               )}
             </li>

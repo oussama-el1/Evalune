@@ -31,7 +31,7 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
-| `ai` | Python, FastAPI | File reading (.docx, .csv), short-answer scoring, similarity check |
+| `ai` | Python, FastAPI | Short-answer scoring, similarity check |
 | `mail` | Mailpit | Catches emails so we can test them without a real mail server; replaced by a real SMTP service in production |
 
 Uploaded files, database data, AI model files and certificates are kept in Docker volumes
@@ -45,7 +45,7 @@ Uploaded files, database data, AI model files and certificates are kept in Docke
 | Nginx | NestJS | HTTP and WebSocket | API and live events (Nginx serves the pages itself) |
 | NestJS | PostgreSQL | Prisma | Reading and saving data |
 | NestJS | Redis | Redis protocol | Jobs, timers, rate limits, live state |
-| NestJS | Python AI | REST (results come back as jobs finish) | Import, AI suggestions, similarity |
+| NestJS | Python AI | REST (results come back as jobs finish) | AI suggestions, similarity |
 | NestJS | Mail | SMTP | Invitation and notification emails |
 
 The browser never calls the AI service, the database or Redis directly.
@@ -82,7 +82,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 | `questions` | Question bank, manual editor, tags, search | Member 2 |
 | `exams` | Settings, pools, shuffle, publishing, statuses | Member 2 |
 | `exam-sessions` | Lobby, live delivery, autosave, server timer, auto-submit, teacher actions, live monitor | Member 2 |
-| `import` | Upload, send to the AI service, preview, save | Member 3 |
+| `import` | Save the questions the browser read and the teacher previewed | Member 3 |
 | `grading` | QCM correction, short-answer review, results publication | Member 3 |
 | `analytics` | Statistics, PDF and CSV export | Member 3 |
 | `ai-client` | Calls to the Python service, queue, time limits, retry | Member 3 |
@@ -164,6 +164,7 @@ password-reset tokens.
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
+| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
@@ -177,7 +178,7 @@ password-reset tokens.
 | `findForStudent(examId, userId)` | `{ id, status }` or `null` | access-control (`ExamOwnerGuard`, `ExamInvitationGuard`, looked up at request time because invitations imports access-control) | Student access to an exam and its lobby |
 | `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index) | US-20 "Submitted 2/4" |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
-| `listExamIdsForUser(userId)` | exam ids the student joined | exams (`GET /students/me/exams`) | US-21 |
+| `listForStudent(userId)` | `{ examId, status }[]`, status `joined` or `pending_approval` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
 | `markStarted(examId, studentId, startedAt)` | nothing | exam-sessions, on `attempt.started` (I14) | Sets `startedAt` (I2) |
 
@@ -232,8 +233,8 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
-| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | import (send to the AI service), analytics | Read the bytes |
+| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
+| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
 | `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
 
@@ -255,6 +256,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
+| `listForStudent(examIds[])` | the non-draft exams among them, earliest window first, with `questionCount` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
@@ -274,7 +276,7 @@ Read Committed transaction. Repeated publication returns the existing code and c
 `GET /exams/{examId}` returns draft settings or an owner-only published overview without answer
 keys or invitation details.
 
-For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
+For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw preview rows may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`. The caller is `ImportService.saveQuestions` behind `POST /exams/{examId}/import-questions`: one transaction, `findOwnedDraftSettings`, then `bulkCreate`, then `appendQuestions`, with a Redis save id for idempotency (decision IM4).
 
 **`exam-sessions`**: `ExamSessionsService`
 
@@ -305,6 +307,10 @@ submission, live monitoring and teacher actions remain later work.
 
 Emits: `attempt.started`, `attempt.submitted`.
 
+`exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
+calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`
+already imports `exams`, and its "In progress" tab will need this module's attempts.
+
 ### Member 3 modules
 
 **`grading`**: `GradingService`
@@ -324,9 +330,9 @@ Emits: `results.published`.
 | --- | --- | --- | --- |
 | `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
 
-**`import`** exports nothing; it calls files, exams, questions and ai-client.
+**`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`**: `AiClientService` (used by import and grading only): `parse(fileStream, format)`,
+**`ai-client`**: `AiClientService` (used by grading only):
 `queueShortScore(answerGradeId, input)`, `queueSimilarity(examId, questionId, answers)`, `health()`.
 Results come back as jobs finish; the AI service contract is in [api/ai-service.md](api/ai-service.md).
 
