@@ -331,24 +331,30 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
   const attempt = await this.prisma.attempt.findUnique({
     where: {
       id: attemptId,
-      studentId: auth.userId, 
+      studentId: auth.userId,
     },
-    include: { exam: { select : { id: true, ownerId: true, status: true, integrityPolicy: true, windowStartsAt: true, windowEndsAt: true } ,}, }
+    select : {id : true , examId : true}
   })
 
   if (!attempt)
     throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
-  
-  	dto.events.forEach((ev) => validateEvents(ev)) // validate each event in the request body , and valid  the WINDOW_BLUR event details if it is present
+
+	dto.events.forEach((ev) => validateEvents(ev)) // validate each event in the request body , and valid the WINDOW_BLUR event details if it is present
 
 	const seen  = new Set<string>()
- 	
-   
-	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
-		
-        const exam = await this.examsService.lockForSession(tx, attempt.examId)  //  Lock the exam
 
-        if (!exam || exam.archivedAt !== null) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
+
+        const exam = await this.examsService.lockForSession(tx, attempt.examId) // Lock the exam
+
+        if (!exam || exam.archivedAt !== null)
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+
+        if (exam.status !== 'open')
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam is no longer open.')
+
+        if (!exam.windowStartsAt || !exam.windowEndsAt)
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no opening schedule.')
 
         await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
 
@@ -359,7 +365,14 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
             ends_at: Date | null
         }[]>`SELECT status, ends_at FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid AND exam_id = ${exam.id}::uuid FOR UPDATE`
 
-        if (!lockedAttempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+        if (!lockedAttempt)
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+
+        if (lockedAttempt.status !== 'in_progress')
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
+
+        if (!lockedAttempt.ends_at || Date.now() >= lockedAttempt.ends_at.getTime())
+            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
 
 		const policy = await tx.integrityPolicy.findUnique({where: {examId: exam.id}}) ?? {securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null} as const
 
@@ -370,7 +383,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 	}).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
 
 		// with eventThatAlreadyExists , we prevent (Prevent inserting duplicate events.) and we (Recover warnings when a request is retried.)
-		const eventThatalreadyexists = await tx.integrityEvent.findMany({ where: { attemptId , clientEventId : { in : eventsWithCounts.map((ev) => ev.clientEventId) }, } ,  select: {id : true, type: true, clientEventId: true , countsAsViolation: true }}) // check if there is duplicate
+		const eventThatalreadyexists = await tx.integrityEvent.findMany({ where: { attemptId , clientEventId : { in : eventsWithCounts.map((ev) => ev.clientEventId) }, } ,  select: {id : true, type: true, clientEventId: true , countsAsViolation: true }})
 		const existingIds = new Set(eventThatalreadyexists.map((ev) => ev.clientEventId))
 		const newEvents = eventsWithCounts.filter((ev) => !existingIds.has(ev.clientEventId))
 
@@ -396,13 +409,13 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 				details: ev.details  as Prisma.InputJsonObject | undefined,
 				countsAsViolation: ev.counted,
 			})),
-			skipDuplicates : true			
+			skipDuplicates : true
 		})
 
 		const countedEvents = [...eventThatalreadyexists , ...insertedEvents].filter((ev) => ev.countsAsViolation) // counted violations from the current request, including retries
 		const violationCount = await  tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } }) // count all events that count as violations for this attempt
 		const thresholdReached = policy.violationRule !== 'warn_only' && policy.violationThreshold !== null && violationCount >= policy.violationThreshold
-		
+
 		const remainingWarnings = (policy.violationRule === 'warn_only' || policy.violationThreshold === null) ? null : Math.max(0, policy.violationThreshold - violationCount)
 		const warnings: IntegrityWarning[] = countedEvents.map(
 														(event) => ({

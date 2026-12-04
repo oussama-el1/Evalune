@@ -15,7 +15,7 @@ import { PrismaService } from '../../src/prisma/prisma.service'
 import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
-import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
+import { AttemptTransitionsService } from '../../src/modules/exam-sessions/attempt-transitions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
@@ -93,6 +93,7 @@ async function startApi(
     id: examId,
     title: 'Biology midterm',
     status: 'open',
+    archivedAt: null,
     ownerId: teacherId,
     organizationId,
     windowStartsAt: new Date(Date.now() - 60_000),
@@ -118,14 +119,16 @@ async function startApi(
   const submissions: AttemptSubmitted[] = []
   const notificationRecipients: string[] = []
 
-  const findAttempt = async ({ where }: { where: Prisma.AttemptWhereUniqueInput }) =>
+  const findAttempt = ({ where }: { where: Prisma.AttemptWhereUniqueInput }, current: AttemptState) =>
     where.id === attemptId && (where.studentId === undefined || where.studentId === studentId)
-      ? { ...attempt, ...state.attempt }
+      ? { ...attempt, ...current }
       : null
+  let activeTransaction: unknown
+  let nextLock: 'exam' | 'organization' | 'invitation' | 'attempt' | 'done' = 'exam'
   const prisma = {
     attempt: {
-      findUnique: findAttempt,
-      findFirst: findAttempt,
+      findUnique: async (query: { where: Prisma.AttemptWhereUniqueInput }) => findAttempt(query, state.attempt),
+      findFirst: async (query: { where: Prisma.AttemptWhereUniqueInput }) => findAttempt(query, state.attempt),
     },
     exam: {
       findUnique: async ({ where }: { where: Prisma.ExamWhereUniqueInput }) =>
@@ -138,22 +141,47 @@ async function startApi(
       const locationChecks = [...state.locationChecks]
       const notifications = [...state.notifications]
       const transaction = {
-        $queryRaw: async () => [{ ...attempt, ...nextAttempt, ends_at: endsAt }],
+        $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          const sql = strings.join('?').replace(/"/g, '').replace(/\s+/g, ' ').trim()
+          if (/^SELECT id FROM exams WHERE id = \?::uuid FOR UPDATE$/i.test(sql)) {
+            assert.equal(nextLock, 'exam')
+            assert.deepEqual(values, [examId])
+            nextLock = 'organization'
+            return [{ id: examId }]
+          }
+          if (/^SELECT (?:id\s*,\s*)?status\s*,\s*ends_at FROM attempts WHERE id = \?::uuid AND student_id = \?::uuid AND exam_id = \?::uuid FOR UPDATE$/i.test(sql)) {
+            assert.equal(nextLock, 'attempt')
+            assert.deepEqual(values, [attemptId, studentId, examId])
+            nextLock = 'done'
+            return [{ ...attempt, ...nextAttempt, ends_at: endsAt }]
+          }
+          if (/^SELECT clock_timestamp\(\) AS now$/i.test(sql)) return [{ now: new Date() }]
+          throw new Error(`Unexpected transaction SQL: ${sql}`)
+        },
         attempt: {
-          findUnique: findAttempt,
+          findUnique: async (query: { where: Prisma.AttemptWhereUniqueInput }) => findAttempt(query, nextAttempt),
           updateManyAndReturn: async ({ where, data }: {
-            where: { id: string; status: { in: AttemptStatus[] }; submittedAt: null }
+            where: { id: string; status: AttemptStatus | { in: AttemptStatus[] }; submittedAt: null }
             data: Partial<AttemptState>
           }) => {
-            if (where.id !== attemptId || !where.status.in.includes(nextAttempt.status) ||
+            const allowedStatuses = typeof where.status === 'string' ? [where.status] : where.status.in
+            if (where.id !== attemptId || !allowedStatuses.includes(nextAttempt.status) ||
                 nextAttempt.submittedAt !== where.submittedAt) return []
             Object.assign(nextAttempt, data)
-            return [attempt]
+            return [{ ...attempt, ...nextAttempt }]
           },
         },
         exam: {
           findUnique: prisma.exam.findUnique,
           findUniqueOrThrow: async () => exam,
+        },
+        integrityPolicy: {
+          findUnique: async ({ where }: { where: { examId: string } }) =>
+            where.examId === examId ? exam.integrityPolicy : null,
+        },
+        locationRule: {
+          findUnique: async ({ where }: { where: { examId: string } }) =>
+            where.examId === examId ? exam.locationRule : null,
         },
         answer: { findMany: async () => state.answers },
         auditEvent: {
@@ -195,6 +223,8 @@ async function startApi(
         return row
       }
       state.inTransaction = true
+      activeTransaction = transaction
+      nextLock = 'exam'
       try {
         const result = await run(transaction)
         if (state.failCommit) throw new Error('Test transaction failed')
@@ -205,6 +235,7 @@ async function startApi(
         state.notifications = notifications
         return result
       } finally {
+        activeTransaction = undefined
         state.inTransaction = false
       }
     },
@@ -224,12 +255,28 @@ async function startApi(
       IntegrityService,
       LocationService,
       ExamsService,
-      ExamSessionsService,
+      AttemptTransitionsService,
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
-      { provide: OrganizationsService, useValue: {} },
+      { provide: OrganizationsService, useValue: {
+        assertActiveForAttempt: async (tx: unknown, id: string) => {
+          assert.equal(state.inTransaction, true)
+          assert.equal(tx, activeTransaction)
+          assert.equal(id, organizationId)
+          assert.equal(nextLock, 'organization')
+          nextLock = 'invitation'
+        },
+      } },
       { provide: InvitationsService, useValue: {
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
+        assertEligibleAndLock: async (tx: unknown, actualExamId: string, actualStudentId: string) => {
+          assert.equal(state.inTransaction, true)
+          assert.equal(tx, activeTransaction)
+          assert.equal(actualExamId, examId)
+          assert.equal(actualStudentId, studentId)
+          assert.equal(nextLock, 'invitation')
+          nextLock = 'attempt'
+        },
       } },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,

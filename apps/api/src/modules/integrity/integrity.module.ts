@@ -8,9 +8,10 @@ import { AccessControlModule } from '../access-control/access-control.module';
 import { IntegrityAttemptsController } from './integrity-attempts.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AttemptTransitionsModule } from '../exam-sessions/attempt-transitions.module';
+import { InvitationsModule } from '../invitations/invitations.module';
 
 @Module({
-  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule],
+  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule],
   controllers: [IntegrityController, IntegrityAttemptsController],
   providers: [IntegrityService],
   exports: [IntegrityService],
