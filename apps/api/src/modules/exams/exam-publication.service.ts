@@ -64,12 +64,7 @@ export class ExamPublicationService {
         select: { id: true, questionId: true, position: true, frozenAt: true, frozen: true },
       })
       assertExamPublicationReady(exam, associations.length)
-      if (new Set(associations.map((row) => row.questionId)).size !== associations.length
-        || new Set(associations.map((row) => row.position)).size !== associations.length
-        || associations.some((row) => !Number.isInteger(row.position) || row.position < 0
-          || row.frozen !== null || row.frozenAt !== null)) {
-        throw invalidSelection()
-      }
+      assertConsistentSelection(associations)
       await this.integrity.assertReadyForPublication(tx, examId)
       if (exam.type === 'on_site') await this.location.assertReadyForPublication(tx, examId)
 
@@ -77,7 +72,7 @@ export class ExamPublicationService {
         questionIds: associations.map((row) => row.questionId),
         organizationId: exam.organizationId, ownerId,
       })
-      for (const imageFileId of new Set(snapshots.map((snapshot) => snapshot.imageFileId).filter((id) => id !== null))) {
+      for (const imageFileId of uniqueImageIds(snapshots)) {
         await this.files.assertUsable(imageFileId, ownerId, 'question_image', tx)
       }
 
@@ -124,6 +119,31 @@ function publishedResponse(exam: PublicationExam, links: AppLinksService): Publi
     url: links.url(`/exam/${encodeURIComponent(exam.code)}`),
     publishedAt: exam.publishedAt.toISOString(), updatedAt: exam.updatedAt.toISOString(),
   }
+}
+
+interface SelectedAssociation {
+  questionId: string
+  position: number
+  frozen: Prisma.JsonValue | null
+  frozenAt: Date | null
+}
+
+/** Each question once, each position once, and nothing frozen yet. */
+function assertConsistentSelection(associations: SelectedAssociation[]): void {
+  const questionIds = new Set(associations.map((row) => row.questionId))
+  const positions = new Set(associations.map((row) => row.position))
+  const hasDuplicates = questionIds.size !== associations.length || positions.size !== associations.length
+  const hasInvalidRow = associations.some((row) => {
+    const validPosition = Number.isInteger(row.position) && row.position >= 0
+    const alreadyFrozen = row.frozen !== null || row.frozenAt !== null
+    return !validPosition || alreadyFrozen
+  })
+  if (hasDuplicates || hasInvalidRow) throw invalidSelection()
+}
+
+function uniqueImageIds(snapshots: { imageFileId: string | null }[]): Set<string> {
+  const ids = snapshots.map((snapshot) => snapshot.imageFileId)
+  return new Set(ids.filter((id): id is string => id !== null))
 }
 
 function examNotFound(): AppError {
