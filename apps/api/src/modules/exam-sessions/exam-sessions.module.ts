@@ -1,6 +1,7 @@
 // Owner: Member 2
 import { Module } from '@nestjs/common'
 import { ExamsModule } from '../exams/exams.module'
+import { FilesModule } from '../files/files.module'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { OrganizationsModule } from '../organizations/organizations.module'
 import { UsersModule } from '../users/users.module'
@@ -15,7 +16,7 @@ import { LocationGateReadModule } from '../location/location-gate-read.module'
 import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule,
+  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
     InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
   controllers: [StudentExamsController, ExamSessionsController],
   providers: [ExamSessionsService, StudentExamsService],

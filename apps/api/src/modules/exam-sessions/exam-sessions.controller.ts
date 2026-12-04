@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common'
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
@@ -31,5 +31,11 @@ export class ExamSessionsController {
   @Roles('student')
   start(@CurrentUser() user: SessionUser, @Param('attemptId', ParseUuidPipe) attemptId: string): Promise<StartAttemptResponse> {
     return this.sessions.start(attemptId, user.userId)
+  }
+
+  @Get('attempts/:attemptId')
+  @Roles('student')
+  recover(@CurrentUser() user: SessionUser, @Param('attemptId', ParseUuidPipe) attemptId: string): Promise<RecoverAttemptResponse> {
+    return this.sessions.recover(attemptId, user.userId)
   }
 }

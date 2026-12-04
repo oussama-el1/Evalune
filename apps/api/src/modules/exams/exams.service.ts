@@ -128,7 +128,7 @@ export class ExamsService {
   frozenSelection(tx: Prisma.TransactionClient, examId: string) {
     return tx.examQuestion.findMany({
       where: { examId }, orderBy: [{ position: 'asc' }, { id: 'asc' }],
-      select: { id: true, position: true, frozen: true, frozenAt: true },
+      select: { id: true, questionId: true, position: true, frozen: true, frozenAt: true, imageFileId: true },
     })
   }
 
