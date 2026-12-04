@@ -1,11 +1,210 @@
 // Owner: Member 2
-import { Injectable } from '@nestjs/common'
-import type { Prisma } from '../../generated/prisma/client'
+import { HttpStatus, Injectable } from '@nestjs/common'
+import type { AcceptExamRulesResponse, AttemptGateState, PrepareAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import { randomInt } from 'node:crypto'
+import { AppError } from '../../common/errors/app-error'
+import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AuditService } from '../access-control/audit.service'
+import { ExamLifecycleService } from '../exams/exam-lifecycle.service'
+import { ExamsService, type SessionExamInfo } from '../exams/exams.service'
+import { SystemGateReadService } from '../integrity/system-gate-read.service'
+import { InvitationsService } from '../invitations/invitations.service'
+import { LocationGateReadService } from '../location/location-gate-read.service'
+import { OrganizationsService } from '../organizations/organizations.service'
+
+const LOBBY_LEAD_MS = 15 * 60_000
+const MINUTE_MS = 60_000
+const monitorable = ['published', 'open'] as const
 
 @Injectable()
 export class ExamSessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exams: ExamsService,
+    private readonly lifecycle: ExamLifecycleService,
+    private readonly organizations: OrganizationsService,
+    private readonly invitations: InvitationsService,
+    private readonly systemGate: SystemGateReadService,
+    private readonly locationGate: LocationGateReadService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async prepare(examId: string, studentId: string): Promise<PrepareAttemptResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, examId)
+      if (!exam || exam.archivedAt !== null) throw examNotFound()
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, examId, studentId)
+      await tx.attempt.createMany({ data: [{ examId, studentId, status: 'invited' }], skipDuplicates: true })
+      // Initial Location checks lock the Attempt without taking the parent Exam lock.
+      // Claim it before reading gate evidence so readiness cannot use a superseded result.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM attempts WHERE exam_id = ${examId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE
+      `
+      if (!locked) throw stateConflict('The Attempt could not be prepared.')
+      const now = await databaseNow(tx)
+      assertLobbyOpen(exam, now)
+      const attempt = await tx.attempt.findUnique({
+        where: { examId_studentId: { examId, studentId } },
+        select: { id: true, status: true, admittedAt: true, rulesAcceptedAt: true },
+      })
+      if (!attempt) throw stateConflict('The Attempt could not be prepared.')
+      const gates = await this.gates(tx, exam, attempt.id, attempt.admittedAt, attempt.rulesAcceptedAt)
+      const status = await this.promoteReady(tx, exam, attempt.id, attempt.status, gates, studentId)
+      return { attemptId: attempt.id, examId, status, gates,
+        rulesAcceptedAt: attempt.rulesAcceptedAt?.toISOString() ?? null, serverTime: now.toISOString() }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
+  /** Record the student's own Exam-rules acknowledgment once, then refresh readiness. */
+  async acceptRules(attemptId: string, studentId: string): Promise<AcceptExamRulesResponse> {
+    const locator = await this.prisma.attempt.findFirst({
+      where: { id: attemptId, studentId }, select: { examId: true },
+    })
+    if (!locator) throw attemptNotFound()
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, locator.examId)
+      if (!exam || exam.archivedAt !== null) throw attemptNotFound()
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, exam.id, studentId)
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE
+      `
+      if (!locked) throw attemptNotFound()
+      const attempt = await tx.attempt.findFirst({
+        where: { id: attemptId, studentId, examId: exam.id },
+        select: { id: true, status: true, submittedAt: true, startedAt: true,
+          admittedAt: true, rulesAcceptedAt: true },
+      })
+      if (!attempt) throw attemptNotFound()
+      if (attempt.submittedAt !== null || ['submitted', 'flagged', 'graded'].includes(attempt.status)) {
+        throw stateConflict('Exam rules cannot be accepted after submission.')
+      }
+      const now = await databaseNow(tx)
+      let rulesAcceptedAt = attempt.rulesAcceptedAt
+      if (rulesAcceptedAt === null) {
+        if ((attempt.status !== 'invited' && attempt.status !== 'ready') || attempt.startedAt !== null) {
+          throw stateConflict('Exam rules must be accepted before starting.')
+        }
+        assertLobbyOpen(exam, now)
+        const { count } = await tx.attempt.updateMany({
+          where: { id: attemptId, examId: exam.id, studentId, status: { in: ['invited', 'ready'] },
+            startedAt: null, submittedAt: null, rulesAcceptedAt: null },
+          data: { rulesAcceptedAt: now },
+        })
+        if (count !== 1) throw stateConflict('Attempt state changed. Reload and try again.')
+        rulesAcceptedAt = now
+        await this.audit.record(tx, {
+          actorId: studentId, action: 'attempt.rules_accepted', targetType: 'attempt', targetId: attemptId,
+          organizationId: exam.organizationId,
+        })
+      }
+      const gates = await this.gates(tx, exam, attemptId, attempt.admittedAt, rulesAcceptedAt)
+      const status = await this.promoteReady(tx, exam, attemptId, attempt.status, gates, studentId)
+      return { attemptId, examId: exam.id, status, gates,
+        rulesAcceptedAt: rulesAcceptedAt.toISOString(), serverTime: now.toISOString() }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
+  async start(attemptId: string, studentId: string): Promise<StartAttemptResponse> {
+    const locator = await this.prisma.attempt.findFirst({
+      where: { id: attemptId, studentId }, select: { examId: true },
+    })
+    if (!locator) throw attemptNotFound()
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, locator.examId)
+      if (!exam || exam.archivedAt !== null) throw attemptNotFound()
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, exam.id, studentId)
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE
+      `
+      if (!locked) throw attemptNotFound()
+      const attempt = await tx.attempt.findFirst({
+        where: { id: attemptId, studentId, examId: exam.id },
+        select: { status: true, startedAt: true, endsAt: true, admittedAt: true,
+          rulesAcceptedAt: true, extraSeconds: true },
+      })
+      if (!attempt) throw attemptNotFound()
+      const now = await databaseNow(tx)
+      const gates = await this.gates(tx, exam, attemptId, attempt.admittedAt, attempt.rulesAcceptedAt)
+      if (!gates.ready) throw stateConflict('Complete the required checks and accept the Exam rules before starting.')
+      if (attempt.startedAt !== null && attempt.endsAt !== null) {
+        return this.startedResponse(tx, attemptId, exam.id, attempt.status, attempt.startedAt, attempt.endsAt, now)
+      }
+      if (attempt.status !== 'invited' && attempt.status !== 'ready') throw stateConflict('Attempt is not ready to start.')
+      assertStartWindow(exam, now)
+      if (exam.status === 'published') await this.lifecycle.openDue(tx, exam.id, now)
+      await this.promoteReady(tx, exam, attemptId, attempt.status, gates, studentId)
+      const selection = await this.exams.frozenSelection(tx, exam.id)
+      if (selection.length === 0 || !Number.isInteger(exam.durationMinutes) || exam.durationMinutes === null
+        || exam.durationMinutes < 1 || !Number.isInteger(attempt.extraSeconds) || attempt.extraSeconds < 0) {
+        throw stateConflict('Published Exam content is incomplete.')
+      }
+      const chosen = chooseQuestions(selection, exam)
+      const startedAt = await databaseNow(tx)
+      assertStartWindow(exam, startedAt)
+      await tx.attemptQuestion.createMany({ data: chosen.map((question, position) => ({
+        attemptId, examQuestionId: question.id, position,
+        optionOrder: optionIds(question.frozen, exam.shuffleOptions),
+      })) })
+      const endsAt = new Date(startedAt.getTime() + exam.durationMinutes * MINUTE_MS + attempt.extraSeconds * 1000)
+      const { count } = await tx.attempt.updateMany({
+        where: { id: attemptId, studentId, examId: exam.id, status: 'ready', startedAt: null, endsAt: null },
+        data: { status: 'in_progress', startedAt, endsAt },
+      })
+      if (count !== 1) throw stateConflict('Attempt state changed. Reload and try again.')
+      await this.invitations.markStarted(exam.id, studentId, startedAt, tx)
+      await this.audit.record(tx, {
+        actorId: studentId, action: 'attempt.started', targetType: 'attempt', targetId: attemptId,
+        organizationId: exam.organizationId, details: { questionCount: chosen.length },
+      })
+      return this.startedResponse(tx, attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
+  private async gates(
+    tx: Prisma.TransactionClient, exam: SessionExamInfo, attemptId: string,
+    admittedAt: Date | null, rulesAcceptedAt: Date | null,
+  ): Promise<AttemptGateState> {
+    const systemPassed = await this.systemGate.hasPassed(tx, attemptId)
+    const locationPassed = exam.type === 'remote' || admittedAt !== null
+      || await this.locationGate.hasPassed(tx, exam.id, attemptId)
+    const rulesAccepted = rulesAcceptedAt !== null
+    return { systemPassed, locationPassed, rulesAccepted,
+      ready: systemPassed && locationPassed && rulesAccepted }
+  }
+
+  private async promoteReady(
+    tx: Prisma.TransactionClient, exam: SessionExamInfo, attemptId: string,
+    status: AttemptStatus, gates: AttemptGateState, studentId: string,
+  ): Promise<AttemptStatus> {
+    if (status !== 'invited' || !gates.ready) return status
+    const { count } = await tx.attempt.updateMany({
+      where: { id: attemptId, status: 'invited', startedAt: null }, data: { status: 'ready' },
+    })
+    if (count !== 1) throw stateConflict('Attempt state changed. Reload and try again.')
+    await this.audit.record(tx, {
+      actorId: studentId, action: 'attempt.ready', targetType: 'attempt', targetId: attemptId,
+      organizationId: exam.organizationId,
+    })
+    return 'ready'
+  }
+
+  private async startedResponse(
+    tx: Prisma.TransactionClient, attemptId: string, examId: string,
+    status: AttemptStatus, startedAt: Date, endsAt: Date, now: Date,
+  ): Promise<StartAttemptResponse> {
+    const rows = await tx.attemptQuestion.findMany({
+      where: { attemptId }, orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { examQuestionId: true, position: true, optionOrder: true },
+    })
+    return {
+      attemptId, examId, status, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
+      serverTime: now.toISOString(), questions: rows,
+    }
+  }
 
   /** Submitted attempts per exam (a graded attempt keeps its submit time); an exam without any is missing */
   async countSubmitted(examIds: readonly string[], tx?: Prisma.TransactionClient): Promise<Map<string, number>> {
@@ -19,3 +218,65 @@ export class ExamSessionsService {
     return new Map(rows.map((row) => [row.examId, row._count._all]))
   }
 }
+
+async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
+  const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+  return now
+}
+
+function assertLobbyOpen(exam: SessionExamInfo, now: Date): void {
+  if (!monitorable.some((status) => status === exam.status) || !exam.windowStartsAt || !exam.windowEndsAt
+    || now.getTime() < exam.windowStartsAt.getTime() - LOBBY_LEAD_MS || now >= exam.windowEndsAt) {
+    throw stateConflict('The Exam lobby is not open.')
+  }
+}
+
+function assertStartWindow(exam: SessionExamInfo, now: Date): void {
+  if (!monitorable.some((status) => status === exam.status) || !exam.windowStartsAt || !exam.windowEndsAt
+    || now < exam.windowStartsAt || now >= exam.windowEndsAt) {
+    throw stateConflict('The Exam start window is closed.')
+  }
+}
+
+function chooseQuestions<T extends { id: string; frozen: Prisma.JsonValue | null; frozenAt: Date | null }>(
+  selection: T[], exam: SessionExamInfo,
+): T[] {
+  if (selection.some((row) => row.frozen === null || row.frozenAt === null)
+    || (exam.drawCount !== null && (!Number.isInteger(exam.drawCount) || exam.drawCount < 1 || exam.drawCount > selection.length))) {
+    throw stateConflict('Published Exam content is incomplete.')
+  }
+  const pool = [...selection]
+  if (exam.drawCount !== null || exam.shuffleQuestions) shuffle(pool)
+  const chosen = pool.slice(0, exam.drawCount ?? pool.length)
+  if (!exam.shuffleQuestions) {
+    const original = new Map(selection.map((row, index) => [row.id, index]))
+    chosen.sort((a, b) => original.get(a.id)! - original.get(b.id)!)
+  }
+  return chosen
+}
+
+function optionIds(frozen: Prisma.JsonValue | null, shuffleOptions: boolean): string[] {
+  if (!frozen || typeof frozen !== 'object' || Array.isArray(frozen)
+    || !('options' in frozen) || !Array.isArray(frozen.options)) {
+    throw stateConflict('Published Question content is incomplete.')
+  }
+  const ids = frozen.options.map((option) => {
+    if (!option || typeof option !== 'object' || Array.isArray(option)
+      || typeof option.id !== 'string') throw stateConflict('Published Question options are incomplete.')
+    return option.id
+  })
+  if (new Set(ids).size !== ids.length) throw stateConflict('Published Question options are inconsistent.')
+  if (shuffleOptions) shuffle(ids)
+  return ids
+}
+
+function shuffle<T>(values: T[]): void {
+  for (let index = values.length - 1; index > 0; index--) {
+    const other = randomInt(index + 1)
+    ;[values[index], values[other]] = [values[other], values[index]]
+  }
+}
+
+function examNotFound(): AppError { return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.') }
+function attemptNotFound(): AppError { return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.') }
+function stateConflict(message: string): AppError { return new AppError(HttpStatus.CONFLICT, 'CONFLICT', message) }

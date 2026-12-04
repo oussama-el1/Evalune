@@ -280,13 +280,23 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 
 **`exam-sessions`**: `ExamSessionsService`
 
+The server's `ExamLifecycleService` scans due Published Exams and conditionally records
+`exam.opened` once. Preparation creates one `invited` Attempt per student and Exam. The authenticated
+student acknowledges the Exam rules through `POST /attempts/{id}/rules/accept`; the server
+records `Attempt.rulesAcceptedAt` once. Preparation, acceptance and start re-evaluate persisted
+Integrity and, for on-site Exams, Location evidence together with that timestamp. Start locks the
+Exam, organization, invitation and Attempt in that order, assigns frozen ExamQuestions once,
+sets a database-time deadline, updates the invitation's `startedAt`, and audits in one transaction.
+It returns only assignment IDs and option ordering, never frozen answer keys. Answer delivery,
+submission, live monitoring and teacher actions remain later work.
+
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
-| `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
-| `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
-| `submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
+| `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
+| `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
+| `AttemptTransitionsService.submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |

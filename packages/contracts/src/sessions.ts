@@ -20,3 +20,38 @@ export const SubmitReason = {
   session_ended: 'session_ended',
 } as const
 export type SubmitReason = (typeof SubmitReason)[keyof typeof SubmitReason]
+
+export interface AttemptGateState {
+  systemPassed: boolean
+  locationPassed: boolean
+  rulesAccepted: boolean
+  ready: boolean
+}
+
+export interface PrepareAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  gates: AttemptGateState
+  rulesAcceptedAt: string | null
+  serverTime: string
+}
+
+/** The acceptance endpoint returns the same authoritative lobby state as preparation. */
+export type AcceptExamRulesResponse = PrepareAttemptResponse
+
+export interface AssignedQuestionResponse {
+  examQuestionId: string
+  position: number
+  optionOrder: string[]
+}
+
+export interface StartAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  startedAt: string
+  endsAt: string
+  serverTime: string
+  questions: AssignedQuestionResponse[]
+}
