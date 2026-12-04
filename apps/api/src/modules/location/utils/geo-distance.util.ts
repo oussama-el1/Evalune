@@ -27,7 +27,7 @@ export function evaluateGeofence(
      return  {passed : false , distanceM : null , failureReason : "GPS coordinates are required for map verification but were not provided." }
 
 
-    const dis = calculateDistanceMeters(studentLat , studentLng , centerLat , centerLng);
+    const dis = calculateDistanceMeters(studentLat , studentLng , centerLat , centerLng); // this is the distance between the student and the center of the geofence, in meters
 
     accuracyM = Math.min(accuracyM ?? 0, 50)
 
@@ -37,4 +37,15 @@ export function evaluateGeofence(
             return {passed : true , distanceM : dis , failureReason : null}
 
     return  {passed : false , distanceM : dis , failureReason : `Reported distance (${dis}m) exceeds the ` + `allowed threshold (${maxAllowed}m).` }
+}
+
+
+export function isConfirmedOutside(distanceM: number | null , accuracyM: number | null, radiusM: number): boolean
+{
+
+    if (distanceM === null || accuracyM === null)
+        return false
+    const maxAllowed = radiusM + accuracyM
+    return distanceM > maxAllowed
+
 }

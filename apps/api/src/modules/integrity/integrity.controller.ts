@@ -34,7 +34,7 @@ async updatePolicy(@Param('examId', ParseUuidPipe) examId: string, @Body() dto :
 }
 
 
-@Roles('student')
+@Roles('student' , 'teacher') // allow both students and teachers to view the system check policy
 @Get(':examId/system-check-policy')
 async getSystemCheckPolicy(@Param('examId', ParseUuidPipe) examId: string , @CurrentAuth() auth: AuthContext): Promise<SystemCheckLobbyResponse>
 {

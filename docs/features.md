@@ -125,10 +125,10 @@ Rules:
 - The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
 
-Built so far: the lobby check and the recheck endpoints check every enabled method and record each
-result, and an unset or all-off rule on an open on-site exam is refused as misconfigured. Not built
-yet: passing the check unlocking the start (`recordGateResult`), the 5-minute recheck from the exam
-screen, the `OUT_OF_AREA` lock and alert, and the manual admit.
+The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
+on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
+attempt and produces an integrity alert. The start gate (`recordGateResult`), scheduled five-minute
+rechecks, live-monitor updates, and manual admit are pending.
 
 ## Live exam
 

@@ -441,6 +441,7 @@ erDiagram
         int durationMs
         jsonb details
         text clientEventId "unique with attemptId"
+        boolean countsAsViolation "default false"
     }
     IntegrityDecision {
         uuid id PK

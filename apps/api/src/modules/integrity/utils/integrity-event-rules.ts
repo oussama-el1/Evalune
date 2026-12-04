@@ -1,4 +1,6 @@
 import { IntegrityEventInput, IntegrityEventType, IntegritySeverity, SecurityLevel } from "@evalune/contracts"
+import { AppError } from "../../../common/errors/app-error"
+import { HttpStatus } from "@nestjs/common/enums/http-status.enum"
 
 
 
@@ -10,7 +12,7 @@ import { IntegrityEventInput, IntegrityEventType, IntegritySeverity, SecurityLev
 
 
 
- export const MAX_EVENTS_PER_ATTEMPT = 200 // the student has a maximum of 100 integrity events per attempt, to avoid abuse and excessive data storage if 
+export const MAX_EVENTS_PER_ATTEMPT = 200
 
 export const CLIENT_EVENT_TYPES = new Set<IntegrityEventType>([
   'FULLSCREEN_EXIT',
@@ -47,6 +49,22 @@ export function getIntegrityAction(type: IntegrityEventType, level: SecurityLeve
 {
 	return INTEGRITY_EVENT_RULES[type][level]
 }
+
+export function validateEvents(event: IntegrityEventInput): void
+{
+  if (!CLIENT_EVENT_TYPES.has(event.type))
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Invalid event type: ${event.type}`)
+
+  if (event.type === 'WINDOW_BLUR')
+  {
+      if ( typeof event.durationMs !== 'number' || !Number.isInteger(event.durationMs) || event.durationMs < 0)
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'WINDOW_BLUR requires a valid durationMs.')
+      if (typeof event.details?.tabStayedVisible !== 'boolean')
+          throw new AppError( HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'WINDOW_BLUR requires tabStayedVisible.')
+  }
+}
+
+
 export function countsAsViolation(event: IntegrityEventInput, level: SecurityLevel,): boolean // return true it count as violation for the integrity policy, false otherwise
 {
 
@@ -168,3 +186,19 @@ export const EVENT_SEVERITY: Record<IntegrityEventType, IntegritySeverity> = {
   OUT_OF_AREA: 'high',
   SIMILAR_ANSWERS: 'high',
 }
+
+export type SessionIntegrityEventType =
+  | 'SECOND_SESSION'
+  | 'DISCONNECTED'
+  | 'RECONNECTED'
+
+  export const TEACHER_NOTIFICATION_MESSAGES: Partial<Record<IntegrityEventType, string>> = {
+    OUT_OF_AREA:
+      'A student was detected outside the permitted exam area.',
+
+    SECOND_SESSION:
+      'An additional exam session was detected.',
+
+    SIMILAR_ANSWERS:
+      'Similar answers were detected and require your review.'
+  }

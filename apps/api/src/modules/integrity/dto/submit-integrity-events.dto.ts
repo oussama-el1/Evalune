@@ -10,6 +10,7 @@ import {
   ArrayNotEmpty,
   ArrayMaxSize,
   ValidateNested,
+  Max,
 } from 'class-validator'
 
 import { Type } from 'class-transformer'
@@ -35,6 +36,7 @@ export class IntegrityEventDto implements IntegrityEventInput
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(2_147_483_647)
   durationMs?: number
 
   @IsOptional()

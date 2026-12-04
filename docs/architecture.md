@@ -267,7 +267,7 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
 | `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
 | `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
-| `submit(tx, attemptId, reason)` | new status | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
+| `submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
@@ -275,6 +275,10 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 | `listAnswers(examId, { questionId?, attemptId? })` | `{ answerId, attemptId, questionId, selectedOptionIds, text }[]` | grading (regrade, similarity), analytics | Final answers |
 
 Emits: `attempt.started`, `attempt.submitted`.
+
+Pass the caller's transaction to `lock` and `submit`. For locks, `actor` is the teacher's user ID or
+`null` for a system action. Run the `submit` callback only after the transaction commits to publish
+`attempt.submitted` with the saved answers.
 
 ### Member 3 modules
 
