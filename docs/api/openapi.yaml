@@ -5313,9 +5313,9 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           description: |
-            The batch would exceed 200 saved browser events for the attempt. The server locks the
-            attempt, notifies the exam owner and rejects the batch without saving its new events.
-            A repeated request while the attempt is locked returns 409.
+            The batch would pass 200 saved counted violations for the attempt (S18). Nothing in the
+            batch is saved and the attempt is not locked. Log-only events never cause a 429: after
+            200 saved ones, later log-only events are accepted but not saved.
           content:
             application/json:
               schema:
@@ -6091,12 +6091,14 @@ components:
         occurredAt:
           type: string
           format: date-time
+          description: The browser's clock, stored as sent. The server also stores when it received the event.
         durationMs:
           type: [integer, 'null']
           minimum: 0
           maximum: 2147483647
         details:
           type: [object, 'null']
+          description: At most 2 KB as JSON; a larger one gets 422.
       if:
         properties:
           type:

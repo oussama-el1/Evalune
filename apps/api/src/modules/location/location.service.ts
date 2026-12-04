@@ -244,7 +244,7 @@ export class LocationService {
         const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true, windowStartsAt: true , windowEndsAt: true , lateJoinMinutes: true} } } ,
+                include : {locationChecks : true , exam : {select : {id : true , locationRule : true , type : true , status : true, windowStartsAt: true , windowEndsAt: true} } } ,
             },)
 
         if (!attempt || attempt.studentId !== auth.userId) throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , "Attempt not found !")
@@ -264,7 +264,8 @@ export class LocationService {
 				}).format(lobbyOpensAt)
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
 			}
-        if (Date.now() > endsAt.getTime() + (attempt.exam.lateJoinMinutes || 0) * 60000) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
+        // E10: windowEndsAt already includes the late-join minutes of an on-site exam.
+        if (Date.now() > endsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.');
         
         const rule = attempt.exam.locationRule
         if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'The exam’s location verification is misconfigured.')

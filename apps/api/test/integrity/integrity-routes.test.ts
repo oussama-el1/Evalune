@@ -20,7 +20,7 @@ import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
-import { MAX_EVENTS_PER_ATTEMPT } from '../../src/modules/integrity/utils/integrity-event-rules'
+import { MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT } from '../../src/modules/integrity/utils/integrity-event-rules'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { AttemptLocationController } from '../../src/modules/location/attempt-location.controller'
 import { LocationService } from '../../src/modules/location/location.service'
@@ -397,7 +397,8 @@ it('auto-submits as flagged and publishes the saved answers after commit', async
 it('locks a confirmed outside-area recheck without adding a counted violation', async (test) => {
   const api = await startApi(test, { onSite: true })
   const reading = { lat: 0, lng: 0.01, accuracyM: 10 }
-  const uncertain = await api.recheck({ ...reading, accuracyM: 2_000 })
+  // No coordinates: the map check fails but leaving the area is not confirmed.
+  const uncertain = await api.recheck({ lat: null, lng: null, accuracyM: null })
   const uncertainBody = await uncertain.json()
   assert.equal(uncertain.status, 200, JSON.stringify(uncertainBody))
   assert.equal(uncertainBody.passed, false)
@@ -416,6 +417,16 @@ it('locks a confirmed outside-area recheck without adding a counted violation', 
   await assertError(await api.recheck(reading), 409, 'CONFLICT')
   assert.equal(api.alerts.length, 1)
 })
+
+for (const accuracyM of [2_000, null]) {
+  it(`does not let accuracyM ${accuracyM} avoid the outside-area lock`, async (test) => {
+    const api = await startApi(test, { onSite: true })
+    const response = await api.recheck({ lat: 0, lng: 0.01, accuracyM })
+    assert.equal(response.status, 200)
+    assert.equal(api.state.attempt.status, 'locked')
+    assert.equal(api.state.attempt.lockReason, 'OUT_OF_AREA')
+  })
+}
 
 it('returns the saved policy to an authorized student', async (test) => {
   const api = await startApi(test)
@@ -481,36 +492,49 @@ for (const [reason, options] of [
   })
 }
 
-it('accepts a retry at the cap and locks the attempt when a new batch exceeds it', async (test) => {
-  const api = await startApi(test)
-  const input = event()
-  api.state.events = Array.from({ length: MAX_EVENTS_PER_ATTEMPT }, (_, index) => ({
+function savedEvents(count: number, countsAsViolation: boolean, type: IntegrityEventType, firstClientEventId?: string): StoredEvent[] {
+  return Array.from({ length: count }, (_, index) => ({
     id: randomUUID(),
     attemptId,
     examId,
-    clientEventId: index === 0 ? input.clientEventId : randomUUID(),
-    type: input.type,
+    clientEventId: index === 0 && firstClientEventId ? firstClientEventId : randomUUID(),
+    type,
     severity: 'medium',
     occurredAt: date,
-    countsAsViolation: true,
+    countsAsViolation,
   }))
+}
+
+it('accepts a retry at the violation cap and refuses a new violation without locking', async (test) => {
+  const api = await startApi(test)
+  const input = event()
+  api.state.events = savedEvents(MAX_COUNTED_EVENTS_PER_ATTEMPT, true, input.type, input.clientEventId)
   const retry = await api.post({ events: [input] })
   assert.equal(retry.status, 200)
   const body = await retry.json()
-  assert.equal(body.violationCount, MAX_EVENTS_PER_ATTEMPT)
+  assert.equal(body.violationCount, MAX_COUNTED_EVENTS_PER_ATTEMPT)
   assert.equal(body.warnings[0].eventId, api.state.events[0].id)
-  assert.equal(api.state.attempt.status, 'in_progress')
-  assert.deepEqual(api.notificationRecipients, [])
 
   await assertError(await api.post({ events: [event()] }), 429, 'TOO_MANY_REQUESTS')
-  assert.equal(api.state.attempt.status, 'locked')
-  assert.equal(api.state.attempt.lockReason, 'integrity_event_limit')
-  assert.equal(api.state.events.length, MAX_EVENTS_PER_ATTEMPT)
-  assert.equal(api.state.notifications[0].type, 'integrity.event_limit')
-  assert.deepEqual(api.state.notifications[0].payload, { attemptId, examId })
-  assert.deepEqual(api.notificationRecipients, [teacherId])
-  await assertError(await api.post({ events: [input] }), 409, 'CONFLICT')
+  assert.equal(api.state.attempt.status, 'in_progress')
+  assert.equal(api.state.events.length, MAX_COUNTED_EVENTS_PER_ATTEMPT)
+  assert.deepEqual(api.state.notifications, [])
   assert.deepEqual(api.alerts, [])
+})
+
+it('stops saving log-only events at their cap but still saves violations', async (test) => {
+  const api = await startApi(test)
+  api.state.events = savedEvents(MAX_LOGGED_EVENTS_PER_ATTEMPT, false, IntegrityEventType.CONTEXT_MENU)
+  const logged = await api.post({ events: [event(IntegrityEventType.CONTEXT_MENU), event(IntegrityEventType.SELECT_ATTEMPT)] })
+  assert.equal(logged.status, 200)
+  assert.equal(api.state.events.length, MAX_LOGGED_EVENTS_PER_ATTEMPT)
+  assert.equal(api.state.attempt.status, 'in_progress')
+
+  const violation = await api.post({ events: [event(IntegrityEventType.CONTEXT_MENU), event()] })
+  assert.equal(violation.status, 200)
+  const body = await violation.json()
+  assert.equal(body.violationCount, 1)
+  assert.equal(api.state.events.length, MAX_LOGGED_EVENTS_PER_ATTEMPT + 1)
 })
 
 it('does not deliver alerts or persist notifications when the transaction fails', async (test) => {
