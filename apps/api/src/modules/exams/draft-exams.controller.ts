@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
-import type { CreateDraftExamResponse, PatchDraftExamResponse } from '@evalune/contracts'
+import type { CreateDraftExamResponse, PatchDraftExamResponse, PublishedExamOverviewResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
@@ -34,7 +34,7 @@ export class DraftExamsController {
   getOwned(
     @SignedIn() user: SessionUser,
     @Param('examId', ParseUuidPipe) examId: string,
-  ): Promise<PatchDraftExamResponse> {
+  ): Promise<PatchDraftExamResponse | PublishedExamOverviewResponse> {
     return this.drafts.getOwned(examId, user.userId)
   }
 

@@ -33,12 +33,14 @@ and every module applies them to its HTTP routes and socket events.
 | No session, or the session has expired | `401` |
 | Signed in, but the role or membership check fails on a resource the user is allowed to see | `403` |
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
-| Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
+| Valid request, but the lifecycle or a concurrent change does not allow it (for example, publishing a cancelled exam) | `409` |
+| Persisted exam publication readiness fails (settings, questions or applicable policies) | `422` with field errors |
 | The request body fails validation | `422` |
 | A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
 
-Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
+Every error body is `{ code, message }`, plus `fieldErrors` on a `422` when named body or query
+fields failed (decisions.md B14); the codes are listed in
 `packages/contracts/src/errors.ts`. A `POST`, `PUT`, `PATCH` or `DELETE` sent from another site
 answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is marked `@Public()`.
 

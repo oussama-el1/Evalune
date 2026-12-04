@@ -148,6 +148,19 @@ export class ExamsService {
     })
   }
 
+  /** Owner-only overview projection; the association count does not expose answer content. */
+  findOwnedOverview(examId: string, ownerId: string) {
+    return this.prisma.exam.findFirst({
+      where: { id: examId, ownerId, archivedAt: null },
+      select: {
+        ...draftSettingsSelect,
+        code: true,
+        publishedAt: true,
+        examQuestions: { orderBy: { position: 'asc' }, select: { position: true, frozen: true } },
+      },
+    })
+  }
+
   async updateDraftSettings(
     tx: Prisma.TransactionClient,
     observed: Pick<DraftSettingsRow, 'id' | 'organizationId' | 'updatedAt'>,
@@ -195,8 +208,8 @@ export class ExamsService {
   }
 
   /** Number of exams that are Published, Open, Closed or In review: they block removing their owner or deleting the organization. */
-  async countActive(filter: { organizationId: string; ownerId?: string }): Promise<number> {
-    return this.prisma.exam.count({
+  async countActive(filter: { organizationId: string; ownerId?: string }, tx?: Prisma.TransactionClient): Promise<number> {
+    return (tx ?? this.prisma).exam.count({
       where: {
         organizationId: filter.organizationId,
         ...(filter.ownerId && { ownerId: filter.ownerId }),

@@ -518,7 +518,13 @@ stateDiagram-v2
 | `closed` | `in_review` | Every submitted attempt has its automatic scores (L2) | Grading → Exams |
 | `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while a score is unconfirmed or an integrity case is open | Grading → Exams |
 
-Refused with `409`: publishing twice or publishing an invalid exam; editing settings or questions
+Publishing an already published (or subsequently Open, Closed, In review or Results published)
+exam returns its existing code and current status without another freeze or audit event. A
+cancelled or archived exam cannot be republished. Pending invitation email delivery is retried
+after commit; SMTP acceptance followed by a process crash can cause a duplicate email.
+
+Publication readiness failures return `422` with field errors. Refused with `409`: a cancelled
+publication state; editing settings or questions
 after `draft` (E2); cancelling once `open`; deleting anything but a `draft` without attempts; any
 move backwards; anything after `cancelled`.
 

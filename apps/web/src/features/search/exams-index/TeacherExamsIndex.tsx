@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { ExamStatus, ExamType, TeacherExamListItem, TeacherExamListResponse, TeacherExamSort } from '@evalune/contracts'
 import { Button, EmptyState, Icon, Input, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { formatShortMoment } from '@/components/exam/exam-dates'
+import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { pickOrganization, useCurrentOrganization } from '@/features/organizations/current-organization'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
@@ -377,7 +378,7 @@ function Results({ data, query, onPage }: {
             {data.items.map((exam) => (
               <tr key={exam.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                 <th scope="row" className="max-w-[280px] px-3 py-1.5 text-left font-medium text-ink">
-                  <span className="block truncate" title={exam.title}>{exam.title}</span>
+                  <span className="block truncate" title={exam.title}><ExamTitle exam={exam} /></span>
                   <span className="block truncate text-[11px] font-normal text-muted">{exam.group || '—'}</span>
                 </th>
                 <td className="px-3 py-1.5"><ExamStatusChip status={exam.status} /></td>
@@ -399,7 +400,7 @@ function Results({ data, query, onPage }: {
             <article aria-labelledby={`exam-title-${exam.id}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 id={`exam-title-${exam.id}`} className="break-words text-[15px] font-semibold text-ink">{exam.title}</h2>
+                  <h2 id={`exam-title-${exam.id}`} className="break-words text-[15px] font-semibold text-ink"><ExamTitle exam={exam} /></h2>
                   <p className="mt-0.5 text-meta text-muted">{exam.group || '—'}</p>
                 </div>
                 <ExamStatusChip status={exam.status} />
@@ -420,6 +421,11 @@ function Results({ data, query, onPage }: {
       <Pagination data={data} query={query} onPage={onPage} />
     </>
   )
+}
+
+function ExamTitle({ exam }: { exam: TeacherExamListItem }) {
+  if (exam.status === 'draft') return exam.title
+  return <Link className={`${FOCUS_RING} underline-offset-2 hover:underline`} to={examOverviewPath(exam.id)}>{exam.title}</Link>
 }
 
 function ExamAction({ exam }: { exam: TeacherExamListResponse['items'][number] }) {

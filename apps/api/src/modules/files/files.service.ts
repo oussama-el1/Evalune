@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { ReadStream } from 'node:fs'
 import type { FileInfo, UploadPurpose } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import type { Prisma } from '../../generated/prisma/client'
 import { isForeignKeyViolation } from '../../prisma/prisma-errors'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
@@ -134,8 +135,8 @@ export class FilesService {
     return { stream: await this.openBytes(fileId, storageKey), cacheSeconds, ...rest }
   }
 
-  async assertUsable(fileId: string, userId: string, purpose: UploadPurpose): Promise<UsableFile> {
-    const file = await this.prisma.file.findFirst({
+  async assertUsable(fileId: string, userId: string, purpose: UploadPurpose, tx?: Prisma.TransactionClient): Promise<UsableFile> {
+    const file = await (tx ?? this.prisma).file.findFirst({
       where: { id: fileId, ownerId: userId },
       select: { id: true, purpose: true, mimeType: true, sizeBytes: true, originalName: true },
     })
