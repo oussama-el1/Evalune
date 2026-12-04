@@ -7,7 +7,7 @@ import { useToast } from '@/components/toast/ToastProvider'
 import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { formatWindow } from './exam-dates'
 import { ExamStatusChip } from './ExamStatusChip'
-import { EXAM_TABS, examTabPath, isTabBuilt, tabUnavailableReason, type ExamTabId } from './exam-tabs'
+import { EXAM_TABS, examMonitorPath, examTabPath, isTabBuilt, tabUnavailableReason, type ExamTabId } from './exam-tabs'
 
 export interface ExamHeaderExam {
   id: string
@@ -56,8 +56,8 @@ export function ExamHeader({ exam, active, actions, menuItems = [] }: {
         description={<ExamFacts exam={exam} />}
         actions={
           <>
-            {exam.status === 'open' && isTabBuilt('monitor') && (
-              <LinkButton variant="primary" icon="live" to={`/teacher/exams/${exam.id}/monitor`}>Open live monitor</LinkButton>
+            {!actions && active !== 'monitor' && exam.status === 'open' && isTabBuilt('monitor') && (
+              <LinkButton variant="primary" icon="live" to={examMonitorPath(exam.id)}>Open live monitor</LinkButton>
             )}
             {actions}
             {items.length > 0 && (

@@ -1,3 +1,5 @@
+import type { ExamStatus, QuestionOption, QuestionType } from './exams'
+
 // Attempts and the live exam (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
 export const AttemptStatus = {
@@ -20,3 +22,99 @@ export const SubmitReason = {
   session_ended: 'session_ended',
 } as const
 export type SubmitReason = (typeof SubmitReason)[keyof typeof SubmitReason]
+
+export interface LiveSessionResponse {
+  examId: string
+  title: string
+  status: ExamStatus
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  serverTime: string
+  canMonitor: boolean
+  canInitialize: boolean
+}
+
+export interface AttemptGateState {
+  systemPassed: boolean
+  locationPassed: boolean
+  rulesAccepted: boolean
+  ready: boolean
+}
+
+export interface PrepareAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  gates: AttemptGateState
+  rulesAcceptedAt: string | null
+  serverTime: string
+}
+
+/** The acceptance endpoint returns the same authoritative lobby state as preparation. */
+export type AcceptExamRulesResponse = PrepareAttemptResponse
+
+export interface AssignedQuestionResponse {
+  examQuestionId: string
+  /** The stable Question id used by the answer API; content comes from ExamQuestion.frozen. */
+  questionId: string
+  position: number
+  optionOrder: string[]
+  type: QuestionType
+  text: string
+  options: QuestionOption[]
+  points: number
+  imageUrl: string | null
+}
+
+export interface StartAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  startedAt: string
+  endsAt: string
+  serverTime: string
+  questions: AssignedQuestionResponse[]
+}
+
+/** One persisted answer; absence from the array means this Question has no saved answer. */
+export interface SavedAttemptAnswerResponse {
+  questionId: string
+  selectedOptionIds: string[]
+  text: string | null
+  version: number
+  savedAt: string
+}
+
+/**
+ * Version 1 creates an answer; each later change sends the previous version plus one.
+ * Short Answer text must be nonblank, contain no NUL, and use at most 10,000 Unicode
+ * code points. The server preserves the text as supplied. Null clears the answer.
+ */
+export type SaveAttemptAnswerRequest = {
+  version: number
+} & (
+  | { selectedOptionIds: string[]; text?: never }
+  | { text: string | null; selectedOptionIds?: never }
+)
+
+/** The server receipt used by HTTP autosave and future socket acknowledgments. */
+export interface SaveAttemptAnswerResponse {
+  questionId: string
+  version: number
+  savedAt: string
+}
+
+export interface RecoverAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  serverTime: string
+  startedAt: string | null
+  endsAt: string | null
+  submittedAt: string | null
+  submitReason: SubmitReason | null
+  lockReason: string | null
+  /** Empty before start, while locked, after the deadline, and after submission. */
+  questions: AssignedQuestionResponse[]
+  answers: SavedAttemptAnswerResponse[]
+}

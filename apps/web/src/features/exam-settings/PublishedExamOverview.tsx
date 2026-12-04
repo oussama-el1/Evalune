@@ -4,6 +4,8 @@ import type { ExamStatus, PublishedExamOverviewResponse } from '@evalune/contrac
 import { cx, Icon, Panel, type IconName } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
+import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
+import { isMonitorableStatus } from '@/features/live-monitor/api'
 import { getIntegrityPolicy } from './api'
 import { questionTypeLabels } from './exam-question-selection'
 import {
@@ -16,7 +18,9 @@ type Exam = PublishedExamOverviewResponse
 export function PublishedExamOverview({ exam }: { exam: Exam }) {
   return (
     <div className="w-full min-w-0">
-      <ExamHeader exam={exam} active="overview" />
+      <ExamHeader exam={exam} active="overview" actions={isMonitorableStatus(exam.status)
+        ? <OpenMonitorButton examId={exam.id} organizationId={exam.organizationId} />
+        : undefined} />
       <OverviewStats exam={exam} />
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_340px]">
         <QuestionsPanel exam={exam} />
