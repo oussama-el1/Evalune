@@ -1,6 +1,6 @@
 // Owner: Member 2
-import { HttpStatus, Injectable } from '@nestjs/common'
-import type { AcceptExamRulesResponse, AttemptGateState, LiveSessionResponse, PrepareAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import { HttpStatus, Inject, Injectable } from '@nestjs/common'
+import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptResponse, SavedAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { randomInt } from 'node:crypto'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
@@ -8,10 +8,12 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamLifecycleService } from '../exams/exam-lifecycle.service'
 import { ExamsService, type SessionExamInfo } from '../exams/exams.service'
+import { FilesService } from '../files/files.service'
 import { IntegrityService } from '../integrity/integrity.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { LocationService } from '../location/location.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { toStudentQuestion } from './student-question.mapper'
 
 const LOBBY_LEAD_MS = 15 * 60_000
 const MINUTE_MS = 60_000
@@ -19,6 +21,10 @@ const monitorable = ['published', 'open'] as const
 
 @Injectable()
 export class ExamSessionsService {
+  // Property injection preserves the existing service constructor used by older local fixtures.
+  @Inject(FilesService)
+  private readonly files!: FilesService
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly exams: ExamsService,
@@ -151,6 +157,9 @@ export class ExamSessionsService {
       const gates = await this.gates(tx, exam, attemptId, attempt.admittedAt, attempt.rulesAcceptedAt)
       if (!gates.ready) throw stateConflict('Complete the required checks and accept the Exam rules before starting.')
       if (attempt.startedAt !== null && attempt.endsAt !== null) {
+        if (!['in_progress', 'disconnected'].includes(attempt.status) || now >= attempt.endsAt) {
+          throw stateConflict('Attempt is no longer in progress.')
+        }
         return this.startedResponse(tx, attemptId, exam.id, attempt.status, attempt.startedAt, attempt.endsAt, now)
       }
       if (attempt.status !== 'invited' && attempt.status !== 'ready') throw stateConflict('Attempt is not ready to start.')
@@ -181,6 +190,64 @@ export class ExamSessionsService {
         organizationId: exam.organizationId, details: { questionCount: chosen.length },
       })
       return this.startedResponse(tx, attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
+  /** A read of persisted state; the Exam start window does not bound an already-running Attempt. */
+  async recover(attemptId: string, studentId: string): Promise<RecoverAttemptResponse> {
+    const locator = await this.prisma.attempt.findFirst({
+      where: { id: attemptId, studentId }, select: { examId: true },
+    })
+    if (!locator) throw attemptNotFound()
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, locator.examId)
+      if (!exam || exam.archivedAt !== null) throw attemptNotFound()
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, exam.id, studentId)
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE
+      `
+      if (!locked) throw attemptNotFound()
+      const attempt = await tx.attempt.findFirst({
+        where: { id: attemptId, examId: exam.id, studentId },
+        select: { status: true, startedAt: true, endsAt: true, submittedAt: true,
+          submitReason: true, lockReason: true },
+      })
+      if (!attempt) throw attemptNotFound()
+      const now = await databaseNow(tx)
+      const started = attempt.startedAt !== null && attempt.endsAt !== null
+      if ((attempt.startedAt === null) !== (attempt.endsAt === null)
+        || (started && ['invited', 'ready'].includes(attempt.status))
+        || (!started && !['invited', 'ready'].includes(attempt.status))) {
+        throw stateConflict('Attempt state is inconsistent.')
+      }
+
+      let questions: AssignedQuestionResponse[] = []
+      let answers: SavedAttemptAnswerResponse[] = []
+      if (started) {
+        const showQuestions = ['in_progress', 'disconnected'].includes(attempt.status)
+          && now < attempt.endsAt!
+        const assigned = await this.assignedState(tx, attemptId, exam.id, showQuestions)
+        questions = assigned.questions
+        const saved = await tx.answer.findMany({
+          where: { attemptId, questionId: { in: assigned.questionIds } },
+          select: { questionId: true, selectedOptionIds: true, text: true, version: true, savedAt: true },
+        })
+        const byQuestionId = new Map(saved.map((answer) => [answer.questionId, answer]))
+        answers = assigned.questionIds.flatMap((questionId) => {
+          const answer = byQuestionId.get(questionId)
+          return answer ? [{ questionId, selectedOptionIds: answer.selectedOptionIds,
+            text: answer.text, version: answer.version, savedAt: answer.savedAt.toISOString() }] : []
+        })
+      }
+      return {
+        attemptId, examId: exam.id, status: attempt.status, serverTime: now.toISOString(),
+        startedAt: attempt.startedAt?.toISOString() ?? null,
+        endsAt: attempt.endsAt?.toISOString() ?? null,
+        submittedAt: attempt.submittedAt?.toISOString() ?? null,
+        submitReason: attempt.submitReason, lockReason: attempt.lockReason,
+        questions, answers,
+      }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
   }
 
@@ -216,13 +283,36 @@ export class ExamSessionsService {
     tx: Prisma.TransactionClient, attemptId: string, examId: string,
     status: AttemptStatus, startedAt: Date, endsAt: Date, now: Date,
   ): Promise<StartAttemptResponse> {
+    const { questions } = await this.assignedState(tx, attemptId, examId, true)
+    return {
+      attemptId, examId, status, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
+      serverTime: now.toISOString(), questions,
+    }
+  }
+
+  private async assignedState(
+    tx: Prisma.TransactionClient, attemptId: string, examId: string, showQuestions: boolean,
+  ): Promise<{ questions: AssignedQuestionResponse[]; questionIds: string[] }> {
     const rows = await tx.attemptQuestion.findMany({
       where: { attemptId }, orderBy: [{ position: 'asc' }, { id: 'asc' }],
       select: { examQuestionId: true, position: true, optionOrder: true },
     })
+    const frozen = await this.exams.frozenSelection(tx, examId)
+    const byId = new Map(frozen.map((row) => [row.id, row]))
+    if (rows.length === 0 || new Set(rows.map((row) => row.examQuestionId)).size !== rows.length) {
+      throw stateConflict('Published Exam content is incomplete.')
+    }
+    const selected = rows.map((assignment) => {
+      const snapshot = byId.get(assignment.examQuestionId)
+      if (!snapshot) throw stateConflict('Published Exam content is incomplete.')
+      return { assignment, snapshot }
+    })
     return {
-      attemptId, examId, status, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
-      serverTime: now.toISOString(), questions: rows,
+      questionIds: selected.map(({ snapshot }) => snapshot.questionId),
+      questions: showQuestions
+        ? selected.map(({ assignment, snapshot }) => toStudentQuestion(
+          assignment, snapshot, (fileId) => this.files.getDownloadUrl(fileId),
+        )) : [],
     }
   }
 

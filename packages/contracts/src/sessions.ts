@@ -1,4 +1,4 @@
-import type { ExamStatus } from './exams'
+import type { ExamStatus, QuestionOption, QuestionType } from './exams'
 
 // Attempts and the live exam (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
@@ -55,8 +55,15 @@ export type AcceptExamRulesResponse = PrepareAttemptResponse
 
 export interface AssignedQuestionResponse {
   examQuestionId: string
+  /** The stable Question id used by the answer API; content comes from ExamQuestion.frozen. */
+  questionId: string
   position: number
   optionOrder: string[]
+  type: QuestionType
+  text: string
+  options: QuestionOption[]
+  points: number
+  imageUrl: string | null
 }
 
 export interface StartAttemptResponse {
@@ -67,4 +74,28 @@ export interface StartAttemptResponse {
   endsAt: string
   serverTime: string
   questions: AssignedQuestionResponse[]
+}
+
+/** One persisted answer; absence from the array means this Question has no saved answer. */
+export interface SavedAttemptAnswerResponse {
+  questionId: string
+  selectedOptionIds: string[]
+  text: string | null
+  version: number
+  savedAt: string
+}
+
+export interface RecoverAttemptResponse {
+  attemptId: string
+  examId: string
+  status: AttemptStatus
+  serverTime: string
+  startedAt: string | null
+  endsAt: string | null
+  submittedAt: string | null
+  submitReason: SubmitReason | null
+  lockReason: string | null
+  /** Empty before start, while locked, after the deadline, and after submission. */
+  questions: AssignedQuestionResponse[]
+  answers: SavedAttemptAnswerResponse[]
 }

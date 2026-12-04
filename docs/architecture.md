@@ -289,8 +289,12 @@ records `Attempt.rulesAcceptedAt` once. Preparation, acceptance and start re-eva
 Integrity and, for on-site Exams, Location evidence together with that timestamp. Start locks the
 Exam, organization, invitation and Attempt in that order, assigns frozen ExamQuestions once,
 sets a database-time deadline, updates the invitation's `startedAt`, and audits in one transaction.
-It returns only assignment IDs and option ordering, never frozen answer keys. Answer delivery,
-submission, live monitoring and teacher actions remain later work.
+It returns the personally assigned frozen question text, type, options in the saved option order,
+points, signed image links and timing, but never frozen answer keys or grading metadata. Attempt
+`GET /attempts/{id}` recovers persisted Attempt status, timing and saved Answer versions without
+creating or changing an Attempt. It reuses the frozen student projection while the Attempt is
+active and before its own deadline; locked, expired and submitted Attempts receive no renderable
+questions. Submission, automatic timeout, live monitoring and teacher actions remain later work.
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
