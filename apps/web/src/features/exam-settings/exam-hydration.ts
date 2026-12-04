@@ -42,17 +42,11 @@ export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Pr
   const authentication = getAuthenticationGeneration()
   const isObsolete = () => signal?.aborted || getAuthenticationGeneration().id !== authentication.id
   async function readPair() {
-    const examRead = getOwnedExam(examId, signal)
-    // A published Exam has no editable pair. Selection failure cannot hide its confirmed lifecycle.
-    const selectionRead = getDraftExamSelection(examId, signal).then(
-      (selection) => ({ selection }),
-      (error: unknown) => ({ error }),
-    )
-    const exam = await examRead
+    const exam = await getOwnedExam(examId, signal)
+    // A published exam has no editable selection: asking for it would answer 404.
     if (exam.status !== 'draft') return { status: 'published', exam } as const
-    const result = await selectionRead
-    if ('error' in result) throw result.error
-    return { status: 'draft', exam, selection: result.selection } as const
+    const selection = await getDraftExamSelection(examId, signal)
+    return { status: 'draft', exam, selection } as const
   }
 
   try {

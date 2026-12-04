@@ -119,7 +119,7 @@ export function TeacherQuestionBankPage() {
   const count = total === null ? null : `${total.toLocaleString()} ${filtered ? 'matching ' : ''}${total === 1 ? 'question' : 'questions'}`
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1280px]">
+    <div className="w-full min-w-0">
       <PageHeader
         eyebrow="Plan"
         title="Question bank"
