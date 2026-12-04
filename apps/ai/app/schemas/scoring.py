@@ -1,38 +1,41 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 
 class ScoreShortRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=5_000)
-    reference_answer: str = Field(min_length=1, max_length=10_000)
-    student_answer: str = Field(max_length=10_000)
-    grading_notes: str | None = Field(default=None, max_length=5_000)
-    max_score: float = Field(gt=0, le=100)
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    question: str = Field(min_length=1, max_length=5000, strict=True)
+    reference_answer: str = Field(min_length=1, max_length=10000, strict=True)
+    student_answer: str = Field(max_length=10000, strict=True)
+    grading_notes: str | None = Field(default=None, max_length=5000, strict=True)
+    max_score: float = Field(gt=0, le=100, strict=True)
 
     @field_validator("question", "reference_answer")
     @classmethod
-    def required_text_must_not_be_blank(cls, value: str) -> str:
-        value = value.strip()
-
-        if not value:
+    def required_text(cls, value: str) -> str:
+        if not value.strip():
             raise ValueError("Field must not be blank.")
-
-        return value
+        return value.strip()
 
     @field_validator("student_answer")
     @classmethod
-    def trim_student_answer(cls, value: str) -> str:
+    def trim_answer(cls, value: str) -> str:
         return value.strip()
 
     @field_validator("grading_notes")
     @classmethod
-    def normalize_grading_notes(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-
-        value = value.strip()
-        return value or None
+    def trim_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
 
 
 class ScoreShortResponse(BaseModel):
-    suggested_score: float = Field(ge=0)
-    confidence: float = Field(ge=0, le=1)
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     reason: str = Field(min_length=1, max_length=500)
+    suggested_score: float = Field(ge=0, le=100, strict=True)
+    confidence: float = Field(ge=0, le=1, strict=True, description="Model self-assessment; not calibrated accuracy.")
+
+    @field_validator("reason")
+    @classmethod
+    def nonblank_reason(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Reason must not be blank.")
+        return value.strip()
