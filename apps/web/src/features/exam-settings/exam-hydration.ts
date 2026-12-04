@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PatchDraftExamResponse } from '@evalune/contracts'
+import type { PatchDraftExamResponse, PublishedExamOverviewResponse } from '@evalune/contracts'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
-import { DraftExamResponseError, getDraftExam, getDraftExamSelection } from './draft-exam-api'
+import { DraftExamResponseError, getDraftExamSelection, getOwnedExam } from './draft-exam-api'
 
 export type ExamDraftSnapshot = Readonly<{
   examId: string
@@ -18,6 +18,7 @@ export type ExamHydrationFailure =
 
 type SettledHydration =
   | { status: 'ready'; snapshot: ExamDraftSnapshot }
+  | { status: 'published'; exam: PublishedExamOverviewResponse }
   | { status: 'error'; examId: string; failure: ExamHydrationFailure }
 
 export type ExamHydrationResult = SettledHydration | { status: 'stale'; examId: string }
@@ -41,16 +42,22 @@ export async function hydrateExamDraft(examId: string, signal?: AbortSignal): Pr
   const authentication = getAuthenticationGeneration()
   const isObsolete = () => signal?.aborted || getAuthenticationGeneration().id !== authentication.id
   async function readPair() {
-    const [exam, selection] = await Promise.all([getDraftExam(examId, signal), getDraftExamSelection(examId, signal)])
-    return { exam, selection }
+    const exam = await getOwnedExam(examId, signal)
+    // A published exam has no editable selection: asking for it would answer 404.
+    if (exam.status !== 'draft') return { status: 'published', exam } as const
+    const selection = await getDraftExamSelection(examId, signal)
+    return { status: 'draft', exam, selection } as const
   }
 
   try {
     if (isObsolete()) return stale
     const first = await readPair()
     if (isObsolete()) return stale
-    const { exam, selection } = first.exam.updatedAt === first.selection.updatedAt ? first : await readPair()
+    if (first.status === 'published') return first
+    const snapshot = first.exam.updatedAt === first.selection.updatedAt ? first : await readPair()
     if (isObsolete()) return stale
+    if (snapshot.status === 'published') return snapshot
+    const { exam, selection } = snapshot
     if (exam.updatedAt !== selection.updatedAt) {
       return {
         status: 'error', examId,

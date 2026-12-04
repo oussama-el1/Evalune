@@ -214,6 +214,16 @@ export const ExamStatus = {
 } as const
 export type ExamStatus = (typeof ExamStatus)[keyof typeof ExamStatus]
 
+/** Publication creates one stable public link; retries report the current lifecycle state. */
+export interface PublishExamResponse {
+  examId: string
+  status: Exclude<ExamStatus, 'draft' | 'cancelled'>
+  code: string
+  url: string
+  publishedAt: string
+  updatedAt: string
+}
+
 export const TeacherExamSort = {
   newest: 'newest',
   title: 'title',
@@ -280,4 +290,50 @@ export interface PatchDraftExamResponse extends CreateDraftExamResponse {
   shuffleOptions: boolean
   drawCount: number | null
   resultsVisibility: ResultsVisibility
+}
+
+/** One frozen question as the owner sees it on the overview: never options or answers. */
+export interface PublishedExamQuestionSummary {
+  position: number
+  type: QuestionType
+  text: string
+  points: number
+}
+
+/** Owner-only overview after publication; no answer content or invitation details. */
+export interface PublishedExamOverviewResponse extends Omit<PatchDraftExamResponse, 'status'> {
+  status: Exclude<ExamStatus, 'draft'>
+  code: string
+  url: string
+  publishedAt: string
+  questionCount: number
+  questions: PublishedExamQuestionSummary[]
+  totalPoints: number
+  invitedCount: number
+  submittedCount: number
+}
+
+/** My place in an exam shown on my dashboard: joined, or still waiting for the teacher's approval. */
+export type StudentExamAccess = 'joined' | 'pending_approval'
+
+/** One exam on the student's dashboard (US-21). */
+export interface StudentExam {
+  id: string
+  title: string
+  organizationName: string
+  teacherName: string
+  type: ExamType
+  status: Exclude<ExamStatus, 'draft'>
+  windowStartsAt: string
+  windowEndsAt: string
+  durationMinutes: number
+  /** The questions each student gets: the pool size when the exam draws from a pool. */
+  questionCount: number
+  myStatus: StudentExamAccess
+  cancelReason: string | null
+}
+
+/** `GET /students/me/exams`, sorted by `windowStartsAt`, earliest first. */
+export interface StudentExamList {
+  exams: StudentExam[]
 }

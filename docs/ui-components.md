@@ -119,18 +119,17 @@ Import any of them from `@evalune/ui`.
 The picture, or the initials on a soft colour when there is none (or the link expired). Decorative by
 default; pass `label` when it is the only thing that names the person.
 
-### IconButton and Tooltip
+### IconButton
 
-![icon button](images/ui/iconbutton.png) ![tooltip](images/ui/tooltip.png)
+![icon button](images/ui/iconbutton.png)
 
 ```tsx
 <IconButton icon="trash" label="Delete exam.docx" tone="danger" onClick={remove} />
-<Tooltip label="Expand navigation"><Button icon="sidebar">…</Button></Tooltip>
 ```
 
-`label` is the button's name **and** its tooltip (shown on hover and keyboard focus). Put what it acts
-on in the label ("Delete exam.docx", not "Delete"). Inside a box that hides overflow, use
-`<Tooltip strategy="fixed">`.
+`label` is the button's name for screen readers (`aria-label`). Put what it acts on in the label
+("Delete exam.docx", not "Delete"). There is no hover tooltip: the shared `Tooltip` was removed
+(decision W8) because it could stay stuck on screen or cover nearby controls.
 
 ### PageHeader and Panel
 

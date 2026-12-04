@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ExamInvitation } from '@evalune/contracts'
-import { Avatar, Button, Checkbox, Chip, Icon, IconButton, Input, Panel, Tooltip } from '@evalune/ui'
+import { Avatar, Button, Checkbox, Chip, Icon, IconButton, Input, Panel } from '@evalune/ui'
 import { formatShortMoment } from '@/components/exam/exam-dates'
 import {
   canInviteAgain,
@@ -250,22 +250,19 @@ function RowButtons({ row, isDraft, actions }: { row: ExamInvitation; isDraft: b
   if (!resend && !revoke) return null
   return (
     <span className="inline-flex gap-1">
-      {resend && <RowButton icon="send" tip="Resend invitation" label={`Resend invitation to ${row.email}`} onClick={() => actions.onResend([row])} />}
-      {revoke && <RowButton icon="x" danger tip="Revoke" label={`Revoke ${row.email}`} onClick={() => actions.onRevoke([row])} />}
+      {resend && <RowButton icon="send" label={`Resend invitation to ${row.email}`} onClick={() => actions.onResend([row])} />}
+      {revoke && <RowButton icon="x" danger label={`Revoke ${row.email}`} onClick={() => actions.onRevoke([row])} />}
     </span>
   )
 }
 
-function RowButton({ icon, tip, label, danger = false, onClick }: {
+function RowButton({ icon, label, danger = false, onClick }: {
   icon: 'send' | 'x'
-  tip: string
   label: string
   danger?: boolean
   onClick: () => void
 }) {
   return (
-    <Tooltip label={tip} strategy="fixed">
-      <IconButton size="sm" icon={icon} tone={danger ? 'danger' : 'default'} label={label} tooltip={false} onClick={onClick} />
-    </Tooltip>
+    <IconButton size="sm" icon={icon} tone={danger ? 'danger' : 'default'} label={label} onClick={onClick} />
   )
 }

@@ -5,6 +5,7 @@ import { getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { getIntegrityPolicy } from './api'
 import { ExamBuilderLayout, ExamHydrationFeedback } from './ExamBuilderLayout'
+import { ExamPublishAction } from './ExamPublishAction'
 import { examStepPath, isExamStepVisible, type ExamEditorStep } from './exam-builder-steps'
 import type { ExamDraftSnapshot, PersistedExamEditor } from './exam-hydration'
 import { questionTypeLabels, useSelectionQuestionDetails } from './exam-question-selection'
@@ -24,7 +25,12 @@ function reviewDate(value: string | null) {
 }
 
 export function ExamReviewPage({ examId, hydration }: { examId: string; hydration: PersistedExamEditor }) {
+  const { state } = useSession()
+  const authentication = getAuthenticationGeneration()
   const snapshot = hydration.state.status === 'ready' ? hydration.state.snapshot : null
+  const canPublish = snapshot && !authentication.ended && state.status === 'signed-in' &&
+    state.session.user.role === 'teacher' &&
+    state.session.organizations.some(({ id }) => id === snapshot.exam.organizationId)
   return (
     <ExamBuilderLayout examId={examId} step="review" saved={snapshot?.exam ?? null} title="Draft review" dirty={false}>
       <div className="space-y-4">
@@ -32,7 +38,10 @@ export function ExamReviewPage({ examId, hydration }: { examId: string; hydratio
         {snapshot && (
           <>
             <ReviewSummary snapshot={snapshot} />
-            <Notice tone="info" title="Publication is not available yet">You can review and edit this draft.</Notice>
+            {canPublish ? (
+              <ExamPublishAction key={`${snapshot.exam.id}:${state.session.user.id}:${authentication.id}`}
+                examId={snapshot.exam.id} organizationId={snapshot.exam.organizationId} reload={hydration.retry} />
+            ) : <Notice tone="warning" title="Publication unavailable">You need access to this exam’s organization to publish it.</Notice>}
           </>
         )}
         <div className="border-t border-line pt-5">

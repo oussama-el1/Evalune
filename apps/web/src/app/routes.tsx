@@ -13,12 +13,16 @@ import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { JoinExamPage } from '@/features/invitations/JoinExamPage'
 import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
+import { TeacherInvitationsIndex } from '@/features/invitations/TeacherInvitationsIndex'
+import { ExamOverviewPage, ExamPublicationSuccessPage } from '@/features/exam-settings/ExamOverviewPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
+import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
+import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
@@ -91,7 +95,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
 
 export const routes: RouteObject[] = [
   {
@@ -144,9 +148,8 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteErrorPage />,
             children: [
-              // Teacher & Student Placeholders
+              // Teacher placeholder
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
-              { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               {
                 element: <RequireRole role="teacher" />,
                 children: [
@@ -160,6 +163,8 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="student" />,
                 children: [
                   { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
+                  { path: 'student', element: <StudentDashboardPage /> },
+                  { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
                 ],
@@ -178,11 +183,14 @@ export const routes: RouteObject[] = [
                 element: <RequireRole role="teacher" />,
                 children: [
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
+                  { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
                   {
                     element: <ExamBuilderPage />,
                     children: examBuilderRoutes,
                   },
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
+                  { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [

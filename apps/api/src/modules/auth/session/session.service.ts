@@ -80,6 +80,35 @@ export class SessionService {
     return Number(deleted)
   }
 
+  /**
+   * Suspended or deleted account: sign the user out everywhere, but keep each session as a
+   * "revoked" marker until it would have expired, so the next request says why (A20).
+   */
+  async revokeAllForBlockedUser(userId: string): Promise<number> {
+    const key = userSessionsKey(userId)
+    this.realtime.disconnectUser(userId)
+    const sessionIds = await this.redis.sMembers(key)
+    for (const sessionId of sessionIds) await this.markRevoked(sessionId)
+    if (sessionIds.length > 0) await this.redis.sRem(key, sessionIds)
+    return sessionIds.length
+  }
+
+  /** True when this session was ended by an admin; ends it for good. */
+  async endIfRevoked(req: Request, res: Response): Promise<boolean> {
+    if (!req.session.revoked) return false
+    await this.end(req, res)
+    return true
+  }
+
+  // Keeps only the cookie settings (not the user) and the remaining lifetime of the session.
+  private async markRevoked(sessionId: string): Promise<void> {
+    const sessionKey = SESSION_KEY_PREFIX + sessionId
+    const stored = await this.redis.get(sessionKey)
+    if (!stored) return
+    const { cookie } = JSON.parse(stored) as { cookie: unknown }
+    await this.redis.set(sessionKey, JSON.stringify({ cookie, revoked: true }), { KEEPTTL: true })
+  }
+
   private async forgetInUserSet(req: Request): Promise<void> {
     const userId = req.session.userId
     if (userId) await this.redis.sRem(userSessionsKey(userId), req.sessionID)

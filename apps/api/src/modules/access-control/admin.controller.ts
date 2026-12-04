@@ -111,7 +111,7 @@ export class AdminController {
   async deleteById(@Param('userId', ParseUuidPipe) userId: string, @CurrentUser() admin: SessionUser): Promise<AdminDeleteUserResponse> {
     this.refuseOwnAccount(userId, admin)
     const deleted = await this.usersservice.delete(userId);
-    await this.sessionService.revokeAllForUser(userId)
+    await this.sessionService.revokeAllForBlockedUser(userId)
 
     await this.auditservice.record(null, {
       actorId: admin.userId,
@@ -149,7 +149,7 @@ export class AdminController {
     const updated = await this.adminUsersService.adminsuspend(userId, dto.reason);
     await this.notifyAccountChange(before, updated, admin.userId)
 
-    await this.sessionService.revokeAllForUser(userId) // remove their session form redis
+    await this.sessionService.revokeAllForBlockedUser(userId)
 
     await this.auditservice.record(null,
       {

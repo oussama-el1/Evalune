@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AuthSession, AuthSessionState, CurrentUser, SignedOutReason as ServerSignedOutReason } from '@evalune/contracts'
 import {
-  api, ApiError, beginAuthenticationOperation, endAuthenticationGeneration, getAuthenticationGeneration,
+  advanceAuthenticationGeneration, api, ApiError, beginAuthenticationOperation, endAuthenticationGeneration, getAuthenticationGeneration,
   onSessionEnded, type ApiErrorCode,
 } from './api'
 
@@ -55,6 +55,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (next.status === 'unavailable' && current.status === 'signed-in') return current
       if (next.status === 'signed-in') {
         if (restoration && !restoration.complete('active')) return current
+        // A verified refresh can observe a different account after a sign-in in another tab.
+        if (!restoration && current.status === 'signed-in' && current.session.user.id !== next.session.user.id) {
+          advanceAuthenticationGeneration()
+        }
         lastAuthoritativeRefresh.current = requestId
       }
     }

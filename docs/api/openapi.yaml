@@ -1957,7 +1957,8 @@ paths:
       operationId: postExamsByExamIdInvitationsByInvitationIdResend
       summary: Send the invitation email again
       description: 'Screens: TeacherExamInvitations. Only for `invited` and `opened` rows of a published
-        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. No notification.'
+        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. When the address belongs to an
+        account, it also gets the `exam.invited` notification again (I18).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
@@ -2256,7 +2257,7 @@ paths:
       operationId: deleteFilesByFileId
       summary: Delete my file when nothing uses it
       description: 'Screens: upload components. Every reference to a file is `onDelete: Restrict` (F2), so
-        PostgreSQL refuses while an avatar, a question or an import points to it.'
+        PostgreSQL refuses while an avatar or a question points to it.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
@@ -2834,23 +2835,17 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamId
-      summary: Read saved settings for an owned draft exam
+      summary: Read an owned draft or published exam overview
       description: >-
-        Initial scope (US-17): an authenticated teacher can read an unarchived draft exam they
-        own while they are a current member of its organization, including when the organization
-        is suspended. Organization ownership alone does not grant access to another teacher's
-        exam. Missing, foreign, inaccessible, archived, and non-draft exams all return the
-        same hidden 404. A malformed examId returns 422.
-
-        The response carries the parent Exam.updatedAt. The wizard may compare it with the
-        token from the independently loaded selection to detect a mismatch. Matching tokens
-        cover the Exam settings and selection under the parent-version convention. They do not
-        establish a snapshot of Integrity, Location, or live Question content, and these GET
-        tokens do not provide stale-client write protection.
-
-        The initial scope is draft hydration for the TeacherExamWizard. The full role-aware
-        published and student Exam overview (TeacherExamOverview and StudentExamDetails) is
-        reserved for future US-19 and US-21 work.
+        An authenticated teacher can read their own unarchived exam while a current member of
+        its organization, including when the organization is suspended. A draft retains the
+        US-17 settings response. A published or later lifecycle exam returns its current status,
+        stable link, publication timestamp, the frozen questions (position, type, text and
+        points only, never options or answers), their total points and the counts of eligible
+        invitations and submitted attempts, without invitation details. Organization ownership does not grant access to another teacher's exam.
+        Missing, foreign, inaccessible and archived exams return the same hidden 404.
+        A malformed examId returns 422. The update timestamp is the parent Exam token, not a
+        snapshot of independently managed Integrity, Location or Question data.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2866,11 +2861,13 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Persisted draft exam settings and the parent Exam update timestamp.
+          description: Owned draft settings or published lifecycle overview.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PatchDraftExamResponse'
+                oneOf:
+                - $ref: '#/components/schemas/PatchDraftExamResponse'
+                - $ref: '#/components/schemas/PublishedExamOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3097,8 +3094,18 @@ paths:
       tags:
       - Exams
       operationId: postExamsByExamIdPublish
-      summary: Validate all sections, publish and return active link
-      description: 'Screens: Wizard, overview.'
+      summary: Publish a ready draft and return its stable link
+      description: >-
+        Bodyless, teacher-only publication. The owner must remain a member of a writable
+        organization. The server validates persisted exam settings, selected Questions and
+        applicable Integrity and Location rules, freezes Question content and image references,
+        and records the transition atomically. Repeating the request for an already published
+        exam returns its persisted link and current lifecycle status without another transition.
+        The entry window must end in the future so the returned link is active.
+        Cancelled or archived exams cannot be republished. Invitation delivery starts after
+        commit and is retried when an earlier dispatch is interrupted. Email itself can be
+        duplicated if SMTP accepts it but the process stops before recording success.
+        Idempotency-Key is unsupported and rejected with 422; retries use Exam state.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -3110,10 +3117,13 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Stable publication identity and current lifecycle status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3158,15 +3168,23 @@ paths:
       tags:
       - Exams
       operationId: getStudentsMeExams
-      summary: Upcoming, active and past exam cards
-      description: 'Screens: StudentDashboard.'
+      summary: My exams, for the student dashboard
+      description: >-
+        Every exam I joined, and every exam I asked to join while it is still Published or Open
+        (E17). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
+        `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
+        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
       x-owner: Member 2
-      x-module: exams
+      x-module: exam-sessions
       x-user-stories:
       - US-21
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My exams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentExamList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3641,40 +3659,25 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /imports/templates/{format}:
-    get:
-      tags:
-      - Import
-      operationId: getImportsTemplatesByFormat
-      summary: Download canonical `csv` or `docx` template
-      description: 'Screens: Import step. In NestJS, register this route before `/imports/{importId}` and parse `importId` with `ParseUUIDPipe`, so `templates` is never read as an import id.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-14
-      parameters:
-      - $ref: '#/components/parameters/TemplateFormat'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /exams/{examId}/imports:
+  /exams/{examId}/import-questions:
     post:
       tags:
       - Import
-      operationId: postExamsByExamIdImports
-      summary: Create import job from Member 1 file ID and format
-      description: 'Screens: TeacherImportUpload.'
+      operationId: postExamsByExamIdImportQuestions
+      summary: Save the previewed import rows into the bank and the draft exam
+      description: >-
+        Screens: TeacherImportPreview. The browser reads the CSV or template DOCX and keeps the preview (decision
+        IM1). Save sends every row in preview order. In one transaction the API checks every row with the manual
+        creation rules, creates the questions in the exam's organization, and appends them after the exam's last
+        question; one failing row saves nothing and names the row (`rows.3.options`). `saveId` is a new UUID per
+        Save click: sending it again within 24 hours returns the first result instead of saving twice, and `409`
+        means that save is still running (IM4). Exam owner only, on an active draft. Body up to 2 MB.
       x-owner: Member 3
       x-module: import
       x-user-stories:
       - US-12
       - US-13
+      - US-15
       parameters:
       - name: examId
         in: path
@@ -3682,9 +3685,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveImportedQuestionsRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: The new question ids, in request order, now at the end of the exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveImportedQuestionsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3693,259 +3706,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}:
-    get:
-      tags:
-      - Import
-      operationId: getImportsByImportId
-      summary: Job status, progress and clear failure reason
-      description: 'Screens: Parsing/queued states.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-12
-      - US-13
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /imports/{importId}/questions:
-    get:
-      tags:
-      - Import
-      operationId: getImportsByImportIdQuestions
-      summary: Preview rows with OK/Check/Error and issues
-      description: 'Screens: TeacherImportPreview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-12
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdQuestions
-      summary: Add preview row
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/questions/{rowId}:
-    patch:
-      tags:
-      - Import
-      operationId: patchImportsByImportIdQuestionsByRowId
-      summary: Edit one preview row without saving it to bank yet
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: rowId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-    delete:
-      tags:
-      - Import
-      operationId: deleteImportsByImportIdQuestionsByRowId
-      summary: Delete preview row
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: rowId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/answer-key-suggestions:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdAnswerKeySuggestions
-      summary: Queue answer-key suggestion for selected ambiguous rows
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-scope: stretch
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/commit:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdCommit
-      summary: Validate all rows and save through Member 2 Questions service
-      description: 'Screens: Import preview explicit Save.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/retry:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdRetry
-      summary: Retry failed/queued AI job safely
-      description: 'Screens: AI-down/queued states.'
-      x-owner: Member 3
-      x-module: import
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '413':
+          description: The body is larger than 2 MB.
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /grading/exams:
@@ -6223,30 +5985,6 @@ components:
       - teacher
       - violation_rule
       - session_ended
-    ImportFormat:
-      type: string
-      enum:
-      - csv
-      - docx
-    ImportStatus:
-      type: string
-      enum:
-      - queued
-      - processing
-      - ready
-      - failed
-      - committed
-    ImportParser:
-      type: string
-      enum:
-      - rules
-      - ai
-    ImportRowStatus:
-      type: string
-      enum:
-      - ok
-      - check
-      - error
     AiSuggestionStatus:
       type: string
       enum:
@@ -8029,6 +7767,68 @@ components:
           - string
           - 'null'
           format: email
+    StudentExam:
+      type: object
+      description: One exam on the student's dashboard (US-21). Names only, never an email.
+      required:
+      - id
+      - title
+      - organizationName
+      - teacherName
+      - type
+      - status
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - questionCount
+      - myStatus
+      - cancelReason
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        organizationName:
+          description: Kept for an organization deleted since.
+          type: string
+        teacherName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          description: Never `draft`.
+          allOf:
+          - $ref: '#/components/schemas/ExamStatus'
+        windowStartsAt:
+          type: string
+          format: date-time
+        windowEndsAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        questionCount:
+          description: The questions each student gets, so the pool size when the exam draws from a pool (E6).
+          type: integer
+        myStatus:
+          type: string
+          enum:
+          - joined
+          - pending_approval
+        cancelReason:
+          type:
+          - string
+          - 'null'
+    StudentExamList:
+      type: object
+      required:
+      - exams
+      properties:
+        exams:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentExam'
     UpdateProfileRequest:
       type: object
       additionalProperties: false
@@ -8747,6 +8547,119 @@ components:
           type: [integer, 'null']
         resultsVisibility:
           $ref: '#/components/schemas/ResultsVisibility'
+    SaveImportedQuestionsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - saveId
+      - questions
+      properties:
+        saveId:
+          type: string
+          format: uuid
+          description: New per Save click; reused only to retry a save whose answer was lost.
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CreateQuestionRequest'
+    SaveImportedQuestionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - examId
+      - questionIds
+      properties:
+        examId:
+          type: string
+          format: uuid
+        questionIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    PublishedExamOverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      - code
+      - url
+      - publishedAt
+      - questionCount
+      - questions
+      - totalPoints
+      - invitedCount
+      - submittedCount
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        group: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/ExamType' }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published, cancelled]
+        updatedAt: { type: string, format: date-time }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        durationMinutes: { type: [integer, 'null'] }
+        lateJoinMinutes: { type: [integer, 'null'] }
+        shuffleQuestions: { type: boolean }
+        shuffleOptions: { type: boolean }
+        drawCount: { type: [integer, 'null'] }
+        resultsVisibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        questionCount: { type: integer, minimum: 1 }
+        questions:
+          type: array
+          minItems: 1
+          description: The frozen copies in position order. Never options, correct answers, reference answers or grading notes.
+          items: { $ref: '#/components/schemas/PublishedExamQuestionSummary' }
+        totalPoints: { type: number, minimum: 0, description: Sum of the points of the selected questions. }
+        invitedCount: { type: integer, minimum: 0, description: 'Eligible invitations: invited, opened, pending approval or joined (as on the Exams index).' }
+        submittedCount: { type: integer, minimum: 0, description: Attempts with a submit time. }
+    PublishedExamQuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [position, type, text, points]
+      properties:
+        position: { type: integer, minimum: 0 }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        text: { type: string }
+        points: { type: number, minimum: 0 }
+    PublishExamResponse:
+      type: object
+      additionalProperties: false
+      required: [examId, status, code, url, publishedAt, updatedAt]
+      properties:
+        examId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published]
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false
@@ -9034,101 +8947,6 @@ components:
         savedAt:
           type: string
           format: date-time
-    ImportJob:
-      type: object
-      required:
-      - id
-      - examId
-      - fileId
-      - format
-      - status
-      - parser
-      - progress
-      - errorMessage
-      - rowCounts
-      - committedAt
-      - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        examId:
-          type: string
-          format: uuid
-        fileId:
-          type: string
-          format: uuid
-        format:
-          $ref: '#/components/schemas/ImportFormat'
-        status:
-          $ref: '#/components/schemas/ImportStatus'
-        parser:
-          anyOf:
-          - $ref: '#/components/schemas/ImportParser'
-          - type: 'null'
-        progress:
-          type: integer
-          minimum: 0
-          maximum: 100
-        errorMessage:
-          type:
-          - string
-          - 'null'
-        rowCounts:
-          type: object
-          required:
-          - ok
-          - check
-          - error
-          properties:
-            ok:
-              type: integer
-            check:
-              type: integer
-            error:
-              type: integer
-        committedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
-    ImportRowIssue:
-      type: object
-      required:
-      - field
-      - message
-      properties:
-        field:
-          type: string
-        message:
-          type: string
-    ImportRow:
-      type: object
-      description: One preview question. The parsed draft may be incomplete or invalid until edited and validated.
-      required:
-      - id
-      - position
-      - status
-      - issues
-      - draft
-      properties:
-        id:
-          type: string
-          format: uuid
-        position:
-          type: integer
-        status:
-          $ref: '#/components/schemas/ImportRowStatus'
-        issues:
-          type: array
-          items:
-            $ref: '#/components/schemas/ImportRowIssue'
-        draft:
-          type: object
-          additionalProperties: true
     AnswerGrade:
       type: object
       required:

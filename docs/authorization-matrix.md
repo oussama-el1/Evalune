@@ -33,7 +33,8 @@ and every module applies them to its HTTP routes and socket events.
 | No session, or the session has expired | `401` |
 | Signed in, but the role or membership check fails on a resource the user is allowed to see | `403` |
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
-| Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
+| Valid request, but the lifecycle or a concurrent change does not allow it (for example, publishing a cancelled exam) | `409` |
+| Persisted exam publication readiness fails (settings, questions or applicable policies) | `422` with field errors |
 | The request body fails validation | `422` |
 | A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
@@ -86,7 +87,7 @@ suspend, restore and delete (O16).
 | --- | --- | --- | --- | --- |
 | Search the question bank of an organization | No | Own questions only | Own questions only | No |
 | Create, edit, delete or duplicate questions | No | Own, Org | Own, Org | No |
-| Import a .csv or .docx file, edit the preview, save | No | Own exam | Own exam | No |
+| Import a .csv or .docx file, edit the preview, save (`POST /exams/{examId}/import-questions`: exam owner, active draft; another teacher's exam gets `404`, a student or an admin gets `403`) | No | Own exam | Own exam | No |
 | Download the import templates | No | Yes | Yes | No |
 | Create, edit, duplicate, archive or cancel an exam | No | Own | Own | No |
 | Set the location rule and the integrity policy | No | Own exam | Own exam | No |
