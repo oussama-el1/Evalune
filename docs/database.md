@@ -498,6 +498,16 @@ saved rows where the column is `true`, so unlocking an attempt preserves its cou
 The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
 without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
 
+For US-31, live alert counts are derived from the existing `IntegrityEvent` rows. A row qualifies
+when `countsAsViolation` is true or the type is `SECOND_SESSION` or `OUT_OF_AREA`. A qualifying
+row counts once even if it matches more than one condition. Both `IntegrityService.countAlerts()`
+and the admin queue's manual escalation count use the shared `ALERT_EVENT_FILTER`.
+
+An attempt's violation count includes only rows with `countsAsViolation` set to true. Its alert
+count can be higher because it also includes the two incident types. This uses the existing schema
+with no additional column or `IntegrityAlert` table. `IntegrityCase` remains a separate review
+entity. Recording a live alert does not open a case.
+
 ## Lifecycles
 
 Each status lives in one table and is changed by one module. Another module that needs a change calls

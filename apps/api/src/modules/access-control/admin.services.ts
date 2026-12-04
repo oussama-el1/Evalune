@@ -7,6 +7,7 @@ import { AdminActiveSessionsResponse, AdminExamsPageResponse, AdminIntegrityCase
 import { Prisma } from "../../generated/prisma/client";
 import { QueryAdminIntegrityCasesDto } from "./dto/query-admin-integrity-cases.dto";
 import { AdminUsersService } from "../users/admin-users.services";
+import { ALERT_EVENT_FILTER } from "../integrity/utils/integrity-event-rules";
 
 
 function formatAuditTime(iso: string): string {
@@ -198,7 +199,7 @@ export class AdminService {
                     attempt: {
                         select: {
                             _count: {
-                                select: { integrityEvents: true },
+                                select: { integrityEvents: {where: ALERT_EVENT_FILTER} },
                             },
                         },
                     },

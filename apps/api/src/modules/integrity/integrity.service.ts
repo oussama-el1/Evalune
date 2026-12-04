@@ -16,7 +16,7 @@ import { isDesktopChrome } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
-import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
+import { ALERT_EVENT_FILTER, CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
@@ -467,7 +467,10 @@ async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: S
 												countsAsViolation: false
 											}})
 		const send = await this.notifyIntegrityAlert(tx, record)
-		return {record , send}									
+
+		const alert: IntegrityAlert | null = type === 'SECOND_SESSION' ? await this.buildIntegrityAlert(tx, record) : null 
+	
+		return {record , send, alert}									
 }
 
 async recordOutOfArea(tx: Prisma.TransactionClient, attemptId: string)
@@ -491,18 +494,7 @@ async recordOutOfArea(tx: Prisma.TransactionClient, attemptId: string)
     },
   })
 
-  const violationCount = await tx.integrityEvent.count({
-    where: { attemptId, countsAsViolation: true },
-  })
-
-  const alert: IntegrityAlert = {
-    attemptId: record.attemptId,
-    examId: record.examId,
-    type: record.type,
-    severity: record.severity,
-    occurredAt: record.occurredAt,
-    violationCount,
-  }
+  const alert: IntegrityAlert | null = record ? await this.buildIntegrityAlert(tx, record) : null
 
   const send = await this.notifyIntegrityAlert(tx, record) // Notify the teacher of an integrity alert
 
@@ -517,16 +509,17 @@ async recordOutOfArea(tx: Prisma.TransactionClient, attemptId: string)
 // Notify the teacher of an integrity alert
 async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
 {
-  const exam = await tx.exam.findUnique({
-    where: { id: event.examId },
-    select: { ownerId: true }
-  })
-
+	const message = TEACHER_NOTIFICATION_MESSAGES[event.type]
+	if (!message) return null
+	
+	const exam = await tx.exam.findUnique({
+		where: { id: event.examId },
+		select: { ownerId: true }
+	})
+	
   if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
   if (!exam.ownerId) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam owner not found.')
 
-  const message = TEACHER_NOTIFICATION_MESSAGES[event.type]
-  if (!message) return null
 
   return this.notifications.notify(tx, { 
     userIds: [exam.ownerId],
@@ -545,6 +538,60 @@ async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
   })
 }
 
+async countAlerts(attemptIds : string[] , tx : Prisma.TransactionClient) : Promise<Map<string, number>>
+{
+	const alerts = await tx.integrityEvent.groupBy({
+		by: ['attemptId'],
+		where : {
+			attemptId : { in : attemptIds },
+			...ALERT_EVENT_FILTER
+		},
+		_count :
+		{
+			_all : true 
+		}
+	})
+
+	return new Map(alerts.map((a) => [a.attemptId , a._count._all]))
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+private async buildIntegrityAlert(tx: Prisma.TransactionClient, record: IntegrityEvent): Promise<IntegrityAlert>
+{
+    const violationCount = await tx.integrityEvent.count({
+        where: {
+            attemptId: record.attemptId,
+            countsAsViolation: true,
+        },
+    })
+
+    return {
+        attemptId: record.attemptId,
+        examId: record.examId,
+        type: record.type,
+        severity: record.severity,
+        occurredAt: record.occurredAt,
+        violationCount,
+    }
+}
 
 
 

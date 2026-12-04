@@ -5017,12 +5017,30 @@ paths:
       - Admin
       operationId: getAdminIntegrityCases
       summary: Escalated integrity queue
-      description: 'Screens: AdminIntegrity.'
+      description: |
+        AdminIntegrity lists only cases escalated to the platform administrator.
+        The count shown for a manual escalation uses the shared alert rule. It includes
+        events with countsAsViolation set to true and events of type SECOND_SESSION or
+        OUT_OF_AREA, counting each matching event once.
       x-owner: Member 4
       x-module: access-control
       x-user-stories:
       - US-31
       - US-37
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [open, resolved]
+      - $ref: '#/components/parameters/Page'
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
           description: One page of integrity cases escalated to the admin.
@@ -5034,6 +5052,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/settings:
     get:
       tags:
@@ -5269,9 +5289,13 @@ paths:
         same warning eventId. Retries do not add violations or consume the browser event limit.
         The count and remaining warnings reflect the current totals when the retry is processed.
 
-        After commit, each new counted violation emits an internal integrity alert. At or above a
-        configured threshold, a new counted violation locks the attempt or submits it as flagged,
-        according to the policy, and the exam owner receives a notification.
+        Each newly saved counted violation emits an internal integrity.alert after commit.
+        Log-only events and duplicate submissions generate no additional alerts.
+
+        Ordinary counted violations emit live alerts without creating a persistent teacher
+        notification. When a counted violation triggers an automatic lock or submission under the
+        saved policy, the server persists a notification for the exam owner in the same transaction
+        and delivers it after commit. Automatic submissions are marked flagged.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:

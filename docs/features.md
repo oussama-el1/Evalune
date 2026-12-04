@@ -257,6 +257,22 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
 - Lock after N violations (the teacher unlocks or force-submits).
 - Auto-submit after N violations (attempt marked Flagged).
 
+### Live integrity alerts (US-31)
+
+- Each newly saved counted violation generates a live integrity alert. A `SECOND_SESSION` or
+  confirmed `OUT_OF_AREA` event also generates an alert without increasing the violation counter.
+- Log-only events and retries generate no extra alerts. `DISCONNECTED` and `RECONNECTED` are
+  connection-status events. The live monitor uses them to update connection status without
+  displaying an integrity alert.
+- `SIMILAR_ANSWERS` belongs to post-exam review. The review workflow calls for a teacher
+  notification and excludes the event from live alerts.
+- Persistent teacher notifications are created when a violation triggers automatic locking or
+  submission, and for `SECOND_SESSION` and confirmed `OUT_OF_AREA` incidents.
+- Each alert in the teacher's live monitor must show the student, event type and occurrence time.
+  Member 2's monitor integration and frontend verification are pending.
+
+An integrity alert gives the teacher evidence to review. It does not establish cheating on its own.
+
 ### Integrity report
 
 After the exam, each student has a timeline of every event, the location checks, and any

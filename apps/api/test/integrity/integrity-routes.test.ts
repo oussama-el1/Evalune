@@ -12,6 +12,9 @@ import { HttpExceptionFilter } from '../../src/common/filters/http-exception.fil
 import { validationExceptionFactory } from '../../src/common/validation/validation-exception.factory'
 import type { AttemptStatus, IntegrityPolicy, Prisma, SubmitReason } from '../../src/generated/prisma/client'
 import { PrismaService } from '../../src/prisma/prisma.service'
+import { AdminController } from '../../src/modules/access-control/admin.controller'
+import { AdminDashboardService } from '../../src/modules/access-control/admin-dashboard.service'
+import { AdminService } from '../../src/modules/access-control/admin.services'
 import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
@@ -26,7 +29,9 @@ import { AttemptLocationController } from '../../src/modules/location/attempt-lo
 import { LocationService } from '../../src/modules/location/location.service'
 import { NotificationsService } from '../../src/modules/notifications/notifications.service'
 import { RealtimeService } from '../../src/modules/notifications/realtime.service'
+import { AdminOrganizationsService } from '../../src/modules/organizations/organizations-admin.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
+import { AdminUsersService } from '../../src/modules/users/admin-users.services'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -54,6 +59,37 @@ function event(type: IntegrityEventType = IntegrityEventType.TAB_HIDDEN) {
 
 type StoredEvent = Prisma.IntegrityEventCreateManyInput & { id: string }
 type StoredNotification = Prisma.NotificationCreateManyInput & { id: string; createdAt: Date }
+type EventFilter = {
+  attemptId?: string | { in: string[] }
+  countsAsViolation?: boolean
+  type?: IntegrityEventType | { in: IntegrityEventType[] }
+  OR?: EventFilter[]
+}
+
+function matchesEvent(row: StoredEvent, where: EventFilter): boolean {
+  return (where.attemptId === undefined ||
+    (typeof where.attemptId === 'string' ? row.attemptId === where.attemptId : where.attemptId.in.includes(row.attemptId))) &&
+    (where.countsAsViolation === undefined || row.countsAsViolation === where.countsAsViolation) &&
+    (where.type === undefined ||
+      (typeof where.type === 'string' ? row.type === where.type : where.type.in.includes(row.type))) &&
+    (where.OR === undefined || where.OR.some((part) => matchesEvent(row, part)))
+}
+
+const alertFixture = [
+  ['TAB_HIDDEN', true, true],
+  ['COPY_ATTEMPT', true, true],
+  ['CONTEXT_MENU', false, false],
+  ['SECOND_SESSION', false, true],
+  ['OUT_OF_AREA', false, true],
+  ['DISCONNECTED', false, false],
+  ['RECONNECTED', false, false],
+  ['SIMILAR_ANSWERS', false, false],
+] as const satisfies readonly [IntegrityEventType, boolean, boolean][]
+
+function savedEvent(type: IntegrityEventType, countsAsViolation: boolean, id = attemptId): StoredEvent {
+  return { id: randomUUID(), attemptId: id, examId, type, severity: 'medium', occurredAt: date, countsAsViolation }
+}
+
 type AttemptState = {
   status: AttemptStatus
   submittedAt: Date | null
@@ -117,12 +153,47 @@ async function startApi(
   const alerts: IntegrityAlert[] = []
   const submissions: AttemptSubmitted[] = []
   const notificationRecipients: string[] = []
+  const caseBase = {
+    id: randomUUID(),
+    source: 'manual',
+    status: 'open',
+    escalatedToAdminAt: date,
+    createdAt: date,
+    attemptId,
+    exam: { title: exam.title, organization: { id: organizationId, name: 'Biology department' } },
+    similarityPair: null,
+  } as const
+  const cases = [
+    caseBase,
+    { ...caseBase, id: randomUUID(), escalatedToAdminAt: null },
+  ]
+  const filterCases = (where: Prisma.IntegrityCaseWhereInput) => cases.filter((item) =>
+    (where.escalatedToAdminAt === undefined || item.escalatedToAdminAt !== null) &&
+    (where.status === undefined || item.status === where.status),
+  )
 
   const findAttempt = async ({ where }: { where: Prisma.AttemptWhereUniqueInput }) =>
     where.id === attemptId && (where.studentId === undefined || where.studentId === studentId)
       ? { ...attempt, ...state.attempt }
       : null
   const prisma = {
+    integrityCase: {
+      findMany: async ({ where, skip, take, select }: {
+        where: Prisma.IntegrityCaseWhereInput
+        skip: number
+        take: number
+        select: { attempt: { select: { _count: { select: { integrityEvents: true | { where: EventFilter } } } } } }
+      }) => {
+        const relationCount = select.attempt.select._count.select.integrityEvents
+        return filterCases(where).slice(skip, skip + take).map((item) => ({
+          ...item,
+          attempt: { _count: { integrityEvents: state.events.filter((row) =>
+            row.attemptId === item.attemptId && (relationCount === true || matchesEvent(row, relationCount.where)),
+          ).length } },
+        }))
+      },
+      count: async ({ where }: { where: Prisma.IntegrityCaseWhereInput }) => filterCases(where).length,
+    },
     attempt: {
       findUnique: findAttempt,
       findFirst: findAttempt,
@@ -131,7 +202,7 @@ async function startApi(
       findUnique: async ({ where }: { where: Prisma.ExamWhereUniqueInput }) =>
         where.id === examId ? exam : null,
     },
-    async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
+    async $transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
       const nextAttempt = { ...state.attempt }
       const audits = [...state.audits]
       const events = [...state.events]
@@ -163,11 +234,16 @@ async function startApi(
           },
         },
         integrityEvent: {
-          count: async ({ where }: { where: { countsAsViolation?: boolean; type?: { in: string[] } } }) =>
-            events.filter((row) =>
-              (where.countsAsViolation === undefined || row.countsAsViolation === where.countsAsViolation) &&
-              (!where.type || where.type.in.includes(row.type)),
-            ).length,
+          count: async ({ where }: { where: EventFilter }) =>
+            events.filter((row) => matchesEvent(row, where)).length,
+          groupBy: async ({ by, where }: { by: string[]; where: EventFilter }) => {
+            assert.deepEqual(by, ['attemptId'])
+            const counts = new Map<string, number>()
+            for (const row of events.filter((item) => matchesEvent(item, where))) {
+              counts.set(row.attemptId, (counts.get(row.attemptId) ?? 0) + 1)
+            }
+            return Array.from(counts, ([attemptId, count]) => ({ attemptId, _count: { _all: count } }))
+          },
           findMany: async ({ where }: { where: { clientEventId: { in: string[] } } }) =>
             events.filter((row) => row.clientEventId && where.clientEventId.in.includes(row.clientEventId)),
           createManyAndReturn: async ({ data }: { data: Prisma.IntegrityEventCreateManyInput[] }) =>
@@ -196,7 +272,7 @@ async function startApi(
       }
       state.inTransaction = true
       try {
-        const result = await run(transaction)
+        const result = await run(transaction as unknown as Prisma.TransactionClient)
         if (state.failCommit) throw new Error('Test transaction failed')
         state.attempt = nextAttempt
         state.audits = audits
@@ -219,8 +295,12 @@ async function startApi(
 
   @Module({
     imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
-    controllers: [IntegrityController, IntegrityAttemptsController, AttemptLocationController],
+    controllers: [IntegrityController, IntegrityAttemptsController, AttemptLocationController, AdminController],
     providers: [
+      AdminService,
+      { provide: AdminDashboardService, useValue: {} },
+      { provide: AdminOrganizationsService, useValue: {} },
+      { provide: AdminUsersService, useValue: {} },
       IntegrityService,
       LocationService,
       ExamsService,
@@ -282,6 +362,7 @@ async function startApi(
   app.useGlobalFilters(new HttpExceptionFilter())
   await app.listen(0, '127.0.0.1')
   const url = await app.getUrl()
+  const integrityService = app.get(IntegrityService)
 
   const authHeaders = (userId: string | null): Record<string, string> =>
     userId ? { 'x-test-user': userId } : {}
@@ -296,6 +377,13 @@ async function startApi(
     alerts,
     submissions,
     notificationRecipients,
+    countAlerts: (attemptIds: string[]) =>
+      prisma.$transaction((tx) => integrityService.countAlerts(attemptIds, tx)),
+    recordServerEvent: (type: Parameters<IntegrityService['recordServerEvent']>[2]) =>
+      prisma.$transaction((tx) => integrityService.recordServerEvent(tx, attemptId, type)),
+    recordOutOfArea: () => prisma.$transaction((tx) => integrityService.recordOutOfArea(tx, attemptId)),
+    getAdminCases: (query = '', userId: string | null = adminId) =>
+      fetch(`${url}/api/v1/admin/integrity-cases${query}`, { headers: authHeaders(userId) }),
     post: (body: unknown, userId: string | null = studentId) =>
       post('integrity-events', body, userId),
     recheck: (body: unknown) => post('location-recheck', body),
@@ -310,6 +398,111 @@ async function assertError(response: Response, status: number, code: string) {
   assert.equal(response.status, status, JSON.stringify(body))
   assert.equal(body.code, code)
 }
+
+it('counts four live alerts from eight events with two violations', async (test) => {
+  const api = await startApi(test)
+  api.state.events = alertFixture.map(([type, violation]) => savedEvent(type, violation))
+  assert.equal(api.state.events.length, 8)
+  assert.equal(api.state.events.filter((row) => row.countsAsViolation).length, 2)
+  assert.deepEqual(await api.countAlerts([attemptId]), new Map([[attemptId, 4]]))
+})
+
+it('applies the alert filter to each event and scopes the counts to the requested attempts', async (test) => {
+  const api = await startApi(test)
+  const attempts = alertFixture.map(([type, violation, isAlert]) => ({
+    row: savedEvent(type, violation, randomUUID()), isAlert,
+  }))
+  api.state.events = [...attempts.map(({ row }) => row), savedEvent('TAB_HIDDEN', true)]
+  const counts = await api.countAlerts(attempts.map(({ row }) => row.attemptId))
+  const expected = new Map(attempts
+    .filter(({ isAlert }) => isAlert)
+    .map(({ row }) => [row.attemptId, 1]))
+  assert.deepEqual(counts, expected)
+})
+
+it('returns no count entry for attempts without alerts', async (test) => {
+  const api = await startApi(test)
+  const noEvents = randomUUID()
+  api.state.events = [savedEvent('CONTEXT_MENU', false)]
+  assert.deepEqual(await api.countAlerts([attemptId, noEvents]), new Map())
+})
+
+it('returns an empty map for an empty attempt list even with saved alerts', async (test) => {
+  const api = await startApi(test)
+  api.state.events = [savedEvent('TAB_HIDDEN', true)]
+  assert.deepEqual(await api.countAlerts([]), new Map())
+})
+
+it('emits a live alert as soon as a browser violation is counted', async (test) => {
+  const api = await startApi(test)
+  assert.equal((await api.post({ events: [event()] })).status, 200)
+  assert.deepEqual(api.alerts, [{
+    attemptId, examId, type: 'TAB_HIDDEN', severity: 'medium', occurredAt: date, violationCount: 1,
+  }])
+  assert.equal(api.state.attempt.status, 'in_progress')
+})
+
+it('stores a log-only browser event without emitting an alert or notifying the teacher', async (test) => {
+  const api = await startApi(test)
+  assert.equal((await api.post({ events: [event('CONTEXT_MENU')] })).status, 200)
+  assert.equal(api.state.events.length, 1)
+  assert.equal(api.state.events[0].countsAsViolation, false)
+  assert.deepEqual(api.alerts, [])
+  assert.deepEqual(api.state.notifications, [])
+  assert.deepEqual(api.notificationRecipients, [])
+})
+
+it('does not emit another live alert when a browser event is retried', async (test) => {
+  const api = await startApi(test)
+  const batch = { events: [event()] }
+  const first = await api.post(batch)
+  assert.equal(first.status, 200)
+  const retry = await api.post(batch)
+  assert.equal(retry.status, 200)
+  assert.deepEqual(await retry.json(), await first.json())
+  assert.equal(api.state.events.length, 1)
+  assert.equal(api.alerts.length, 1)
+})
+
+for (const type of ['SECOND_SESSION', 'OUT_OF_AREA'] as const) {
+  it(`prepares a ${type} alert and teacher notification without adding a violation`, async (test) => {
+    const api = await startApi(test)
+    api.state.events = [savedEvent('TAB_HIDDEN', true)]
+    const { record, alert, send } = type === 'SECOND_SESSION'
+      ? await api.recordServerEvent(type)
+      : await api.recordOutOfArea()
+
+    assert.equal(record.countsAsViolation, false)
+    assert.deepEqual(alert, {
+      attemptId, examId, type, severity: 'high', occurredAt: record.occurredAt, violationCount: 1,
+    })
+    assert.equal(api.state.events.length, 2)
+    assert.equal(api.state.notifications.length, 1)
+    assert.equal(api.state.notifications[0].userId, teacherId)
+    assert.deepEqual(api.state.notifications[0].payload, {
+      eventId: record.id, attemptId, examId, type, severity: 'high',
+    })
+    assert.deepEqual(api.alerts, [])
+    assert.equal(api.notificationRecipients.length, 0)
+    assert.ok(send)
+    send()
+    assert.deepEqual(api.notificationRecipients, [teacherId])
+  })
+}
+
+it('records disconnections and reconnections without alerts or teacher notifications', async (test) => {
+  const api = await startApi(test)
+  for (const type of ['DISCONNECTED', 'RECONNECTED'] as const) {
+    const { record, alert, send } = await api.recordServerEvent(type)
+    assert.equal(record.countsAsViolation, false)
+    assert.equal(alert, null)
+    assert.equal(send, null)
+  }
+  assert.deepEqual(api.state.events.map(({ type }) => type), ['DISCONNECTED', 'RECONNECTED'])
+  assert.deepEqual(api.alerts, [])
+  assert.deepEqual(api.state.notifications, [])
+  assert.deepEqual(api.notificationRecipients, [])
+})
 
 it('uses the cumulative violation count, recovers retry warnings, and delivers only new alerts', async (test) => {
   const api = await startApi(test)
@@ -413,7 +606,9 @@ it('locks a confirmed outside-area recheck without adding a counted violation', 
   assert.equal(api.state.attempt.lockReason, 'OUT_OF_AREA')
   assert.equal(api.state.locationChecks.length, 2)
   assert.equal(api.state.events[0].countsAsViolation, false)
+  assert.equal(api.alerts[0].type, 'OUT_OF_AREA')
   assert.equal(api.alerts[0].violationCount, 0)
+  assert.deepEqual(api.notificationRecipients, [teacherId])
   await assertError(await api.recheck(reading), 409, 'CONFLICT')
   assert.equal(api.alerts.length, 1)
 })
@@ -549,4 +744,45 @@ it('does not deliver alerts or persist notifications when the transaction fails'
   assert.equal(api.state.attempt.status, 'in_progress')
   assert.equal(api.state.attempt.submittedAt, null)
   assert.deepEqual(api.notificationRecipients, [])
+})
+
+it('lists only escalated integrity cases for an admin', async (test) => {
+  const api = await startApi(test)
+  const response = await api.getAdminCases()
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0].escalatedAt, date.toISOString())
+  assert.deepEqual(body.meta, { page: 1, pageSize: 25, total: 1, pageCount: 1 })
+})
+
+it('reports the filtered alert count on an escalated case', async (test) => {
+  const api = await startApi(test)
+  api.state.events = [
+    ...alertFixture.map(([type, violation]) => savedEvent(type, violation)),
+    savedEvent('TAB_HIDDEN', true, randomUUID()),
+  ]
+  const response = await api.getAdminCases('?status=open&pageSize=1')
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0].detail, 'Manual escalation · Biology midterm · 4 alerts')
+})
+
+it('returns 401 for an unauthenticated request to the admin integrity queue', async (test) => {
+  const api = await startApi(test)
+  await assertError(await api.getAdminCases('', null), 401, 'UNAUTHENTICATED')
+})
+
+it('returns 403 when a teacher or student requests the admin integrity queue', async (test) => {
+  const api = await startApi(test)
+  await assertError(await api.getAdminCases('', teacherId), 403, 'FORBIDDEN')
+  await assertError(await api.getAdminCases('', studentId), 403, 'FORBIDDEN')
+})
+
+it('returns 422 for invalid admin integrity queue filters and pagination', async (test) => {
+  const api = await startApi(test)
+  for (const query of ['?status=invalid', '?page=0', '?page=1.5', '?pageSize=101', '?unexpected=1']) {
+    await assertError(await api.getAdminCases(query), 422, 'VALIDATION_FAILED')
+  }
 })

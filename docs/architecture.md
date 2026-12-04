@@ -344,14 +344,35 @@ The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsS
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getPolicy(examId)` | `{ securityLevel, violationRule, violationThreshold }` (default when none, S1) | exam-sessions (start), exams (overview) | Rules applied during the exam |
-| `countAlerts(attemptIds[])` | alerts per attempt | exam-sessions (monitor rows), analytics | US-30, US-40 |
+| `countAlerts(attemptIds: string[], tx: Prisma.TransactionClient)` | `Promise<Map<string, number>>` | exam-sessions (monitor rows), analytics | US-30, US-31, US-40 |
+| `recordServerEvent(tx, attemptId, type)` | `{ record, alert, send }` (alert and callback are nullable) | exam-sessions | US-31 |
+| `recordOutOfArea(tx, attemptId)` | `{ record, alert, send }` (alert and callback are nullable) | location | US-23, US-31 |
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
 | `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
-Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`
-to alert the exam owner.
+Emits: `integrity.alert` for newly saved counted violations after the transaction commits.
+
+`countAlerts()` uses Prisma `groupBy()` to count qualifying events across the requested attempts
+in one query with the supplied transaction client. Attempts without qualifying events are absent
+from the map. Callers use `counts.get(attemptId) ?? 0`. The shared `ALERT_EVENT_FILTER` matches
+rows with `countsAsViolation: true`, `SECOND_SESSION` or `OUT_OF_AREA`. The admin queue uses the
+same filter for manual escalation counts.
+
+`buildIntegrityAlert()` builds the internal payload from a saved server event and the attempt's
+counted violations. `violationCount` is the number of counted violations for the attempt. The
+number of qualifying alerts comes from `countAlerts()`.
+
+`recordServerEvent()` and `recordOutOfArea()` return the saved event, the alert payload and a
+notification delivery callback when applicable. `SECOND_SESSION` and confirmed `OUT_OF_AREA`
+prepare both an alert and a notification. `DISCONNECTED` and `RECONNECTED` record the connection
+change without either. The caller emits the returned alert and runs the callback only after the
+transaction successfully commits.
+
+Member 2's exam-sessions module is the intended consumer of `integrity.alert`. It will forward
+the student, event type and occurrence time to authorized teachers through `monitor:update`.
+That integration and frontend verification are pending.
 
 **`location`**: `LocationService`
 
