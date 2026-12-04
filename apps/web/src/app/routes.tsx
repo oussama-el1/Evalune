@@ -13,6 +13,7 @@ import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { JoinExamPage } from '@/features/invitations/JoinExamPage'
 import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
+import { TeacherInvitationsIndex } from '@/features/invitations/TeacherInvitationsIndex'
 import { ExamOverviewPage, ExamPublicationSuccessPage } from '@/features/exam-settings/ExamOverviewPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
@@ -94,7 +95,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
 
 export const routes: RouteObject[] = [
   {
@@ -189,6 +190,7 @@ export const routes: RouteObject[] = [
                     children: examBuilderRoutes,
                   },
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
+                  { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [
