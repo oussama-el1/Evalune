@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import type { AssignedQuestionResponse, SavedAttemptAnswerResponse } from '@evalune/contracts'
-import { Button, Notice, Panel, Spinner } from '@evalune/ui'
+import { Button, Chip, Notice, Spinner } from '@evalune/ui'
+import { LinkButton } from '@/components/LinkButton'
+import { SkipLink } from '@/components/SkipLink'
+import { useSession } from '@/lib/session'
+import { ExamQuestionSteps, ExamStateCard, SecureExamHeader } from './SecureExamPresentation'
 import { QuestionNavigation, useQuestionNavigation } from './QuestionNavigation'
 import { useExamSession } from './StudentExamSession'
 import { StudentQuestion, type LocalAnswer } from './StudentQuestion'
@@ -11,9 +15,11 @@ export function StudentSecureExam() {
   const { examId = '', attemptId } = useParams()
   const waiting = `/student/exams/${encodeURIComponent(examId)}/waiting`
   if (!attemptId) return (
-    <Notice title="Attempt link required">
-      Open the link for your own attempt or return to the <Link to={waiting} className="underline">waiting room</Link>.
-    </Notice>
+    <main id="main" className="mx-auto max-w-[1280px] px-6 py-8">
+      <Notice title="Attempt link required">
+        Open the link for your own attempt or return to the <Link to={waiting} className="underline">waiting room</Link>.
+      </Notice>
+    </main>
   )
   return <SecureContent key={attemptId} attemptId={attemptId} waiting={waiting} />
 }
@@ -23,7 +29,10 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   // SecureContent is keyed by Attempt within the student, auth generation and
   // Exam boundary. Temporary loss of question access doesn't retire drafts.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, LocalAnswer>>(() => new Map())
+  const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(() => new Set())
   const { state } = useLocation()
+  const { state: auth } = useSession()
+  const studentName = auth.status === 'signed-in' ? auth.session.user.name : undefined
   const title = typeof state?.examTitle === 'string' ? state.examTitle : 'Secure exam'
   const received = snapshot?.kind === 'session' && snapshot.value.attemptId === attemptId ? snapshot : null
   const value = received?.value
@@ -57,68 +66,92 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const submittedByDeadline = submitted && value && 'submitReason' in value && value.submitReason === 'time_up'
 
   useEffect(() => {
-    if (terminal) setDrafts((current) => current.size ? new Map() : current)
+    if (terminal) {
+      setDrafts((current) => current.size ? new Map() : current)
+      setFlaggedIds((current) => current.size ? new Set() : current)
+    }
   }, [terminal])
 
+  const remainingLabel = remaining === null ? null : formatRemaining(remaining)
+  const checking = pending === 'recovering'
+
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-6">
+    <div className="min-h-screen bg-canvas">
       <title>{`${title} · Evalune`}</title>
-      {!submitted && (
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface px-5 py-4">
-          <h1 className="text-section font-semibold">{title}</h1>
-          <div className="flex items-center gap-4">
-            {remaining !== null && <span role="timer" aria-label="Time remaining" className="rounded-lg border border-line px-3 py-2 font-mono">{formatRemaining(remaining)}</span>}
-            <Button disabled>Submit unavailable</Button>
+      <SkipLink />
+      {!submitted && <SecureExamHeader title={title} studentName={studentName} remaining={remainingLabel}
+        lowTime={remaining !== null && remaining < 5 * 60_000} unsaved={fullscreen.active && !terminal && drafts.size > 0} />}
+      {studentName && value?.status === 'in_progress' && !terminal && (
+        <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden opacity-[0.045]">
+          <div className="absolute -inset-40 grid rotate-[-24deg] grid-cols-4 gap-x-24 gap-y-20 font-mono text-[13px]">
+            {Array.from({ length: 48 }, (_, index) => <span key={index}>{studentName}</span>)}
           </div>
-        </header>
+        </div>
       )}
-      {error && <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>}
-      {!value && !error && <div role="status" className="flex items-center gap-2 text-muted"><Spinner /> Verifying your attempt…</div>}
-      {value && !error && (
-        <>
-          {submitted ? (
-            <div className="mx-auto mt-12 max-w-[500px]">
-              <Panel title={submittedByDeadline ? 'Time is up. Your exam was submitted.' : 'Exam submitted'}>
-                {Number.isFinite(submittedAtMs) && <p className="mb-4 text-muted">Submitted at <time dateTime={submittedAt!}>{new Date(submittedAtMs).toLocaleTimeString()}</time>.</p>}
-                <Link className="text-ever underline" to="/student">Back to dashboard</Link>
-              </Panel>
-            </div>
-          ) : value.status === 'locked' ? (
-            <div className="mx-auto mt-12 max-w-[500px]">
-              <Panel title="Your attempt is locked">
-                <p className="mb-4">{"lockReason" in value && value.lockReason ? value.lockReason : 'Ask your teacher for help.'}</p>
-                <Button loading={pending === 'recovering'} onClick={refresh}>Check status</Button>
-              </Panel>
-            </div>
-          ) : localCutoffReached ? (
-            <Notice title={serverConfirmedExpiry ? 'Time is up' : 'Answering is paused'}
-              action={<Button loading={pending === 'recovering'} onClick={refresh}>Check status</Button>}>
-              {serverConfirmedExpiry ? 'The exam deadline has passed.' : 'The exam has not yet been confirmed as expired.'}
-            </Notice>
-          ) : value.status === 'invited' || value.status === 'ready' ? (
-            <Notice title="Exam has not started">
-              Complete the required checks in the <Link className="underline" to={waiting}>waiting room</Link>.
-            </Notice>
-          ) : value.status === 'disconnected' ? (
-            <Notice title="Attempt disconnected" action={<Button loading={pending === 'recovering'} onClick={refresh}>Check status</Button>}>
-              The timer is still running. Wait for the server to confirm that you can continue.
-            </Notice>
-          ) : value.status !== 'in_progress' ? <Notice title="Attempt unavailable" /> : !fullscreen.active ? (
-            <Notice tone="warning" title="Return to fullscreen to continue"
-              action={<Button onClick={() => void fullscreen.enter()}>Enter fullscreen</Button>}>
-              The timer is still running. Questions stay hidden outside fullscreen.
-            </Notice>
-          ) : null}
-          {fullscreen.error && !submitted && <div className="mt-4"><Notice tone="error" title="Fullscreen unavailable">{fullscreen.error}</Notice></div>}
-        </>
-      )}
-      {received && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && (
-        <ExamQuestions questions={value.questions} answers={'answers' in value ? value.answers : []}
-          visible={fullscreen.active && !error} refresh={refresh} refreshing={pending === 'recovering'}
-          receivedAt={received.receivedAt} drafts={drafts}
-          onDraftChange={(id, answer) => setDrafts((current) => new Map(current).set(id, answer))}
-          canInteract={() => performance.now() < deadline.localDeadline} />
-      )}
+      <main id="main" tabIndex={-1} className="relative outline-none">
+        {error && <div className="mx-auto max-w-[1280px] px-6 py-8">
+          <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>
+        </div>}
+        {!value && !error && <div role="status" className="mx-auto flex max-w-[1280px] items-center gap-2 px-6 py-8 text-muted"><Spinner /> Verifying your attempt…</div>}
+        {value && !error && (
+          <>
+            {submitted ? (
+              <ExamStateCard submitted tone="success" icon="check"
+                title={submittedByDeadline ? 'Time is up. Your exam was submitted.' : 'Exam submitted'}
+                actions={<LinkButton variant="primary" to="/student">Back to dashboard</LinkButton>}>
+                <dl className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-4 text-[14px]">
+                  {Number.isFinite(submittedAtMs) && <>
+                    <dt className="text-muted">Submitted at</dt>
+                    <dd><time className="font-mono" dateTime={submittedAt!}>{new Date(submittedAtMs).toLocaleTimeString()}</time></dd>
+                  </>}
+                  <dt className="text-muted">Status</dt><dd><Chip tone="info" icon="check">Submitted</Chip></dd>
+                </dl>
+              </ExamStateCard>
+            ) : value.status === 'locked' ? (
+              <ExamStateCard tone="error" icon="lock" title="Your attempt is locked"
+                actions={<Button loading={checking} onClick={refresh}>Check status</Button>}>
+                <p>{'lockReason' in value && value.lockReason ? value.lockReason : 'Ask your teacher for help.'}</p>
+              </ExamStateCard>
+            ) : localCutoffReached ? (
+              <ExamStateCard tone="warning" icon="timer" title={serverConfirmedExpiry ? 'Time is up' : 'Answering is paused'}
+                actions={<Button loading={checking} onClick={refresh}>Check status</Button>}>
+                <p>{serverConfirmedExpiry ? 'The exam deadline has passed.' : 'The exam has not yet been confirmed as expired.'}</p>
+              </ExamStateCard>
+            ) : value.status === 'invited' || value.status === 'ready' ? (
+              <ExamStateCard icon="info" title="Exam has not started" actions={<LinkButton to={waiting}>Go to waiting room</LinkButton>}>
+                <p>Complete the required checks before starting the exam.</p>
+              </ExamStateCard>
+            ) : value.status === 'disconnected' ? (
+              <ExamStateCard icon="wifiOff" title="Attempt disconnected"
+                actions={<Button loading={checking} onClick={refresh}>Check status</Button>}>
+                <p>The timer is still running. Wait for the server to confirm that you can continue.</p>
+              </ExamStateCard>
+            ) : value.status !== 'in_progress' ? (
+              <ExamStateCard icon="info" title="Attempt unavailable" />
+            ) : !fullscreen.active ? (
+              <ExamStateCard tone="warning" icon="fullscreen" title="Return to fullscreen to continue"
+                actions={<Button variant="primary" icon="fullscreen" onClick={() => void fullscreen.enter()}>Enter fullscreen</Button>}>
+                <p>Questions are hidden while you are outside fullscreen.</p>
+                <p className="text-[14px] text-muted">The timer is still running{remainingLabel ? <>: <span className="font-mono">{remainingLabel}</span></> : '.'}</p>
+                {fullscreen.error && <p role="alert" className="text-[14px] text-oxide">{fullscreen.error}</p>}
+              </ExamStateCard>
+            ) : null}
+          </>
+        )}
+        {received && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && (
+          <ExamQuestions questions={value.questions} answers={'answers' in value ? value.answers : []}
+            visible={fullscreen.active && !error} refresh={refresh} refreshing={checking}
+            receivedAt={received.receivedAt} drafts={drafts} flaggedIds={flaggedIds}
+            onDraftChange={(id, answer) => setDrafts((current) => new Map(current).set(id, answer))}
+            onToggleFlag={(id) => setFlaggedIds((current) => {
+              const next = new Set(current)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              return next
+            })}
+            canInteract={() => performance.now() < deadline.localDeadline} />
+        )}
+      </main>
     </div>
   )
 }
@@ -129,7 +162,8 @@ function formatRemaining(milliseconds: number) {
     .map((part) => String(part).padStart(2, '0')).join(':')
 }
 
-function ExamQuestions({ questions, answers, visible, refresh, refreshing, receivedAt, drafts, onDraftChange, canInteract }: {
+function ExamQuestions({ questions, answers, visible, refresh, refreshing, receivedAt,
+  drafts, onDraftChange, flaggedIds, onToggleFlag, canInteract }: {
   questions: AssignedQuestionResponse[]
   answers: SavedAttemptAnswerResponse[]
   visible: boolean
@@ -138,6 +172,8 @@ function ExamQuestions({ questions, answers, visible, refresh, refreshing, recei
   receivedAt: number
   drafts: ReadonlyMap<string, LocalAnswer>
   onDraftChange: (id: string, answer: LocalAnswer) => void
+  flaggedIds: ReadonlySet<string>
+  onToggleFlag: (id: string) => void
   canInteract: () => boolean
 }) {
   const valid = useMemo(() => validateQuestions(questions), [questions])
@@ -145,36 +181,43 @@ function ExamQuestions({ questions, answers, visible, refresh, refreshing, recei
   const nav = useQuestionNavigation(ids)
   if (!visible) return null
   const question = valid?.[nav.index]
-  if (!question) return (
+  if (!valid || !question) return (
     <Notice tone="error" title="Questions unavailable" action={<Button loading={refreshing} onClick={refresh}>Reload questions</Button>}>
       The server did not return a complete question assignment.
     </Notice>
   )
-  const { examQuestionId, questionId } = question
-  const saved = Array.isArray(answers) ? answers.find((answer) => answer?.questionId === questionId) : undefined
-  // Recovery retains the persisted version in the snapshot. A local edit is
-  // separate and only shadows the server value for its assigned question.
-  const draft = drafts.get(examQuestionId)
-  const value = draft ?? {
-    selectedOptionIds: Array.isArray(saved?.selectedOptionIds)
-      ? question.options.filter((option) => saved.selectedOptionIds.includes(option.id)).map(({ id }) => id) : [],
-    text: typeof saved?.text === 'string' ? saved.text : '',
+  const savedByQuestion = new Map((Array.isArray(answers) ? answers : []).filter(Boolean).map((answer) => [answer.questionId, answer]))
+  function effectiveAnswer(assigned: AssignedQuestionResponse): LocalAnswer {
+    // An explicit empty draft also overrides the persisted value.
+    const answer = drafts.get(assigned.examQuestionId) ?? savedByQuestion.get(assigned.questionId)
+    const selectedIds = Array.isArray(answer?.selectedOptionIds) ? answer.selectedOptionIds : []
+    return {
+      selectedOptionIds: assigned.options.filter((option) => selectedIds.includes(option.id)).map(({ id }) => id),
+      text: typeof answer?.text === 'string' ? answer.text : '',
+    }
   }
+  const { examQuestionId } = question
+  const answeredIds = new Set(valid.filter((assigned) => {
+    const answer = effectiveAnswer(assigned)
+    return assigned.type === 'short' ? answer.text.trim().length > 0 : answer.selectedOptionIds.length > 0
+  }).map((assigned) => assigned.examQuestionId))
   return (
-    <div className="mt-5 grid gap-6 px-2 py-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div>
         <StudentQuestion key={examQuestionId} question={{ ...question, id: examQuestionId }}
-          number={nav.index + 1} total={ids.length} value={value} unsaved={Boolean(draft)}
+          number={nav.index + 1} total={ids.length} value={effectiveAnswer(question)} unsaved={drafts.has(examQuestionId)}
+          flagged={flaggedIds.has(examQuestionId)} onToggleFlag={() => { if (canInteract()) onToggleFlag(examQuestionId) }}
           onRefreshImage={refresh} refreshingImage={refreshing} imageRevision={receivedAt}
           onChange={(answer) => {
             if (canInteract()) onDraftChange(examQuestionId, answer)
           }} />
-        <div className="mt-8 flex justify-between gap-3">
-          <Button onClick={() => { if (canInteract()) nav.previous() }} disabled={nav.index === 0}>Previous</Button>
-          <Button variant="primary" onClick={() => { if (canInteract()) nav.next() }} disabled={nav.index === ids.length - 1}>Next</Button>
-        </div>
+        <ExamQuestionSteps first={nav.index === 0} last={nav.index === ids.length - 1}
+          onPrevious={() => { if (canInteract()) nav.previous() }} onNext={() => { if (canInteract()) nav.next() }} />
       </div>
-      <aside><QuestionNavigation ids={ids} currentId={nav.currentId} onSelect={(id) => { if (canInteract()) nav.select(id) }} /></aside>
+      <div className="h-fit lg:sticky lg:top-24">
+        <QuestionNavigation ids={ids} currentId={nav.currentId} flaggedIds={flaggedIds} isAnswered={(id) => answeredIds.has(id)}
+          onSelect={(id) => { if (canInteract()) nav.select(id) }} />
+      </div>
     </div>
   )
 }
