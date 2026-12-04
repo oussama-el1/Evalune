@@ -84,6 +84,11 @@ and answers only from them. Response: `answer` (up to 2,000 characters) and `sou
 | `done` | The full response, as without streaming |
 | `error` | `{"detail": "..."}`: discard what arrived and retry |
 
+The `/score-short` reason is paced word by word (35 ms between words by default, so 500 characters
+take about 3 seconds): the model writes it in well under a second, which would look like a block of text
+appearing at once. `AI_STREAM_WORD_DELAY_MS` changes the pause (0 to 200; 0 turns pacing off). The JSON
+answer (no `Accept: text/event-stream`, used by the NestJS queue) is never paced.
+
 Nothing is saved before `done`. Errors found before the stream starts (`401`, `422`, `503`) are normal
 HTTP answers.
 
