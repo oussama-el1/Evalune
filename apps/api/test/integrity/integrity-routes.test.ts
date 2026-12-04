@@ -15,7 +15,7 @@ import { PrismaService } from '../../src/prisma/prisma.service'
 import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
-import { ExamSessionsModule } from '../../src/modules/exam-sessions/exam-sessions.module'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
@@ -218,12 +218,13 @@ async function startApi(
   class TestPersistenceModule {}
 
   @Module({
-    imports: [EventEmitterModule.forRoot(), ExamSessionsModule, TestPersistenceModule],
+    imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
     controllers: [IntegrityController, IntegrityAttemptsController, AttemptLocationController],
     providers: [
       IntegrityService,
       LocationService,
       ExamsService,
+      ExamSessionsService,
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {} },
@@ -231,6 +232,7 @@ async function startApi(
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
       } },
       { provide: SessionService, useValue: {
+        endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => req.headers['x-test-user']
           ? { userId: req.headers['x-test-user'] }
           : null,
@@ -257,7 +259,7 @@ async function startApi(
   })
   class TestModule {}
 
-  const app = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false })
+  const app = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false, abortOnError: false })
   test.after(() => app.close())
   app.get(EventEmitter2).on(INTEGRITY_ALERT, (alert: IntegrityAlert) => {
     assert.equal(state.inTransaction, false)
@@ -330,6 +332,8 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
   const firstWarning = await post(first)
   const secondWarning = await post(second)
   assert.deepEqual(await post(second), secondWarning)
+  assert.equal(api.notificationRecipients.length, 0)
+  assert.equal(api.state.notifications.length, 0)
   const thirdWarning = await post(third)
   assert.deepEqual([firstWarning, secondWarning, thirdWarning].map((result) => result.violationCount), [1, 2, 3])
   assert.deepEqual([firstWarning, secondWarning, thirdWarning].map((result) => result.warningsRemaining), [2, 1, 0])
@@ -342,9 +346,9 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
   assert.deepEqual(api.alerts[0], {
     attemptId, examId, type: 'TAB_HIDDEN', severity: 'medium', occurredAt: date, violationCount: 1,
   })
-  assert.deepEqual(api.notificationRecipients, [teacherId, teacherId, teacherId])
+  assert.deepEqual(api.notificationRecipients, [teacherId])
   assert.deepEqual(api.state.notifications[0].payload, {
-    attemptId, examId, eventIds: [firstWarning.warnings[0].eventId], violationCount: 1,
+    attemptId, examId, eventIds: [thirdWarning.warnings[0].eventId], violationCount: 3,
   })
   assert.equal(api.state.events.length, 4)
   assert.equal(api.state.attempt.status, 'locked')
@@ -358,10 +362,12 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
   api.state.attempt.status = 'in_progress'
   assert.deepEqual(await post(third), thirdWarning)
   assert.equal(api.state.attempt.status, 'in_progress')
+  assert.deepEqual(api.notificationRecipients, [teacherId])
   const fourthWarning = await post(event())
   assert.equal(fourthWarning.violationCount, 4)
   assert.equal(api.state.attempt.status, 'locked')
   assert.equal(api.state.audits.length, 2)
+  assert.deepEqual(api.notificationRecipients, [teacherId, teacherId])
 })
 
 it('auto-submits as flagged and publishes the saved answers after commit', async (test) => {
@@ -475,7 +481,7 @@ for (const [reason, options] of [
   })
 }
 
-it('returns 429 at the attempt cap and accepts a retry at the cap', async (test) => {
+it('accepts a retry at the cap and locks the attempt when a new batch exceeds it', async (test) => {
   const api = await startApi(test)
   const input = event()
   api.state.events = Array.from({ length: MAX_EVENTS_PER_ATTEMPT }, (_, index) => ({
@@ -488,14 +494,23 @@ it('returns 429 at the attempt cap and accepts a retry at the cap', async (test)
     occurredAt: date,
     countsAsViolation: true,
   }))
-  await assertError(await api.post({ events: [event()] }), 429, 'TOO_MANY_REQUESTS')
   const retry = await api.post({ events: [input] })
   assert.equal(retry.status, 200)
   const body = await retry.json()
   assert.equal(body.violationCount, MAX_EVENTS_PER_ATTEMPT)
   assert.equal(body.warnings[0].eventId, api.state.events[0].id)
-  assert.deepEqual(api.alerts, [])
+  assert.equal(api.state.attempt.status, 'in_progress')
   assert.deepEqual(api.notificationRecipients, [])
+
+  await assertError(await api.post({ events: [event()] }), 429, 'TOO_MANY_REQUESTS')
+  assert.equal(api.state.attempt.status, 'locked')
+  assert.equal(api.state.attempt.lockReason, 'integrity_event_limit')
+  assert.equal(api.state.events.length, MAX_EVENTS_PER_ATTEMPT)
+  assert.equal(api.state.notifications[0].type, 'integrity.event_limit')
+  assert.deepEqual(api.state.notifications[0].payload, { attemptId, examId })
+  assert.deepEqual(api.notificationRecipients, [teacherId])
+  await assertError(await api.post({ events: [input] }), 409, 'CONFLICT')
+  assert.deepEqual(api.alerts, [])
 })
 
 it('does not deliver alerts or persist notifications when the transaction fails', async (test) => {

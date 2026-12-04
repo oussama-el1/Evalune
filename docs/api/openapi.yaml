@@ -5168,8 +5168,10 @@ paths:
       tags:
       - Integrity
       operationId: getExamsByExamIdIntegrityPolicy
-      summary: Security level, monitored events and violation rule
-      description: 'Screens: Wizard/secure exam.'
+      summary: Read the exam security level and violation policy
+      description: |
+        Available to the exam owner with an organization membership and to students with
+        an eligible invitation for a non-draft exam. A pending invitation requires approval.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5257,17 +5259,19 @@ paths:
       operationId: postAttemptsByAttemptIdIntegrityEvents
       summary: HTTP fallback/batch ingestion for client events
       description: |
-        StudentSecureExam submits up to 100 browser events per request while the exam is open
-        and the student's attempt is in progress and has time remaining. The server applies the
-        saved exam policy. It returns the total count for the attempt and warnings for counted
-        events in this request. Retry with the same event payload and clientEventId to recover
-        the original warning eventId without counting the event again. The response reflects the
-        current attempt-wide count at the time of the retry.
+        The student must own the attempt and have an eligible invitation. Submit 1 to 100 browser
+        events while the exam is open and scheduled and the attempt is in progress with time
+        remaining. The server returns the attempt-wide violation count and messages for counted
+        events in this request. Display each message once per eventId and show warningsRemaining
+        when it is a number, including zero.
 
-        Each batch with new counted violations creates an exam-owner notification and publishes
-        an internal integrity alert for each new counted violation after the transaction commits.
-        A newly counted violation at or above the configured threshold locks the attempt or
-        submits it as flagged, according to the saved policy.
+        While the attempt is active, retry with the same payload and clientEventId to recover the
+        same warning eventId. Retries do not add violations or consume the browser event limit.
+        The count and remaining warnings reflect the current totals when the retry is processed.
+
+        After commit, each new counted violation emits an internal integrity alert. At or above a
+        configured threshold, a new counted violation locks the attempt or submits it as flagged,
+        according to the policy, and the exam owner receives a notification.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5300,7 +5304,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is closed, the attempt is inactive or expired, or the invitation does not currently allow access.
+          description: The exam is closed or unscheduled, the attempt is inactive or expired, or the invitation is pending, denied or revoked.
           content:
             application/json:
               schema:
@@ -5308,7 +5312,10 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
-          description: Saving new events would exceed the limit of 200 browser events for the attempt.
+          description: |
+            The batch would exceed 200 saved browser events for the attempt. The server locks the
+            attempt, notifies the exam owner and rejects the batch without saving its new events.
+            A repeated request while the attempt is locked returns 409.
           content:
             application/json:
               schema:
