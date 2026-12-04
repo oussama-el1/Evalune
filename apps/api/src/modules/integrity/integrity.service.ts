@@ -22,6 +22,23 @@ const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 export class IntegrityService
 {
 	constructor (private readonly prisma : PrismaService , private readonly examsService : ExamsService , private readonly auditService : AuditService , private readonly organizations : OrganizationsService ) {}
+	/** The caller holds the parent Exam lock; no row is the valid S1 default. */
+	async assertReadyForPublication(tx: Prisma.TransactionClient, examId: string): Promise<void> {
+		const policy = await tx.integrityPolicy.findUnique({
+			where: { examId },
+			select: { securityLevel: true, violationRule: true, violationThreshold: true },
+		})
+		if (!policy) return
+		const thresholdValid = policy.violationRule === 'warn_only'
+			? policy.violationThreshold === null
+			: policy.violationThreshold !== null && Number.isInteger(policy.violationThreshold)
+				&& policy.violationThreshold > 0
+		if (!thresholdValid) {
+			throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+				fieldErrors: { integrityPolicy: ['The persisted violation rule and threshold are inconsistent.'] },
+			})
+		}
+	}
 	private async getPolicyExam(examId: string, auth: AuthContext)
 	{
 		   const exam  =  await this.examsService.findExamforPolicy(examId, auth)

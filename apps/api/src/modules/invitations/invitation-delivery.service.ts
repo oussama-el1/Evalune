@@ -1,5 +1,5 @@
 // Owner: Member 1
-import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { runInBackground } from '../auth/background'
@@ -14,11 +14,25 @@ import { examInvitationEmail } from './emails/exam-invitation-email'
 import { examPath, isJoinOpen, isLinkedExam, type LinkedExam } from './invitation-rules'
 import { notificationTitle } from './notification-title'
 
+const RETRY_AFTER_MS = 15 * 60_000
+const RECOVERY_INTERVAL_MS = 60_000
+const RECOVERY_BATCH_SIZE = 100
 const NEVER_SENT = { source: 'email', status: 'invited', lastSentAt: null } satisfies Prisma.ExamInvitationWhereInput
+
+/** Never claimed, or claimed so long ago that the send was interrupted. */
+function dueForSending(): Prisma.ExamInvitationWhereInput {
+  const leaseStart = new Date(Date.now() - RETRY_AFTER_MS)
+  return { OR: [{ sendCount: 0 }, { updatedAt: { lt: leaseStart } }] }
+}
 
 interface Recipient {
   id: string
   email: string
+}
+
+interface ClaimedRecipient extends Recipient {
+  updatedAt: Date
+  sendCount: number
 }
 
 export interface Delivery {
@@ -28,8 +42,10 @@ export interface Delivery {
 }
 
 @Injectable()
-export class InvitationDeliveryService {
+export class InvitationDeliveryService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(InvitationDeliveryService.name)
+  private recoveryTimer?: ReturnType<typeof setInterval>
+  private recovering = false
 
   constructor(
     private readonly prisma: PrismaService,
@@ -40,6 +56,18 @@ export class InvitationDeliveryService {
     private readonly mail: MailService,
     private readonly links: AppLinksService,
   ) {}
+
+  onModuleInit(): void {
+    this.recoveryTimer = setInterval(() => {
+      runInBackground(this.logger, 'pending invitation recovery', () => this.recoverPending())
+    }, RECOVERY_INTERVAL_MS)
+    this.recoveryTimer.unref()
+    runInBackground(this.logger, 'pending invitation startup recovery', () => this.recoverPending())
+  }
+
+  onModuleDestroy(): void {
+    if (this.recoveryTimer) clearInterval(this.recoveryTimer)
+  }
 
   async sendPending(examId: string): Promise<void> {
     const exam = await this.findSendableExam(examId)
@@ -53,7 +81,9 @@ export class InvitationDeliveryService {
 
     const { claimed, sendNotifications } = await this.prisma.$transaction(async (tx) => {
       const claimed = await this.claim(tx, waiting)
-      const sendNotifications = await this.notifyAccounts(tx, delivery, claimed, accountIds)
+      // A retry may need another email, but the first claim already persisted its notification.
+      const sendNotifications = await this.notifyAccounts(tx, delivery,
+        claimed.filter((recipient) => recipient.sendCount === 1), accountIds)
       return { claimed, sendNotifications }
     })
 
@@ -85,9 +115,54 @@ export class InvitationDeliveryService {
 
   private findNeverSent(examId: string): Promise<Recipient[]> {
     return this.prisma.examInvitation.findMany({
-      where: { examId, ...NEVER_SENT },
+      where: { examId, ...NEVER_SENT, ...dueForSending() },
       select: { id: true, email: true },
     })
+  }
+
+  /** Recover a publish that committed before its after-commit handoff, or an interrupted SMTP send. */
+  private async recoverPending(): Promise<void> {
+    if (this.recovering) return
+    this.recovering = true
+    try {
+      await this.recoverAllBatches()
+    } finally {
+      this.recovering = false
+    }
+  }
+
+  private async recoverAllBatches(): Promise<void> {
+    let afterExamId: string | undefined
+    for (;;) {
+      const examIds = await this.findRecoverableExamIds(afterExamId)
+      for (const examId of examIds) await this.recoverExam(examId)
+      if (examIds.length < RECOVERY_BATCH_SIZE) return
+      afterExamId = examIds[examIds.length - 1]
+    }
+  }
+
+  private async findRecoverableExamIds(afterExamId: string | undefined): Promise<string[]> {
+    const rows = await this.prisma.examInvitation.findMany({
+      where: {
+        ...NEVER_SENT,
+        ...dueForSending(),
+        ...(afterExamId && { examId: { gt: afterExamId } }),
+        exam: { status: { in: ['published', 'open'] }, archivedAt: null, windowEndsAt: { gt: new Date() } },
+      },
+      distinct: ['examId'],
+      orderBy: { examId: 'asc' },
+      take: RECOVERY_BATCH_SIZE,
+      select: { examId: true },
+    })
+    return rows.map((row) => row.examId)
+  }
+
+  private async recoverExam(examId: string): Promise<void> {
+    try {
+      await this.sendPending(examId)
+    } catch (error) {
+      this.logger.error(`Invitation recovery failed for exam ${examId}.`, error)
+    }
   }
 
   private async prepareDelivery(exam: LinkedExam): Promise<Delivery> {
@@ -104,11 +179,11 @@ export class InvitationDeliveryService {
 
   // Sending
 
-  private claim(tx: Prisma.TransactionClient, waiting: Recipient[]): Promise<Recipient[]> {
+  private claim(tx: Prisma.TransactionClient, waiting: Recipient[]): Promise<ClaimedRecipient[]> {
     return tx.examInvitation.updateManyAndReturn({
-      where: { id: { in: waiting.map(({ id }) => id) }, ...NEVER_SENT },
-      data: { lastSentAt: new Date(), sendCount: { increment: 1 } },
-      select: { id: true, email: true },
+      where: { id: { in: waiting.map(({ id }) => id) }, ...NEVER_SENT, ...dueForSending() },
+      data: { sendCount: { increment: 1 } },
+      select: { id: true, email: true, updatedAt: true, sendCount: true },
     })
   }
 
@@ -132,8 +207,7 @@ export class InvitationDeliveryService {
   }
 
   private emailInBackground(delivery: Delivery, recipients: Recipient[]): void {
-    const messages = recipients.map((recipient) => this.emailFor(delivery, recipient))
-    runInBackground(this.logger, 'exam invitation emails', () => this.sendOneByOne(messages))
+    runInBackground(this.logger, 'exam invitation emails', () => this.sendOneByOne(delivery, recipients))
   }
 
   private emailFor({ exam, organizationName, teacherName }: Delivery, { id, email }: Recipient): MailMessage {
@@ -149,9 +223,23 @@ export class InvitationDeliveryService {
     })
   }
 
-  private async sendOneByOne(messages: MailMessage[]): Promise<void> {
-    for (const message of messages) {
-      await this.mail.send(message).catch(() => undefined)
+  private async sendOneByOne(delivery: Delivery, recipients: Recipient[]): Promise<void> {
+    for (const recipient of recipients) {
+      try {
+        await this.mail.send(this.emailFor(delivery, recipient))
+        if (isClaimedRecipient(recipient)) {
+          await this.prisma.examInvitation.updateMany({
+            where: { id: recipient.id, updatedAt: recipient.updatedAt, lastSentAt: null },
+            data: { lastSentAt: new Date() },
+          })
+        }
+      } catch (error) {
+        this.logger.error(`Invitation email for ${recipient.id} remains eligible for recovery.`, error)
+      }
     }
   }
+}
+
+function isClaimedRecipient(recipient: Recipient): recipient is ClaimedRecipient {
+  return 'updatedAt' in recipient && recipient.updatedAt instanceof Date
 }
