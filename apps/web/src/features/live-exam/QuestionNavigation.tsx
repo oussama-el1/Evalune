@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@evalune/ui'
 
 export function useQuestionNavigation(ids: readonly string[]) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -13,20 +12,12 @@ export function useQuestionNavigation(ids: readonly string[]) {
   return { currentId, index: validIndex, select, previous, next }
 }
 
-export function QuestionNavigation({ ids, currentId, onSelect, onPrevious, onNext }: {
+export function QuestionNavigation({ ids, currentId, onSelect }: {
   ids: readonly string[]
   currentId: string | null
   onSelect: (id: string) => void
-  onPrevious: () => void
-  onNext: () => void
 }) {
-  const index = currentId === null ? -1 : ids.indexOf(currentId)
   return (
-    <>
-      <div className="mt-5 flex justify-between gap-3">
-        <Button onClick={onPrevious} disabled={index <= 0}>Previous</Button>
-        <Button onClick={onNext} disabled={index < 0 || index >= ids.length - 1}>Next</Button>
-      </div>
       <nav aria-label="Questions" className="rounded-xl border border-line bg-surface p-5">
         <h2 className="font-semibold">Questions</h2>
         {ids.length === 0 ? <p className="mt-3 text-meta text-muted">Questions unavailable.</p> : (
@@ -40,6 +31,5 @@ export function QuestionNavigation({ ids, currentId, onSelect, onPrevious, onNex
           </ol>
         )}
       </nav>
-    </>
   )
 }
