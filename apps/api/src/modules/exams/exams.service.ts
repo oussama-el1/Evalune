@@ -95,6 +95,11 @@ type StudentExamSelected = Prisma.ExamGetPayload<{ select: typeof studentExamSel
  */
 @Injectable()
 export class ExamsService {
+  /** Resolve the organization of a parent Exam within the caller's transaction. */
+  async sessionOrganizationId(tx: Prisma.TransactionClient, examId: string): Promise<string | null> {
+    const row = await tx.exam.findUnique({ where: { id: examId }, select: { organizationId: true } })
+    return row?.organizationId ?? null
+  }
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
   /** The caller verifies organization access and supplies Question IDs validated for this owner and organization. */
