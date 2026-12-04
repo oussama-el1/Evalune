@@ -189,6 +189,17 @@ export class OrganizationsService {
     if (organization.status === 'suspended') throw organizationSuspended()
   }
 
+  /** Names by id, deleted organizations included: past exams keep showing where they came from. */
+  async getNames(organizationIds: string[]): Promise<Map<string, string>> {
+    if (organizationIds.length === 0) return new Map()
+
+    const rows = await this.prisma.organization.findMany({
+      where: { id: { in: organizationIds } },
+      select: { id: true, name: true },
+    })
+    return new Map(rows.map((row) => [row.id, row.name]))
+  }
+
   /** False when the organization is suspended or deleted */
   async isActive(organizationId: string): Promise<boolean> {
     const activeCount = await this.prisma.organization.count({
