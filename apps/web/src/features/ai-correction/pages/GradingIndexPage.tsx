@@ -1,16 +1,40 @@
+import { useEffect, useState } from 'react'
 import { PageHeader, Panel } from '@evalune/ui'
-import { gradingExams } from '../grading-mock-data'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { LinkButton } from '@/components/LinkButton'
+import { getGradingExams } from '../grading-api'
+import type { GradingExamSummary } from '../grading-types'
 import '../styles/grading.css'
 
 export function GradingIndexPage() {
-    const pendingReviewCount = gradingExams.reduce((total, exam) => {
+    const [exams, setExams] = useState<GradingExamSummary[]>([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState(false)
+
+    useEffect(() => {
+        let cancelled = false
+
+        getGradingExams()
+            .then((data) => {
+                if (!cancelled) setExams(data)
+            })
+            .catch(() => {
+                if (!cancelled) setError(true)
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false)
+            })
+
+        return () => { cancelled = true }
+    }, [])
+
+    const pendingReviewCount = exams.reduce((total, exam) => {
         return total + exam.pendingReviewCount
     }, 0)
-    const reviewDescription = pendingReviewCount === 1
-        ? '1 answer needs review.'
-        : `${pendingReviewCount} answers need review.`
+    let reviewDescription = `${pendingReviewCount} answers need review.`
+    if (pendingReviewCount === 1) reviewDescription = '1 answer needs review.'
+    if (loading) reviewDescription = 'Loading exams...'
+    if (error) reviewDescription = 'Could not load exams.'
 
     return (
         <>
@@ -20,8 +44,13 @@ export function GradingIndexPage() {
                 description={reviewDescription}
             />
             <Panel padded={false}>
-                <ul className="grading-exam-list">
-                    {gradingExams.map((exam) => (
+                {loading && <p className="grading-panel-message grading-exam-list__message">Loading exams...</p>}
+                {error && <p className="grading-panel-message grading-exam-list__message" role="alert">Could not load exams. Try refreshing the page.</p>}
+                {!loading && !error && exams.length === 0 && (
+                    <p className="grading-panel-message grading-exam-list__message">No exams are ready for grading yet.</p>
+                )}
+                {!loading && !error && exams.length > 0 && <ul className="grading-exam-list">
+                    {exams.map((exam) => (
                         <li
                             key={exam.id}
                             className="grading-exam-list__item"
@@ -48,7 +77,7 @@ export function GradingIndexPage() {
                             </LinkButton>
                         </li>
                     ))}
-                </ul>
+                </ul>}
             </Panel>
         </>
     )

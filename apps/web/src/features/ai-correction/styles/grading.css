@@ -4,6 +4,10 @@
     list-style: none;
 }
 
+.grading-exam-list__message {
+    padding: 16px 20px;
+}
+
 .grading-exam-list__item {
     display: flex;
     flex-wrap: wrap;
