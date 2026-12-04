@@ -1,5 +1,3 @@
-# Evalune teacher help
-
 ## Navigating the teacher workspace
 
 The teacher navigation is organized into four groups. Plan contains the Dashboard, Exams, Question bank, and New exam action. Run contains Invitations and Live sessions. Review contains Grading, Integrity, Results, and Analytics. Organization owners also see Members and Organization settings. Help is available from the utility navigation.

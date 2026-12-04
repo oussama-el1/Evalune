@@ -1,96 +1,64 @@
-# Evalune AI service
+# Evalune internal AI service
 
-Internal FastAPI service called by the NestJS API. Models run locally, and all
-scores and similarity flags are suggestions that a teacher must review.
+FastAPI service for teacher help, grading suggestions, and answer similarity.
+It uses OpenAI for generation and embeddings because running local models exceeds
+our available hardware capacity.
 
-## Features
+This service is internal. NestJS calls it using a shared service key; the browser
+must not call it directly or receive the key.
 
-- Suggest scores, reasons, and confidence for short answers
-- Detect unusually similar answers to the same question
-- Answer teachers' questions about using Evalune
-- Report service health
+## Environment
 
-## Models
+Configure the project-root `.env`:
 
-| Feature | Model or method |
-| --- | --- |
-| Short-answer scoring | `Qwen/Qwen2.5-3B-Instruct` |
-| Answer similarity | 70% multilingual embeddings + 30% character TF-IDF |
-| Platform-help retrieval | 70% multilingual embeddings + 30% word TF-IDF |
-| Platform-help generation | `Qwen/Qwen2.5-3B-Instruct` |
-
-The embedding model is
-`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
-
-CUDA is used when available; otherwise inference runs on CPU. Model files are
-downloaded to the Hugging Face cache and reused between requests.
-
-## Run locally
-
-`HF_TOKEN` must be configured in the project `.env` for scoring and platform-help
-generation.
-
-```bash
-cd apps/ai
-pip install -r requirements.txt
-set -a && source ../../.env && set +a
-uvicorn app.main:app --reload --port 8000
+```dotenv
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-6.2-sol
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+AI_SERVICE_TOKEN=your_random_secret_of_at_least_32_characters
+AI_SERVICE_URL=http://ai:8000
 ```
 
-Open the API documentation at <http://localhost:8000/docs>.
+`AI_SERVICE_TOKEN` must have the same value in FastAPI and NestJS. NestJS sends:
 
-## Routes
+```http
+Authorization: Bearer <AI_SERVICE_TOKEN>
+```
 
-| Method | Route | Purpose |
+
+## Endpoints
+
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Check service availability |
-| `POST` | `/score-short` | Suggest a score, reason, and confidence |
-| `POST` | `/similarity` | Find similar answer pairs |
-| `POST` | `/ask` | Answer a teacher's question about Evalune |
+| GET | `/health` | Check that startup initialization completed |
+| POST | `/ask` | Retrieve knowledge and generate an answer with sources |
+| POST | `/score-short` | Suggest a score, reason, and confidence |
+| POST | `/similarity` | Find similar answers to one question |
 
-For `/similarity`, send all final answers for one short-answer question in the
-same request.
+All feature endpoints require the service key. `/ask` and `/score-short` stream
+text when the caller sends `Accept: text/event-stream`; otherwise they return
+complete JSON. Streams use `delta`, `done`, and `error` events, plus `sources`
+for `/ask`. Partial grading output must not be saved before `done`.
 
-`/ask` receives one `question` and returns one grounded `answer`. It retrieves
-the three most relevant sections from `knowledge/platform_help.md` before asking
-Qwen to answer.
+## Implemented safeguards
 
-## Platform-help knowledge
+- Bearer authentication and input/output validation.
+- Structured grading JSON, score bounds, and a basic prompt-injection phrase check.
+- Async OpenAI calls, up to four concurrent operations per process, and up to
+  three concurrent embedding batches per operation.
+- Request timeouts, cancellation cleanup, and HTTP/SSE error handling.
 
-Teacher help is stored in `knowledge/platform_help.md`. Each `##` section is one
-retrieval chunk. Document embeddings and the fitted TF-IDF index are built once
-and cached in memory. Restart the AI service after changing the knowledge file.
+NestJS owns
+user authentication, exam permissions, per-user rate limiting, and saved results.
 
-## Tests
+## Start
+
+From `apps/ai`, with your virtual environment activated:
 
 ```bash
-# All tests
-python -m pytest -v
-
-# Similarity code tests
-python -m pytest -v tests/test_similarity_code.py
-
-# Similarity endpoint tests
-python -m pytest -v tests/test_similarity_endpoint.py
-
-# Real similarity-model tests
-python -m pytest -v -s tests/test_similarity_model.py
-
-# RAG code tests
-python -m pytest -v tests/test_rag_code.py
-
-# RAG endpoint tests, including real endpoint cases when HF_TOKEN is set
-python -m pytest -v -s tests/test_rag_endpoint.py
-
-# Real RAG retrieval and Qwen tests
-python -m pytest -v -s tests/test_rag_model.py
+make install
+make start
 ```
 
-Real-model tests may download model files on their first run.
-
-## Service boundaries
-
-- The browser never calls this service directly; NestJS calls it internally.
-- This service does not access PostgreSQL. NestJS reads inputs and stores results.
-- A similarity flag is evidence for teacher review, not proof of cheating.
-- The help assistant answers only from the local platform-help knowledge base.
+Swagger: `http://localhost:8000/docs`. Click **Authorize** and enter the service
+key without the `Bearer` prefix.
