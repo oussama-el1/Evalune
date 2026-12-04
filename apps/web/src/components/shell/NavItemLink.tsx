@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router'
-import { cx, Icon, Tooltip } from '@evalune/ui'
+import { cx, Icon } from '@evalune/ui'
 import type { NavItem } from './navigation'
 
 export function NavItemLink({ item, compact = false, dense = false }: { item: NavItem; compact?: boolean; dense?: boolean }) {
@@ -32,11 +32,5 @@ export function NavItemLink({ item, compact = false, dense = false }: { item: Na
       )}
     </NavLink>
   )
-  return compact ? (
-    <li>
-      <Tooltip label={item.label} side="right" strategy="fixed" className="w-full">{link}</Tooltip>
-    </li>
-  ) : (
-    <li>{link}</li>
-  )
+  return <li>{link}</li>
 }

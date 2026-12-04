@@ -23,7 +23,7 @@ export function ExamQuestionReorderHandle({ ids, index, disabled, hint, reorder,
         onSelect: () => move(id, ids[index + 1]!, 'after') },
     ]} trigger={(props) => (
       <IconButton {...props} {...reorder.handle(id, !canReorder || props['aria-expanded'])}
-        icon="drag" size="sm" tooltip={false} label={label} disabled={!canReorder}
+        icon="drag" size="sm" label={label} disabled={!canReorder}
         aria-describedby={canReorder ? hint : undefined}
         className={cx('touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-ever disabled:cursor-default',
           quiet && 'hover:bg-transparent [&_svg]:text-muted [@media(hover:hover)_and_(pointer:fine)]:[&_svg]:opacity-0',
