@@ -16,11 +16,13 @@ import { isDesktopChrome } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
-import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
+import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
+
+const examPath = (examId: string) => `/teacher/exams/${examId}`
 
 
 
@@ -181,7 +183,7 @@ export class IntegrityService
 		{
 			const attempt = await this.prisma.attempt.findUnique({
 				where: { id: attemptId, studentId: auth.userId },
-				select: { examId: true, status: true , exam: { select: { status: true , windowStartsAt: true, windowEndsAt: true , lateJoinMinutes : true} } },})
+				select: { examId: true, status: true , exam: { select: { status: true , windowStartsAt: true, windowEndsAt: true } } },})
 			
 			if (!attempt)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.');
@@ -192,7 +194,7 @@ export class IntegrityService
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
 			if (!attempt.exam?.windowStartsAt || !attempt.exam?.windowEndsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.');
 			if (Date.now() < attempt.exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is not open yet. Try again later.');
-			if (Date.now() > attempt.exam.windowEndsAt.getTime() + (attempt.exam.lateJoinMinutes || 0) * 60000) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
+			if (Date.now() > attempt.exam.windowEndsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.');
 			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
 			const requirements: Record<SystemCheckType, boolean> =
@@ -343,7 +345,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 		return true
 	}).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
    
-	const {result, alerts, send, afterSubmit , limitReached} = await this.prisma.$transaction(async (tx) => {
+	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
 		const [lockedAttempt] = await tx.$queryRaw<{ status: AttemptStatus , ends_at: Date | null }[]>`SELECT status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
 		
 		if (!lockedAttempt)
@@ -352,32 +354,23 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 			throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
 		if (!lockedAttempt.ends_at || Date.now() >= lockedAttempt.ends_at.getTime())	throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
 		
-		const existingCount = await tx.integrityEvent.count({ where: { attemptId , type : { in : [...CLIENT_EVENT_TYPES] } } }) // how many events already exist for this attempt
 		// with eventThatAlreadyExists , we prevent (Prevent inserting duplicate events.) and we (Recover warnings when a request is retried.)
 		const eventThatalreadyexists = await tx.integrityEvent.findMany({ where: { attemptId , clientEventId : { in : eventsWithCounts.map((ev) => ev.clientEventId) }, } ,  select: {id : true, type: true, clientEventId: true , countsAsViolation: true }}) // check if there is duplicate
 		const existingIds = new Set(eventThatalreadyexists.map((ev) => ev.clientEventId))
 		const newEvents = eventsWithCounts.filter((ev) => !existingIds.has(ev.clientEventId))
 
-		// we lock the student attempt if the number of events exceeds the maximum allowed per attempt
-		if (existingCount + newEvents.length > MAX_EVENTS_PER_ATTEMPT) 
-		{
-			await this.examSessions.lock(tx, attemptId, 'integrity_event_limit', null)
-			const send = await this.notifications.notify(tx, {
-					userIds: [attempt.exam.ownerId],
-					category: 'alert',
-					type: 'integrity.event_limit',
-					title: 'Exam session locked',
-					body: 'A student reached the integrity monitoring limit and their exam was locked.',
-					payload: {
-						attemptId,
-						examId: attempt.examId,
-        },
-    })
-   			return { limitReached : true as const, send }
-		}
-			
+		// S18: counted violations are always saved (up to a hard limit); log-only events stop being saved after their cap.
+		const newCounted = newEvents.filter((ev) => ev.counted)
+		const savedCounted = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
+		if (savedCounted + newCounted.length > MAX_COUNTED_EVENTS_PER_ATTEMPT)
+			throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt.')
+
+		const savedLogged = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: false, type: { in: [...CLIENT_EVENT_TYPES] } } })
+		const logRoom = Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - savedLogged)
+		const keptLogged = newEvents.filter((ev) => !ev.counted).slice(0, logRoom)
+
 		 const insertedEvents = await  tx.integrityEvent.createManyAndReturn({
-			data : newEvents.map((ev) => ({
+			data : [...newCounted, ...keptLogged].map((ev) => ({
 				attemptId,
 				examId: attempt.examId,
 				clientEventId: ev.clientEventId,
@@ -437,9 +430,9 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 					eventIds: newViolations.map((ev) => ev.id),
 					violationCount,
 				},
+				targetUrl: examPath(attempt.examId),
 			}) : null
 			return {
-				limitReached: false as const,
 				result: {
 					attemptId: attempt.id,
 					violationCount,
@@ -451,11 +444,6 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 				afterSubmit,
 			}
 	})
-	if (limitReached)
-	{ 
-		send?.()
-		throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt. The attempt has been locked. Contact your teacher for assistance.')
-	}
 	afterSubmit?.()
 	send?.()
 	for (const alert of alerts) this.events.emit(INTEGRITY_ALERT, alert)
@@ -552,7 +540,8 @@ async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
       examId: event.examId,
       type: event.type,
       severity: event.severity
-    }
+    },
+    targetUrl: examPath(event.examId),
   })
 }
 

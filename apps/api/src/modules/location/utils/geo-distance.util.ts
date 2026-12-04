@@ -1,4 +1,5 @@
 export const EARTH_RADIUS_METERS = 6_371_000
+export const MAX_ACCURACY_MARGIN_M = 50
 
 const toRad = (deg : number) => (deg * Math.PI) / 180
 
@@ -29,7 +30,7 @@ export function evaluateGeofence(
 
     const dis = calculateDistanceMeters(studentLat , studentLng , centerLat , centerLng); // this is the distance between the student and the center of the geofence, in meters
 
-    accuracyM = Math.min(accuracyM ?? 0, 50)
+    accuracyM = Math.min(accuracyM ?? 0, MAX_ACCURACY_MARGIN_M)
 
     const maxAllowed = radiusM + accuracyM
 
@@ -40,12 +41,11 @@ export function evaluateGeofence(
 }
 
 
+// Same margin as evaluateGeofence: the reported accuracy counts for at most 50 m, and a missing one counts as 50 m.
 export function isConfirmedOutside(distanceM: number | null , accuracyM: number | null, radiusM: number): boolean
 {
-
-    if (distanceM === null || accuracyM === null)
+    if (distanceM === null)
         return false
-    const maxAllowed = radiusM + accuracyM
-    return distanceM > maxAllowed
-
+    const margin = Math.min(accuracyM ?? MAX_ACCURACY_MARGIN_M, MAX_ACCURACY_MARGIN_M)
+    return distanceM > radiusM + margin
 }

@@ -496,7 +496,7 @@ the API records whether the exam policy counts it as a violation. Warning totals
 saved rows where the column is `true`, so unlocking an attempt preserves its count.
 
 The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
-without adding a row. The cap of 200 browser events is separate from the counted violation total.
+without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
 
 ## Lifecycles
 

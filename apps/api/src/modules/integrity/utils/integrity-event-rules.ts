@@ -12,7 +12,11 @@ import { HttpStatus } from "@nestjs/common/enums/http-status.enum"
 
 
 
-export const MAX_EVENTS_PER_ATTEMPT = 200
+// S18: per attempt, at most 200 log-only browser events are saved (the rest are accepted, not saved),
+// and at most 200 counted violations (the next batch with a violation gets 429).
+export const MAX_LOGGED_EVENTS_PER_ATTEMPT = 200
+export const MAX_COUNTED_EVENTS_PER_ATTEMPT = 200
+export const MAX_DETAILS_BYTES = 2048
 
 export const CLIENT_EVENT_TYPES = new Set<IntegrityEventType>([
   'FULLSCREEN_EXIT',
@@ -54,6 +58,9 @@ export function validateEvents(event: IntegrityEventInput): void
 {
   if (!CLIENT_EVENT_TYPES.has(event.type))
       throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', `Invalid event type: ${event.type}`)
+
+  if (event.details !== undefined && Buffer.byteLength(JSON.stringify(event.details)) > MAX_DETAILS_BYTES)
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Event details must be at most 2 KB.')
 
   if (event.type === 'WINDOW_BLUR')
   {

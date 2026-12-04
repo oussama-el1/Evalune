@@ -244,7 +244,12 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
   `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
 - On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
   long press on Esc and one accidental key press does not lock the attempt.
-- What makes an `OUT_OF_AREA` recheck "confirmed" is still to be written by Member 4 (asked in #74).
+- An `OUT_OF_AREA` recheck is confirmed when the map check has a position and its distance from the
+  centre is more than the radius plus the reported accuracy, counted for at most 50 m (a missing
+  accuracy counts as 50 m), the same margin as the map check. A recheck without a position fails
+  but does not lock.
+- Event limits per attempt (S18): at most 200 log-only events are saved (later ones are accepted,
+  not saved); counted violations are always saved, up to 200 (then `429`). A limit never locks.
 
 ### Violation rule (chosen per exam)
 
