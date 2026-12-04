@@ -148,6 +148,17 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       {
+        element: <RequireRole role="student" />,
+        children: [{
+          path: 'student/exams/:examId',
+          element: <StudentExamSession />,
+          children: [
+            { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
+            { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+          ],
+        }],
+      },
+      {
         element: <AppLayout />,
         children: [
           {
@@ -171,14 +182,6 @@ export const routes: RouteObject[] = [
                   { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
-                  {
-                    path: 'student/exams/:examId',
-                    element: <StudentExamSession />,
-                    children: [
-                      { path: 'waiting', element: <StudentWaitingRoom /> },
-                      { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
-                    ],
-                  },
                 ],
               },
 

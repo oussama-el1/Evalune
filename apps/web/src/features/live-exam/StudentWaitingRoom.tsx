@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { PrepareAttemptResponse, StudentExam } from '@evalune/contracts'
-import { Button, Notice, Spinner } from '@evalune/ui'
+import { Button, Icon, Notice, Spinner } from '@evalune/ui'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { NotFoundPage } from '@/features/public/SystemPages'
@@ -36,6 +36,7 @@ export function Waiting({ exam }: { exam: StudentExam }) {
     ? Date.parse(prepared.serverTime) + Math.max(0, now - attempt.snapshot.receivedAt) : NaN
   const opensAt = Date.parse(exam.windowStartsAt)
   const closesAt = Date.parse(exam.windowEndsAt)
+  const secondsUntilOpen = Math.max(0, Math.ceil((opensAt - estimatedServerTime) / 1000))
   const startWindowOpen = estimatedServerTime >= opensAt && estimatedServerTime < closesAt
   const feedback = attempt.feedback?.attemptId === prepared?.attemptId ? attempt.feedback : null
   const prepareError = attempt.feedback?.kind === 'prepare-error' ? attempt.feedback.message : null
@@ -53,10 +54,10 @@ export function Waiting({ exam }: { exam: StudentExam }) {
   }
 
   return (
-    <div className="mx-auto max-w-[720px] px-4 py-10 text-center sm:py-16">
+    <div className="mx-auto max-w-[520px] py-10 text-center">
       <title>{`${exam.title} · Waiting room · Evalune`}</title>
       <p className="text-meta text-muted">{exam.title}</p>
-      <h1 className="mt-2 text-[30px] font-semibold leading-[38px] text-ink">
+      <h1 className="mt-2 text-title font-semibold text-ink">
         {!prepared && !prepareError ? 'Preparing your exam' : prepared?.gates.ready ? 'Ready' : 'Waiting room'}
       </h1>
       {!prepared && !prepareError && <Loading label="Checking your exam access" />}
@@ -65,8 +66,13 @@ export function Waiting({ exam }: { exam: StudentExam }) {
           action={<Button onClick={() => void prepare()}>Retry</Button>}>{prepareError}</Notice></div>
       )}
       {prepared && (
-        <div className="mt-8 space-y-6">
-          <p className="text-[14px] text-muted">Your {exam.durationMinutes}-minute attempt begins only when the server starts it. The exam opens in fullscreen.</p>
+        <div className="mt-6 space-y-6">
+          {prepared.gates.ready && estimatedServerTime < closesAt && Number.isFinite(secondsUntilOpen) && (
+            <p role="timer" aria-label="Time until exam opens" className="font-mono text-[56px] font-medium leading-none tabular-nums">
+              {String(Math.floor(secondsUntilOpen / 60)).padStart(2, '0')}:{String(secondsUntilOpen % 60).padStart(2, '0')}
+            </p>
+          )}
+          <p className="text-[14px] text-muted">Your {exam.durationMinutes}-minute countdown starts when you enter. The exam opens in fullscreen.</p>
           {prepared.status !== 'ready' && prepared.status !== 'invited' ? (
             <Notice title="An attempt already exists">
               <Link className="underline" to={secureExamPath(exam.id, prepared.attemptId)} state={{ examTitle: exam.title }}>Open secure exam</Link>
@@ -97,7 +103,7 @@ export function Waiting({ exam }: { exam: StudentExam }) {
                       {feedback.message}
                     </Notice>
                   ) : attempt.pending === 'recovering' ? <Loading label="Checking whether your exam started" /> : (
-                    <Button variant="primary" size="lg" loading={Boolean(attempt.pending)}
+                    <Button variant="primary" size="lg" icon="fullscreen" loading={Boolean(attempt.pending)}
                       disabled={!startWindowOpen || prepared.status !== 'ready'}
                       onClick={() => void attempt.run(prepared.attemptId, fullscreen.enter, () => openExam(prepared.attemptId))}>
                       {fullscreen.active ? 'Start exam' : 'Enter fullscreen and start'}
@@ -112,6 +118,11 @@ export function Waiting({ exam }: { exam: StudentExam }) {
               )}
             </>
           )}
+          <p className="flex items-center justify-center gap-2 text-meta text-muted">
+            <Icon name="clock" size={14} />Server time at last check <time dateTime={prepared.serverTime} className="font-mono">
+              {new Date(prepared.serverTime).toLocaleTimeString()}
+            </time>
+          </p>
           <p className="text-meta text-muted"><Link className="underline" to={`/student/exams/${exam.id}/lobby`}>Return to lobby</Link></p>
         </div>
       )}
