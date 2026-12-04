@@ -4,6 +4,8 @@ declare module 'express-session' {
   interface SessionData {
     userId: string
     absoluteExpiresAt: number
+    // suspended or deleted by admin
+    revoked: boolean
   }
 }
 

@@ -14,6 +14,7 @@ export async function checkSession(
   sessions: SessionService,
   users: UsersService,
 ): Promise<SessionCheck> {
+  if (await sessions.endIfRevoked(req, res)) return { signedOut: 'revoked' }
   const sessionUser = await sessions.getSessionUser(req, res)
   if (!sessionUser) return { signedOut: hasSessionCookie(req) ? 'expired' : 'never' }
 

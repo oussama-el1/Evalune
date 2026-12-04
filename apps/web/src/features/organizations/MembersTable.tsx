@@ -106,7 +106,7 @@ function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
     <Menu
       label={label}
       items={items}
-      trigger={(props) => <IconButton {...props} icon="more" label={label} tooltip={false} />}
+      trigger={(props) => <IconButton {...props} icon="more" label={label} />}
     />
   )
 }
