@@ -87,7 +87,7 @@ suspend, restore and delete (O16).
 | --- | --- | --- | --- | --- |
 | Search the question bank of an organization | No | Own questions only | Own questions only | No |
 | Create, edit, delete or duplicate questions | No | Own, Org | Own, Org | No |
-| Import a .csv or .docx file, edit the preview, save | No | Own exam | Own exam | No |
+| Import a .csv or .docx file, edit the preview, save (`POST /exams/{examId}/import-questions`: exam owner, active draft; anyone else gets `404`) | No | Own exam | Own exam | No |
 | Download the import templates | No | Yes | Yes | No |
 | Create, edit, duplicate, archive or cancel an exam | No | Own | Own | No |
 | Set the location rule and the integrity policy | No | Own exam | Own exam | No |

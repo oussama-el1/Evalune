@@ -16,8 +16,8 @@ what each decision means for the build.
 | C6 | Points and scores are `Decimal(6,2)`, sent as JSON numbers by the API | Partial credit and penalties make fractions; `Float` gives rounding errors on grade sheets
 | C7 | Foreign keys stay in the database even between modules, but a module's code never `include`s or queries another module's model. It calls that module's exported service | The database keeps the data consistent; the module rule keeps the code independent. Checked in code review
 | C8 | Tables used by another module's screens carry copies of the ids they are filtered by (for example `AnswerGrade.examId`, `IntegrityEvent.examId`), filled when the row is created | A module cannot join another module's tables, so it needs its own copy of the filter key
-| C9 | Every relation has a deliberate delete rule: **Cascade** for parts that mean nothing alone (memberships, exam questions, answers, import rows, events of an attempt); **Restrict** for history and for files (attempts, grades, results, any file in use); **SetNull** for optional "who did it" pointers | Deleting must never silently erase exam history. `Restrict` on files gives "a file is deleted only when nothing uses it" for free
-| C10 | `jsonb` only for data that is always read whole and never filtered or joined: organization settings, notification payload, question options, the frozen exam question, import row drafts and issues, audit details, integrity event details, system-check results, export filters | Anything filtered, joined or counted gets real columns
+| C9 | Every relation has a deliberate delete rule: **Cascade** for parts that mean nothing alone (memberships, exam questions, answers, events of an attempt); **Restrict** for history and for files (attempts, grades, results, any file in use); **SetNull** for optional "who did it" pointers | Deleting must never silently erase exam history. `Restrict` on files gives "a file is deleted only when nothing uses it" for free
+| C10 | `jsonb` only for data that is always read whole and never filtered or joined: organization settings, notification payload, question options, the frozen exam question, audit details, integrity event details, system-check results, export filters | Anything filtered, joined or counted gets real columns
 
 ## Accounts, sessions and users (Member 1)
 
@@ -195,6 +195,18 @@ what each decision means for the build.
 | G4 | An answer-key correction calls the Questions service (bank) and the Exams service (frozen copy, E1), then regrades. Grading never writes Member 2's tables itself | `PATCH /questions/{id}/answer-key` is in Grading but changes Member 2's data |
 | G5 | Similarity pairs are stored once per pair of answers, with a status `open`, `dismissed` or `escalated` | Matches US-36 dismiss and escalate | 
 | G6 | Exports run as jobs. The output is a `File` with purpose `export`, owned by the person who asked, deleted after 24 hours | Reuses the files module for storage and short-lived download links | 
+
+## Import (Member 3)
+
+All **Proposed, confirm with Member 3** (written while fixing the `feat/m3-import-preview` review).
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| IM1 | The browser reads CSV files and template DOCX files and keeps the preview in the tab's `sessionStorage` until Save. No import job, no uploaded file and no import tables | Rule-based reading gives the same result in the browser as on a server, and the server checks every question again on Save, so nothing unchecked reaches the database. It avoids storing teachers' files and drafts. Replaces the server reading in features.md step 2 |
+| IM2 | Row status: **Error** when the row cannot be saved (a reading problem, or any rule of manual creation fails, checked with the question editor's own `validateDraft`); **Check** when it can be saved but something was filled in or looks odd (missing DOCX points counted as 1, two equal options, the same question twice, a numbering jump, an ignored reference answer); else **OK**. Save is blocked only by Error rows, as in the design ("You can still save") | features.md gives "no correct answer" as a Check example, but such a question cannot be saved, so it is an Error |
+| IM3 | CSV headers in any order and case; unknown or repeated columns refuse the file. DOCX accepts optional `Type:`, `Difficulty:` and `Tags:` lines, `Answer: A;C`, a missing `[N points]` (Check, 1 point), and continuation lines for the question text or reference | Matches the documented format and tolerates what Word documents really contain, without guessing silently |
+| IM4 | `POST /exams/{examId}/import-questions` saves at most 200 questions per call, in one transaction (`bulkCreate` then `appendQuestions`). The client sends a new `saveId` per Save click; Redis keeps the result 24 hours under owner, exam and save id, so a retry after a lost answer returns the first result and a parallel duplicate gets `409`. The route alone accepts a 2 MB JSON body | architecture.md says the import caller owns idempotency. 200 rows keep one transaction short; 2 MB fits 200 long questions above Express's 100 KB default |
+| IM5 | No AI reading of imported files. A DOCX in another layout (no numbered question found) is refused with a link to the template; the AI `/parse` and `/answer-key` routes, the `/imports/...` routes and the `import_jobs` / `import_rows` tables are removed (migration `20261202230000_drop_import_jobs`) | Decided by Member 1 on 2026-12-02 to cut scope: the template covers the need, and nothing used these parts. The LLM module (project-overview.md) now rests on short-answer scoring only |
 
 ## Integrity and location (Member 4)
 

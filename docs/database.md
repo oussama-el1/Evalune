@@ -61,12 +61,10 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `AttemptQuestion` | The questions this student got, in their order, with their option order | `exam-sessions` | US-24 |
 | `Answer` | The student's answer (chosen options or text), version, last saved time | `exam-sessions` | US-25, US-27, US-29 |
 
-### Member 3: imports, grades, results, exports
+### Member 3: grades, results, exports
 
 | Table | Holds | Module | Stories |
 | --- | --- | --- | --- |
-| `ImportJob` | Exam, uploaded file, format, status, parser used, progress, failure reason, commit time | `import` | US-12, US-13 |
-| `ImportRow` | One preview question: position, OK / Check / Error, issues, the parsed question (jsonb) | `import` | US-12, US-15 |
 | `AnswerGrade` | Automatic score, AI suggestion (status, score, reason, confidence), final score, comment, who confirmed it and when (G1) | `grading` | US-34, US-35 |
 | `AttemptResult` | Frozen result at publication: total, maximum, penalty, final score, cancelled (G2) | `grading` | US-38, US-39 |
 | `SimilarityPair` | Two answers to the same question that look alike, score, status (G5) | `grading` | US-36 |
@@ -125,8 +123,6 @@ erDiagram
     Answer ||--o| AnswerGrade : "graded by"
     Attempt ||--o| AttemptResult : "result of"
     Answer ||--o{ SimilarityPair : "compared in"
-    Exam ||--o{ ImportJob : "imported by"
-    ImportJob ||--o{ ImportRow : previews
     Exam ||--o{ ExportJob : "exported by"
     Exam ||--o| IntegrityPolicy : "secured by"
     Exam ||--o| LocationRule : "located by"
@@ -338,29 +334,10 @@ erDiagram
     Question ||--o{ Answer : "answered in"
 ```
 
-### Import, grading, results and exports (Member 3)
+### Grading, results and exports (Member 3)
 
 ```mermaid
 erDiagram
-    ImportJob {
-        uuid id PK
-        uuid examId FK
-        uuid fileId FK "File, Restrict"
-        uuid createdById FK
-        enum format "csv, docx"
-        enum status "queued, processing, ready, failed, committed"
-        enum parser "rules, ai"
-        int progress
-        text errorMessage
-    }
-    ImportRow {
-        uuid id PK
-        uuid importJobId FK
-        int position
-        enum status "ok, check, error"
-        jsonb issues
-        jsonb draft "parsed question"
-    }
     AnswerGrade {
         uuid id PK
         uuid answerId FK "unique"
@@ -407,9 +384,6 @@ erDiagram
         uuid fileId FK "output, SetNull"
         timestamptz expiresAt
     }
-    Exam ||--o{ ImportJob : "imported by"
-    File ||--o{ ImportJob : "read by"
-    ImportJob ||--o{ ImportRow : previews
     Answer ||--o| AnswerGrade : "graded by"
     Attempt ||--o{ AnswerGrade : has
     Attempt ||--o| AttemptResult : "result of"
@@ -707,10 +681,6 @@ Shared enumerations live in `packages/contracts` with exactly the spelling used 
 | `ResultsVisibility` | `score_only`, `score_and_corrections` |
 | `AttemptStatus` | `invited`, `ready`, `in_progress`, `disconnected`, `locked`, `submitted`, `flagged`, `graded` |
 | `SubmitReason` | `student`, `time_up`, `teacher`, `violation_rule`, `session_ended` |
-| `ImportFormat` | `csv`, `docx` |
-| `ImportStatus` | `queued`, `processing`, `ready`, `failed`, `committed` |
-| `ImportParser` | `rules`, `ai` |
-| `ImportRowStatus` | `ok`, `check`, `error` |
 | `AiSuggestionStatus` | `pending`, `ready`, `failed` |
 | `SimilarityStatus` | `open`, `dismissed`, `escalated` |
 | `ExportFormat` | `pdf`, `csv`, `json`, `xml` |

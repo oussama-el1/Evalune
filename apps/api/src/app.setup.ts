@@ -7,6 +7,7 @@ import { originCheck } from './common/security/origin-check.middleware'
 import { validationExceptionFactory } from './common/validation/validation-exception.factory'
 import { createSessionMiddleware } from './modules/auth/session/session.middleware'
 import { registerDraftExamPatchBodyParser } from './modules/exams/draft-exam-patch-body'
+import { registerImportSaveBodyParser } from './modules/import/import-save-body'
 import { REDIS_CLIENT, RedisClient } from './redis/redis.constants'
 
 export function configureApp(app: NestExpressApplication): void {
@@ -21,6 +22,7 @@ export function configureApp(app: NestExpressApplication): void {
   const prefix = 'api/v1'
   app.setGlobalPrefix(prefix)
   registerDraftExamPatchBodyParser(app, prefix)
+  registerImportSaveBodyParser(app, prefix)
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

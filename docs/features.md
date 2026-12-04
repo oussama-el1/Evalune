@@ -11,15 +11,30 @@ Stories: US-12 to US-15. Owner: Member 3.
 Teachers can upload a file instead of typing every question. The platform reads it, shows a preview,
 and saves nothing until the teacher confirms.
 
-1. The teacher uploads a .docx or .csv file (max 10 MB). The platform offers a template for each format.
-2. The backend sends the file to the Python service, which reads it.
+1. On the exam wizard's "Add questions" step, the teacher picks "Import DOCX" or "Import CSV" and uploads a
+   .docx or .csv file (max 10 MB, at most 200 questions). Both templates download from the same page.
+2. The browser reads the file with the rules below (decision IM1); nothing is sent to the server yet.
    - CSV: read row by row with the columns below.
    - DOCX that follows the template: read with simple rules (numbered question, lettered options, answer line).
-   - DOCX in another layout: the AI extracts the questions, options and answers.
-3. The teacher sees a preview table. Each question is marked OK, Check (something is missing, for example no correct answer) or Error (could not be read).
-4. The teacher edits, deletes or adds questions, then saves them into the exam.
+   - DOCX in another layout: not read. When no numbered question is found, the file is refused with a link to
+     the template (decision IM5). There is no AI reading of files.
+3. The teacher sees the preview. Each question is marked (decision IM2):
+   - **OK**: ready to save.
+   - **Check**: it can be saved, but the reader filled something in or found something odd: no points in a
+     DOCX question (counted as 1), two options with the same text, the same question twice, a numbering jump,
+     a reference answer on a choice question (left out).
+   - **Error**: it cannot be saved yet: a line or value that could not be read, no correct answer, an answer
+     letter that is not an option, a short answer without a reference answer, and every other rule of manual
+     creation. Each row says why.
+4. The teacher edits (same form as the question editor), deletes or adds questions. The preview stays in the
+   browser tab until it is saved, so leaving the step loses nothing.
+5. Save is possible when no row is an Error. It creates the questions in the teacher's question bank and adds
+   them after the exam's last question, all at once or not at all (`POST /exams/{examId}/import-questions`).
 
 ### CSV columns
+
+The first line names the columns, in any order and in any letter case. Only `type` and `question` are
+required; an unknown column refuses the file.
 
 | Column | Required | Example |
 | --- | --- | --- |
@@ -30,7 +45,10 @@ and saves nothing until the teacher confirms.
 | `reference_answer` | For short | The key idea the answer must contain |
 | `points` | No (default 1) | 2 |
 | `tags` | No | geography;capitals |
-| `difficulty` | No | easy, medium, hard |
+| `difficulty` | No (default medium) | easy, medium, hard |
+
+A multiple-choice question may have one correct answer, as in the question editor. Partial credit and grading
+notes are set in the preview.
 
 ### DOCX template
 
@@ -45,6 +63,13 @@ Answer: B
 Type: short
 Reference: Sunlight is scattered by air molecules; blue light is scattered the most.
 ```
+
+Type the question numbers yourself: Word's automatic list numbering is not read. A line under a question that
+is not an option or a field continues the question text (or the reference answer); after the options it is an
+Error for that question only. Lines before question 1 (a title, instructions) are skipped. Optional lines
+(decision IM3): `Type:` (without it, options make a choice question and several answer letters make it
+multiple choice), `Difficulty:` and `Tags:` (separated by `;`). `Answer: A;C` marks several answers. Shift+Enter
+line breaks count as new lines.
 
 ## Question types
 

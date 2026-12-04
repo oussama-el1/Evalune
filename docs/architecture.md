@@ -31,7 +31,7 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
-| `ai` | Python, FastAPI | File reading (.docx, .csv), short-answer scoring, similarity check |
+| `ai` | Python, FastAPI | Short-answer scoring, similarity check |
 | `mail` | Mailpit | Catches emails so we can test them without a real mail server; replaced by a real SMTP service in production |
 
 Uploaded files, database data, AI model files and certificates are kept in Docker volumes
@@ -45,7 +45,7 @@ Uploaded files, database data, AI model files and certificates are kept in Docke
 | Nginx | NestJS | HTTP and WebSocket | API and live events (Nginx serves the pages itself) |
 | NestJS | PostgreSQL | Prisma | Reading and saving data |
 | NestJS | Redis | Redis protocol | Jobs, timers, rate limits, live state |
-| NestJS | Python AI | REST (results come back as jobs finish) | Import, AI suggestions, similarity |
+| NestJS | Python AI | REST (results come back as jobs finish) | AI suggestions, similarity |
 | NestJS | Mail | SMTP | Invitation and notification emails |
 
 The browser never calls the AI service, the database or Redis directly.
@@ -82,7 +82,7 @@ One NestJS app split into modules. Each module owns its tables and routes.
 | `questions` | Question bank, manual editor, tags, search | Member 2 |
 | `exams` | Settings, pools, shuffle, publishing, statuses | Member 2 |
 | `exam-sessions` | Lobby, live delivery, autosave, server timer, auto-submit, teacher actions, live monitor | Member 2 |
-| `import` | Upload, send to the AI service, preview, save | Member 3 |
+| `import` | Save the questions the browser read and the teacher previewed | Member 3 |
 | `grading` | QCM correction, short-answer review, results publication | Member 3 |
 | `analytics` | Statistics, PDF and CSV export | Member 3 |
 | `ai-client` | Calls to the Python service, queue, time limits, retry | Member 3 |
@@ -232,8 +232,8 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image), import (import file) | Owner and purpose check before linking a file |
-| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | import (send to the AI service), analytics | Read the bytes |
+| `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
+| `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
 | `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
 
@@ -274,7 +274,7 @@ Read Committed transaction. Repeated publication returns the existing code and c
 `GET /exams/{examId}` returns draft settings or an owner-only published overview without answer
 keys or invitation details.
 
-For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw `ImportRow.draft` values may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`.
+For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: string, ownerId: string, drafts: readonly CreateQuestionRequest[]): Promise<string[]>` validates every row before writing, reports `422` fields such as `rows.3.options`, creates questions in input order, and writes one `question.created` audit per row. Imported images are null. `appendQuestions(tx: Prisma.TransactionClient, examId: string, ownerId: string, questionIds: readonly string[]): Promise<void>` scopes the active draft Exam to the owner, claims it, appends associations after the highest position, and writes one `exam.questions_appended` audit. Both methods use the Import caller's transaction and propagate failures. The caller owns idempotency and final commit. It derives `ownerId` from the authenticated session, checks Exam ownership and current organization membership and writability, and supplies only Question IDs that QuestionsService validated as selectable for this Exam's owner and organization in the same transaction. For Import Save, those are the IDs returned by `bulkCreate`. `appendQuestions` is a trusted internal method, not a standalone endpoint for arbitrary Question IDs. Raw preview rows may be incomplete or invalid; `validateImportDraft(input: unknown)` returns canonical `QuestionInput` or field errors without persistence, and only validated drafts proceed to `bulkCreate`. Member 3 owns the final public preview representation and browser adapter because `draftFromQuestion` accepts a persisted `QuestionResponse`. The caller is `ImportService.saveQuestions` behind `POST /exams/{examId}/import-questions`: one transaction, `findOwnedDraftSettings`, then `bulkCreate`, then `appendQuestions`, with a Redis save id for idempotency (decision IM4).
 
 **`exam-sessions`**: `ExamSessionsService`
 
@@ -312,9 +312,9 @@ Emits: `results.published`.
 | --- | --- | --- | --- |
 | `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
 
-**`import`** exports nothing; it calls files, exams, questions and ai-client.
+**`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`**: `AiClientService` (used by import and grading only): `parse(fileStream, format)`,
+**`ai-client`**: `AiClientService` (used by grading only):
 `queueShortScore(answerGradeId, input)`, `queueSimilarity(examId, questionId, answers)`, `health()`.
 Results come back as jobs finish; the AI service contract is in [api/ai-service.md](api/ai-service.md).
 
