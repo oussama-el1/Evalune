@@ -74,6 +74,25 @@ export interface SavedAttemptAnswerResponse {
   savedAt: string
 }
 
+/**
+ * Version 1 creates an answer; each later change sends the previous version plus one.
+ * Short Answer text must be nonblank, contain no NUL, and use at most 10,000 Unicode
+ * code points. The server preserves the text as supplied. Null clears the answer.
+ */
+export type SaveAttemptAnswerRequest = {
+  version: number
+} & (
+  | { selectedOptionIds: string[]; text?: never }
+  | { text: string | null; selectedOptionIds?: never }
+)
+
+/** The server receipt used by HTTP autosave and future socket acknowledgments. */
+export interface SaveAttemptAnswerResponse {
+  questionId: string
+  version: number
+  savedAt: string
+}
+
 export interface RecoverAttemptResponse {
   attemptId: string
   examId: string

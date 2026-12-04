@@ -294,6 +294,21 @@ creating or changing an Attempt. It reuses the frozen student projection while t
 active and before its own deadline; locked, expired and submitted Attempts receive no renderable
 questions. Submission, automatic timeout, live monitoring and teacher actions remain later work.
 
+`PUT /attempts/{attemptId}/answers/{questionId}` saves only a personally assigned Question.
+The student sends version 1 for the first answer and exactly the next integer for each change;
+an exact retry returns the original receipt even after the deadline or submission, without a
+write, while stale or conflicting content returns 409.
+An empty choice selection or null Short Answer text clears the answer. Non-null Short Answer
+text must contain a nonwhitespace character, contain no NUL, and fit within 10,000 Unicode
+code points. Accepted text is preserved as supplied. The service checks the frozen type and
+option IDs, current invitation and organization eligibility, and Attempt state. It locks Exam,
+Organization, Invitation, then Attempt in one transaction, so compliant lifecycle writers
+cannot submit or lock the Attempt between validation and the Answer write. A new version
+samples `clock_timestamp()` after the validation reads and version check, immediately before
+issuing the write. The sample must be strictly earlier than the personal deadline and supplies
+`savedAt`. The write and commit can complete after that sampled decision. Autosaves do not
+create audit rows (S8).
+
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
@@ -311,6 +326,7 @@ Emits: `attempt.started`, `attempt.submitted`.
 Pass the caller's transaction to `lock` and `submit`. For locks, `actor` is the teacher's user ID or
 `null` for a system action. Run the `submit` callback only after the transaction commits to publish
 `attempt.submitted` with the saved answers.
+
 `exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
 calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`
 already imports `exams`, and its "In progress" tab will need this module's attempts.
