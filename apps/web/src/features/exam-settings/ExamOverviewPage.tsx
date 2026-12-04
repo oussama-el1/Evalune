@@ -7,6 +7,8 @@ import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examStatusLabel } from '@/components/exam/ExamStatusChip'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { useToast } from '@/components/toast/ToastProvider'
+import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
+import { isMonitorableStatus } from '@/features/live-monitor/api'
 import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
@@ -143,7 +145,9 @@ function PublishedOverview({ exam, organizationName }: { exam: PublishedExamOver
   const copy = useCopyStudentLink(exam.url)
   return (
     <div className="max-w-6xl">
-      <ExamHeader exam={exam} active="overview" />
+      <ExamHeader exam={exam} active="overview" actions={isMonitorableStatus(exam.status)
+        ? <OpenMonitorButton examId={exam.id} organizationId={exam.organizationId} />
+        : undefined} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title="Student link">
           <div className="space-y-3 text-body text-ink-2">

@@ -12,7 +12,7 @@ export interface ExamTab {
 export const EXAM_TABS: ExamTab[] = [
   { id: 'overview', label: 'Overview', path: '', built: true },
   { id: 'invitations', label: 'Invitations', path: '/invitations', built: true },
-  { id: 'monitor', label: 'Live monitor', path: '/monitor', built: false },
+  { id: 'monitor', label: 'Live monitor', path: '/monitor', built: true },
   { id: 'grading', label: 'Grading', path: '/grading', built: false },
   { id: 'results', label: 'Results', path: '/results', built: false },
   { id: 'analytics', label: 'Analytics', path: '/analytics', built: false },
@@ -26,6 +26,10 @@ export function examOverviewPath(examId: string): string {
 
 export function examPublicationSuccessPath(examId: string): string {
   return `${examOverviewPath(examId)}/published`
+}
+
+export function examMonitorPath(examId: string): string {
+  return `${examOverviewPath(examId)}/monitor`
 }
 
 export function examTabPath(examId: string, tab: ExamTab): string {

@@ -52,6 +52,8 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { TeacherLiveMonitor } from '@/features/live-monitor/TeacherLiveMonitor'
+import { TeacherDashboard, TeacherLiveSessions } from '@/features/live-monitor/TeacherLiveSessions'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
@@ -92,7 +94,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions']
+const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions']
 
 export const routes: RouteObject[] = [
   {
@@ -146,7 +148,6 @@ export const routes: RouteObject[] = [
             errorElement: <RouteErrorPage />,
             children: [
               // Teacher & Student Placeholders
-              { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
               {
                 element: <RequireRole role="teacher" />,
@@ -178,8 +179,11 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  { path: 'teacher', element: <TeacherDashboard /> },
+                  { path: 'teacher/live', element: <TeacherLiveSessions /> },
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
+                  { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
                   {
                     element: <ExamBuilderPage />,
