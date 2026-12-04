@@ -3,7 +3,7 @@
 import json
 from contextlib import aclosing
 
-from app.utils import ModelOutputError, check_student_answer, generation_model, get_openai_client
+from app.utils import ModelOutputError, check_student_answer, generation_model, get_openai_client, provider_options
 from app.schemas.scoring import ScoreShortRequest, ScoreShortResponse
 
 SYSTEM_PROMPT = """You assist a teacher in grading short answers.
@@ -39,7 +39,7 @@ async def grade_events(request: ScoreShortRequest):
     async with get_openai_client().chat.completions.stream(
         model=generation_model(),
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": build_prompt(request)}],
-        response_format=ScoreShortResponse, max_completion_tokens=2048, store=False,
+        response_format=ScoreShortResponse, max_completion_tokens=2048, **provider_options(),
     ) as stream:
         emitted = ""
         async for event in stream:

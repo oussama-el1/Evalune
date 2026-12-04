@@ -1,5 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# Same limit as a question's points in the API.
+MAX_POINTS = 9999.99
+
 
 class ScoreShortRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -7,7 +10,7 @@ class ScoreShortRequest(BaseModel):
     reference_answer: str = Field(min_length=1, max_length=10000, strict=True)
     student_answer: str = Field(max_length=10000, strict=True)
     grading_notes: str | None = Field(default=None, max_length=5000, strict=True)
-    max_score: float = Field(gt=0, le=100, strict=True)
+    max_score: float = Field(gt=0, le=MAX_POINTS, strict=True)
 
     @field_validator("question", "reference_answer")
     @classmethod
@@ -30,7 +33,7 @@ class ScoreShortRequest(BaseModel):
 class ScoreShortResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     reason: str = Field(min_length=1, max_length=500)
-    suggested_score: float = Field(ge=0, le=100, strict=True)
+    suggested_score: float = Field(ge=0, le=MAX_POINTS, strict=True)
     confidence: float = Field(ge=0, le=1, strict=True, description="Model self-assessment; not calibrated accuracy.")
 
     @field_validator("reason")
