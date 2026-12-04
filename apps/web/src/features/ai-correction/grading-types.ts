@@ -6,10 +6,14 @@ import type {
 } from '@evalune/contracts'
 
 export type {
+    AiSuggestion,
     GradingExamHeader,
     GradingOverviewResponse,
     QcmQuestionSummary,
     QcmSummaryResponse,
+    ShortAnswerGradingResponse,
+    ShortAnswerQueueItem,
+    ShortAnswerQueueResponse,
 } from '@evalune/contracts'
 
 /** One QCM question as GET /exams/{examId}/grading/qcm returns it; also a ChoiceQuestionAnalysis. */
@@ -53,27 +57,6 @@ export interface GradingOverviewSummary {
     integrityCaseCount: number
     integrityCases: GradingIntegrityCasePreview[]
     choiceQuestionIssue: ChoiceQuestionIssue | null
-}
-
-export interface GradingSuggestion {
-    score: number
-    confidence: number
-    explanation: string
-}
-
-export interface ShortAnswerReview {
-    id: string
-    examId: string
-    questionNumber: number
-    questionText: string
-    referenceAnswer: string
-    maxPoints: number
-    studentName: string
-    studentAnswer: string
-    reviewed: boolean
-    score: number | null
-    comment: string
-    suggestion: GradingSuggestion | null
 }
 
 export interface SimilarAnswerStudent {

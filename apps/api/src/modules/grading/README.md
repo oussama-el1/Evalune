@@ -6,6 +6,10 @@ This file is for the next person (or the next Claude session) who works on gradi
 code does in plain words, what is finished, what is waiting on other people, and what to do next.
 **Read it before you change anything in this module.**
 
+- Sections 1–7: **US-34**, automatic QCM grading.
+- Section 8: **US-35**, short answers reviewed with AI suggestions (also the `ai-client` module).
+- Section 9: **who we are waiting for, for both issues**, in one list.
+
 ---
 
 ## 1. The issue: US-34 "Get QCM corrected automatically"
@@ -17,7 +21,7 @@ A QCM is a multiple-choice question. There are two kinds:
 - `qcm_single`: one correct option (radio buttons);
 - `qcm_multiple`: one or more correct options (checkboxes), optionally with `partialCredit`.
 
-Short answers (`short`) are **not** part of US-34. The AI suggests their scores in US-35.
+Short answers (`short`) are **not** part of US-34. The AI suggests their scores in US-35 (section 8).
 
 Routes of the issue (all in `docs/api/openapi.yaml`, search `US-34`):
 
@@ -191,8 +195,8 @@ We are **not allowed** to edit their modules (docs/ownership.md), so ask them fo
 - **Member 2**: `grading.module.ts` now imports `ExamsModule`.
 
 ### Our own work, not started (other issues, same module)
-- US-35 short-answer AI review, US-36 similar answers, US-38 publish results, US-39 student results. The
-  overview page dropped its short-answer, integrity and "next step" panels; add them back with US-35.
+- ~~US-35 short-answer AI review~~ (done, section 8). Still to do: US-36 similar answers, US-38 publish
+  results, US-39 student results. The overview page still lacks its integrity and "next step" panels.
 - Tick the Grading line in `docs/ownership.md` only once the PR is **merged** (that doc's rule).
 
 ---
@@ -208,6 +212,163 @@ We are **not allowed** to edit their modules (docs/ownership.md), so ask them fo
 ---
 
 ## 7. Status of the branch (2026-12-04)
+- **US-35 is committed on the same branch** as `feat(grading): review short answers with AI suggestions (US-35)` (see section 8). Not pushed, no PR yet.
 - The US-34 work is committed on `feat/m3-grading` as `feat(grading): grade QCM on submit and add the QCM summary and regrade (US-34)`. It is **not pushed** and has **no PR** yet.
 - Next steps: push the branch, open a PR to `main`, and ask Member 4 (contracts) and Member 2 (ExamsModule import) to review it.
 - `members_tasks.md` at the repo root is untracked and was left out on purpose. Check what it is.
+
+
+---
+
+## 8. US-35: "Review short answers with AI suggestions"
+
+> As a Teacher, I want to review short answers with AI suggestions.
+> **Done when:** I see the answer, reference, AI score, reason and confidence, and I can accept or change the score.
+
+### What was decided (decision G9, **Proposed**: Member 4 must confirm it)
+1. **When the AI is asked:** automatically when a student submits, **and** on request ("Ask the AI again").
+2. **How:** automatic suggestions go through a Redis job queue. The page shows "Preparing a suggestion…" and
+   checks every 5 s. "Ask the AI again" **streams** the reason live, word by word (an LLM-module requirement),
+   and saves it at the end.
+3. **AI down:** the suggestion becomes `failed`. The page shows "Suggestions unavailable. Grade manually;
+   nothing is lost." with a "Try again" button. **The teacher can always save a score without a suggestion.**
+4. **The AI never sets the final score.** Only the teacher's PUT does.
+5. **No notification.** Students only see scores after results are published (US-38).
+6. **Queue:** a small queue of our own on the shared Redis client. We did not add BullMQ, so there is no new
+   dependency and no second Redis client.
+
+### Routes (all in `docs/api/openapi.yaml`, search `US-35`)
+| Route | What it does |
+| --- | --- |
+| `GET /exams/{examId}/grading` | (US-34 route) now also gives short-answer counts and `aiAvailable` |
+| `GET /exams/{examId}/grading/short-answers` | The review queue. Filters `questionId`, `status` (`to_review`/`reviewed`/`all`), `offset`, `limit` (max 100). Unconfirmed first, then the lowest confidence |
+| `GET /answers/{answerId}/grading` | One answer: question, reference, grading notes, student, answer text, suggestion, final score, comment, who confirmed it and when |
+| `POST /answers/{answerId}/suggestion` | Ask the AI again. JSON queues it; `Accept: text/event-stream` streams it |
+| `PUT /answers/{answerId}/final-grade` | `{ score, comment? }`. Accept means sending the AI's score. Written to the audit log |
+
+Screens: `TeacherShortAnswerReview` and `TeacherShortAnswerReviewAiDown` are both `ShortAnswerReviewPage`. The
+"AI down" look comes from the data, not from a separate URL. `TeacherGradingOverview` shows the
+"Short answers" panel again.
+
+### Definition of done
+- [x] I see the answer, reference, AI score, reason and confidence; I can accept or change the score.
+- [x] Success, 422, 401/403/404, 409 and failure (AI down, broken stream, rate limit) tests:
+  `apps/api/test/grading/short-answer-routes.test.ts`, `apps/api/test/ai-client/*.test.ts`.
+- [x] DTOs validated (`dto/set-final-grade.dto.ts`, `dto/short-answer-queue-query.dto.ts`). Shared guards
+  (`RolesGuard`, `ExamOwnerGuard` on the exam route).
+- [x] Notification: **none needed**, for the reason in G9 (point 5 above).
+- [x] Docs: `openapi.yaml` (4 routes with real schemas, plus the overview fields), `database.md` (short-answer
+  grade lifecycle and Redis keys), `decisions.md` (G9), `ai-service.md` (the NestJS side), `architecture.md`
+  (`ai-client` methods).
+- [ ] G9 confirmed by the team; PR reviewed (see section 9).
+
+### How it works, in plain words
+
+**1. A student submits.** Our listener (`grading.listener.ts`) now does two things. First the QCM scoring, as
+before. Then `ShortAnswerGradingService.gradeSubmission()`, which creates one `AnswerGrade` per short answer:
+- if the answer is blank: `aiStatus = ready`, AI score 0, reason "No answer was given.", and no AI call;
+- otherwise: `aiStatus = pending`, and the answer id is put on the Redis queue `short-score`.
+
+**2. The queue worker asks the AI.** `AiJobQueue` (in `ai-client`) runs one job at a time. For each answer id,
+`runSuggestion()` reads the answer text and the frozen question (with its reference answer and grading notes),
+calls the Python service `POST /score-short`, and saves `aiScore` (capped at the points), `aiReason` and
+`aiConfidence`, with `aiStatus = ready`. It never touches `finalScore`.
+- If the AI is down, the job is tried again after 10 s, then after 60 s. After the 3rd failure it becomes
+  `failed` ("The AI was unavailable").
+- If the AI service refuses the answer (it looks like instructions to the model, "prompt injection"), it
+  becomes `failed` at once ("must be graded by hand"), with no retry.
+- The job holds **only the answer id**. If Redis or the API restarts, nothing is lost: at start-up we put
+  every grade that is still `pending` in the database back on the queue.
+
+**3. The teacher opens the review page.** It loads the queue list, then one answer at a time. Keyboard: `a`
+accepts the suggestion, ← and → move between answers. While a suggestion is pending, the page asks again every
+5 s. Confidence is shown as a %. Below 60% it is highlighted ("check this one").
+
+**4. The teacher saves a score.** "Accept 3/4" sends the AI's score; "Save" sends their own. Either way,
+`PUT final-grade` sets `finalScore`, `comment`, `confirmedById` and `confirmedAt`, and writes the audit event
+`grading.short_answer_confirmed` with the previous score, new score, AI score and whether the suggestion was
+accepted (G3: the audit log is the grade history). This works even when the suggestion is pending or failed.
+
+**5. "Ask the AI again".** The page calls `POST /answers/{id}/suggestion` with `Accept: text/event-stream`.
+The API checks, in order:
+- that you own the exam (404 otherwise);
+- that the exam is Open/Closed/In review (409);
+- that no suggestion is already pending (409);
+- the rate limit of 10 per minute per teacher (429);
+- that the question has a reference answer (422);
+- that the AI is up (503 `AI_UNAVAILABLE`);
+- and takes a lock so two streams can't run on the same answer (409).
+
+Then it passes the AI's words to the browser as they arrive and saves the result at the end. If the stream
+breaks, the suggestion becomes `failed` and the page shows the "unavailable" notice.
+
+**Who may do what.** Teachers only (`RolesGuard`). The `/answers/...` routes have no exam id in the URL, so
+`ExamOwnerGuard` can't run; `loadOwnedShortAnswer()` repeats its checks by hand, as `correctAnswerKey()` does.
+These checks are: exam owner, organization member, and writable organization on writes. An unknown answer,
+an unsubmitted answer, a QCM answer or another teacher's exam all give 404.
+
+### Files added or changed for US-35
+| File | What it does |
+| --- | --- |
+| `ai-client/ai-client.service.ts` | HTTP client for the Python service: `scoreShort`, `streamShortScore`, `health` (15 s cache), error kinds |
+| `ai-client/ai-job-queue.ts` | The Redis queue: `enqueue`, `process`, retries, time limit, recovery at start |
+| `ai-client/ai-client.module.ts` | Provides and exports both |
+| `grading/short-answer-grading.service.ts` | All US-35 logic: submit, worker, queue list, answer detail, suggestion (queue or stream), final grade |
+| `grading/answer-grading.controller.ts` | `GET /answers/:id/grading`, `POST .../suggestion`, `PUT .../final-grade` |
+| `grading/exam-grading.controller.ts` | + `GET /exams/:examId/grading/short-answers` |
+| `grading/grading-data.ts` | Shared helpers moved out of `grading.service.ts`: frozen questions, exam header, gradable check |
+| `grading/qcm-scoring.ts` | `parseFrozenQuestion` now also keeps `referenceAnswer` and `gradingNotes` |
+| `grading/grading.listener.ts`, `grading.service.ts`, `grading.module.ts` | Short answers on submit; overview counts; imports `AiClientModule` and `UsersModule` |
+| `packages/contracts/src/grading.ts`, `errors.ts` | US-35 types; error code `AI_UNAVAILABLE` |
+| `apps/web/src/features/ai-correction/` | `grading-api.ts` (with `streamSuggestion`); `ShortAnswerReviewPage` on the real API; the four review panels; `ShortAnswersPanel` on the overview. Short-answer mocks removed |
+
+Nothing changed in `apps/ai/`: `/score-short` and `/health` already did what we need.
+
+### How to check
+```bash
+pnpm --filter @evalune/contracts build
+cd apps/api && rm -rf dist/test-build && pnpm test     # 75 tests, all passing on 2026-12-04
+pnpm --filter web build
+```
+By hand, with `docker compose up`:
+- **without `OPENAI_API_KEY`:** submit an exam → the overview says "AI suggestions unavailable" → after
+  ~70 s the suggestion is `failed` → the page shows the notice → saving a score by hand works;
+- **with a key:** the suggestion appears; "Ask the AI again" streams; Accept and Save both work.
+
+Not tried yet in the real stack: Member 2's submit route doesn't exist yet (see section 9).
+
+---
+
+## 9. Who we are waiting for (US-34 and US-35)
+
+Member names and GitHub accounts are in the root `README.md` and `docs/ownership.md`.
+
+**Member 2, yslami (GitHub `yaasinslami`).** Owns `questions`, `exams`, `exam-sessions`. Ask them for:
+1. `QuestionsService.updateAnswerKey` + `ExamsService.updateFrozenAnswerKey` (G4). The answer-key PATCH
+   answers 501 until then; the steps are in section 5.
+2. The student submit route `POST /attempts/{attemptId}/submit` (US-29). Until it exists, **nothing calls our
+   listener except the anti-cheating auto-submit**, so short answers get no grade from a normal submit. The
+   review page still works, because opening it creates the missing grades.
+3. `ExamsService.markInReview(tx, examId)` (L2). There is a `TODO(Member 2, L2)` in
+   `ShortAnswerGradingService.setFinalGrade`. When it exists, call it once the exam is Closed and every
+   submitted answer has a score (QCM automatic + short answers confirmed).
+4. (Nice to have, C7) `ExamSessionsService.getAnswer(answerId)`, `listAnswers(examId, questionIds)` and
+   attempt → student id. Grading still reads `answers` and `attempts` with Prisma (marked `TODO(Member 2, C7)`).
+
+**Member 4, Tech Lead.** Ask them to:
+1. **Review the contracts changes** (`grading.ts`, `errors.ts`: `AI_UNAVAILABLE`, `NOT_IMPLEMENTED`).
+2. **Confirm G8 and G9** in `docs/decisions.md` (both "Proposed"). Also confirm we may use the shared Redis
+   client for the AI queue (B5).
+3. **Add a read method to the audit log**, for example `AuditService.list({ targetType: 'answer', targetId })`.
+   Grading may not read `audit_events` itself (C7), so the page shows only the last confirmation ("Graded 3/4
+   by …"), not the full history. When the method exists, add a `history` list to `GET /answers/{id}/grading`.
+4. **A shared rate limiter** (rate limits are theirs). Ours is a plain Redis counter in
+   `ShortAnswerGradingService.checkRateLimit` with `TODO(Member 4)`.
+
+**Member 1.** Review: `grading.module.ts` now imports `UsersModule`. We only call
+`UsersService.getSummaries` for student names.
+
+### Next steps for us
+1. Push `feat/m3-grading` and open the PR to `main` (US-34 and US-35 are both committed locally).
+2. Ask for the reviews above.
+3. US-36 (similar answers) will reuse `AiJobQueue` and add `AiClientService.similarity()`.

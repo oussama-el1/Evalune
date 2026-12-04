@@ -4,6 +4,7 @@ import { Panel } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { LinkButton } from '@/components/LinkButton'
 import { ChoiceQuestionsPanel } from '../components/ChoiceQuestionsPanel'
+import { ShortAnswersPanel } from '../components/ShortAnswersPanel'
 import { getGradingOverview } from '../grading-api'
 import type { GradingOverviewResponse } from '../grading-types'
 import '../styles/grading.css'
@@ -43,6 +44,17 @@ export function GradingOverviewPage() {
                     </div>
                 </Panel>
                 <ChoiceQuestionsPanel examId={overview.exam.id} issue={overview.choiceQuestionIssue} />
+                {overview.shortAnswerQuestionCount > 0 && (
+                    <ShortAnswersPanel
+                        examId={overview.exam.id}
+                        questionCount={overview.shortAnswerQuestionCount}
+                        totalAnswerCount={overview.shortAnswerCount}
+                        reviewedAnswerCount={overview.reviewedShortAnswerCount}
+                        pendingSuggestionCount={overview.pendingSuggestionCount}
+                        failedSuggestionCount={overview.failedSuggestionCount}
+                        aiSuggestionsAvailable={overview.aiAvailable}
+                    />
+                )}
             </div>
         </>
     )

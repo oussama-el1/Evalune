@@ -5,9 +5,11 @@ import { parseFrozenQuestion, scoreChoice, type FrozenChoiceQuestion } from '../
 const options = ['a', 'b', 'c', 'd'].map((id) => ({ id, text: id.toUpperCase() }))
 const single: FrozenChoiceQuestion = {
   type: 'qcm_single', text: 'Capital of Morocco?', options, correctOptionIds: ['a'], partialCredit: false, points: 2,
+  referenceAnswer: null, gradingNotes: null,
 }
 const multiple: FrozenChoiceQuestion = {
   type: 'qcm_multiple', text: 'Primes?', options, correctOptionIds: ['a', 'b', 'c'], partialCredit: false, points: 3,
+  referenceAnswer: null, gradingNotes: null,
 }
 const partial: FrozenChoiceQuestion = { ...multiple, partialCredit: true }
 
@@ -46,6 +48,13 @@ describe('scoreChoice', () => {
 describe('parseFrozenQuestion', () => {
   it('reads the copy frozen at publish', () => {
     assert.deepEqual(parseFrozenQuestion({ ...single, referenceAnswer: null, gradingNotes: null }), single)
+  })
+
+  it('keeps the reference answer and grading notes of a short answer, blank ones as null', () => {
+    const short = { type: 'short', text: 'Explain osmosis.', options: [], correctOptionIds: [], partialCredit: false, points: 4 }
+    const parsed = parseFrozenQuestion({ ...short, referenceAnswer: 'Water moves to the saltier side.', gradingNotes: '  ' })
+    assert.equal(parsed?.referenceAnswer, 'Water moves to the saltier side.')
+    assert.equal(parsed?.gradingNotes, null)
   })
 
   it('refuses a missing or malformed copy', () => {

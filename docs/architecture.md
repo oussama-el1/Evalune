@@ -322,9 +322,13 @@ Emits: `results.published`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`**: `AiClientService` (used by grading only):
-`queueShortScore(answerGradeId, input)`, `queueSimilarity(examId, questionId, answers)`, `health()`.
-Results come back as jobs finish; the AI service contract is in [api/ai-service.md](api/ai-service.md).
+**`ai-client`** (used by grading only; decision G9):
+- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`; later
+  `similarity(questionId, answers)` for US-36.
+- `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
+  a small Redis queue on the shared client. Grading queues answer ids on `short-score` and saves the results itself.
+
+The AI service contract is in [api/ai-service.md](api/ai-service.md).
 
 ### Member 4 modules
 

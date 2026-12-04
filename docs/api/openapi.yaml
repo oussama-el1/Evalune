@@ -3741,7 +3741,9 @@ paths:
       operationId: getExamsByExamIdGrading
       summary: Counts, progress and blockers
       description: 'Screens: TeacherGradingOverview. Exam owner only (other teachers get 404). QCM answers are
-        scored when the attempt is submitted (`attempt.submitted`), from the key frozen at publish (E1).'
+        scored when the attempt is submitted (`attempt.submitted`), from the key frozen at publish (E1). Short
+        answers (US-35): how many were submitted and confirmed, how many AI suggestions are pending or failed,
+        and `aiAvailable` from the AI service health check (cached 15 s).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3756,7 +3758,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Submission counts, how many questions were scored automatically, and the first likely wrong QCM key.
+          description: Submission counts, how many questions were scored automatically, the first likely wrong QCM key, and the short-answer review progress.
           content:
             application/json:
               schema:
@@ -3897,7 +3899,11 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingShortAnswers
       summary: Filtered/paginated short-answer queue
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview. Exam owner only (other teachers get 404). Every submitted
+        short answer with its AI suggestion and final score. Order: not yet confirmed first, then the lowest
+        confidence (failed suggestions before ready ones, pending last; features.md: low confidence is checked
+        first), then exam order. A submitted answer without a grade (submitted before US-35) gets one here, as
+        `pending`, and is queued for the AI. 404 when `questionId` is not a short-answer question of the exam.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3909,22 +3915,61 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: questionId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        description: '`to_review` (not confirmed), `reviewed` (confirmed) or `all`.'
+        schema:
+          type: string
+          enum: [to_review, reviewed, all]
+          default: all
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of the review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerQueueResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/grading:
     get:
       tags:
       - Grading
       operationId: getAnswersByAnswerIdGrading
       summary: Answer, reference, suggestion, reason, confidence and history
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Owner of the answer''s exam
+        only: 404 for an unknown or unsubmitted answer, another teacher''s exam, or an answer to a QCM question.
+        History: the last confirmation (`confirmedBy`, `confirmedAt`); every change is in the audit log as
+        `grading.short_answer_confirmed` (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3938,20 +3983,36 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The answer with its question, reference answer, AI suggestion and final score.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/suggestion:
     post:
       tags:
       - Grading
       operationId: postAnswersByAnswerIdSuggestion
       summary: Queue/retry AI suggestion
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Asks the AI again (G9).
+        Owner only (404 otherwise). 409 `CONFLICT` unless the exam is Open, Closed or In review, or when a
+        suggestion for this answer is already pending or streaming; 409 `ORGANIZATION_SUSPENDED` in a suspended
+        organization. At most 10 requests per teacher per minute (429). Never changes the final score.
+
+
+        With `Accept: application/json` (default): the suggestion becomes `pending` and is queued; poll
+        `GET /answers/{answerId}/grading`. With `Accept: text/event-stream`: the reason is streamed (events
+        `delta` `{text}`, then `done` with the saved `ShortAnswerGradingResponse`, or `error` `{code, message}`
+        after which the suggestion is `failed`). 503 `AI_UNAVAILABLE` before the stream starts when the AI
+        service is down; 422 when the question has no reference answer.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3965,7 +4026,15 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: JSON, the answer with `suggestion.status = pending`; or the event stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Server-sent events: `delta`, then `done` or `error`. Data is JSON.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3976,13 +4045,27 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`AI_UNAVAILABLE`: the AI service is down or not configured (streaming only). Grade by hand.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /answers/{answerId}/final-grade:
     put:
       tags:
       - Grading
       operationId: putAnswersByAnswerIdFinalGrade
       summary: Accept suggestion or save overridden score and comment
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. The teacher confirms the
+        final score: accepting sends the suggested score. Allowed with no suggestion (pending or failed: grading by
+        hand). Owner only (404 otherwise). 422 when the score is negative, above the question''s points or has more
+        than 2 decimals. 409 `CONFLICT` unless the exam is Open, Closed or In review (G2); 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as
+        `grading.short_answer_confirmed` with the previous and new score (G3). No notification: students see
+        scores only when results are published (US-38, decision G9).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3994,9 +4077,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetFinalGradeRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The confirmed score, with who confirmed it and when.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8674,7 +8767,9 @@ components:
     GradingOverviewResponse:
       type: object
       additionalProperties: false
-      required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue]
+      required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue,
+        shortAnswerQuestionCount, shortAnswerCount, reviewedShortAnswerCount, pendingSuggestionCount, failedSuggestionCount,
+        aiAvailable]
       properties:
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
         submittedCount: { type: integer, minimum: 0 }
@@ -8685,6 +8780,12 @@ components:
           nullable: true
           allOf:
           - $ref: '#/components/schemas/GradingChoiceQuestionIssue'
+        shortAnswerQuestionCount: { type: integer, minimum: 0 }
+        shortAnswerCount: { type: integer, minimum: 0, description: Submitted short answers. }
+        reviewedShortAnswerCount: { type: integer, minimum: 0, description: Short answers whose score a teacher confirmed. }
+        pendingSuggestionCount: { type: integer, minimum: 0, description: AI suggestions still in the queue. }
+        failedSuggestionCount: { type: integer, minimum: 0, description: AI suggestions that failed; graded by hand. }
+        aiAvailable: { type: boolean, description: False when the AI service is down or not configured. }
     QcmAnswerDistribution:
       type: object
       additionalProperties: false
@@ -8742,6 +8843,92 @@ components:
       required: [regradedCount]
       properties:
         regradedCount: { type: integer, minimum: 0 }
+    GradingStudent:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    AiSuggestion:
+      type: object
+      additionalProperties: false
+      required: [status, score, reason, confidence]
+      description: A suggestion only; the teacher confirms every score (G9).
+      properties:
+        status: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        score: { type: number, nullable: true, minimum: 0, description: Set when `ready`. }
+        reason: { type: string, nullable: true, description: The one-line reason when `ready`; why it failed when `failed`. }
+        confidence: { type: number, nullable: true, minimum: 0, maximum: 1, description: The model's own estimate. Set when `ready`. }
+    ShortAnswerQueueItem:
+      type: object
+      additionalProperties: false
+      required: [answerId, questionId, questionNumber, student, maxScore, aiStatus, aiScore, aiConfidence, lowConfidence, finalScore, confirmedAt]
+      properties:
+        answerId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        maxScore: { type: number, minimum: 0 }
+        aiStatus: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        aiScore: { type: number, nullable: true }
+        aiConfidence: { type: number, nullable: true, minimum: 0, maximum: 1 }
+        lowConfidence: { type: boolean, description: A ready suggestion with confidence below 0.6. }
+        finalScore: { type: number, nullable: true }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+    ShortAnswerQueueResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, aiAvailable, total, shortAnswerCount, reviewedCount, items]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        aiAvailable: { type: boolean }
+        total: { type: integer, minimum: 0, description: Items matching the filter, before paging. }
+        shortAnswerCount: { type: integer, minimum: 0, description: Every short answer of the exam. }
+        reviewedCount: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ShortAnswerQueueItem' }
+    ShortAnswerGradingResponse:
+      type: object
+      additionalProperties: false
+      required: [answerId, exam, question, student, answerText, suggestion, finalScore, comment, confirmedBy, confirmedAt, aiAvailable]
+      properties:
+        answerId: { type: string, format: uuid }
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        question:
+          type: object
+          additionalProperties: false
+          required: [id, number, text, referenceAnswer, gradingNotes, points]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer, minimum: 1 }
+            text: { type: string }
+            referenceAnswer: { type: string, nullable: true }
+            gradingNotes: { type: string, nullable: true }
+            points: { type: number, minimum: 0 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        answerText: { type: string }
+        suggestion: { $ref: '#/components/schemas/AiSuggestion' }
+        finalScore: { type: number, nullable: true }
+        comment: { type: string, nullable: true }
+        confirmedBy:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/GradingStudent'
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        aiAvailable: { type: boolean }
+    SetFinalGradeRequest:
+      type: object
+      additionalProperties: false
+      required: [score]
+      properties:
+        score: { type: number, minimum: 0, multipleOf: 0.01, description: At most the question's points (checked by the server). }
+        comment:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: For the student, shown with the result. Trimmed; empty clears it.
     PublishedExamOverviewResponse:
       type: object
       additionalProperties: false

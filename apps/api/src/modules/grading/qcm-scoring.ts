@@ -12,6 +12,9 @@ export interface FrozenQuestion {
   correctOptionIds: string[]
   partialCredit: boolean
   points: number
+  /** Short answers (US-35): what the AI compares the student's answer with. */
+  referenceAnswer: string | null
+  gradingNotes: string | null
 }
 
 export interface FrozenChoiceQuestion extends FrozenQuestion {
@@ -25,7 +28,8 @@ export function isChoiceQuestion(question: FrozenQuestion): question is FrozenCh
 /** Reads the frozen copy taken at publish; null when it is missing or not in the expected shape. */
 export function parseFrozenQuestion(json: Prisma.JsonValue | null): FrozenQuestion | null {
   if (json === null || typeof json !== 'object' || Array.isArray(json)) return null
-  const { type, text, options, correctOptionIds, partialCredit, points } = json as Record<string, unknown>
+  const { type, text, options, correctOptionIds, partialCredit, points, referenceAnswer, gradingNotes } =
+    json as Record<string, unknown>
   if (type !== 'qcm_single' && type !== 'qcm_multiple' && type !== 'short') return null
   if (typeof text !== 'string' || typeof points !== 'number' || !Number.isFinite(points)) return null
   if (!Array.isArray(options) || !Array.isArray(correctOptionIds)) return null
@@ -41,6 +45,8 @@ export function parseFrozenQuestion(json: Prisma.JsonValue | null): FrozenQuesti
     correctOptionIds: correctOptionIds.filter((id): id is string => typeof id === 'string'),
     partialCredit: partialCredit === true,
     points,
+    referenceAnswer: typeof referenceAnswer === 'string' && referenceAnswer.trim() !== '' ? referenceAnswer : null,
+    gradingNotes: typeof gradingNotes === 'string' && gradingNotes.trim() !== '' ? gradingNotes : null,
   }
 }
 

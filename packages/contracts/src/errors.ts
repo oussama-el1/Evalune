@@ -83,5 +83,6 @@ export const ErrorCode = {
 
   // Grading (Member 3)
   NOT_IMPLEMENTED: 'NOT_IMPLEMENTED', // 501: the route exists but a dependency is not built yet (answer-key correction waits on G4)
+  AI_UNAVAILABLE: 'AI_UNAVAILABLE', // 503: the AI service is down or busy; grade by hand or try again later (G9)
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

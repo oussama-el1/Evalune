@@ -92,6 +92,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Presence (who is online): a set `presence:<userId>` of that user's socket ids, cleared when the API starts (A31) | Member 1 | Changes every second (A11) |
 | Live attempt state: socket id, last heartbeat, connection quality | Members 2 and 4 | Changes every 10 seconds; the status in `Attempt` is the durable part |
 | Job queues and timers (auto-submit, open and close exams, emails, AI jobs) | Each job's owner | Redis is the queue |
+| AI suggestion queue (US-35, G9): `ai:queue:short-score` (ready list of answer ids), `…:active` (running), `…:delayed` (sorted set by retry time), `ai:job:short-score:<answerId>` (one-hour "already queued" lock), `ai:stream:<answerId>` (a teacher's stream, 2 min), `ai:rate:suggestion:<userId>` (requests this minute) | Member 3 | A job holds only an answer id; `AnswerGrade.aiStatus = pending` is the truth, so pending grades are queued again when the API starts |
 | Rate limits | Member 4 | Short-lived counters |
 
 ## Entity relationship diagrams
@@ -408,6 +409,27 @@ teacher's `finalScore`; the others follow `autoScore`. Scoring rule (G8):
 | `qcm_multiple` with `partialCredit` | `points × max(0, (right picked − wrong picked) / key size)`, rounded to 2 decimals |
 
 An empty answer scores 0. A question the student never answered has no `Answer` and no grade, and counts as 0.
+
+**Short-answer grades (US-35, G9).** On `attempt.submitted`, Grading also writes one `AnswerGrade` per `short`
+answer: `aiStatus = pending` and an AI job is queued, or, for a blank answer, `aiStatus = ready` with `aiScore` 0
+and no AI call. `autoScore` and `finalScore` stay null. The AI only fills `aiScore`, `aiReason` and `aiConfidence`
+(0 to 1, two decimals); only the teacher's `PUT /answers/{answerId}/final-grade` writes `finalScore`, `comment`,
+`confirmedById` and `confirmedAt`. The teacher may confirm while the suggestion is pending or failed (grading by
+hand). Every confirmation is an audit event `grading.short_answer_confirmed` (G3).
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: submitted, text not blank
+    [*] --> ready: submitted, blank (score 0)
+    pending --> ready: AI suggestion saved
+    pending --> failed: AI down after 3 tries, or the answer must be graded by hand
+    failed --> pending: teacher asks again (queued)
+    ready --> pending: teacher asks again (queued)
+    failed --> ready: teacher asks again (streamed)
+    ready --> ready: teacher asks again (streamed)
+```
+
+`confirmedAt` is independent of `aiStatus`: a confirmed grade keeps its `finalScore` when a new suggestion arrives.
 
 ### Integrity, location, audit and settings (Member 4)
 

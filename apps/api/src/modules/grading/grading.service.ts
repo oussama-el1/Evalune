@@ -19,13 +19,18 @@ import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
-  isChoiceQuestion,
-  parseFrozenQuestion,
-  roundScore,
-  scoreChoice,
-  type FrozenChoiceQuestion,
-  type FrozenQuestion,
-} from './qcm-scoring'
+  assertGradable,
+  invalid,
+  isChoiceRow,
+  isShortRow,
+  loadExamQuestions,
+  loadExamSummary,
+  notFound,
+  STUDENT_INVITATION_STATUSES,
+  type ChoiceQuestionRow,
+} from './grading-data'
+import { isChoiceQuestion, parseFrozenQuestion, roundScore, scoreChoice } from './qcm-scoring'
+import { ShortAnswerGradingService } from './short-answer-grading.service'
 
 export interface GradingExamSummary {
   id: string
@@ -41,26 +46,10 @@ export interface GradingExamSummary {
   pendingReviewCount: number
 }
 
-/** Scores may change while answers come in and during review; never after results are published (G2). */
-const GRADABLE_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
-/** Invitation statuses that count as "a student of this exam". */
-const STUDENT_INVITATION_STATUSES = ['invited', 'opened', 'joined'] as const
 /** A wrong option picked by at least this share of submissions suggests a wrong key (features.md). */
 const SUSPECT_KEY_SHARE = 0.5
 /** ...once at least this many students submitted, so one or two answers don't raise a warning. */
 const SUSPECT_KEY_MIN_SUBMISSIONS = 3
-
-type Db = Prisma.TransactionClient | PrismaService
-
-interface ExamQuestionRow {
-  questionId: string
-  number: number
-  question: FrozenQuestion
-}
-
-interface ChoiceQuestionRow extends ExamQuestionRow {
-  question: FrozenChoiceQuestion
-}
 
 interface GradeRow {
   answerId: string
@@ -69,12 +58,6 @@ interface GradeRow {
   score: number
 }
 
-const notFound = (message: string) => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', message)
-const invalid = (field: string, message: string) =>
-  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
-    fieldErrors: { [field]: [message] },
-  })
-
 @Injectable()
 export class GradingService {
   constructor(
@@ -82,6 +65,7 @@ export class GradingService {
     private readonly audit: AuditService,
     private readonly exams: ExamsService,
     private readonly organizations: OrganizationsService,
+    private readonly shortAnswers: ShortAnswerGradingService,
   ) {}
 
   async listExams(teacherId: string): Promise<GradingExamSummary[]> {
@@ -132,10 +116,14 @@ export class GradingService {
 
   /** GET /exams/{examId}/grading: counts and the first thing that needs the teacher. */
   async getOverview(examId: string): Promise<GradingOverviewResponse> {
-    const { exam, submittedCount, studentCount } = await this.loadExam(examId)
-    const questions = await this.loadExamQuestions(this.prisma, examId)
+    const { exam, submittedCount, studentCount } = await loadExamSummary(this.prisma, examId)
+    const questions = await loadExamQuestions(this.prisma, examId)
     const choiceQuestions = questions.filter(isChoiceRow)
-    const summaries = await this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount)
+    const shortQuestionIds = questions.filter(isShortRow).map((row) => row.questionId)
+    const [summaries, shortAnswers] = await Promise.all([
+      this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount),
+      this.shortAnswers.overviewCounts(examId, shortQuestionIds),
+    ])
 
     return {
       exam,
@@ -144,13 +132,15 @@ export class GradingService {
       autoGradedQuestionCount: choiceQuestions.length,
       totalQuestionCount: questions.length,
       choiceQuestionIssue: worstIssue(summaries),
+      shortAnswerQuestionCount: shortQuestionIds.length,
+      ...shortAnswers,
     }
   }
 
   /** GET /exams/{examId}/grading/qcm: per question, the correct rate and what students picked. */
   async getQcmSummary(examId: string): Promise<QcmSummaryResponse> {
-    const { exam, submittedCount } = await this.loadExam(examId)
-    const choiceQuestions = (await this.loadExamQuestions(this.prisma, examId)).filter(isChoiceRow)
+    const { exam, submittedCount } = await loadExamSummary(this.prisma, examId)
+    const choiceQuestions = (await loadExamQuestions(this.prisma, examId)).filter(isChoiceRow)
     return { exam, questions: await this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount) }
   }
 
@@ -161,7 +151,7 @@ export class GradingService {
   async gradeSubmission(event: AttemptSubmitted): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       const questions = new Map(
-        (await this.loadExamQuestions(tx, event.examId)).filter(isChoiceRow).map((row) => [row.questionId, row.question]),
+        (await loadExamQuestions(tx, event.examId)).filter(isChoiceRow).map((row) => [row.questionId, row.question]),
       )
       const rows = event.answers.flatMap((answer): GradeRow[] => {
         const question = questions.get(answer.questionId)
@@ -233,7 +223,7 @@ export class GradingService {
     scope: { questionId?: string; reason?: string } = {},
   ): Promise<RegradeQcmResponse> {
     const questions = new Map(
-      (await this.loadExamQuestions(tx, exam.id))
+      (await loadExamQuestions(tx, exam.id))
         .filter(isChoiceRow)
         .filter((row) => !scope.questionId || row.questionId === scope.questionId)
         .map((row) => [row.questionId, row.question]),
@@ -299,48 +289,6 @@ export class GradingService {
     }
   }
 
-  private async loadExam(examId: string): Promise<{ exam: GradingExamHeader; submittedCount: number; studentCount: number }> {
-    const exam = await this.prisma.exam.findUnique({
-      where: { id: examId },
-      select: {
-        id: true,
-        organizationId: true,
-        title: true,
-        status: true,
-        type: true,
-        code: true,
-        windowStartsAt: true,
-        windowEndsAt: true,
-        _count: {
-          select: {
-            invitations: { where: { status: { in: [...STUDENT_INVITATION_STATUSES] } } },
-            attempts: { where: { submittedAt: { not: null } } },
-          },
-        },
-      },
-    })
-    if (!exam) throw notFound('Exam not found.')
-    const { _count, windowStartsAt, windowEndsAt, ...header } = exam
-    return {
-      exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
-      submittedCount: _count.attempts,
-      studentCount: _count.invitations,
-    }
-  }
-
-  /** The exam's questions in order, from the copy frozen at publish (E1); never from the bank. */
-  private async loadExamQuestions(db: Db, examId: string): Promise<ExamQuestionRow[]> {
-    const rows = await db.examQuestion.findMany({
-      where: { examId },
-      orderBy: [{ position: 'asc' }, { id: 'asc' }],
-      select: { questionId: true, frozen: true },
-    })
-    return rows.flatMap((row, index) => {
-      const question = parseFrozenQuestion(row.frozen)
-      return question ? [{ questionId: row.questionId, number: index + 1, question }] : []
-    })
-  }
-
   private async summarizeChoiceQuestions(
     examId: string,
     questions: ChoiceQuestionRow[],
@@ -398,16 +346,6 @@ export class GradingService {
         })),
       }
     })
-  }
-}
-
-function isChoiceRow(row: ExamQuestionRow): row is ChoiceQuestionRow {
-  return isChoiceQuestion(row.question)
-}
-
-function assertGradable(status: ExamStatus): void {
-  if (!GRADABLE_STATUSES.includes(status)) {
-    throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Scores can change only while the exam is Open, Closed or In review.')
   }
 }
 

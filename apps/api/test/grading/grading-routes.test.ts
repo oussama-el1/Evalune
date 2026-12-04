@@ -24,6 +24,7 @@ import { ExamGradingController } from '../../src/modules/grading/exam-grading.co
 import { GradingController } from '../../src/modules/grading/grading.controller'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { GradingService } from '../../src/modules/grading/grading.service'
+import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -169,6 +170,13 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingService,
       GradingListener,
+      // Short answers (US-35) have their own tests: short-answer-routes.test.ts.
+      { provide: ShortAnswerGradingService, useValue: {
+        gradeSubmission: async () => 0,
+        overviewCounts: async () => ({
+          shortAnswerCount: 1, reviewedShortAnswerCount: 0, pendingSuggestionCount: 1, failedSuggestionCount: 0, aiAvailable: true,
+        }),
+      } },
       ExamsService,
       ExamOwnerGuard,
       RolesGuard,
@@ -277,7 +285,7 @@ it('scores every QCM answer as soon as the attempt is submitted, and only once',
 
   assert.deepEqual(scoresOf(api.state.grades, singleId), [1, 0, 0, 0])
   assert.deepEqual(scoresOf(api.state.grades, partialId), [2, 1, 0, 2])
-  assert.deepEqual(scoresOf(api.state.grades, shortId), [], 'short answers wait for US-35')
+  assert.deepEqual(scoresOf(api.state.grades, shortId), [], 'short answers are not auto-scored (US-35 suggests them)')
   assert.ok(api.state.grades.every((grade) => grade.autoScore === grade.finalScore))
 
   await api.submitAll()
@@ -297,6 +305,9 @@ it('summarizes the exam and flags a likely wrong key', async (test) => {
   assert.equal(body.studentCount, 5)
   assert.equal(body.autoGradedQuestionCount, 2)
   assert.equal(body.totalQuestionCount, 3)
+  assert.equal(body.shortAnswerQuestionCount, 1)
+  assert.equal(body.shortAnswerCount, 1)
+  assert.equal(body.aiAvailable, true)
   assert.deepEqual(body.choiceQuestionIssue, {
     questionId: singleId,
     questionNumber: 1,

@@ -465,3 +465,26 @@
         flex-basis: 100%;
     }
 }
+
+/* US-35: short-answer review states */
+.short-answer-review__notes {
+    margin-top: 0.5rem;
+    font-size: 14px;
+}
+
+.grading-suggestion__status {
+    color: var(--color-ink-2, inherit);
+    font-size: 14px;
+}
+
+.grading-suggestion__retry {
+    width: 100%;
+    margin-top: 0.5rem;
+}
+
+.grading-suggestion__error,
+.score-override__error {
+    margin-top: 0.5rem;
+    color: var(--color-oxide, #b42318);
+    font-size: 14px;
+}

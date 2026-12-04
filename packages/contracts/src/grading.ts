@@ -45,6 +45,18 @@ export interface GradingOverviewResponse {
   autoGradedQuestionCount: number
   totalQuestionCount: number
   choiceQuestionIssue: GradingChoiceQuestionIssue | null
+  // ---- US-35: short answers ----
+  shortAnswerQuestionCount: number
+  /** Submitted short answers (one per student and short question). */
+  shortAnswerCount: number
+  /** Short answers whose score a teacher confirmed. */
+  reviewedShortAnswerCount: number
+  /** Short answers still waiting for an AI suggestion. */
+  pendingSuggestionCount: number
+  /** Short answers whose AI suggestion failed; the teacher grades them by hand. */
+  failedSuggestionCount: number
+  /** False when the AI service answers 503 or can't be reached ("AI down"). */
+  aiAvailable: boolean
 }
 
 export interface QcmAnswerDistribution {
@@ -94,3 +106,101 @@ export interface CorrectAnswerKeyRequest {
 export interface RegradeQcmResponse {
   regradedCount: number
 }
+
+// ---- US-35: short answers reviewed with AI suggestions (docs/api/openapi.yaml, search US-35) ----
+
+/** A suggestion below this confidence is highlighted so the teacher checks it first (features.md). */
+export const LOW_CONFIDENCE_THRESHOLD = 0.6
+
+export type ShortAnswerReviewFilter = 'to_review' | 'reviewed' | 'all'
+
+/** GET /exams/{examId}/grading/short-answers query. */
+export interface ShortAnswerQueueQuery {
+  questionId?: string
+  status?: ShortAnswerReviewFilter
+  offset?: number
+  /** 1 to 100, default 25. */
+  limit?: number
+}
+
+export interface GradingStudent {
+  id: string
+  name: string
+}
+
+/** The AI's suggestion for one short answer. The teacher always decides (G9). */
+export interface AiSuggestion {
+  status: AiSuggestionStatus
+  /** Set when status is `ready`. */
+  score: number | null
+  /** The one-line reason when `ready`; why it failed when `failed`. */
+  reason: string | null
+  /** 0 to 1, the model's own estimate. Set when `ready`. */
+  confidence: number | null
+}
+
+export interface ShortAnswerQueueItem {
+  answerId: string
+  questionId: string
+  questionNumber: number
+  student: GradingStudent
+  maxScore: number
+  aiStatus: AiSuggestionStatus
+  aiScore: number | null
+  aiConfidence: number | null
+  lowConfidence: boolean
+  finalScore: number | null
+  confirmedAt: string | null
+}
+
+/** GET /exams/{examId}/grading/short-answers */
+export interface ShortAnswerQueueResponse {
+  exam: GradingExamHeader
+  aiAvailable: boolean
+  /** Items matching the filter, before paging. */
+  total: number
+  /** Short answers of the exam (all questions) and how many are confirmed. */
+  shortAnswerCount: number
+  reviewedCount: number
+  /** Not yet confirmed first, then lowest confidence, then exam order. */
+  items: ShortAnswerQueueItem[]
+}
+
+/** GET /answers/{answerId}/grading, and the result of POST suggestion and PUT final-grade. */
+export interface ShortAnswerGradingResponse {
+  answerId: string
+  exam: GradingExamHeader
+  question: {
+    id: string
+    number: number
+    text: string
+    referenceAnswer: string | null
+    gradingNotes: string | null
+    points: number
+  }
+  student: GradingStudent
+  answerText: string
+  suggestion: AiSuggestion
+  finalScore: number | null
+  comment: string | null
+  confirmedBy: GradingStudent | null
+  confirmedAt: string | null
+  aiAvailable: boolean
+}
+
+/** PUT /answers/{answerId}/final-grade. Accepting the suggestion sends its score. */
+export interface SetFinalGradeRequest {
+  /** 0 to the question's points, at most 2 decimals. */
+  score: number
+  /** Up to 2000 characters, shown to the student with the result. Empty or missing clears it. */
+  comment?: string | null
+}
+
+/**
+ * POST /answers/{answerId}/suggestion with `Accept: text/event-stream`: the events the browser receives.
+ * `delta` pieces of the reason, then `done` with the saved grading, or `error` (the suggestion is `failed`).
+ */
+export type SuggestionStreamEvent =
+  | { event: 'delta'; data: { text: string } }
+  | { event: 'done'; data: ShortAnswerGradingResponse }
+  | { event: 'error'; data: { code: string; message: string } }
