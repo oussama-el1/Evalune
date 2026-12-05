@@ -10,7 +10,7 @@ interface ShortAnswersPanelProps {
     pendingSuggestionCount: number
     failedSuggestionCount: number
     aiSuggestionsAvailable: boolean
-    /** US-36; hidden while 0. */
+    /** US-36: open pairs, shown on the link when above 0. */
     similarAnswerCount?: number
 }
 
@@ -64,11 +64,10 @@ export function ShortAnswersPanel({
                     {reviewedAnswerCount === 0 ? 'Start reviewing' : 'Continue reviewing'}
                 </LinkButton>
 
-                {similarAnswerCount > 0 && (
-                    <LinkButton size="sm" to={`/teacher/exams/${examId}/grading/similar`}>
-                        Similar answers · {similarAnswerCount}
-                    </LinkButton>
-                )}
+                {/* Always shown: the similar-answers check (US-36) starts from that page. */}
+                <LinkButton size="sm" to={`/teacher/exams/${examId}/grading/similar`}>
+                    {similarAnswerCount > 0 ? `Similar answers · ${similarAnswerCount}` : 'Similar answers'}
+                </LinkButton>
             </div>
         </Panel>
     )

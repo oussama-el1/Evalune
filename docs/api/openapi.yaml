@@ -4219,7 +4219,51 @@ paths:
       - Grading
       operationId: getExamsByExamIdSimilarAnswers
       summary: Side-by-side candidate pairs
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only (other teachers get 404). Pairs of short answers
+        to the same question whose similarity is at least 0.8 (G10), highest first, with both students and texts,
+        the last check and the counts per status. Poll it every 5 s while `check.status` is `running`.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-36
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [open, dismissed, escalated, all]
+          default: open
+      responses:
+        '200':
+          description: The pairs and the state of the last check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarAnswersResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/similar-answers/check:
+    post:
+      tags:
+      - Grading
+      operationId: postExamsByExamIdSimilarAnswersCheck
+      summary: Compare the short answers again
+      description: 'Screens: TeacherSimilarAnswers. Queues a check of every short question (G10); pressing it again
+        while one runs changes nothing. Only while the exam is Closed or In review. Recorded in the audit log
+        (`grading.similarity_checked`). The same check is queued when the exam closes (`exam.closed`).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4232,21 +4276,31 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '202':
+          description: Queued; `check.status` is `running`. The open pairs found so far are included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarAnswersResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /similarity-pairs/{pairId}/dismiss:
     post:
       tags:
       - Grading
       operationId: postSimilarityPairsByPairIdDismiss
       summary: Mark false positive
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only (other teachers and unknown pairs get 404).
+        `open` → `dismissed`; anything else is 409. Only while the exam is Closed or In review (409). A dismissed
+        pair can still be escalated. Recorded in the audit log with the optional reason (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4258,9 +4312,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The pair, now dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarityPair'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4277,7 +4341,9 @@ paths:
       - Grading
       operationId: postSimilarityPairsByPairIdEscalate
       summary: Create Member 4 integrity review item
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only. `open` or `dismissed` → `escalated`, final;
+        an escalated pair is 409. Only while the exam is Closed or In review (409). Opens an `IntegrityCase` through
+        `IntegrityService.openCase` (S5) and is recorded in the audit log. No notification from Grading (G10).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4290,9 +4356,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The pair, now escalated, with its integrity case opened in the same transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarityPair'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4303,6 +4379,14 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: integrity cases are Member 4''s tables (S5), so a valid request answers
+            `NOT_IMPLEMENTED` until `IntegrityService.openCase` exists. All checks above still run first, and the
+            pair is not changed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /results/exams:
     get:
       tags:
@@ -8903,7 +8987,7 @@ components:
       additionalProperties: false
       required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue,
         shortAnswerQuestionCount, shortAnswerCount, reviewedShortAnswerCount, pendingSuggestionCount, failedSuggestionCount,
-        aiAvailable, shortAnswerQuestionNumbers, integrityCaseCount, integrityCases]
+        aiAvailable, similarAnswerCount, shortAnswerQuestionNumbers, integrityCaseCount, integrityCases]
       properties:
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
         submittedCount: { type: integer, minimum: 0 }
@@ -8920,6 +9004,7 @@ components:
         pendingSuggestionCount: { type: integer, minimum: 0, description: AI suggestions still in the queue. }
         failedSuggestionCount: { type: integer, minimum: 0, description: AI suggestions that failed; graded by hand. }
         aiAvailable: { type: boolean, description: False when the AI service is down or not configured. }
+        similarAnswerCount: { type: integer, minimum: 0, description: Similar-answer pairs still open (US-36). }
         shortAnswerQuestionNumbers:
           type: array
           items: { type: integer, minimum: 1 }
@@ -9642,59 +9727,72 @@ components:
           format: date-time
     SimilarAnswer:
       type: object
-      required:
-      - answerId
-      - attemptId
-      - student
-      - text
+      additionalProperties: false
+      required: [answerId, attemptId, student, submittedAt, text]
       properties:
-        answerId:
-          type: string
-          format: uuid
-        attemptId:
-          type: string
-          format: uuid
-        student:
-          $ref: '#/components/schemas/UserSummary'
-        text:
-          type: string
+        answerId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        text: { type: string }
     SimilarityPair:
       type: object
-      required:
-      - id
-      - examId
-      - questionId
-      - score
-      - status
-      - answers
-      - decidedAt
+      additionalProperties: false
+      required: [id, examId, questionId, questionNumber, questionText, score, status, decidedAt, answers]
+      description: Two short answers to the same question, stored once with answerAId < answerBId (G5).
       properties:
-        id:
-          type: string
-          format: uuid
-        examId:
-          type: string
-          format: uuid
-        questionId:
-          type: string
-          format: uuid
-        score:
-          type: number
-          minimum: 0
-          maximum: 1
-        status:
-          $ref: '#/components/schemas/SimilarityStatus'
+        id: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        questionText: { type: string }
+        score: { type: number, minimum: 0, maximum: 1, description: '0.7 × meaning + 0.3 × wording, 3 decimals.' }
+        status: { $ref: '#/components/schemas/SimilarityStatus' }
+        decidedAt: { type: [string, 'null'], format: date-time }
         answers:
           type: array
           minItems: 2
           maxItems: 2
-          items:
-            $ref: '#/components/schemas/SimilarAnswer'
-        decidedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
+          items: { $ref: '#/components/schemas/SimilarAnswer' }
+    SimilarityCheckState:
+      type: object
+      additionalProperties: false
+      required: [status, requestedAt, finishedAt, reason, pairCount]
+      properties:
+        status:
+          type: string
+          enum: [not_checked, running, done, failed]
+          description: '`not_checked` when never run or its record expired; `failed` when the AI stayed unavailable.'
+        requestedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], description: Why the last check failed. }
+        pairCount: { type: [integer, 'null'], minimum: 0, description: Pairs found by the last finished check. }
+    SimilarAnswersResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, aiAvailable, canCheck, check, shortAnswerQuestionCount, counts, pairs]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        aiAvailable: { type: boolean }
+        canCheck: { type: boolean, description: True while the exam is Closed or In review (checks and decisions allowed). }
+        check: { $ref: '#/components/schemas/SimilarityCheckState' }
+        shortAnswerQuestionCount: { type: integer, minimum: 0 }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [open, dismissed, escalated]
+          properties:
+            open: { type: integer, minimum: 0 }
+            dismissed: { type: integer, minimum: 0 }
+            escalated: { type: integer, minimum: 0 }
+        pairs:
+          type: array
+          items: { $ref: '#/components/schemas/SimilarityPair' }
+    SimilarityDecisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: [string, 'null'], minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
     ExportJob:
       type: object
       required:

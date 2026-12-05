@@ -57,6 +57,9 @@ export interface GradingOverviewResponse {
   failedSuggestionCount: number
   /** False when the AI service answers 503 or can't be reached ("AI down"). */
   aiAvailable: boolean
+  // ---- US-36 ----
+  /** Similar-answer pairs still waiting for a decision. */
+  similarAnswerCount: number
   /** Exam question numbers (1-based) of the short questions, for "Q3 and Q8". */
   shortAnswerQuestionNumbers: number[]
   // ---- Integrity panel of the design (read from Member 4's open cases) ----
@@ -219,3 +222,92 @@ export type SuggestionStreamEvent =
   | { event: 'delta'; data: { text: string } }
   | { event: 'done'; data: ShortAnswerGradingResponse }
   | { event: 'error'; data: { code: string; message: string } }
+
+// ---- US-36: similar answers between students (docs/api/openapi.yaml, search US-36; decision G10) ----
+
+/** A pair is stored when the AI's combined score is at least this (0.7 × meaning + 0.3 × wording). */
+export const SIMILARITY_THRESHOLD = 0.8
+
+/**
+ * The last similarity check of an exam. `not_checked`: never run, or its record expired;
+ * `running`: queued or in progress; `failed`: the AI was unavailable (the pairs already found are kept).
+ */
+export type SimilarityCheckStatus = 'not_checked' | 'running' | 'done' | 'failed'
+
+export interface SimilarityCheckState {
+  status: SimilarityCheckStatus
+  requestedAt: string | null
+  finishedAt: string | null
+  /** Why the last check failed; null otherwise. */
+  reason: string | null
+  /** Pairs at or above the threshold found by the last finished check. */
+  pairCount: number | null
+}
+
+/** GET /exams/{examId}/similar-answers `status` filter; default `open`. */
+export type SimilarAnswersStatusFilter = SimilarityStatus | 'all'
+
+export interface SimilarAnswersQuery {
+  status?: SimilarAnswersStatusFilter
+}
+
+/** One side of a pair. */
+export interface SimilarAnswer {
+  answerId: string
+  attemptId: string
+  student: GradingStudent
+  submittedAt: string | null
+  text: string
+}
+
+/** Two short answers to the same question that look alike, shown side by side. */
+export interface SimilarAnswerPair {
+  id: string
+  examId: string
+  questionId: string
+  questionNumber: number
+  questionText: string
+  /** 0 to 1. */
+  score: number
+  status: SimilarityStatus
+  decidedAt: string | null
+  answers: [SimilarAnswer, SimilarAnswer]
+}
+
+/** GET /exams/{examId}/similar-answers, and POST .../similar-answers/check */
+export interface SimilarAnswersResponse {
+  exam: GradingExamHeader
+  aiAvailable: boolean
+  /** The check runs, and pairs can be decided, only while the exam is Closed or In review. */
+  canCheck: boolean
+  check: SimilarityCheckState
+  shortAnswerQuestionCount: number
+  /** Pairs per status, whatever the filter. */
+  counts: Record<SimilarityStatus, number>
+  /** Matching the filter, highest score first. */
+  pairs: SimilarAnswerPair[]
+}
+
+/** POST /similarity-pairs/{pairId}/dismiss and /escalate. The reason goes to the audit log (G3). */
+export interface SimilarityDecisionRequest {
+  /** 3 to 1000 characters when given. */
+  reason?: string | null
+}
+
+/**
+ * GradingService.listSimilarityForAttempt(attemptId): for Member 4's integrity report (US-37).
+ * One item per pair that involves this attempt, seen from this attempt's side.
+ */
+export interface AttemptSimilarityItem {
+  pairId: string
+  examId: string
+  questionId: string
+  questionNumber: number
+  score: number
+  status: SimilarityStatus
+  decidedAt: string | null
+  ownAnswerId: string
+  otherAnswerId: string
+  otherAttemptId: string
+  otherStudent: GradingStudent
+}
