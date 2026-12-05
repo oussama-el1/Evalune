@@ -47,7 +47,7 @@ export class AttemptConnectionStateService {
       }
       if (status !== attempt.status) await tx.attempt.update({ where: { id: attemptId }, data: { status } })
       const recorded = type ? await this.integrity.recordServerEvent(tx, attemptId, type) : null
-      const violationCount = recorded ? await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } }) : 0
+      const violationCount = recorded ? await this.integrity.countViolations(tx, attemptId) : 0
       return { status, now, recorded, violationCount }
     }, { isolationLevel: 'ReadCommitted' })
     // Integrity's notification outbox callback and the shared alert are post-commit effects.

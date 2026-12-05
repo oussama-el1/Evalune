@@ -131,7 +131,7 @@ export function useExamConnection(
         if (error || !reply) { rejoin(); return }
         if (!reply.ok) {
           if (reply.code === 'SECOND_SESSION') stop('second-session')
-          else if (reply.code === 'UNAVAILABLE' || (!join && reply.code === 'CONFLICT')) rejoin()
+          else if (reply.code === 'UNAVAILABLE' || reply.code === 'CONFLICT') rejoin()
           else stop('unavailable')
           return
         }

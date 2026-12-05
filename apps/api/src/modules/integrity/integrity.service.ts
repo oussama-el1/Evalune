@@ -451,6 +451,11 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 	return result
 }
 
+async countViolations(tx: Prisma.TransactionClient, attemptId: string): Promise<number>
+{
+	return tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
+}
+
 async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: SessionIntegrityEventType) 
 {
 	const attempt = await tx.attempt.findUnique({where: { id: attemptId }, select: { examId: true }})

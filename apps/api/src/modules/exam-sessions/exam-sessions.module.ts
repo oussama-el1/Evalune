@@ -1,8 +1,8 @@
+// Owner: Member 2
+import { Module } from '@nestjs/common'
 import { IntegrityModule } from '../integrity/integrity.module'
 import { AttemptConnectionsGateway } from './attempt-connections.gateway'
 import { AttemptConnectionStateService } from './attempt-connection-state.service'
-// Owner: Member 2
-import { Module } from '@nestjs/common'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
 import { InvitationsModule } from '../invitations/invitations.module'
