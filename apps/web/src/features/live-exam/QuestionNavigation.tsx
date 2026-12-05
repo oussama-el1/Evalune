@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@evalune/ui'
+import { Icon, cx } from '@evalune/ui'
 
 export function useQuestionNavigation(ids: readonly string[]) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -13,33 +13,41 @@ export function useQuestionNavigation(ids: readonly string[]) {
   return { currentId, index: validIndex, select, previous, next }
 }
 
-export function QuestionNavigation({ ids, currentId, onSelect, onPrevious, onNext }: {
+export function QuestionNavigation({ ids, currentId, onSelect, isAnswered, flaggedIds }: {
   ids: readonly string[]
   currentId: string | null
   onSelect: (id: string) => void
-  onPrevious: () => void
-  onNext: () => void
+  isAnswered: (id: string) => boolean
+  flaggedIds: ReadonlySet<string>
 }) {
-  const index = currentId === null ? -1 : ids.indexOf(currentId)
   return (
-    <>
-      <div className="mt-5 flex justify-between gap-3">
-        <Button onClick={onPrevious} disabled={index <= 0}>Previous</Button>
-        <Button onClick={onNext} disabled={index < 0 || index >= ids.length - 1}>Next</Button>
+    <nav aria-label="Question navigator" className="rounded-xl border border-line bg-surface p-4">
+      <h2 className="text-meta font-medium">Questions</h2>
+      <ol className="mt-3 grid grid-cols-6 gap-1.5">
+        {ids.map((id, position) => {
+          const answered = isAnswered(id)
+          const flagged = flaggedIds.has(id)
+          return <li key={id}>
+            <button type="button" aria-label={`Question ${position + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}`}
+              aria-current={id === currentId ? 'step' : undefined} onClick={() => onSelect(id)}
+              className={cx('relative h-9 w-full rounded-md border font-mono text-[12px]',
+                answered ? 'bg-ever text-white' : 'bg-surface text-ink',
+                id === currentId ? 'border-ink ring-1 ring-ink' : answered ? 'border-ever' : 'border-line')}>
+              {position + 1}
+              {flagged && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-surface bg-signal" />}
+            </button>
+          </li>
+        })}
+      </ol>
+      <ul className="mt-4 space-y-1 text-[12px] text-muted">
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-sm bg-ever" />Answered</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-sm border border-line" />Not answered</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-full bg-signal" />Flagged</li>
+      </ul>
+      <div className="mt-4 space-y-1 border-t border-line pt-3 text-[12px] text-muted">
+        {/* List only requirements enforced by the current exam session. */}
+        <p className="flex items-center gap-1.5"><Icon name="fullscreen" size={13} />Fullscreen required</p>
       </div>
-      <nav aria-label="Questions" className="rounded-xl border border-line bg-surface p-5">
-        <h2 className="font-semibold">Questions</h2>
-        {ids.length === 0 ? <p className="mt-3 text-meta text-muted">Questions unavailable.</p> : (
-          <ol className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-5">
-            {ids.map((id, position) => <li key={id}>
-              <button type="button" aria-label={`Question ${position + 1}`} aria-current={id === currentId ? 'step' : undefined}
-                onClick={() => onSelect(id)} className={`size-9 rounded-md border text-meta focus-visible:outline-2 focus-visible:outline-ever ${id === currentId ? 'border-ever bg-ever text-white' : 'border-line-strong hover:border-ever'}`}>
-                {position + 1}
-              </button>
-            </li>)}
-          </ol>
-        )}
-      </nav>
-    </>
+    </nav>
   )
 }

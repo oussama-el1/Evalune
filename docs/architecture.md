@@ -10,7 +10,7 @@ modules.
 | Frontend | React, Vite, TypeScript, Tailwind CSS, React Router (`apps/web`) |
 | Backend | NestJS modular monolith, Prisma ORM 7, PostgreSQL (`apps/api`) |
 | Real time | Socket.IO, with Redis for live state, jobs and timers |
-| AI service | Python, FastAPI, open-source models running on our server (`apps/ai`) |
+| AI service | Python, FastAPI, OpenAI models through their API (`apps/ai`, decision G7) |
 | Email | SMTP; Mailpit in development and evaluation; a real service (for example Gmail) through `SMTP_USER` and `SMTP_PASSWORD` (N7) |
 | Authentication | Email and password; OAuth with Google and 42 |
 | Tooling | pnpm workspaces (Node ≥ 22, see `.nvmrc`), Docker Compose |
@@ -31,11 +31,11 @@ Browsers talk only to Nginx over HTTPS. Everything else stays inside the Docker 
 | `api` | NestJS, Socket.IO, Prisma | All business logic and the live exam |
 | `db` | PostgreSQL 16 | All data |
 | `cache` | Redis 7 | Job queue (auto-submit, AI jobs, emails), rate limits, live state of connected students |
-| `ai` | Python, FastAPI | Short-answer scoring, similarity check |
+| `ai` | Python, FastAPI, OpenAI API | Short-answer scoring, similarity check, help answers (RAG) |
 | `mail` | Mailpit | Catches emails so we can test them without a real mail server; replaced by a real SMTP service in production |
 
-Uploaded files, database data, AI model files and certificates are kept in Docker volumes
-(`uploads`, `pgdata`, `models`, `certs`). Configuration comes from `.env` (template: `.env.example`).
+Uploaded files, database data and certificates are kept in Docker volumes
+(`uploads`, `pgdata`, `certs`). Configuration comes from `.env` (template: `.env.example`).
 
 ### How the containers communicate
 
@@ -290,10 +290,8 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 
 **`exam-sessions`**: `ExamSessionsService`
 
-US-30A uses `Exam.status` and `Attempt`; there is no separate session table. The server's
-`ExamLifecycleService` scans due Published Exams and conditionally records `exam.opened` once.
-The teacher live-session POST validates access to the monitor and makes no monitor-specific
-write. Preparation creates one `invited` Attempt per student and Exam. The authenticated
+The server's `ExamLifecycleService` scans due Published Exams and conditionally records
+`exam.opened` once. Preparation creates one `invited` Attempt per student and Exam. The authenticated
 student acknowledges the Exam rules through `POST /attempts/{id}/rules/accept`; the server
 records `Attempt.rulesAcceptedAt` once. Preparation, acceptance and start re-evaluate persisted
 Integrity and, for on-site Exams, Location evidence together with that timestamp. Start locks the
@@ -329,10 +327,9 @@ create audit rows (S8).
 | `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | access-control admin Exam list | Existing students column, regardless of Attempt status |
 | `AttemptTransitionsService.lock/unlock/submit(tx, ...)` | conditional state transition; submit returns a post-commit event callback | integrity, teacher actions, exam closure | Caller holds Exam, Organization, Invitation, Attempt locks in that order and owns transaction commit |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
-| `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
-| `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
-| `submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
+| `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
+| `AttemptTransitionsService.submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
@@ -607,6 +604,10 @@ docker compose down     # stop; add -v only if you want to DELETE the database
 ```
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
+
+Each container receives only the `.env` variables listed under its `environment:` in `docker-compose.yml`
+(the API does not get the OpenAI key or the database password, only `DATABASE_URL`). A new API setting
+must be added to `.env.example` and to that list, or the container will not see it.
 
 In this mode the database has no port on your machine, so Prisma Studio (`pnpm --filter @evalune/api exec
 prisma studio`) cannot reach it. `pnpm db:tunnel` starts a small container from the API image

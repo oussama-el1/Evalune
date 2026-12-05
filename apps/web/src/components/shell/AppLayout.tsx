@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ScrollRestoration } from 'react-router'
 import type { UserOrganization } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
@@ -20,7 +21,7 @@ function teacherLabel(organization: UserOrganization | null): string {
 /**
  * The layout route of every signed-in page : it picks the frame by role.
  */
-export function AppLayout() {
+export function AppLayout({ children, studentWaitingRoom = false }: { children?: ReactNode; studentWaitingRoom?: boolean }) {
   const { state } = useSession()
   const signOut = useSignOut()
   const organization = useCurrentOrganization()
@@ -30,7 +31,7 @@ export function AppLayout() {
 
   let frame
   if (user.role === 'student') {
-    frame = <StudentShell user={user} signOut={signOut} />
+    frame = <StudentShell user={user} signOut={signOut} waitingRoom={studentWaitingRoom}>{children}</StudentShell>
   } else if (user.role === 'admin') {
     frame = <SidebarShell variant="admin" groups={adminNav} user={user} roleLabel="Platform admin" home={landingPath(user)} signOut={signOut} />
   } else {

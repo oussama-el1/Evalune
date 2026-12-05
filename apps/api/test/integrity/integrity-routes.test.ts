@@ -274,6 +274,7 @@ async function startApi(
         },
       } },
       { provide: InvitationsService, useValue: {
+        lockForAttempt: InvitationsService.prototype.lockForAttempt,
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
         assertEligibleAndLock: async (tx: unknown, actualExamId: string, actualStudentId: string) => {
           assert.equal(state.inTransaction, true)

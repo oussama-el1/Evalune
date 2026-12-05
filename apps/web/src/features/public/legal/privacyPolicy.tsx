@@ -3,7 +3,7 @@ import { legalInfo } from './legalInfo'
 
 /*
  * Privacy Policy content (US-43). Every statement must be true of the system as designed:
- * docs/features.md → Privacy, docs/database.md, docs/decisions.md (A7, A9–A11, N2, S7, G6).
+ * docs/features.md → Privacy, docs/database.md, docs/decisions.md (A7, A9–A11, N2, S7, G6, G7).
  * When the product changes what it stores, update this text in the same pull request.
  */
 const mail = <a href={`mailto:${legalInfo.contactEmail}`}>{legalInfo.contactEmail}</a>
@@ -121,9 +121,9 @@ export const privacySections: readonly LegalSection[] = [
       <>
         <p>
           Multiple-choice answers are compared automatically with the answer key the teacher confirmed. For short
-          answers, an AI model running on Evalune's own servers suggests a score with a short reason.{' '}
+          answers, an AI model from our AI provider, OpenAI, suggests a score with a short reason.{' '}
           <strong>A teacher confirms or changes every score</strong>, and results appear only when the teacher
-          publishes them. Your answers are never sent to an outside AI company.
+          publishes them. The AI receives the text of your answer, never your name or email.
         </p>
         <p>
           Integrity alerts are signals for the teacher, not a finding of cheating. If the teacher chose this rule for
@@ -157,6 +157,11 @@ export const privacySections: readonly LegalSection[] = [
         <li>
           <strong>Our email delivery service</strong> receives your email address and the message, only to deliver it.
         </li>
+        <li>
+          <strong>Our AI provider, OpenAI</strong>, receives the text of your short answers, with the question and the
+          teacher's reference answer, only to suggest a score and to find answers that look alike. It never receives
+          your name or email, and we ask it not to store what we send.
+        </li>
       </ul>
     ),
   },
@@ -166,8 +171,9 @@ export const privacySections: readonly LegalSection[] = [
     content: (
       <>
         <p>
-          Your data is stored on servers Evalune operates, and the AI that suggests scores runs on those same servers.
-          We do not transfer your data to other countries ourselves.
+          Your data is stored on servers Evalune operates. To suggest scores, the text of short answers is sent to
+          OpenAI, which may process it outside your country. Apart from that, we do not transfer your data to other
+          countries ourselves.
         </p>
         <p>
           Connections are encrypted (HTTPS), passwords are stored as one-way hashes, and your session is kept in a

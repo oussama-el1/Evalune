@@ -311,9 +311,7 @@ export class LocationService {
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
             // Match ExamSessions' Exam -> Attempt lock order before the LocationCheck FK read.
-            const [exam_locked] = await tx.$queryRaw<{ id: string }[]>`
-                SELECT id FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
-            `
+            const exam_locked = await this.exams.lockForAttempt(tx, attempt.examId)
             if (!exam_locked)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
             const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
@@ -359,6 +357,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
 
     const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
         {
+          // await this.attemptTransitions.lockParents(tx, attemptId)
             const exam = await this.exams.lockForSession(tx, attempt.examId)
 
             if (!exam || exam.archivedAt !== null)

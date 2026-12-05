@@ -208,7 +208,7 @@ follow the life of a story:
 | Backend | NestJS (modular monolith), TypeScript | One module per owner with clear boundaries; guards, pipes and DTO validation built in |
 | Database | PostgreSQL with Prisma ORM 7 | Relational data (organizations, exams, attempts, grades) with constraints; typed queries and versioned migrations |
 | Real time | Socket.IO with Redis | Notifications, online status and live exam state; Redis holds sessions, presence, queues and rate limits |
-| AI service | Python, FastAPI, open-source models on our own server | The Python ecosystem for models; exam data never leaves our server |
+| AI service | Python, FastAPI, OpenAI models through their API | Our server cannot run a language model fast enough; only answer texts are sent, never names (decision G7) |
 | Proxy | Nginx | HTTPS, one entry point for the web app, the API and the sockets, rate limiting |
 | Email | SMTP, Mailpit locally | Verification, password reset and invitation emails, testable without a real mailbox |
 | Tooling | pnpm workspaces, Docker Compose | Shared types in `packages/contracts`; the whole project starts with one command |
@@ -347,7 +347,8 @@ Chose and tested the AI models, and owns the Python service.
 
 Challenges:
 
-- **Exam answers are private.** The models run on our own server, so no answer leaves it.
+- **Exam answers are private.** Only the answer text goes to the AI provider, never a name or an
+  email, and the provider is asked not to store it.
 - **The AI must not decide alone.** The AI only suggests a score with its reason; the teacher
   confirms or changes every score.
 

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, UseGuards } from '@nestjs/common'
-import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
@@ -12,19 +12,6 @@ import { SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 @UseGuards(RolesGuard)
 export class ExamSessionsController {
   constructor(private readonly sessions: ExamSessionsService) {}
-
-  @Get('exams/:examId/live-session')
-  @Roles('teacher')
-  getLive(@CurrentUser() user: SessionUser, @Param('examId', ParseUuidPipe) examId: string): Promise<LiveSessionResponse> {
-    return this.sessions.liveSession(examId, user.userId, false)
-  }
-
-  @Post('exams/:examId/live-session')
-  @HttpCode(HttpStatus.OK)
-  @Roles('teacher')
-  initializeLive(@CurrentUser() user: SessionUser, @Param('examId', ParseUuidPipe) examId: string): Promise<LiveSessionResponse> {
-    return this.sessions.liveSession(examId, user.userId, true)
-  }
 
   @Post('exams/:examId/attempts/prepare')
   @HttpCode(HttpStatus.OK)
