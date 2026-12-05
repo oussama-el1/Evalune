@@ -40,7 +40,8 @@ export const SHORT_SCORE_QUEUE = 'short-score'
 /** The AI service stops at 90 s; 3 tries, 10 s then 60 s apart, cover a short outage (G9). */
 const QUEUE_OPTIONS = { timeoutMs: 100_000, maxAttempts: 3, backoffMs: [10_000, 60_000] }
 /** "Ask AI again" costs an OpenAI call: at most this many per teacher per minute (ai-service.md). */
-const SUGGESTIONS_PER_MINUTE = 10
+/** The review page streams a suggestion for every answer without one (G9), so this allows quick "Next" clicks. */
+const SUGGESTIONS_PER_MINUTE = 30
 /** While a teacher's stream runs, nobody else may start one on the same answer. */
 const STREAM_LOCK_SECONDS = 120
 
@@ -233,7 +234,9 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     userId: string,
     signal: AbortSignal,
   ): Promise<AsyncGenerator<SuggestionStreamEvent>> {
-    const owned = await this.prepareSuggestion(answerId, userId)
+    // A stream may take over a suggestion still in the queue: the teacher is watching this one. Whichever ends
+    // first is saved; the stream saves last (not only-if-pending), so the reason the teacher saw is the one kept.
+    const owned = await this.prepareSuggestion(answerId, userId, { allowPending: true })
     const input = toScoreInput(owned.question.question, owned.answer.text)
     if (!input) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'This question has no reference answer: grade it by hand.')
     if (!(await this.ai.health())) throw aiUnavailable()
@@ -305,10 +308,14 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
 
   // ---- internals ----
 
-  private async prepareSuggestion(answerId: string, userId: string): Promise<OwnedShortAnswer> {
+  private async prepareSuggestion(
+    answerId: string,
+    userId: string,
+    { allowPending = false }: { allowPending?: boolean } = {},
+  ): Promise<OwnedShortAnswer> {
     const owned = await this.loadOwnedShortAnswer(answerId, userId, { write: true })
     assertGradable(owned.exam.status)
-    if (owned.grade.aiStatus === 'pending') throw suggestionBusy()
+    if (owned.grade.aiStatus === 'pending' && !allowPending) throw suggestionBusy()
     await this.checkRateLimit(userId)
     return owned
   }

@@ -311,7 +311,7 @@ The API checks, in order:
 - that you own the exam (404 otherwise);
 - that the exam is Open/Closed/In review (409);
 - that no suggestion is already pending (409);
-- the rate limit of 10 per minute per teacher (429);
+- the rate limit of 30 per minute per teacher (429);
 - that the question has a reference answer (422);
 - that the AI is up (503 `AI_UNAVAILABLE`);
 - and takes a lock so two streams can't run on the same answer (409).
@@ -658,3 +658,21 @@ Member 4's `integrity_cases` / `integrity_events` **read-only** (the same rule a
 `/teacher/integrity`, Member 4's page (US-37).
 
 Not seen in a browser yet: the running Docker stack is built from another branch.
+
+### Suggestions stream automatically (2026-12-05)
+Asked for by the person testing: "every time I click Next I need to see the suggestion automatically; 'unavailable'
+only when the AI service has a problem". Now:
+- Opening an answer **without a ready suggestion** (failed, or still in the queue) **streams one at once**, with no
+  click. The reason appears word by word, exactly like "Ask the AI again". A ready suggestion shows at once, with no
+  new AI call.
+- **Next / Prev during a stream stops it** (the server keeps the previous suggestion), and the new answer starts its own.
+- **"Suggestion unavailable" only when the AI service fails or is down.** A rate limit (429) waits for
+  `Retry-After` and tries again by itself. A busy answer (409: another tab is streaming it) checks again after 3 s.
+  A question without a reference answer (422) says to grade by hand, with no "Try again". While the AI is down the
+  page checks every 5 s, and streams as soon as it is back ("Suggestions will return automatically").
+- Server: `startSuggestionStream` now accepts a suggestion that is **pending** (in the queue). Whichever ends first
+  is saved, and the stream saves last, so the reason the teacher watched is the one kept. The JSON "queue it" form still
+  answers 409 while pending. **Rate limit: 10 → 30 per teacher per minute**, so clicking through answers fits.
+- Each automatic stream is one OpenAI call. Decision G9 in `docs/decisions.md` records the change. oafidi should
+  confirm it (cost).
+
