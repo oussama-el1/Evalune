@@ -27,7 +27,7 @@ export function StudentSecureExam() {
 }
 
 export function SecureContent({ attemptId, waiting }: { attemptId: string; waiting: string }) {
-  const { attempt: { snapshot, pending, feedback, run, reconcileAnswers }, fullscreen, connection: { state: connection, getCredential, refresh: refreshProtected } } = useExamSession()
+  const { attempt: { snapshot, pending, feedback, run, reconcileAnswers }, fullscreen, connection: { state: connection, getCredential, refresh: refreshProtected, retryEntry } } = useExamSession()
   // SecureContent is keyed by Attempt within the student, auth generation and
   // Exam boundary. Temporary loss of question access doesn't retire drafts.
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -98,7 +98,10 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
       <main id="main" className="min-h-screen bg-canvas">
         <ExamStateCard fullHeight tone="error" icon="monitor"
           title={connection === 'second-session' ? 'This exam is open somewhere else' : 'Could not connect to your exam'}
-          actions={<LinkButton to="/student">Back to dashboard</LinkButton>}>
+          actions={<>
+            {connection === 'second-session' && <Button onClick={retryEntry}>Try again</Button>}
+            <LinkButton to="/student">Back to dashboard</LinkButton>
+          </>}>
           {connection === 'second-session'
             ? <p>Your attempt is already running in another browser or device (SECOND_SESSION). Only one session is allowed. Close the other window, or ask your teacher for help.</p>
             : <p>Return to the dashboard to try entering the exam again.</p>}

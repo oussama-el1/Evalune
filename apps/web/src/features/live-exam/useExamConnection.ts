@@ -17,7 +17,9 @@ export function useExamConnection(
   status: AttemptStatus | undefined,
   recover: (id: string, token: string, isCurrent: () => boolean) => Promise<unknown>,
 ) {
-  const [view, setView] = useState<{ id: string; state: ConnectionState }>()
+  const [entry, setEntry] = useState(0)
+  const [view, setView] = useState<{ id: string; entry: number; state: ConnectionState }>()
+  const rejected = useRef<{ id: string; entry: number; auth: ReturnType<typeof getAuthenticationGeneration> } | null>(null)
   const latest = useRef({ recover, status })
   latest.current = { recover, status }
   const access = useRef<{ id: string; credential: () => string | undefined; refresh: () => boolean } | null>(null)
@@ -27,6 +29,8 @@ export function useExamConnection(
     if (!attemptId || !enabled) return
     const id = attemptId
     const auth = getAuthenticationGeneration()
+    const lifetime = { id, entry, auth }
+    rejected.current = null
     const socket = connectExamRealtime()
     let stopped = false
     let ownership: string | undefined
@@ -46,7 +50,7 @@ export function useExamConnection(
     let retry: number | undefined
 
     const active = () => !stopped && auth === getAuthenticationGeneration() && !auth.ended
-    const publish = (state: ConnectionState) => setView({ id, state })
+    const publish = (state: ConnectionState) => setView({ id, entry, state })
     const getCredential = () => active() && ready && socket.connected ? ownership : undefined
     const scope = { id, credential: getCredential, refresh: () => {
       if (!active() || !socket.connected || !ownership) return false
@@ -71,6 +75,7 @@ export function useExamConnection(
       clearTraffic()
       resumeToken = undefined
       if (access.current === scope) access.current = null
+      if (state === 'second-session') rejected.current = lifetime
       if (state) publish(state)
       socket.removeAllListeners()
       socket.disconnect()
@@ -169,10 +174,11 @@ export function useExamConnection(
     })
     queueMicrotask(() => { if (active()) socket.connect() })
     return () => {
+      if (rejected.current === lifetime) rejected.current = null
       if (resumeToken && active()) departed = { id, auth, token: resumeToken, expiresAt: Date.now() + ROUTE_RESUME_MS }
       stop()
     }
-  }, [attemptId, enabled])
+  }, [attemptId, enabled, entry])
 
   const getCredential = useCallback(() =>
     enabled && access.current?.id === attemptId ? access.current?.credential() : undefined,
@@ -182,6 +188,17 @@ export function useExamConnection(
     enabled && access.current?.id === attemptId ? access.current?.refresh() ?? false : false,
   [attemptId, enabled])
 
-  const state = enabled ? (view?.id === attemptId ? view?.state : 'connecting') : null
-  return { state, getCredential, refresh }
+  const retryEntry = useCallback(() => {
+    const scope = rejected.current
+    if (!enabled || !scope || scope.id !== attemptId || scope.entry !== entry
+      || scope.auth !== getAuthenticationGeneration() || scope.auth.ended) return false
+    // Consume eligibility before scheduling React state so repeated clicks cannot
+    // create overlapping transports. The old scope stays stopped.
+    rejected.current = null
+    setEntry(current => current + 1)
+    return true
+  }, [attemptId, enabled, entry])
+
+  const state = enabled ? (view && view.id === attemptId && view.entry === entry ? view.state : 'connecting') : null
+  return { state, getCredential, refresh, retryEntry }
 }
