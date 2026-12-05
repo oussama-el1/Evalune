@@ -16,7 +16,10 @@ import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { ExamOwnerGuard } from '../../src/modules/access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
+import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import {
   PendingResultsExamStatus,
   RESULTS_EXAM_STATUS,
@@ -138,7 +141,10 @@ async function startApi(test: TestContext, options: Options = {}) {
     examQuestion: {
       findMany: async ({ where }: { where: { examId: string } }) => examQuestions.filter((row) => row.examId === where.examId),
     },
+    // Member 1's table: 6 eligible invitations (InvitationsService.countEligible).
+    examInvitation: { groupBy: async () => [{ examId, _count: { _all: 6 } }] },
     attempt: {
+      groupBy: async () => [{ examId, _count: { _all: submitted.length } }],
       findMany: async ({ where }: { where: { examId: string } }) =>
         attemptRows
           .filter((row) => row.examId === where.examId && row.submittedAt !== null)
@@ -154,10 +160,18 @@ async function startApi(test: TestContext, options: Options = {}) {
     answerGrade: {
       findMany: async () => grades.map((grade) => ({ ...grade, finalScore: decimal(grade.finalScore) })),
     },
-    integrityCase: { count: async () => options.openCases ?? 0 },
+    // Member 4's tables, read through IntegrityService.listOpenCases.
+    integrityCase: {
+      findMany: async () => Array.from({ length: options.openCases ?? 0 }, () => ({ id: randomUUID(), attemptId: attempts[0]!, source: 'violation' })),
+    },
+    integrityEvent: { findMany: async () => [] },
     integrityDecision: { findMany: async () => decisions },
     similarityPair: { count: async () => options.openPairs ?? 0 },
     attemptResult: {
+      groupBy: async () => {
+        const mine = state.results.filter((row) => row.examId === examId)
+        return mine.length === 0 ? [] : [{ examId, _min: { publishedAt: mine[0]!.publishedAt } }]
+      },
       findMany: async ({ where }: { where: { examId: string } }) =>
         state.results
           .filter((row) => row.examId === where.examId)
@@ -179,7 +193,7 @@ async function startApi(test: TestContext, options: Options = {}) {
     },
     $queryRaw: async () => {
       state.locks++
-      return [{ id: examId }]
+      return [{ organization_id: organizationId }]
     },
     async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
       const saved = { exam: { ...state.exam }, results: [...state.results], audits: [...state.audits], notifications: [...state.notifications] }
@@ -206,6 +220,10 @@ async function startApi(test: TestContext, options: Options = {}) {
     },
   }
 
+  /** The real owner services grading calls; their read methods use only `this.prisma`, here the fake. */
+  const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
+    Object.assign(Object.create(service.prototype) as T, { prisma })
+
   @Global()
   @Module({
     providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
@@ -217,7 +235,10 @@ async function startApi(test: TestContext, options: Options = {}) {
     imports: [TestPersistenceModule],
     controllers: [ResultsController, ExamResultsController],
     providers: [
+      GradingDataService,
       ResultsPublicationService,
+      { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
+      { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
       options.pendingExamStatus
         ? { provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }
         : { provide: RESULTS_EXAM_STATUS, useValue: workingExamStatus },
@@ -234,6 +255,7 @@ async function startApi(test: TestContext, options: Options = {}) {
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
+        listForUser: async (userId: string) => (userId === teacherId ? [{ id: organizationId, name: 'Lycée', role: 'member' }] : []),
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
         requireWritable: async () => {
@@ -241,7 +263,9 @@ async function startApi(test: TestContext, options: Options = {}) {
           return { id: organizationId, name: 'Lycée' }
         },
       } },
-      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: InvitationsService, useValue: Object.assign(onFakePrisma(InvitationsService), {
+        findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
+      }) },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),

@@ -59,17 +59,17 @@ import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
+import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
+import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
+import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
+import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
+import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   const { examId } = useParams()
   return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
 }
 
-import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
-import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
-import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
-import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
-import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
 import { StudentResultPage } from '@/features/results/pages/StudentResultPage'

@@ -456,6 +456,27 @@ async countViolations(tx: Prisma.TransactionClient, attemptId: string): Promise<
 	return tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
 }
 
+/** Grading overview: the exam's open cases, oldest first, with the attempt's latest counted violation. */
+async listOpenCases(examId: string): Promise<OpenIntegrityCase[]>
+{
+	const cases = await this.prisma.integrityCase.findMany({
+		where: { examId, status: 'open' },
+		orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+		select: { id: true, attemptId: true, source: true },
+	})
+	if (cases.length === 0)
+		return []
+	const events = await this.prisma.integrityEvent.findMany({
+		where: { attemptId: { in: [...new Set(cases.map((row) => row.attemptId))] }, countsAsViolation: true },
+		orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+		select: { attemptId: true, type: true },
+	})
+	const latest = new Map<string, string>()
+	for (const event of events)
+		if (!latest.has(event.attemptId)) latest.set(event.attemptId, event.type)
+	return cases.map((row) => ({ ...row, latestViolationType: latest.get(row.attemptId) ?? null }))
+}
+
 async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: SessionIntegrityEventType) 
 {
 	const attempt = await tx.attempt.findUnique({where: { id: attemptId }, select: { examId: true }})
@@ -556,5 +577,9 @@ async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
 
 }
 
-
-
+export interface OpenIntegrityCase {
+	id: string
+	attemptId: string
+	source: string
+	latestViolationType: string | null
+}

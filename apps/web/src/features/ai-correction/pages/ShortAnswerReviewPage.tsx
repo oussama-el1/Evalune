@@ -275,6 +275,7 @@ export function ShortAnswerReviewPage() {
 
                     <aside className="short-answer-review-layout__sidebar">
                         <GradingSuggestionPanel
+                            answerId={grading.answerId}
                             suggestion={grading.suggestion}
                             aiAvailable={grading.aiAvailable}
                             maxPoints={grading.question.points}

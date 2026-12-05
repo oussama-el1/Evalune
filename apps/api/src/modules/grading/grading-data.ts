@@ -1,24 +1,20 @@
 // Owner: Member 3
 // Reads and rules shared by QCM grading (US-34) and short-answer review (US-35).
-import { HttpStatus } from '@nestjs/common'
+// Other modules' data comes only through their services (architecture.md: no module reads another's tables).
+import { HttpStatus, Injectable } from '@nestjs/common'
 import type { ExamStatus, GradingExamHeader } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
-import type { PrismaService } from '../../prisma/prisma.service'
+import { PrismaService } from '../../prisma/prisma.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { ExamsService, type ExamSummary } from '../exams/exams.service'
+import { InvitationsService } from '../invitations/invitations.service'
 import { isChoiceQuestion, parseFrozenQuestion, type FrozenChoiceQuestion, type FrozenQuestion } from './qcm-scoring'
 
 export type Db = Prisma.TransactionClient | PrismaService
 
 /** Scores may change while answers come in and during review; never after results are published (G2). */
 export const GRADABLE_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
-/**
- * Invitation statuses that count as "a student of this exam": the "Y" of "X/Y submitted". The team's definition
- * of eligible invitations (`eligibleInvitationCount` in openapi.yaml, `ELIGIBLE_STATUSES` in Member 1's
- * InvitationsService): denied and revoked are left out, a request waiting for approval counts. Keep the two equal,
- * so grading, results and analytics show the same number as the Exams and Invitations pages.
- * TODO(Member 1, C7): count through InvitationsService.countEligible(examIds) instead of reading the table.
- */
-export const STUDENT_INVITATION_STATUSES = ['invited', 'opened', 'pending_approval', 'joined'] as const
 
 export interface ExamQuestionRow {
   questionId: string
@@ -28,6 +24,13 @@ export interface ExamQuestionRow {
 
 export interface ChoiceQuestionRow extends ExamQuestionRow {
   question: FrozenChoiceQuestion
+}
+
+export interface ExamGradingSummary {
+  exam: GradingExamHeader
+  submittedCount: number
+  /** Eligible invitations (InvitationsService.countEligible), like the Exams and Invitations pages. */
+  studentCount: number
 }
 
 export const notFound = (message: string) => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', message)
@@ -50,48 +53,55 @@ export function isShortRow(row: ExamQuestionRow): boolean {
   return row.question.type === 'short'
 }
 
-/** The exam's questions in order, from the copy frozen at publish (E1); never from the bank. */
-export async function loadExamQuestions(db: Db, examId: string): Promise<ExamQuestionRow[]> {
-  const rows = await db.examQuestion.findMany({
-    where: { examId },
-    orderBy: [{ position: 'asc' }, { id: 'asc' }],
-    select: { questionId: true, frozen: true },
-  })
-  return rows.flatMap((row, index) => {
-    const question = parseFrozenQuestion(row.frozen)
-    return question ? [{ questionId: row.questionId, number: index + 1, question }] : []
-  })
+export function toGradingHeader(summary: ExamSummary): GradingExamHeader {
+  return {
+    id: summary.id,
+    organizationId: summary.organizationId,
+    title: summary.title,
+    status: summary.status,
+    type: summary.type,
+    code: summary.code,
+    windowStartsAt: summary.windowStartsAt?.toISOString() ?? null,
+    windowEndsAt: summary.windowEndsAt?.toISOString() ?? null,
+  }
 }
 
-/** The header every grading screen shows, with how many students submitted and were invited. */
-export async function loadExamSummary(
-  db: Db,
-  examId: string,
-): Promise<{ exam: GradingExamHeader; submittedCount: number; studentCount: number }> {
-  const exam = await db.exam.findUnique({
-    where: { id: examId },
-    select: {
-      id: true,
-      organizationId: true,
-      title: true,
-      status: true,
-      type: true,
-      code: true,
-      windowStartsAt: true,
-      windowEndsAt: true,
-      _count: {
-        select: {
-          invitations: { where: { status: { in: [...STUDENT_INVITATION_STATUSES] } } },
-          attempts: { where: { submittedAt: { not: null } } },
-        },
-      },
-    },
-  })
-  if (!exam) throw notFound('Exam not found.')
-  const { _count, windowStartsAt, windowEndsAt, ...header } = exam
-  return {
-    exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
-    submittedCount: _count.attempts,
-    studentCount: _count.invitations,
+/** The exam data every grading screen needs, read through the Exams, ExamSessions and Invitations services. */
+@Injectable()
+export class GradingDataService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exams: ExamsService,
+    private readonly sessions: ExamSessionsService,
+    private readonly invitations: InvitationsService,
+  ) {}
+
+  /** The exam's questions in order, from the copy frozen at publish (E1); never from the bank. */
+  async examQuestions(examId: string, tx?: Prisma.TransactionClient): Promise<ExamQuestionRow[]> {
+    const rows = await this.exams.frozenSelection(tx ?? this.prisma, examId)
+    return rows.flatMap((row, index) => {
+      const question = parseFrozenQuestion(row.frozen)
+      return question ? [{ questionId: row.questionId, number: index + 1, question }] : []
+    })
+  }
+
+  async examQuestion(examId: string, questionId: string): Promise<ExamQuestionRow | null> {
+    return (await this.examQuestions(examId)).find((row) => row.questionId === questionId) ?? null
+  }
+
+  async examHeader(examId: string): Promise<GradingExamHeader> {
+    const summary = await this.exams.getSummary(examId)
+    if (!summary) throw notFound('Exam not found.')
+    return toGradingHeader(summary)
+  }
+
+  /** The header with how many students submitted and were invited. */
+  async examSummary(examId: string): Promise<ExamGradingSummary> {
+    const [exam, submitted, eligible] = await Promise.all([
+      this.examHeader(examId),
+      this.sessions.countSubmitted([examId]),
+      this.invitations.countEligible([examId]),
+    ])
+    return { exam, submittedCount: submitted.get(examId) ?? 0, studentCount: eligible.get(examId) ?? 0 }
   }
 }

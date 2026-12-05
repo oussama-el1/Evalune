@@ -15,6 +15,10 @@ import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
 import { StudentResultsController } from '../../src/modules/grading/student-results.controller'
 import { StudentResultsService } from '../../src/modules/grading/student-results.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
+import { ExamsService } from '../../src/modules/exams/exams.service'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
+import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -154,6 +158,11 @@ async function startApi(test: TestContext, options: Options = {}) {
     controllers: [StudentResultsController],
     providers: [
       StudentResultsService,
+      // GradingDataService reads the frozen questions through ExamsService; the other two are not used here.
+      GradingDataService,
+      { provide: ExamsService, useValue: Object.assign(Object.create(ExamsService.prototype) as ExamsService, { prisma }) },
+      { provide: ExamSessionsService, useValue: {} },
+      { provide: InvitationsService, useValue: {} },
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: SessionService, useValue: {

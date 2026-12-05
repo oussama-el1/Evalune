@@ -17,6 +17,7 @@ import { REDIS_CLIENT, type RedisClient } from '../../redis/redis.constants'
 import { AuditService } from '../access-control/audit.service'
 import { AiClientService, AiServiceError, type ShortScoreInput, type ShortScoreResult } from '../ai-client/ai-client.service'
 import { AiJobQueue } from '../ai-client/ai-job-queue'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
@@ -27,8 +28,7 @@ import {
   GRADABLE_STATUSES,
   invalid,
   isShortRow,
-  loadExamQuestions,
-  loadExamSummary,
+  GradingDataService,
   notFound,
   type Db,
   type ExamQuestionRow,
@@ -110,6 +110,8 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly exams: ExamsService,
+    private readonly sessions: ExamSessionsService,
+    private readonly data: GradingDataService,
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
     private readonly ai: AiClientService,
@@ -136,7 +138,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
    * call; any other one is pending and queued after the insert. Safe to run twice for the same attempt.
    */
   async gradeSubmission(event: AttemptSubmitted): Promise<number> {
-    const shortIds = new Set((await loadExamQuestions(this.prisma, event.examId)).filter(isShortRow).map((row) => row.questionId))
+    const shortIds = new Set((await this.data.examQuestions(event.examId)).filter(isShortRow).map((row) => row.questionId))
     const rows = event.answers
       .filter((answer) => shortIds.has(answer.questionId))
       .map((answer) => ({ answerId: answer.answerId, attemptId: event.attemptId, questionId: answer.questionId, text: answer.text }))
@@ -147,9 +149,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
   /** GET /exams/{examId}/grading: the short-answer part of the overview. */
   async overviewCounts(examId: string, shortQuestionIds: string[]) {
     const [shortAnswerCount, grades, aiAvailable] = await Promise.all([
-      shortQuestionIds.length === 0 ? 0 : this.prisma.answer.count({
-        where: { questionId: { in: shortQuestionIds }, attempt: { examId, submittedAt: { not: null } } },
-      }),
+      this.sessions.listAnswers(examId, shortQuestionIds).then((answers) => answers.length),
       shortQuestionIds.length === 0 ? [] : this.prisma.answerGrade.findMany({
         where: { examId, questionId: { in: shortQuestionIds } },
         select: { aiStatus: true, confirmedAt: true },
@@ -167,8 +167,8 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
 
   /** GET /exams/{examId}/grading/short-answers: the review queue, low confidence first. */
   async listShortAnswers(examId: string, query: ShortAnswerQueueQueryDto): Promise<ShortAnswerQueueResponse> {
-    const { exam } = await loadExamSummary(this.prisma, examId)
-    const shortRows = (await loadExamQuestions(this.prisma, examId)).filter(isShortRow)
+    const exam = await this.data.examHeader(examId)
+    const shortRows = (await this.data.examQuestions(examId)).filter(isShortRow)
     if (query.questionId && !shortRows.some((row) => row.questionId === query.questionId)) {
       throw notFound('Short-answer question not found in this exam.')
     }
@@ -294,8 +294,8 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
       return
     }
     const [answer, question] = await Promise.all([
-      this.prisma.answer.findUnique({ where: { id: answerId }, select: { text: true } }),
-      this.loadQuestion(grade.examId, grade.questionId),
+      this.sessions.getSubmittedAnswer(answerId),
+      this.data.examQuestion(grade.examId, grade.questionId),
     ])
     const input = question && answer ? toScoreInput(question.question, answer.text) : null
     if (!question || !input) {
@@ -315,6 +315,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
   ): Promise<OwnedShortAnswer> {
     const owned = await this.loadOwnedShortAnswer(answerId, userId, { write: true })
     assertGradable(owned.exam.status)
+    if (isManualOnly(owned.grade)) throw aiRefused()
     if (owned.grade.aiStatus === 'pending' && !allowPending) throw suggestionBusy()
     await this.checkRateLimit(userId)
     return owned
@@ -341,7 +342,8 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
       if (signal.aborted) return // The teacher left: keep the previous suggestion.
       const reason = failureReason(error)
       await this.markFailed(answerId, reason, false)
-      yield { event: 'error', data: { code: 'AI_UNAVAILABLE', message: reason } }
+      const code = isRefusal(error) ? 'AI_REFUSED' : 'AI_UNAVAILABLE'
+      yield { event: 'error', data: { code, message: reason } }
     } finally {
       await this.redis.del(lock).catch(() => undefined)
     }
@@ -353,18 +355,14 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
    * 409 ORGANIZATION_SUSPENDED on a write in a suspended organization.
    */
   private async loadOwnedShortAnswer(answerId: string, userId: string, { write }: { write: boolean }): Promise<OwnedShortAnswer> {
-    // TODO(Member 2, C7): read through ExamSessionsService.getAnswer(answerId) when it exists.
-    const answer = await this.prisma.answer.findUnique({
-      where: { id: answerId },
-      select: { id: true, attemptId: true, questionId: true, text: true, attempt: { select: { examId: true, studentId: true, submittedAt: true } } },
-    })
-    if (!answer || !answer.attempt.submittedAt) throw notFound('Answer not found.')
-    const exam = await this.exams.getAccessInfo(answer.attempt.examId)
+    const answer = await this.sessions.getSubmittedAnswer(answerId)
+    if (!answer) throw notFound('Answer not found.')
+    const exam = await this.exams.getAccessInfo(answer.examId)
     if (!exam || exam.ownerId !== userId) throw notFound('Answer not found.')
     if (!(await this.organizations.getMembership(exam.organizationId, userId))) throw notFound('Answer not found.')
     if (write) await this.organizations.requireWritable(exam.organizationId)
 
-    const question = await this.loadQuestion(exam.id, answer.questionId)
+    const question = await this.data.examQuestion(exam.id, answer.questionId)
     if (!question || question.question.type !== 'short') throw notFound('Answer not found.')
 
     let grade = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
@@ -377,13 +375,9 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     return {
       exam,
       question,
-      answer: { id: answer.id, attemptId: answer.attemptId, text: answer.text, studentId: answer.attempt.studentId },
+      answer: { id: answer.id, attemptId: answer.attemptId, text: answer.text, studentId: answer.studentId },
       grade,
     }
-  }
-
-  private async loadQuestion(examId: string, questionId: string): Promise<ExamQuestionRow | null> {
-    return (await loadExamQuestions(this.prisma, examId)).find((row) => row.questionId === questionId) ?? null
   }
 
   /** Every short-answer grade of the exam, creating any that is missing (and queuing pending ones again). */
@@ -392,11 +386,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     const questionIds = shortRows.map((row) => row.questionId)
     const where = { examId, questionId: { in: questionIds } }
     let grades = await this.prisma.answerGrade.findMany({ where, select: gradeSelect })
-    // TODO(Member 2, C7): ExamSessionsService.listAnswers(examId, questionIds) when it exists.
-    const answers = await this.prisma.answer.findMany({
-      where: { questionId: { in: questionIds }, attempt: { examId, submittedAt: { not: null } } },
-      select: { id: true, attemptId: true, questionId: true, text: true },
-    })
+    const answers = await this.sessions.listAnswers(examId, questionIds)
     const graded = new Set(grades.map((grade) => grade.answerId))
     const missing = answers.filter((answer) => !graded.has(answer.id))
     if (missing.length > 0) {
@@ -473,19 +463,18 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
 
   private async studentNames(attemptIds: string[]): Promise<Map<string, GradingStudent>> {
     if (attemptIds.length === 0) return new Map()
-    // TODO(Member 2, C7): ExamSessionsService should give attempt → student; read directly like listExams() does.
-    const attempts = await this.prisma.attempt.findMany({ where: { id: { in: [...new Set(attemptIds)] } }, select: { id: true, studentId: true } })
-    const users = new Map((await this.users.getSummaries([...new Set(attempts.map((attempt) => attempt.studentId))])).map((user) => [user.id, user]))
-    return new Map(attempts.map((attempt) => [
-      attempt.id,
-      { id: attempt.studentId, name: users.get(attempt.studentId)?.name ?? 'Deleted student' },
+    const studentOf = await this.sessions.getStudentIds(attemptIds)
+    const users = new Map((await this.users.getSummaries([...new Set(studentOf.values())])).map((user) => [user.id, user]))
+    return new Map([...studentOf].map(([attemptId, studentId]) => [
+      attemptId,
+      { id: studentId, name: users.get(studentId)?.name ?? 'Deleted student' },
     ]))
   }
 
   private async toResponse(owned: OwnedShortAnswer): Promise<ShortAnswerGradingResponse> {
     const { exam, question, answer, grade } = owned
-    const [{ exam: header }, people, aiAvailable] = await Promise.all([
-      loadExamSummary(this.prisma, exam.id),
+    const [header, people, aiAvailable] = await Promise.all([
+      this.data.examHeader(exam.id),
       this.users.getSummaries([...new Set([answer.studentId, ...(grade.confirmedById ? [grade.confirmedById] : [])])]),
       this.ai.health(),
     ])
@@ -540,8 +529,17 @@ function sortQueue(grades: GradeRecord[], questions: Map<string, ExamQuestionRow
     a.answerId.localeCompare(b.answerId))
 }
 
+function isRefusal(error: unknown): boolean {
+  return error instanceof AiServiceError && error.kind === 'refused'
+}
+
 function failureReason(error: unknown): string {
-  return error instanceof AiServiceError && error.kind === 'refused' ? REASON_MANUAL : REASON_UNAVAILABLE
+  return isRefusal(error) ? REASON_MANUAL : REASON_UNAVAILABLE
+}
+
+/** The AI refused this answer, or it has no reference answer: asking again cannot help (G9). */
+function isManualOnly(grade: GradeRecord): boolean {
+  return grade.aiStatus === 'failed' && grade.aiReason === REASON_MANUAL
 }
 
 function unknownStudent(): GradingStudent {
@@ -550,5 +548,7 @@ function unknownStudent(): GradingStudent {
 
 const suggestionBusy = () =>
   new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'A suggestion for this answer is already being prepared.')
+const aiRefused = () =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'AI_REFUSED', REASON_MANUAL)
 const aiUnavailable = () =>
   new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'AI_UNAVAILABLE', 'The AI is unavailable. Grade by hand or try again later.')

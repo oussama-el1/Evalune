@@ -92,11 +92,11 @@ export interface QcmQuestionSummary {
   type: 'qcm_single' | 'qcm_multiple'
   points: number
   partialCredit: boolean
-  /** Submitted attempts, answered or not. */
+  /** Submitted attempts that received this question (with drawCount, not every student does), answered or not. */
   submittedCount: number
-  /** Share of submitted attempts with full points, 0 to 100. */
+  /** Share of those attempts with full points, 0 to 100. */
   correctRate: number
-  /** Mean final score over submitted attempts (a missing answer counts as 0). */
+  /** Mean final score over those attempts (a missing answer counts as 0). */
   averageScore: number
   /** The option outside the key that most students picked, when it looks like a wrong key. */
   suggestedOptionId: string | null
