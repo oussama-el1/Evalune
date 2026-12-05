@@ -186,6 +186,8 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
         answers.map((answer) => ({ ...answer, selectedOptionIds: [] })).filter((answer) =>
           inList(where.id, answer.id) && inList(where.questionId, answer.questionId) && inList(where.attemptId, answer.attemptId)),
     },
+    // Member 4's table, read by the overview's Integrity panel (tested in grading-routes.test.ts): no case here.
+    integrityCase: { findMany: async () => [] },
     // The overview's QCM part (US-34, tested in grading-routes.test.ts): no QCM grades here.
     answerGrade: { findMany: async () => [] },
     attempt: {

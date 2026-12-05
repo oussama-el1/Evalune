@@ -63,7 +63,7 @@ interface StoredGrade {
 
 const decimal = (value: number) => ({ toNumber: () => value })
 
-async function startApi(test: TestContext, options: { status?: ExamStatus; suspended?: boolean } = {}) {
+async function startApi(test: TestContext, options: { status?: ExamStatus; suspended?: boolean; integrity?: boolean } = {}) {
   const answers: StoredAnswer[] = [
     ...attemptIds.map((attemptId, index) => ({
       id: randomUUID(), attemptId, questionId: singleId, selectedOptionIds: [index === 0 ? 'a' : 'b'], text: null,
@@ -97,9 +97,36 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
   }))
   const inIds = (filter: { in: string[] } | undefined, value: string) => !filter || filter.in.includes(value)
 
+  // Member 4's tables, read-only (the overview's Integrity panel): one case per source.
+  const studentOfAttempt = new Map<string, string>(attemptIds.map((id, index) => [id, `student-${index}`]))
+  const integrityCases = options.integrity === false ? [] : [
+    { id: randomUUID(), examId, attemptId: attemptIds[1]!, source: 'manual', status: 'open', createdAt: new Date('2026-10-01T10:00:00Z') },
+    { id: randomUUID(), examId, attemptId: attemptIds[2]!, source: 'similarity', status: 'open', createdAt: new Date('2026-10-01T10:05:00Z') },
+    { id: randomUUID(), examId, attemptId: attemptIds[3]!, source: 'manual', status: 'resolved', createdAt: new Date('2026-10-01T10:06:00Z') },
+  ]
+  const integrityEvents = [
+    { attemptId: attemptIds[1]!, type: 'TAB_HIDDEN', countsAsViolation: true, occurredAt: new Date('2026-10-01T09:10:00Z') },
+    { attemptId: attemptIds[1]!, type: 'FULLSCREEN_EXIT', countsAsViolation: true, occurredAt: new Date('2026-10-01T09:20:00Z') },
+    { attemptId: attemptIds[1]!, type: 'CONTEXT_MENU', countsAsViolation: false, occurredAt: new Date('2026-10-01T09:30:00Z') },
+  ]
+
   const prisma = {
     exam: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? exam : null),
+    },
+    integrityCase: {
+      findMany: async ({ where }: { where: { examId: string; status: string } }) =>
+        integrityCases.filter((row) => row.examId === where.examId && row.status === where.status),
+    },
+    integrityEvent: {
+      findMany: async ({ where }: { where: { attemptId: { in: string[] }; countsAsViolation: boolean } }) =>
+        integrityEvents
+          .filter((row) => where.attemptId.in.includes(row.attemptId) && row.countsAsViolation === where.countsAsViolation)
+          .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
+    },
+    attempt: {
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.map((id) => ({ id, studentId: studentOfAttempt.get(id)! })),
     },
     examQuestion: {
       findMany: async ({ where }: { where: { examId: string } }) =>
@@ -200,6 +227,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
       } },
       { provide: UsersService, useValue: {
+        getSummaries: async (ids: string[]) => ids.map((id) => ({ id, name: `Name of ${id}`, email: `${id}@example.com`, avatarUrl: null })),
         getAccessProfile: async (userId: string) => ({
           role: userId === adminId ? 'admin' : userId === studentId ? 'student' : 'teacher',
           status: 'active',
@@ -314,8 +342,23 @@ it('summarizes the exam and flags a likely wrong key', async (test) => {
   assert.deepEqual(body.choiceQuestionIssue, {
     questionId: singleId,
     questionNumber: 1,
-    message: '75% of students chose option b, which is not in the answer key.',
+    message: 'Only 25% chose the keyed answer, while 75% chose option B.',
   })
+  assert.deepEqual(body.shortAnswerQuestionNumbers, [3])
+  // Open cases only, oldest first; a similarity case is labelled SIMILAR_ANSWERS, a manual one by the latest
+  // counted violation (FULLSCREEN_EXIT, not the later uncounted CONTEXT_MENU).
+  assert.equal(body.integrityCaseCount, 2)
+  assert.deepEqual(body.integrityCases.map(({ attemptId, studentName, label }) => ({ attemptId, studentName, label })), [
+    { attemptId: attemptIds[1], studentName: 'Name of student-1', label: 'FULLSCREEN_EXIT' },
+    { attemptId: attemptIds[2], studentName: 'Name of student-2', label: 'SIMILAR_ANSWERS' },
+  ])
+})
+
+it('shows no integrity cases when none is open', async (test) => {
+  const api = await startApi(test, { integrity: false })
+  const body: GradingOverviewResponse = await (await api.overview()).json()
+  assert.equal(body.integrityCaseCount, 0)
+  assert.deepEqual(body.integrityCases, [])
 })
 
 it('returns the QCM summary with correct rates and the answer distribution', async (test) => {

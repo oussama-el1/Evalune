@@ -18,6 +18,8 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { UsersService } from '../users/users.service'
+import { loadIntegrityPreview } from './integrity-preview'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
   assertGradable,
@@ -69,6 +71,7 @@ export class GradingService {
     private readonly organizations: OrganizationsService,
     private readonly shortAnswers: ShortAnswerGradingService,
     private readonly similar: SimilarAnswersService,
+    private readonly users: UsersService,
   ) {}
 
   async listExams(teacherId: string): Promise<GradingExamSummary[]> {
@@ -123,10 +126,11 @@ export class GradingService {
     const questions = await loadExamQuestions(this.prisma, examId)
     const choiceQuestions = questions.filter(isChoiceRow)
     const shortQuestionIds = questions.filter(isShortRow).map((row) => row.questionId)
-    const [summaries, shortAnswers, similarAnswerCount] = await Promise.all([
+    const [summaries, shortAnswers, similarAnswerCount, integrityCases] = await Promise.all([
       this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount),
       this.shortAnswers.overviewCounts(examId, shortQuestionIds),
       this.similar.countOpen(examId),
+      loadIntegrityPreview(this.prisma, this.users, examId),
     ])
 
     return {
@@ -139,6 +143,9 @@ export class GradingService {
       shortAnswerQuestionCount: shortQuestionIds.length,
       ...shortAnswers,
       similarAnswerCount,
+      shortAnswerQuestionNumbers: questions.filter(isShortRow).map((row) => row.number),
+      integrityCaseCount: integrityCases.length,
+      integrityCases,
     }
   }
 
@@ -380,6 +387,12 @@ function worstIssue(summaries: QcmQuestionSummary[]): GradingChoiceQuestionIssue
   return {
     questionId: summary.id,
     questionNumber: summary.questionNumber,
-    message: `${share}% of students chose option ${summary.suggestedOptionId}, which is not in the answer key.`,
+    message: `Only ${summary.correctRate}% chose the keyed answer, while ${share}% chose option ${optionLetter(summary, summary.suggestedOptionId!)}.`,
   }
+}
+
+/** The option as students saw it in the design: A, B, C… in frozen order (ids are internal). */
+function optionLetter(summary: QcmQuestionSummary, optionId: string): string {
+  const index = summary.answerDistribution.findIndex((row) => row.optionId === optionId)
+  return index < 0 || index > 25 ? optionId : String.fromCharCode(65 + index)
 }

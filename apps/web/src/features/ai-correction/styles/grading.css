@@ -488,3 +488,94 @@
     color: var(--color-oxide, #b42318);
     font-size: 14px;
 }
+
+/* Matching the design (TeacherQcmSummary, TeacherShortAnswerReview) */
+.choice-question-review-page {
+    display: grid;
+    gap: 24px;
+}
+
+.question-correct-rate-chart__item {
+    padding: 0;
+    font: inherit;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.question-correct-rate-chart__item:focus-visible {
+    outline: 2px solid var(--evergreen-700);
+    outline-offset: 4px;
+}
+
+.question-correct-rate-chart__item[aria-pressed='true'] span {
+    color: var(--graphite);
+    font-weight: 600;
+}
+
+.question-correct-rate-chart__table {
+    margin-top: 16px;
+}
+
+.question-correct-rate-chart__table summary {
+    color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.question-correct-rate-chart__table table {
+    margin-top: 12px;
+}
+
+.score-override__buttons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+    gap: 8px;
+}
+
+.score-override__button {
+    height: 40px;
+    color: var(--graphite);
+    font-family: var(--font-mono, monospace);
+    font-size: 15px;
+    background-color: var(--surface);
+    border: 1px solid var(--line-strong, var(--line));
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.score-override__button:hover {
+    border-color: var(--evergreen-700);
+}
+
+.score-override__button[aria-checked='true'] {
+    color: #fff;
+    background-color: var(--evergreen-700);
+    border-color: var(--evergreen-700);
+}
+
+.score-override__button:focus-visible {
+    outline: 2px solid var(--evergreen-700);
+    outline-offset: 2px;
+}
+
+.score-override__comment {
+    margin-top: 16px;
+}
+
+.grading-kbd {
+    margin-left: 10px;
+    padding: 1px 6px;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    opacity: 0.8;
+}
+
+.short-answer-review__shortcuts {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
