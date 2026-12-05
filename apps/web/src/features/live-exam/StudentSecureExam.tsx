@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import type { AssignedQuestionResponse, SavedAttemptAnswerResponse } from '@evalune/contracts'
+import type { AssignedQuestionResponse } from '@evalune/contracts'
 import { Button, Chip, Notice, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { SkipLink } from '@/components/SkipLink'
@@ -8,8 +8,10 @@ import { useSession } from '@/lib/session'
 import { ExamQuestionSteps, ExamStateCard, SecureExamHeader } from './SecureExamPresentation'
 import { QuestionNavigation, useQuestionNavigation } from './QuestionNavigation'
 import { useExamSession } from './StudentExamSession'
-import { StudentQuestion, type LocalAnswer } from './StudentQuestion'
+import { StudentQuestion } from './StudentQuestion'
 import { useExamClock } from './useExamClock'
+import { useAnswerAutosave } from './useAnswerAutosave'
+import type { AnswerAutosave } from './answer-autosave'
 
 export function StudentSecureExam() {
   const { examId = '', attemptId } = useParams()
@@ -25,10 +27,9 @@ export function StudentSecureExam() {
 }
 
 export function SecureContent({ attemptId, waiting }: { attemptId: string; waiting: string }) {
-  const { attempt: { snapshot, pending, feedback, run }, fullscreen } = useExamSession()
+  const { attempt: { snapshot, pending, feedback, run, reconcileAnswers }, fullscreen } = useExamSession()
   // SecureContent is keyed by Attempt within the student, auth generation and
   // Exam boundary. Temporary loss of question access doesn't retire drafts.
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, LocalAnswer>>(() => new Map())
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(() => new Set())
   const { state } = useLocation()
   const { state: auth } = useSession()
@@ -65,12 +66,13 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const submittedAtMs = submittedAt ? Date.parse(submittedAt) : NaN
   const submittedByDeadline = submitted && value && 'submitReason' in value && value.submitReason === 'time_up'
 
-  useEffect(() => {
-    if (terminal) {
-      setDrafts((current) => current.size ? new Map() : current)
-      setFlaggedIds((current) => current.size ? new Set() : current)
-    }
-  }, [terminal])
+  const autosave = useAnswerAutosave({
+    attemptId,
+    observation: received ? { value: received.value, receivedAt: received.receivedAt } : null,
+    eligible: value?.status === 'in_progress' && fullscreen.active && !error && !localCutoffReached && !terminal,
+    localDeadline: deadline?.localDeadline ?? null,
+    recover: () => reconcileAnswers(attemptId),
+  })
 
   const remainingLabel = remaining === null ? null : formatRemaining(remaining)
   const checking = pending === 'recovering'
@@ -80,7 +82,8 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
       <title>{`${title} · Evalune`}</title>
       <SkipLink />
       {!submitted && <SecureExamHeader title={title} studentName={studentName} remaining={remainingLabel}
-        lowTime={remaining !== null && remaining < 5 * 60_000} unsaved={fullscreen.active && !terminal && drafts.size > 0} />}
+        lowTime={remaining !== null && remaining < 5 * 60_000} saveStatus={received ? autosave.summary() : null}
+        onRetrySave={() => autosave.retry()} />}
       {studentName && value?.status === 'in_progress' && !terminal && (
         <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden opacity-[0.045]">
           <div className="absolute -inset-40 grid rotate-[-24deg] grid-cols-4 gap-x-24 gap-y-20 font-mono text-[13px]">
@@ -139,10 +142,9 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
           </>
         )}
         {received && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && (
-          <ExamQuestions questions={value.questions} answers={'answers' in value ? value.answers : []}
+          <ExamQuestions questions={value.questions} autosave={autosave}
             visible={fullscreen.active && !error} refresh={refresh} refreshing={checking}
-            receivedAt={received.receivedAt} drafts={drafts} flaggedIds={flaggedIds}
-            onDraftChange={(id, answer) => setDrafts((current) => new Map(current).set(id, answer))}
+            receivedAt={received.receivedAt} flaggedIds={flaggedIds}
             onToggleFlag={(id) => setFlaggedIds((current) => {
               const next = new Set(current)
               if (next.has(id)) next.delete(id)
@@ -162,16 +164,14 @@ function formatRemaining(milliseconds: number) {
     .map((part) => String(part).padStart(2, '0')).join(':')
 }
 
-function ExamQuestions({ questions, answers, visible, refresh, refreshing, receivedAt,
-  drafts, onDraftChange, flaggedIds, onToggleFlag, canInteract }: {
+function ExamQuestions({ questions, autosave, visible, refresh, refreshing, receivedAt,
+  flaggedIds, onToggleFlag, canInteract }: {
   questions: AssignedQuestionResponse[]
-  answers: SavedAttemptAnswerResponse[]
+  autosave: AnswerAutosave
   visible: boolean
   refresh: () => void
   refreshing: boolean
   receivedAt: number
-  drafts: ReadonlyMap<string, LocalAnswer>
-  onDraftChange: (id: string, answer: LocalAnswer) => void
   flaggedIds: ReadonlySet<string>
   onToggleFlag: (id: string) => void
   canInteract: () => boolean
@@ -186,30 +186,22 @@ function ExamQuestions({ questions, answers, visible, refresh, refreshing, recei
       The server did not return a complete question assignment.
     </Notice>
   )
-  const savedByQuestion = new Map((Array.isArray(answers) ? answers : []).filter(Boolean).map((answer) => [answer.questionId, answer]))
-  function effectiveAnswer(assigned: AssignedQuestionResponse): LocalAnswer {
-    // An explicit empty draft also overrides the persisted value.
-    const answer = drafts.get(assigned.examQuestionId) ?? savedByQuestion.get(assigned.questionId)
-    const selectedIds = Array.isArray(answer?.selectedOptionIds) ? answer.selectedOptionIds : []
-    return {
-      selectedOptionIds: assigned.options.filter((option) => selectedIds.includes(option.id)).map(({ id }) => id),
-      text: typeof answer?.text === 'string' ? answer.text : '',
-    }
-  }
   const { examQuestionId } = question
   const answeredIds = new Set(valid.filter((assigned) => {
-    const answer = effectiveAnswer(assigned)
+    const answer = autosave.effective(assigned)
     return assigned.type === 'short' ? answer.text.trim().length > 0 : answer.selectedOptionIds.length > 0
   }).map((assigned) => assigned.examQuestionId))
   return (
     <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div>
         <StudentQuestion key={examQuestionId} question={{ ...question, id: examQuestionId }}
-          number={nav.index + 1} total={ids.length} value={effectiveAnswer(question)} unsaved={drafts.has(examQuestionId)}
+          number={nav.index + 1} total={ids.length} value={autosave.effective(question)}
+          saveStatus={autosave.status(question.questionId)} onRetrySave={() => autosave.retry(question.questionId)}
+          onResolveSave={(choice) => autosave.resolveConflict(question.questionId, choice)}
           flagged={flaggedIds.has(examQuestionId)} onToggleFlag={() => { if (canInteract()) onToggleFlag(examQuestionId) }}
           onRefreshImage={refresh} refreshingImage={refreshing} imageRevision={receivedAt}
           onChange={(answer) => {
-            if (canInteract()) onDraftChange(examQuestionId, answer)
+            if (canInteract()) autosave.edit(question, answer)
           }} />
         <ExamQuestionSteps first={nav.index === 0} last={nav.index === ids.length - 1}
           onPrevious={() => { if (canInteract()) nav.previous() }} onNext={() => { if (canInteract()) nav.next() }} />

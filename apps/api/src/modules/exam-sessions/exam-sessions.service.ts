@@ -1,6 +1,6 @@
 // Owner: Member 2
 import { HttpStatus, Inject, Injectable } from '@nestjs/common'
-import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptResponse, SavedAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { randomInt } from 'node:crypto'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
@@ -14,6 +14,7 @@ import { InvitationsService } from '../invitations/invitations.service'
 import { LocationGateReadService } from '../location/location-gate-read.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { toStudentQuestion } from './student-question.mapper'
+import { isValidShortAnswerText, SHORT_ANSWER_TEXT_ERROR, type SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 
 const LOBBY_LEAD_MS = 15 * 60_000
 const MINUTE_MS = 60_000
@@ -231,6 +232,72 @@ export class ExamSessionsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
   }
 
+  /** Save one personally assigned answer. The parent locks serialize this with lifecycle writers. */
+  async saveAnswer(
+    attemptId: string, questionId: string, studentId: string, input: SaveAttemptAnswerDto,
+  ): Promise<SaveAttemptAnswerResponse> {
+    const locator = await this.prisma.attempt.findFirst({
+      where: { id: attemptId, studentId }, select: { examId: true },
+    })
+    if (!locator) throw attemptNotFound()
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, locator.examId)
+      if (!exam || exam.archivedAt !== null) throw attemptNotFound()
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, exam.id, studentId)
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE
+      `
+      if (!locked) throw attemptNotFound()
+      const attempt = await tx.attempt.findFirst({
+        where: { id: attemptId, examId: exam.id, studentId },
+        select: { status: true, startedAt: true, endsAt: true, submittedAt: true },
+      })
+      if (!attempt) throw attemptNotFound()
+      const selection = await this.exams.frozenSelection(tx, exam.id)
+      const snapshot = selection.find((row) => row.questionId === questionId)
+      if (!snapshot || snapshot.frozenAt === null) throw attemptQuestionNotFound()
+      const assignment = await tx.attemptQuestion.findFirst({
+        where: { attemptId, examQuestionId: snapshot.id }, select: { optionOrder: true },
+      })
+      if (!assignment) throw attemptQuestionNotFound()
+      const answer = normalizeAnswer(input, snapshot.frozen, assignment.optionOrder)
+      const previous = await tx.answer.findUnique({
+        where: { attemptId_questionId: { attemptId, questionId } },
+        select: { id: true, selectedOptionIds: true, text: true, version: true, savedAt: true },
+      })
+      if (previous?.version === input.version) {
+        if (sameAnswer(previous, answer)) {
+          return { questionId, version: previous.version, savedAt: previous.savedAt.toISOString() }
+        }
+        throw stateConflict('This answer version contains different content.')
+      }
+      if (exam.status !== 'open' || !['in_progress', 'disconnected'].includes(attempt.status)
+        || attempt.startedAt === null || attempt.endsAt === null || attempt.submittedAt !== null) {
+        throw stateConflict('Attempt is not accepting answers.')
+      }
+      if (input.version !== (previous?.version ?? 0) + 1) {
+        throw stateConflict('Answer version is stale. Reload the Attempt before saving again.')
+      }
+      // Sample the database wall clock after all validation reads, immediately before the write.
+      const now = await databaseNow(tx)
+      if (now >= attempt.endsAt) throw stateConflict('Attempt is not accepting answers.')
+      if (previous) {
+        const { count } = await tx.answer.updateMany({
+          where: { id: previous.id, version: previous.version },
+          data: { ...answer, version: input.version, savedAt: now },
+        })
+        if (count !== 1) throw stateConflict('Answer version changed. Reload the Attempt before saving again.')
+      } else {
+        await tx.answer.create({
+          data: { attemptId, questionId, ...answer, version: input.version, savedAt: now },
+          select: { id: true },
+        })
+      }
+      return { questionId, version: input.version, savedAt: now.toISOString() }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
   private async gates(
     tx: Prisma.TransactionClient, exam: SessionExamInfo, attemptId: string,
     admittedAt: Date | null, rulesAcceptedAt: Date | null,
@@ -370,3 +437,48 @@ function shuffle<T>(values: T[]): void {
 function examNotFound(): AppError { return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.') }
 function attemptNotFound(): AppError { return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.') }
 function stateConflict(message: string): AppError { return new AppError(HttpStatus.CONFLICT, 'CONFLICT', message) }
+function attemptQuestionNotFound(): AppError { return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found in this Attempt.') }
+
+function normalizeAnswer(
+  input: SaveAttemptAnswerDto, frozen: Prisma.JsonValue | null, optionOrder: string[],
+): { selectedOptionIds: string[]; text: string | null } {
+  if (!frozen || typeof frozen !== 'object' || Array.isArray(frozen)) {
+    throw stateConflict('Published Question content is incomplete.')
+  }
+  if (frozen.type === 'short') {
+    if (input.selectedOptionIds !== undefined) throw invalidAnswer({
+      selectedOptionIds: ['A Short Answer requires text instead of selected options.'],
+    })
+    if (!isValidShortAnswerText(input.text)) throw invalidAnswer({ text: [SHORT_ANSWER_TEXT_ERROR] })
+    return { selectedOptionIds: [], text: input.text }
+  }
+  if (frozen.type !== 'qcm_single' && frozen.type !== 'qcm_multiple') {
+    throw stateConflict('Published Question content is incomplete.')
+  }
+  if (!Array.isArray(frozen.options) || frozen.options.length !== optionOrder.length
+    || new Set(optionOrder).size !== optionOrder.length
+    || frozen.options.some((option) => !option || typeof option !== 'object' || Array.isArray(option)
+      || typeof option.id !== 'string' || !optionOrder.includes(option.id))) {
+    throw stateConflict('Published Question options are inconsistent.')
+  }
+  if (!Array.isArray(input.selectedOptionIds) || input.text !== undefined
+    || (frozen.type === 'qcm_single' && input.selectedOptionIds.length > 1)
+    || new Set(input.selectedOptionIds).size !== input.selectedOptionIds.length
+    || input.selectedOptionIds.some((id) => !optionOrder.includes(id))) throw invalidAnswer({
+    selectedOptionIds: ['Supply valid selected options for the assigned Question.'],
+  })
+  return { selectedOptionIds: optionOrder.filter((id) => input.selectedOptionIds!.includes(id)), text: null }
+}
+
+function sameAnswer(
+  saved: { selectedOptionIds: string[]; text: string | null },
+  requested: { selectedOptionIds: string[]; text: string | null },
+): boolean {
+  return saved.text === requested.text && saved.selectedOptionIds.length === requested.selectedOptionIds.length
+    && saved.selectedOptionIds.every((id, index) => id === requested.selectedOptionIds[index])
+}
+
+function invalidAnswer(fieldErrors: Record<string, string[]>): AppError {
+  return new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED',
+    'Answer does not match the assigned Question.', { fieldErrors })
+}

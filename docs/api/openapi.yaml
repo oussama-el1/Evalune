@@ -3487,8 +3487,18 @@ paths:
       tags:
       - ExamSessions
       operationId: putAttemptsByAttemptIdAnswersByQuestionId
-      summary: HTTP fallback for idempotent autosave
-      description: 'Screens: StudentSecureExam.'
+      summary: Save one assigned answer with an increasing version
+      description: >-
+        Screens: StudentSecureExam. The authenticated Attempt owner sends version 1 for a new
+        answer and the next integer for each change. Retrying the exact same version and answer
+        returns its original receipt without a write, including after the deadline or submission.
+        A stale version or the same version with
+        different content returns 409. An empty selectedOptionIds array or null short-answer
+        text clears an answer. Non-null Short Answer text is preserved as supplied.
+        Only personally assigned Questions can be saved while the Attempt is in progress
+        or disconnected. A new version is accepted only if the database clock sampled
+        immediately before issuing the write is strictly earlier than the personal Attempt
+        deadline. The receipt uses that sample as savedAt.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3507,10 +3517,19 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveAttemptAnswerRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted answer version and server-assigned save time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveAttemptAnswerResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8734,6 +8753,35 @@ components:
           items: { type: string }
         text: { type: [string, 'null'] }
         version: { type: integer, minimum: 0 }
+        savedAt: { type: string, format: date-time }
+    SaveAttemptAnswerRequest:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [version, selectedOptionIds]
+        properties:
+          version: { type: integer, minimum: 1, maximum: 2147483647 }
+          selectedOptionIds:
+            type: array
+            uniqueItems: true
+            items: { type: string, minLength: 1 }
+      - type: object
+        additionalProperties: false
+        required: [version, text]
+        properties:
+          version: { type: integer, minimum: 1, maximum: 2147483647 }
+          text:
+            type: [string, 'null']
+            maxLength: 10000
+            pattern: '^(?![\s\S]*\u0000)[\s\S]*\S'
+            description: Null clears the answer. Non-null text needs a nonwhitespace character, may not contain NUL, and is limited to 10,000 Unicode code points. Whitespace in valid text is preserved.
+    SaveAttemptAnswerResponse:
+      type: object
+      additionalProperties: false
+      required: [questionId, version, savedAt]
+      properties:
+        questionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
         savedAt: { type: string, format: date-time }
     RecoverAttemptResponse:
       type: object
