@@ -162,7 +162,7 @@ password-reset tokens.
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
-| `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
+| `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`), grading (index) | Session payload; the grading index lists only exams in these organizations |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
@@ -176,7 +176,7 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `canStart(examId, userId)` | `{ allowed, reason? }` (joined or approved, not revoked) | exam-sessions (`prepare`, `start`) | Gate before an attempt exists |
 | `findForStudent(examId, userId)` | `{ id, status }` or `null` | access-control (`ExamOwnerGuard`, `ExamInvitationGuard`, looked up at request time because invitations imports access-control) | Student access to an exam and its lobby |
-| `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index) | US-20 "Submitted 2/4" |
+| `countEligible(examIds[], tx?)` | `Map<examId, number>` of invitations not denied or revoked | exams (teacher exams index), grading | US-20 "Submitted 2/4", US-34 |
 | `listParticipants(examId)` | `{ userId?, email, status, startedAt? }[]` | exam-sessions (monitor rows for students who never prepared), analytics | US-10, US-30 |
 | `listForStudent(userId)` | `{ examId, status }[]`, status `joined` or `pending_approval` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `sendPendingInvitations(examId)` | nothing | exams, on `exam.published` (I14) | Emails the invitations saved while the exam was a draft (I6) |
@@ -255,9 +255,11 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | --- | --- | --- | --- |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
-| `getSummary(examId)` | `{ id, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations | The invitations page heading (I17, proposed) |
+| `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
+| `listOwnedSummaries(ownerId, organizationIds[], statuses[])` | the owner's unarchived exams as `getSummary` gives them, latest window first | grading | US-34 grading index |
 | `listForStudent(examIds[])` | the non-draft exams among them, earliest window first, with `questionCount` | exam-sessions (`GET /students/me/exams`) | US-21 |
-| `getFrozenQuestions(examId)` | frozen copies with position (E1) | exam-sessions (start), grading, analytics | What every student got |
+| `getFrozenQuestions(examId)` | frozen copies with position (E1) | analytics | What every student got |
+| `frozenSelection(tx, examId)` | `{ id, questionId, position, frozen, frozenAt, imageFileId }[]` in exam order | exam-sessions (start), grading (outside a transaction it gets the Prisma client) | E1: scoring and review use the copy frozen at publish |
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
@@ -312,7 +314,7 @@ create audit rows (S8).
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
-| `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
+| `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index), grading | US-20 Submitted column, US-34 |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
 | `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
 | `AttemptTransitionsService.submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
@@ -320,7 +322,10 @@ create audit rows (S8).
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
 | `listAttempts(examId)` | `{ attemptId, studentId, status, startedAt, submittedAt }[]` | grading, integrity, analytics | Per-exam lists |
-| `listAnswers(examId, { questionId?, attemptId? })` | `{ answerId, attemptId, questionId, selectedOptionIds, text }[]` | grading (regrade, similarity), analytics | Final answers |
+| `listAnswers(examId, questionIds[], tx?)` | `{ id, attemptId, questionId, selectedOptionIds, text }[]` of submitted attempts only | grading (scoring, regrade, statistics, review queue), analytics | Final answers |
+| `getSubmittedAnswer(answerId)` | the answer with `examId` and `studentId`, or `null` when unknown or not submitted | grading | US-35 answer review |
+| `getStudentIds(attemptIds[])` | `Map<attemptId, studentId>` | grading | Student names in the review queue and the integrity panel |
+| `countReceivedQuestions(examId, questionIds[])` | `Map<questionId, number>` of submitted attempts that received it | grading | With `drawCount`, rates count only students who got the question |
 
 Emits: `attempt.started`, `attempt.submitted`.
 Pass the caller's transaction to `lock` and `submit`. For locks, `actor` is the teacher's user ID or
@@ -352,9 +357,13 @@ Emits: `results.published`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`**: `AiClientService` (used by grading only):
-`queueShortScore(answerGradeId, input)`, `queueSimilarity(examId, questionId, answers)`, `health()`.
-Results come back as jobs finish; the AI service contract is in [api/ai-service.md](api/ai-service.md).
+**`ai-client`** (used by grading only; decision G9):
+- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`; later
+  `similarity(questionId, answers)` for US-36.
+- `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
+  a small Redis queue on the shared client. Grading queues answer ids on `short-score` and saves the results itself.
+
+The AI service contract is in [api/ai-service.md](api/ai-service.md).
 
 ### Member 4 modules
 
@@ -378,6 +387,7 @@ The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsS
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
 | `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
+| `listOpenCases(examId)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
 Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`

@@ -83,5 +83,10 @@ export const ErrorCode = {
   IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL', // 422: avatar under 256 px on its shorter side
   FILE_IN_USE: 'FILE_IN_USE', // 409: delete refused, something still uses the file (an avatar, a question…)
   FILE_LINK_INVALID: 'FILE_LINK_INVALID', // 403: file link expired or changed; ask the page for a new one
+
+  // Grading (Member 3)
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED', // 501: the route exists but a dependency is not built yet (answer-key correction waits on G4)
+  AI_UNAVAILABLE: 'AI_UNAVAILABLE', // 503: the AI service is down or busy; grade by hand or try again later (G9)
+  AI_REFUSED: 'AI_REFUSED', // 422: the AI refused this answer (possible prompt injection) or it has no reference; grade by hand, never retried (G9)
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
