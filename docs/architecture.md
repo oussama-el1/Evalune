@@ -540,6 +540,10 @@ docker compose down     # stop; add -v only if you want to DELETE the database
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
 
+Each container receives only the `.env` variables listed under its `environment:` in `docker-compose.yml`
+(the API does not get the OpenAI key or the database password, only `DATABASE_URL`). A new API setting
+must be added to `.env.example` and to that list, or the container will not see it.
+
 In this mode the database has no port on your machine, so Prisma Studio (`pnpm --filter @evalune/api exec
 prisma studio`) cannot reach it. `pnpm db:tunnel` starts a small container from the API image
 (`infra/docker/db-tunnel.js`) that forwards `127.0.0.1:5432` to the `db` service; `apps/api/.env` then works
