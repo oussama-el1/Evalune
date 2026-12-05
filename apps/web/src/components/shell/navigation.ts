@@ -38,7 +38,6 @@ const teacherWorkNav: NavGroup[] = [
     label: 'Review',
     items: [
       { label: 'Grading', to: '/teacher/grading', icon: 'grading', owner: 'Member 3' },
-      { label: 'Integrity', to: '/teacher/integrity', icon: 'shield', owner: 'Member 4' },
       { label: 'Results', to: '/teacher/results', icon: 'results', owner: 'Member 3' },
       { label: 'Analytics', to: '/teacher/analytics', icon: 'analytics', owner: 'Member 3' },
     ],

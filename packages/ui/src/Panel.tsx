@@ -5,12 +5,13 @@ import { cx } from './cx'
  * A white card with an optional titled header. It's a <section> named
  * by its title (aria-labelledby), so screen readers can jump between panels like between headings.
  */
-export function Panel({ title, sub, actions, padded = true, className, children }: {
+export function Panel({ title, sub, actions, padded = true, className, bodyClassName, children }: {
   title?: string
   sub?: string
   actions?: ReactNode
   padded?: boolean
   className?: string
+  bodyClassName?: string
   children: ReactNode
 }) {
   const id = useId()
@@ -25,7 +26,7 @@ export function Panel({ title, sub, actions, padded = true, className, children 
           {actions}
         </div>
       )}
-      <div className={padded ? 'p-5' : undefined}>{children}</div>
+      <div className={cx(padded && 'p-5', bodyClassName)}>{children}</div>
     </section>
   )
 }
