@@ -115,9 +115,6 @@ export class OrganizationsService {
     organization: { id: string; name: string },
     notice: { exceptUserId: string | null; body: string },
   ): Promise<Date> {
-    const activeExams = await this.exams.countActive({ organizationId: organization.id })
-    if (activeExams > 0) throw organizationHasActiveExams()
-
     const deletedAt = new Date()
     const sendNotifications = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.organization.updateMany({
@@ -125,6 +122,8 @@ export class OrganizationsService {
         data: { deletedAt },
       })
       if (count === 0) throw organizationNotFound()
+      // Claim the organization row first, then count after any concurrent publish commits.
+      if (await this.exams.countActive({ organizationId: organization.id }, tx)) throw organizationHasActiveExams()
 
       const memberIds = await this.memberIds(tx, organization.id, notice.exceptUserId)
       await tx.membership.deleteMany({ where: { organizationId: organization.id } })
@@ -145,15 +144,18 @@ export class OrganizationsService {
   }
 
   /** The organization if found, and not suspended */
-  async requireWritable(organizationId: string): Promise<{ id: string; name: string }> {
-    const organization = await this.requireExisting(organizationId)
+  async requireWritable(organizationId: string, tx?: Prisma.TransactionClient): Promise<{ id: string; name: string }> {
+    const organization = await this.requireExisting(organizationId, tx)
     if (organization.status === 'suspended') throw organizationSuspended()
     return { id: organization.id, name: organization.name }
   }
 
   /** The organization, suspended or not; `404` when it doesn't exist or was deleted. */
-  async requireExisting(organizationId: string): Promise<{ id: string; name: string; status: OrganizationStatus }> {
-    const organization = await this.prisma.organization.findFirst({
+  async requireExisting(
+    organizationId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ id: string; name: string; status: OrganizationStatus }> {
+    const organization = await (tx ?? this.prisma).organization.findFirst({
       where: { id: organizationId, ...notDeleted },
       select: { id: true, name: true, status: true },
     })
@@ -162,11 +164,40 @@ export class OrganizationsService {
   }
 
   /** My role in an organization */
-  async getMembership(organizationId: string, userId: string): Promise<{ role: MembershipRole } | null> {
-    return this.prisma.membership.findFirst({
+  async getMembership(
+    organizationId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ role: MembershipRole } | null> {
+    return (tx ?? this.prisma).membership.findFirst({
       where: { organizationId, userId, organization: notDeleted },
       select: { role: true },
     })
+  }
+
+  /** Serialize publication access checks with membership removal and organization suspension. */
+  async assertPublicationAccess(tx: Prisma.TransactionClient, organizationId: string, userId: string): Promise<void> {
+    const [organization] = await tx.$queryRaw<{ id: string; status: OrganizationStatus }[]>`
+      SELECT id, status FROM organizations
+      WHERE id = ${organizationId}::uuid AND deleted_at IS NULL FOR SHARE
+    `
+    const [membership] = await tx.$queryRaw<{ role: MembershipRole }[]>`
+      SELECT role FROM memberships
+      WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid FOR SHARE
+    `
+    if (!organization || !membership) throw organizationNotFound()
+    if (organization.status === 'suspended') throw organizationSuspended()
+  }
+
+  /** Names by id, deleted organizations included: past exams keep showing where they came from. */
+  async getNames(organizationIds: string[]): Promise<Map<string, string>> {
+    if (organizationIds.length === 0) return new Map()
+
+    const rows = await this.prisma.organization.findMany({
+      where: { id: { in: organizationIds } },
+      select: { id: true, name: true },
+    })
+    return new Map(rows.map((row) => [row.id, row.name]))
   }
 
   /** False when the organization is suspended or deleted */

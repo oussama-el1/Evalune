@@ -153,10 +153,10 @@ export interface AdminDashboardStats {
   alertsToday: string
   alertsEscalatedLabel: string
   completionRate: string
-  autosaveLatency: string
+  autosaveLatency: string | null
   suspendedAccounts: string
   suspendedDelta: string
-  uptimePct: string
+  uptimePct: string | null
   growth: DashboardGrowthData
   alertsByType: DashboardAlertPoint[]
 }
@@ -390,7 +390,7 @@ export interface OrganizationFilterParams {
   search?: string
   status?: string
   page?: number
-  pageSize?: number
+  pageSize?: number 
 }
 
 export async function getAdminOrganizationsPage(params?: OrganizationFilterParams): Promise<AdminOrganizationsPage>
@@ -457,9 +457,9 @@ export async function getAdminAuditEventsPage(params ?: AuditEventFilterParams) 
 
 
 /** GET /admin/audit-events */
-export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]>
+export async function getAdminAuditEvents(params?: AuditEventFilterParams): Promise<AdminAuditEvent[]>
 {
-    const res = await getAdminAuditEventsPage();
+    const res = await getAdminAuditEventsPage(params);
 
     return res.items;
 

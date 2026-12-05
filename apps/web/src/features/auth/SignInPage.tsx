@@ -43,9 +43,10 @@ export function SignInPage() {
     setProblem(null)
     setSubmitting(true)
     try {
-      const user = await authApi.login({ email, password, rememberMe })
+      const login = await authApi.login({ email, password, rememberMe })
+      if (!login?.isCurrent()) return
       await refresh() // the header and the guards learn about the new session
-      navigate(landingPath(user, next), { replace: true })
+      if (login.isCurrent()) navigate(landingPath(login.user, next), { replace: true })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'VALIDATION_FAILED') {

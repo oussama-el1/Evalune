@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
+import { EventEmitterModule } from '@nestjs/event-emitter'
 import { PrismaModule } from './prisma/prisma.module'
 import { RedisModule } from './redis/redis.module'
 import { AuthModule } from './modules/auth/auth.module'
@@ -11,7 +12,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { FilesModule } from './modules/files/files.module'
 import { QuestionsModule } from './modules/questions/questions.module'
 import { ExamsModule } from './modules/exams/exams.module'
+import { TeacherExamsIndexModule } from './modules/exams/teacher-exams-index/teacher-exams-index.module'
 import { ExamQuestionsModule } from './modules/exams/exam-questions.module'
+import { ExamPublicationModule } from './modules/exams/exam-publication.module'
 import { ExamSessionsModule } from './modules/exam-sessions/exam-sessions.module'
 import { ImportModule } from './modules/import/import.module'
 import { GradingModule } from './modules/grading/grading.module'
@@ -27,6 +30,7 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
 
 @Module({
   imports: [
+    EventEmitterModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['apps/api/.env', '.env'],
@@ -38,7 +42,7 @@ import { AuthGuard } from './modules/access-control/guards/auth.guard'
     // Member 1
     AuthModule, UsersModule, ContactsModule, OrganizationsModule, InvitationsModule, NotificationsModule, FilesModule,
     // Member 2
-    QuestionsModule, ExamsModule, ExamQuestionsModule, ExamSessionsModule,
+    QuestionsModule, ExamsModule, ExamQuestionsModule, ExamPublicationModule, ExamSessionsModule, TeacherExamsIndexModule,
     // Member 3
     ImportModule, GradingModule, AnalyticsModule, AiClientModule,
     // Member 4

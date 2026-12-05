@@ -1,21 +1,28 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, useParams, type RouteObject } from 'react-router'
+import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
 import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
 import { ProfilePage } from '@/features/account/ProfilePage'
+import { ExamBuilderPage, examBuilderRoutes } from '@/features/exam-settings/ExamBuilderPage'
 import { QuestionEditorPage } from '@/features/question-editor/QuestionEditorPage'
+import { TeacherQuestionBankPage } from '@/features/search/question-bank/TeacherQuestionBankPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationPage'
 import { JoinExamPage } from '@/features/invitations/JoinExamPage'
 import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
+import { TeacherInvitationsIndex } from '@/features/invitations/TeacherInvitationsIndex'
+import { ExamOverviewPage, ExamPublicationSuccessPage } from '@/features/exam-settings/ExamOverviewPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
+import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
+import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
@@ -41,10 +48,19 @@ import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
 import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList'
 import { RequireRole } from './RequireRole'
+import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
+import { StudentLobby } from '@/features/integrity/StudentLobby'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
+import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
+
+function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
+  const { examId } = useParams()
+  return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
+}
 
 import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
 import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
@@ -53,6 +69,8 @@ import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswer
 import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
+import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
+import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
 import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
 import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
@@ -88,7 +106,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/grading', '/teacher/results', '/teacher/analytics']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
 
 export const routes: RouteObject[] = [
   {
@@ -141,9 +159,30 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteErrorPage />,
             children: [
-              // Teacher & Student Placeholders
+              // Teacher placeholder
               { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
-              { path: 'student', element: <DashboardPlaceholder title="Student dashboard" owner="Member 2" /> },
+              {
+                element: <RequireRole role="teacher" />,
+                children: [
+                  { path : 'teacher/exams/:examId/location', element: <LegacyExamStep step="location" /> },
+                  { path : 'teacher/exams/:examId/security', element: <LegacyExamStep step="security" /> } ,
+                  { path : 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode/> } ,
+
+                ],
+              },
+              {
+                element: <RequireRole role="student" />,
+                children: [
+                  { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
+                  { path: 'student', element: <StudentDashboardPage /> },
+                  { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
+                  { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
+                  { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
+                  // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
+                  { path: 'student/results', element: <StudentResultsPage /> },
+                  { path: 'student/results/:examId', element: <StudentResultPage /> },
+                ],
+              },
 
               // Teammate's Profile & Notifications
               { path: 'profile', element: <ProfilePage /> },
@@ -167,6 +206,15 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},
                   { path: 'teacher/exams/:examId/grading/qcm', element: <ChoiceQuestionReviewPage />},
+                  { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
+                  { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
+                  {
+                    element: <ExamBuilderPage />,
+                    children: examBuilderRoutes,
+                  },
+                  { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
+                  { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [

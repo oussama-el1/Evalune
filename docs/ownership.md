@@ -92,9 +92,9 @@ Frontend
 
 Backend
 
-- [ ] Python service: `/parse`, `/score-short`, `/similarity`
-- [ ] Pick and test the language model and the similarity model on our server
-- [ ] Import module: file upload, call to the AI service, preview storage, save into questions
+- [ ] Python service: `/score-short`, `/similarity`, `/ask`
+- [ ] Pick and test the OpenAI models (decision G7) and keep `apps/ai/knowledge/` in line with the docs
+- [ ] Import module: save the previewed questions into the bank and the exam
 - [ ] AiClient module: queue in Redis, time limits, retry, clear error when AI is down
 - [ ] Grading module: listen to `attempt.submitted`, correct QCM, request short-answer suggestions, store final scores, publish results
 - [ ] Analytics module: statistics, PDF report, CSV export

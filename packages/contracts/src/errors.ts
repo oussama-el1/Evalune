@@ -17,6 +17,7 @@ export const ErrorCode = {
   CONFLICT: 'CONFLICT', // 409: generic state conflict
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE', // 413
   VALIDATION_FAILED: 'VALIDATION_FAILED', // 422: see fieldErrors
+  TAG_CURSOR_EXPIRED: 'TAG_CURSOR_EXPIRED', // 422: restart question tag discovery from the first page
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS', // 429: generic rate limit
   INTERNAL_ERROR: 'INTERNAL_ERROR', // 500: a bug; details only in the server log
 
@@ -31,6 +32,7 @@ export const ErrorCode = {
   USER_NOT_FOUND: 'USER_NOT_FOUND', // 404
   OAUTH_CONFIRM_EXPIRED: 'OAUTH_CONFIRM_EXPIRED', // 409: no password confirmation waiting for this browser; start again (A43)
   OAUTH_LAST_SIGN_IN_METHOD: 'OAUTH_LAST_SIGN_IN_METHOD', // 409: unlinking would leave no way to sign in (A45)
+  OWN_ADMIN_ACCOUNT: 'OWN_ADMIN_ACCOUNT', // 409: an admin cannot change the role of, suspend or delete their own account (A49)
   // Google and 42 sign-in: never an HTTP body, only `?code=` on the web page /oauth/{provider}/error (A41)
   OAUTH_STATE_MISMATCH: 'OAUTH_STATE_MISMATCH', // the callback was not started by this browser, or the flow expired or was used
   OAUTH_PROVIDER_ERROR: 'OAUTH_PROVIDER_ERROR', // the provider failed, timed out or answered something invalid
@@ -78,5 +80,9 @@ export const ErrorCode = {
   IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL', // 422: avatar under 256 px on its shorter side
   FILE_IN_USE: 'FILE_IN_USE', // 409: delete refused, something still uses the file (an avatar, a question…)
   FILE_LINK_INVALID: 'FILE_LINK_INVALID', // 403: file link expired or changed; ask the page for a new one
+
+  // Grading (Member 3)
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED', // 501: the route exists but a dependency is not built yet (answer-key correction waits on G4)
+  AI_UNAVAILABLE: 'AI_UNAVAILABLE', // 503: the AI service is down or busy; grade by hand or try again later (G9)
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

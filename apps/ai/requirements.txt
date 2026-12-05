@@ -1,2 +1,9 @@
-fastapi==0.115.*
-uvicorn[standard]==0.32.*
+# Internal HTTP service and OpenAI SDK
+fastapi==0.115.14
+uvicorn[standard]==0.32.1
+anyio==4.11.0
+openai==2.54.0
+
+# Retrieval and answer comparison
+numpy==2.5.5
+scikit-learn==1.9.1

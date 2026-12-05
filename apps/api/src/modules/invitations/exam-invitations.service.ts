@@ -34,6 +34,8 @@ const INVITED_AGAIN = {
   source: 'email',
   userId: null,
   lastSentAt: null,
+  // A reinvitation begins a new delivery cycle; a prior claim must not delay its first send.
+  sendCount: 0,
   openedAt: null,
   joinedAt: null,
   approvedAt: null,
@@ -110,15 +112,20 @@ export class ExamInvitationsService {
     const delivery = await this.delivery.prepareResend(exam.id)
     if (!delivery) throw examNotSendable()
 
-    const [sent] = await this.prisma.examInvitation.updateManyAndReturn({
-      where: { id: invitationId, examId: exam.id, status: { in: [...JOINABLE_INVITATION_STATUSES] } },
-      data: { lastSentAt: new Date(), sendCount: { increment: 1 } },
+    const { sent, sendNotification } = await this.prisma.$transaction(async (tx) => {
+      const [sent] = await tx.examInvitation.updateManyAndReturn({
+        where: { id: invitationId, examId: exam.id, status: { in: [...JOINABLE_INVITATION_STATUSES] } },
+        data: { lastSentAt: new Date(), sendCount: { increment: 1 } },
+      })
+      if (!sent) return { sent: null, sendNotification: () => {} }
+      return { sent, sendNotification: await this.delivery.notifyAgain(tx, delivery, sent) }
     })
     if (!sent) {
       await this.requireInvitation(this.prisma, exam.id, invitationId)
       throw invitationNotResendable()
     }
 
+    sendNotification()
     this.delivery.sendAgain(delivery, sent)
     return this.presentOne(sent)
   }

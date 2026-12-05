@@ -10,7 +10,8 @@ info:
     Status: route inventory, filled in slice by slice. Implemented with full request and response schemas:
     the Auth routes for sign-up, email verification, sign-in, sign-out, session, onboarding and password
     reset (US-01, US-02). Errors are `{ code, message }` (see Error); a POST, PUT, PATCH or DELETE sent from another site
-    answers 403 `ORIGIN_NOT_ALLOWED`. Request and response schemas are added by the owner of each slice when
+    answers 403 `ORIGIN_NOT_ALLOWED`. Above 20 requests a second per IP address (bursts of 40), the proxy
+    answers 429 `TOO_MANY_REQUESTS`. Request and response schemas are added by the owner of each slice when
     it is implemented. The entity and enum schemas they reference are already in `components/schemas`,
     matching the data model in docs/database.md. Every operation lists its owner (`x-owner`), NestJS
     module (`x-module`) and user stories (`x-user-stories`).
@@ -156,22 +157,26 @@ paths:
       - Auth
       operationId: getAuthSession
       summary: Return the current user, their organizations and when the session ends
-      description: 'Screens: All protected shells. `expiresAt` is the earlier of the idle end (8 hours
-        after this request, or 30 days with "remember me") and the absolute end (24 hours after sign-in,
-        or 30 days) (A19).'
+      description: 'Screens: every page, when the app opens. Public: a visitor is not an error, so this
+        route always answers `200` (A46). Signed in: the user, their organizations and `expiresAt`, the
+        earlier of the idle end (8 hours after this request, or 30 days with "remember me") and the absolute
+        end (24 hours after sign-in, or 30 days) (A19). Nobody signed in: `user: null` and the reason,
+        `never` (no session cookie), `expired` (a cookie without a live session) or `revoked` (the account
+        was suspended or deleted; its session is ended).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
       - US-02
+      security: []
       responses:
         '200':
-          description: The signed-in user.
+          description: 'The signed-in user, or `user: null` with the reason nobody is signed in.'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthSession'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
+                oneOf:
+                - $ref: '#/components/schemas/AuthSession'
+                - $ref: '#/components/schemas/SignedOutSession'
   /auth/email-verification/request:
     post:
       tags:
@@ -1543,6 +1548,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/invitations/bulk:
     post:
       tags:
@@ -1696,6 +1703,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Invitations
@@ -1948,7 +1957,8 @@ paths:
       operationId: postExamsByExamIdInvitationsByInvitationIdResend
       summary: Send the invitation email again
       description: 'Screens: TeacherExamInvitations. Only for `invited` and `opened` rows of a published
-        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. No notification.'
+        or open exam (I19). Adds one to `sendCount` and sets `lastSentAt`. When the address belongs to an
+        account, it also gets the `exam.invited` notification again (I18).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
@@ -2247,7 +2257,7 @@ paths:
       operationId: deleteFilesByFileId
       summary: Delete my file when nothing uses it
       description: 'Screens: upload components. Every reference to a file is `onDelete: Restrict` (F2), so
-        PostgreSQL refuses while an avatar, a question or an import points to it.'
+        PostgreSQL refuses while an avatar or a question points to it.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
@@ -2329,7 +2339,13 @@ paths:
       - Questions
       operationId: getOrganizationsByOrganizationIdQuestions
       summary: Search/filter/sort/paginate question bank
-      description: 'Screens: TeacherQuestionBank.'
+      description: |
+        Screens: TeacherQuestionBank and the Exam Builder's Add from Question Bank picker.
+        Requires a signed-in teacher with current membership in the organization from the path.
+        All results and the total count are scoped to that organizationId and to the ownerId from
+        the authenticated session. Organization owners see only their own questions. Current members
+        can read their own bank in suspended organizations. Only active questions (archivedAt is null)
+        are listed. This does not change saved exam selections. Unknown query parameters are rejected.
       x-owner: Member 2
       x-module: questions
       x-user-stories:
@@ -2341,15 +2357,93 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: q
+        in: query
+        description: Case-insensitive substring search in question text. Trimmed before validation; blank means no text filter.
+        schema:
+          type: string
+          maxLength: 100
+      - name: type
+        in: query
+        schema:
+          $ref: '#/components/schemas/QuestionType'
+      - name: difficulty
+        in: query
+        schema:
+          $ref: '#/components/schemas/Difficulty'
+      - name: tags
+        in: query
+        style: form
+        explode: true
+        description: |
+          Repeat the tags key for each value, for example `?tags=algebra&tags=fractions`.
+          Matches all requested tags exactly and case-sensitively. Each value is trimmed first.
+          Blank values and duplicates after trimming are invalid. Commas are literal within a tag.
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+      - name: sortBy
+        in: query
+        description: The primary sort field. Ties on any field are sorted by id in the same direction.
+        schema:
+          type: string
+          enum: [createdAt, updatedAt, text, points]
+          default: createdAt
+      - name: sortDir
+        in: query
+        description: Direction for both the primary field and the id tie-breaker.
+        schema:
+          type: string
+          enum: [asc, desc]
+          default: desc
+      - name: page
+        in: query
+        description: One-based page number. Use decimal digits without leading zeroes. Pages beyond the results are empty.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          default: 1
+      - name: pageSize
+        in: query
+        description: Use decimal digits without leading zeroes.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Question summaries and filtered pagination metadata. An empty result is valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionBankResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+          description: The authenticated user is not a teacher.
         '404':
           $ref: '#/components/responses/NotFound'
+          description: Organization is unknown, deleted, or inaccessible to the caller.
+        '422':
+          description: |
+            Invalid query parameters or malformed organization UUID. Query validation includes fieldErrors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    fieldErrors:
+                      $ref: '#/components/schemas/ValidationError/allOf/1/properties/fieldErrors'
     post:
       tags:
       - Questions
@@ -2390,6 +2484,92 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /organizations/{organizationId}/questions/tags:
+    get:
+      tags:
+      - Questions
+      operationId: getOrganizationsByOrganizationIdQuestionsTags
+      summary: Discover tags in the teacher's question bank
+      description: |
+        Requires a signed-in teacher with current membership in the path organization, including
+        suspended organizations. Only the teacher's own active questions (archivedAt is null)
+        contribute tags. Organization owners have the same scope as other teachers.
+        Tag identity is case-sensitive and values are returned unchanged, deduplicated and sorted
+        in ascending PostgreSQL "C" collation. Search matches a case-insensitive literal substring.
+        A cursor continues strictly after the last returned tag. It is bound to the authenticated
+        teacher, organization, trimmed search, and limit. It can be retried until its original
+        fifteen-minute expiration. Membership is rechecked on each request. Results are not a
+        snapshot and may change between requests. Unknown query parameters are rejected.
+      x-owner: Member 2
+      x-module: questions
+      x-user-stories:
+      - US-20
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        description: Trimmed before validation. Blank means no search filter.
+        schema:
+          type: string
+          maxLength: 100
+      - name: limit
+        in: query
+        description: Maximum returned tags. Use decimal digits without leading zeroes.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        description: Opaque nextCursor from the previous page. Omit for the first page.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 93
+      responses:
+        '200':
+          description: Distinct tag strings and a continuation cursor, if another page is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionTagDiscoveryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: The authenticated caller is not a teacher.
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: Organization is unknown, deleted, or inaccessible to the caller.
+        '422':
+          description: |
+            VALIDATION_FAILED for invalid UUIDs, query parameters, tampered or mismatched cursors,
+            or valid-looking cursors with missing state before expiry. TAG_CURSOR_EXPIRED for a
+            verifiably expired cursor for this request scope. Restart from the first page after expiry.
+            Query and cursor validation include fieldErrors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    code:
+                      enum: [VALIDATION_FAILED, TAG_CURSOR_EXPIRED]
+                    fieldErrors:
+                      $ref: '#/components/schemas/ValidationError/allOf/1/properties/fieldErrors'
+        '500':
+          description: Infrastructure or server error, including failure to read or write Redis cursor state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /questions/{questionId}:
     get:
       tags:
@@ -2528,53 +2708,124 @@ paths:
       - Exams
       operationId: getOrganizationsByOrganizationIdExams
       summary: Teacher exam search/filter/sort/pagination
-      description: 'Screens: TeacherExamsIndex.'
+      description: >-
+        Screens: TeacherExamsIndex. Requires an authenticated teacher who is a current member
+        of the path organization. Lists only nonarchived exams owned by that authenticated
+        teacher in that organization; organization Owners do not see another teacher's exams.
+        The Figma "All owners" filter is not supported because the authorization matrix prohibits
+        cross-owner exam visibility, including for organization Owners. The owner is derived from
+        the session and cannot be supplied by the client. Suspended organizations remain readable.
+        Search is a trimmed, case-insensitive literal substring over title and group; an empty
+        search is ignored. Sort `newest` (default) orders by createdAt descending, then id ascending;
+        `title` orders by title A to Z, ignoring case and accents, with numbers in number order
+        ("Exam 2" before "Exam 10"), then id. Question counts are
+        ExamQuestion association counts. submittedAttemptCount counts attempts with submittedAt
+        set (from ExamSessionsService). eligibleInvitationCount (from InvitationsService) counts unique invitation rows in invited, opened,
+        pending_approval or joined states; denied and revoked invitations are excluded. The
+        response exposes these counts separately and does not define a formatted ratio.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-20
       parameters:
-      - name: organizationId
-        in: path
-        required: true
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: q
+        in: query
+        description: Trimmed, case-insensitive literal substring search over title and group.
         schema:
           type: string
-          format: uuid
+          maxLength: 100
+      - name: status
+        in: query
+        description: Filter by Exam status.
+        schema:
+          $ref: '#/components/schemas/ExamStatus'
+      - name: type
+        in: query
+        description: Filter by Exam type.
+        schema:
+          $ref: '#/components/schemas/ExamType'
+      - name: sort
+        in: query
+        description: Newest first (default) or title A to Z.
+        schema:
+          type: string
+          enum:
+          - newest
+          - title
+          default: newest
+      - name: page
+        in: query
+        description: One-based page number.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: pageSize
+        in: query
+        description: Number of items per page.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Safe page of nonarchived exams owned by the authenticated teacher in the path organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherExamListResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       tags:
       - Exams
       operationId: postOrganizationsByOrganizationIdExams
       summary: Create draft exam
-      description: 'Screens: TeacherExamWizard.'
+      description: >-
+        Screens: TeacherExamWizard. A teacher who belongs to the organization creates an exam
+        they own in draft status. The exam is unpublished, with no public join code, publication
+        or freeze timestamps, or question associations. Scheduling and duration may be unset.
+        The question pool is unset (drawCount is null), both shuffle settings default to true,
+        and results visibility defaults to score_only.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
       - US-17
       parameters:
-      - name: organizationId
-        in: path
+      - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam basics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Organization not found. The same response covers a malformed ID, an
+            unknown or deleted organization, and an organization the teacher does not belong to.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -2584,11 +2835,21 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamId
-      summary: Full exam overview allowed for current role
-      description: 'Screens: TeacherExamOverview, StudentExamDetails.'
+      summary: Read an owned draft or published exam overview
+      description: >-
+        An authenticated teacher can read their own unarchived exam while a current member of
+        its organization, including when the organization is suspended. A draft retains the
+        US-17 settings response. A published or later lifecycle exam returns its current status,
+        stable link, publication timestamp, the frozen questions (position, type, text and
+        points only, never options or answers), their total points and the counts of eligible
+        invitations and submitted attempts, without invitation details. Organization ownership does not grant access to another teacher's exam.
+        Missing, foreign, inaccessible and archived exams return the same hidden 404.
+        A malformed examId returns 422. The update timestamp is the parent Exam token, not a
+        snapshot of independently managed Integrity, Location or Question data.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
+      - US-17
       - US-19
       - US-21
       parameters:
@@ -2600,19 +2861,48 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Owned draft settings or published lifecycle overview.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PatchDraftExamResponse'
+                - $ref: '#/components/schemas/PublishedExamOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     patch:
       tags:
       - Exams
       operationId: patchExamsByExamId
-      summary: Save draft basics, schedule, delivery, security references and visibility
-      description: 'Screens: Wizard.'
+      summary: Save draft basics, schedule, delivery and results visibility
+      description: >-
+        Only the teacher who owns an active draft and belongs to its writable organization
+        can update it. An archived or non-draft exam cannot be changed. Omitted fields are
+        unchanged except for the schedule adjustments below. Explicit null clears nullable
+        fields where they are editable. An empty object is valid. Incomplete schedules,
+        missing duration, empty question selections, and a draw count larger than the current
+        selection are allowed in drafts. Publication checks readiness separately.
+
+        For remote exams the window bounds are independently editable. If both are set,
+        the end must follow the start. The window controls when students may start, so an
+        attempt may continue beyond the window. Remote exams cannot have a non-null
+        lateJoinMinutes.
+
+        For on-site exams the server derives the end from the fixed start plus the effective
+        late-join allowance. A null allowance uses 15 minutes, and no start means a null
+        derived end. The request must omit windowEndsAt, including when switching to on-site.
+        Switching to on-site derives a fresh end. An on-site draft recomputes its end when
+        the start or allowance changes. Switching to remote clears the on-site override and
+        clears the derived end unless the request supplies a new remote end.
+
+        IntegrityPolicy and LocationRule have separate endpoints. This operation changes
+        only Exam settings. A malformed examId returns 422.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2624,9 +2914,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchDraftExamRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted draft exam settings and the current Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatchDraftExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2700,10 +3000,30 @@ paths:
       tags:
       - Exams
       operationId: getExamsByExamIdQuestions
-      summary: Ordered exam questions and pool configuration
-      description: 'Screens: Wizard, overview.'
+      summary: Read the ordered question selection for an owned draft exam
+      description: >-
+        An authenticated teacher can read the selection for an unarchived draft exam they own
+        while they are a current member of its organization, including when the organization
+        is suspended. Organization ownership alone does not grant access to another teacher's
+        exam. Missing, foreign, inaccessible, archived, and non-draft exams all return the
+        same hidden 404. A malformed examId returns 422.
+
+        The response contains the exam ID, questionIds ordered by ExamQuestion.position
+        ascending with ExamQuestion.id ascending as the tie-breaker, and the parent
+        Exam.updatedAt. An empty selection returns questionIds: []. Saved associations to
+        archived bank questions remain in the list. The response contains no Question Bank
+        details, answer keys, or frozen snapshots. Pool settings come from the exam settings
+        read.
+
+        The selection implementation must read the parent token and ordered IDs from one
+        consistent database snapshot. The wizard may compare this token with the independently
+        loaded settings token to detect a mismatch. Matching tokens do not cover Integrity,
+        Location, or live Question content, and these GET tokens do not provide stale-client
+        write protection.
       x-owner: Member 2
       x-module: exams
+      x-user-stories:
+      - US-17
       parameters:
       - name: examId
         in: path
@@ -2713,13 +3033,19 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted ordered question IDs and the parent Exam update timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamQuestionSelectionResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Exams
@@ -2768,8 +3094,18 @@ paths:
       tags:
       - Exams
       operationId: postExamsByExamIdPublish
-      summary: Validate all sections, publish and return active link
-      description: 'Screens: Wizard, overview.'
+      summary: Publish a ready draft and return its stable link
+      description: >-
+        Bodyless, teacher-only publication. The owner must remain a member of a writable
+        organization. The server validates persisted exam settings, selected Questions and
+        applicable Integrity and Location rules, freezes Question content and image references,
+        and records the transition atomically. Repeating the request for an already published
+        exam returns its persisted link and current lifecycle status without another transition.
+        The entry window must end in the future so the returned link is active.
+        Cancelled or archived exams cannot be republished. Invitation delivery starts after
+        commit and is retried when an earlier dispatch is interrupted. Email itself can be
+        duplicated if SMTP accepts it but the process stops before recording success.
+        Idempotency-Key is unsupported and rejected with 422; retries use Exam state.
       x-owner: Member 2
       x-module: exams
       x-user-stories:
@@ -2781,10 +3117,13 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Stable publication identity and current lifecycle status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishExamResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2829,15 +3168,23 @@ paths:
       tags:
       - Exams
       operationId: getStudentsMeExams
-      summary: Upcoming, active and past exam cards
-      description: 'Screens: StudentDashboard.'
+      summary: My exams, for the student dashboard
+      description: >-
+        Every exam I joined, and every exam I asked to join while it is still Published or Open
+        (E17). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
+        `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
+        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
       x-owner: Member 2
-      x-module: exams
+      x-module: exam-sessions
       x-user-stories:
       - US-21
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: My exams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentExamList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3312,40 +3659,25 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /imports/templates/{format}:
-    get:
-      tags:
-      - Import
-      operationId: getImportsTemplatesByFormat
-      summary: Download canonical `csv` or `docx` template
-      description: 'Screens: Import step. In NestJS, register this route before `/imports/{importId}` and parse `importId` with `ParseUUIDPipe`, so `templates` is never read as an import id.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-14
-      parameters:
-      - $ref: '#/components/parameters/TemplateFormat'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /exams/{examId}/imports:
+  /exams/{examId}/import-questions:
     post:
       tags:
       - Import
-      operationId: postExamsByExamIdImports
-      summary: Create import job from Member 1 file ID and format
-      description: 'Screens: TeacherImportUpload.'
+      operationId: postExamsByExamIdImportQuestions
+      summary: Save the previewed import rows into the bank and the draft exam
+      description: >-
+        Screens: TeacherImportPreview. The browser reads the CSV or template DOCX and keeps the preview (decision
+        IM1). Save sends every row in preview order. In one transaction the API checks every row with the manual
+        creation rules, creates the questions in the exam's organization, and appends them after the exam's last
+        question; one failing row saves nothing and names the row (`rows.3.options`). `saveId` is a new UUID per
+        Save click: sending it again within 24 hours returns the first result instead of saving twice, and `409`
+        means that save is still running (IM4). Exam owner only, on an active draft. Body up to 2 MB.
       x-owner: Member 3
       x-module: import
       x-user-stories:
       - US-12
       - US-13
+      - US-15
       parameters:
       - name: examId
         in: path
@@ -3353,9 +3685,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveImportedQuestionsRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '201':
+          description: The new question ids, in request order, now at the end of the exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveImportedQuestionsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3364,259 +3706,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}:
-    get:
-      tags:
-      - Import
-      operationId: getImportsByImportId
-      summary: Job status, progress and clear failure reason
-      description: 'Screens: Parsing/queued states.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-12
-      - US-13
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /imports/{importId}/questions:
-    get:
-      tags:
-      - Import
-      operationId: getImportsByImportIdQuestions
-      summary: Preview rows with OK/Check/Error and issues
-      description: 'Screens: TeacherImportPreview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-12
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdQuestions
-      summary: Add preview row
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/questions/{rowId}:
-    patch:
-      tags:
-      - Import
-      operationId: patchImportsByImportIdQuestionsByRowId
-      summary: Edit one preview row without saving it to bank yet
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: rowId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-    delete:
-      tags:
-      - Import
-      operationId: deleteImportsByImportIdQuestionsByRowId
-      summary: Delete preview row
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: rowId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/answer-key-suggestions:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdAnswerKeySuggestions
-      summary: Queue answer-key suggestion for selected ambiguous rows
-      description: 'Screens: Import preview.'
-      x-owner: Member 3
-      x-scope: stretch
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/commit:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdCommit
-      summary: Validate all rows and save through Member 2 Questions service
-      description: 'Screens: Import preview explicit Save.'
-      x-owner: Member 3
-      x-module: import
-      x-user-stories:
-      - US-15
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /imports/{importId}/retry:
-    post:
-      tags:
-      - Import
-      operationId: postImportsByImportIdRetry
-      summary: Retry failed/queued AI job safely
-      description: 'Screens: AI-down/queued states.'
-      x-owner: Member 3
-      x-module: import
-      parameters:
-      - name: importId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '413':
+          description: The body is larger than 2 MB.
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /grading/exams:
@@ -3632,7 +3723,13 @@ paths:
       - US-34
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's published, open, closed and in-review exams, newest window first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GradingExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3643,7 +3740,10 @@ paths:
       - Grading
       operationId: getExamsByExamIdGrading
       summary: Counts, progress and blockers
-      description: 'Screens: TeacherGradingOverview.'
+      description: 'Screens: TeacherGradingOverview. Exam owner only (other teachers get 404). QCM answers are
+        scored when the attempt is submitted (`attempt.submitted`), from the key frozen at publish (E1). Short
+        answers (US-35): how many were submitted and confirmed, how many AI suggestions are pending or failed,
+        and `aiAvailable` from the AI service health check (cached 15 s).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3658,7 +3758,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Submission counts, how many questions were scored automatically, the first likely wrong QCM key, and the short-answer review progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradingOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3671,7 +3775,8 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingQcm
       summary: QCM summary and answer distribution
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. `suggestedOptionId` is set when at least 3 students
+        submitted and one option outside the key was picked by half of them or more (a likely wrong key).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3685,7 +3790,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every QCM question in exam order, with its correct rate, mean score and answer distribution over submitted attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcmSummaryResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3698,7 +3807,11 @@ paths:
       - Grading
       operationId: patchQuestionsByQuestionIdAnswerKey
       summary: Correct key with explicit reason
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Owner of the exam in the body only. 404 for an unknown exam,
+        another teacher''s exam, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
+        review (published results never change, G2); 409 `ORGANIZATION_SUSPENDED` in a suspended organization. 422
+        when an option id is not one of the question''s, a single-answer question gets more than one, the question
+        is a short answer, or the key is unchanged. The reason is kept in the audit log (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3710,9 +3823,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectAnswerKeyRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The key was corrected in the bank and in the exam's frozen copy, and every submitted answer to this question was regraded in the same transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3723,13 +3846,25 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: the key is stored in Member 2''s tables and Grading may not write it (G4), so
+            a valid request answers `NOT_IMPLEMENTED` until `QuestionsService.updateAnswerKey` and
+            `ExamsService.updateFrozenAnswerKey` exist. All checks above still run first.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /exams/{examId}/grading/qcm/regrade:
     post:
       tags:
       - Grading
       operationId: postExamsByExamIdGradingQcmRegrade
       summary: Regrade affected answers atomically
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. Recomputes every submitted QCM answer from the
+        frozen key and writes any missing grade. A score a teacher confirmed keeps its final score; only its
+        automatic score changes. 409 `CONFLICT` unless the exam is Open, Closed or In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as `grading.qcm_regraded`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3743,7 +3878,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every submitted QCM answer of the exam was scored again from the frozen key in one transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3760,7 +3899,11 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingShortAnswers
       summary: Filtered/paginated short-answer queue
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview. Exam owner only (other teachers get 404). Every submitted
+        short answer with its AI suggestion and final score. Order: not yet confirmed first, then the lowest
+        confidence (failed suggestions before ready ones, pending last; features.md: low confidence is checked
+        first), then exam order. A submitted answer without a grade (submitted before US-35) gets one here, as
+        `pending`, and is queued for the AI. 404 when `questionId` is not a short-answer question of the exam.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3772,22 +3915,61 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: questionId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        description: '`to_review` (not confirmed), `reviewed` (confirmed) or `all`.'
+        schema:
+          type: string
+          enum: [to_review, reviewed, all]
+          default: all
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of the review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerQueueResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/grading:
     get:
       tags:
       - Grading
       operationId: getAnswersByAnswerIdGrading
       summary: Answer, reference, suggestion, reason, confidence and history
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Owner of the answer''s exam
+        only: 404 for an unknown or unsubmitted answer, another teacher''s exam, or an answer to a QCM question.
+        History: the last confirmation (`confirmedBy`, `confirmedAt`); every change is in the audit log as
+        `grading.short_answer_confirmed` (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3801,20 +3983,36 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The answer with its question, reference answer, AI suggestion and final score.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/suggestion:
     post:
       tags:
       - Grading
       operationId: postAnswersByAnswerIdSuggestion
       summary: Queue/retry AI suggestion
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Asks the AI again (G9).
+        Owner only (404 otherwise). 409 `CONFLICT` unless the exam is Open, Closed or In review, or when a
+        suggestion for this answer is already pending or streaming; 409 `ORGANIZATION_SUSPENDED` in a suspended
+        organization. At most 10 requests per teacher per minute (429). Never changes the final score.
+
+
+        With `Accept: application/json` (default): the suggestion becomes `pending` and is queued; poll
+        `GET /answers/{answerId}/grading`. With `Accept: text/event-stream`: the reason is streamed (events
+        `delta` `{text}`, then `done` with the saved `ShortAnswerGradingResponse`, or `error` `{code, message}`
+        after which the suggestion is `failed`). 503 `AI_UNAVAILABLE` before the stream starts when the AI
+        service is down; 422 when the question has no reference answer.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3828,7 +4026,15 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: JSON, the answer with `suggestion.status = pending`; or the event stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Server-sent events: `delta`, then `done` or `error`. Data is JSON.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3839,13 +4045,27 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`AI_UNAVAILABLE`: the AI service is down or not configured (streaming only). Grade by hand.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /answers/{answerId}/final-grade:
     put:
       tags:
       - Grading
       operationId: putAnswersByAnswerIdFinalGrade
       summary: Accept suggestion or save overridden score and comment
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. The teacher confirms the
+        final score: accepting sends the suggested score. Allowed with no suggestion (pending or failed: grading by
+        hand). Owner only (404 otherwise). 422 when the score is negative, above the question''s points or has more
+        than 2 decimals. 409 `CONFLICT` unless the exam is Open, Closed or In review (G2); 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as
+        `grading.short_answer_confirmed` with the previous and new score (G3). No notification: students see
+        scores only when results are published (US-38, decision G9).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3857,9 +4077,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetFinalGradeRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The confirmed score, with who confirmed it and when.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3966,14 +4196,21 @@ paths:
       - Results
       operationId: getResultsExams
       summary: Teacher results publication queue
-      description: 'Screens: TeacherResultsIndex.'
+      description: 'Screens: TeacherResultsIndex. Teachers only. The caller''s own exams that are Closed, In
+        review or Results published, in an organization they still belong to, latest window first.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-38
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's exams that can be, or were, published.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResultsExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3984,7 +4221,11 @@ paths:
       - Results
       operationId: getExamsByExamIdResultsPublication
       summary: Checklist, blockers and notification preview
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication, TeacherResultsPublicationBlocked (the blocked look comes
+        from the checklist). Exam owner only (404 otherwise). Writes nothing. Blocking checks (decision G11):
+        the exam is In review, at least one submission, every submitted answer has a grade, every short answer
+        is confirmed, no open integrity case. Open similar-answer pairs are a warning only. Before publication
+        the score bands are computed live from the current grades; after, from the frozen `AttemptResult` rows.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3998,20 +4239,34 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The publication page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsPublicationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/results/publish:
     post:
       tags:
       - Results
       operationId: postExamsByExamIdResultsPublish
       summary: Freeze/publish results and notify students
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication. Exam owner only (404 otherwise). One transaction (G2,
+        G11): the exam row is locked, every check of the publication page runs again, the exam becomes Results
+        published (through Exams, L2), one `AttemptResult` is written per submitted attempt (total, maximum,
+        penalty, final score, cancelled), the audit log records `grading.results_published`, and every student
+        with a result gets a `result` notification (`results.published`) linking to `/student/results/{examId}`.
+        The socket push happens after the commit (N3). Publishing again changes nothing and returns the first
+        publication with `alreadyPublished: true`, so `Idempotency-Key` is optional (1–128 characters, else 422).
+        409 `CONFLICT` while a blocking check fails (the message lists them) or the exam is not In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4027,7 +4282,11 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Published now, or already published before (`alreadyPublished`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResultsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4038,20 +4297,37 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: the exam status is Member 2''s (L2), so a valid request answers
+            `NOT_IMPLEMENTED` until `ExamsService.markResultsPublished` exists. Every check above still runs
+            first, and nothing is saved or sent.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /students/me/results:
     get:
       tags:
       - Results
       operationId: getStudentsMeResults
-      summary: Only results current student may see
-      description: 'Screens: StudentResultsList.'
+      summary: The signed-in student's results
+      description: 'Screens: StudentResultsList. Students only (decision G12). Every exam the caller submitted,
+        latest submission first. `score` is present only once results are published (the frozen AttemptResult,
+        G2); before that the row carries a state only (`pending`, or `not_published` for a cancelled exam).
+        Exams never submitted are not listed. Read-only: no notification, no audit.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-39
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The caller's submitted exams with their result state.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentResultSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4062,7 +4338,12 @@ paths:
       - Results
       operationId: getStudentsMeResultsByExamId
       summary: Published score and per-question correction; otherwise state only
-      description: 'Screens: Student result states.'
+      description: 'Screens: StudentResultPending, StudentResultNotPublished, StudentResultDetail. Students only
+        (G12). Before publication: `{ state, exam, submittedAt }` and nothing else (E12). After: the frozen score
+        and, unless the attempt was cancelled, one entry per question the attempt got (question pools, E6), in
+        its order, from the frozen copy (E1). With `score_only` the questions have no `correctOptionIds`,
+        `referenceAnswer` or `comment`; with `score_and_corrections` they do. AI suggestions and automatic scores
+        are never sent. Another student''s exam, or one the caller never submitted, answers `404`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4076,20 +4357,29 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The result state, or the published result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResultDetail'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /students/me/results/{examId}/report.pdf:
     get:
       tags:
       - Results
       operationId: getStudentsMeResultsByExamIdReportPdf
-      summary: Authorized student PDF report
-      description: 'Screens: StudentResultDetail.'
+      summary: The student's own result as a PDF
+      description: 'Screens: StudentResultDetail ("Download PDF"). Students only (G12). Generated on request
+        from the same published detail as `GET /students/me/results/{examId}`, so it never shows more than the
+        page (no key, reference answer or comment with `score_only`). `404` until results are published, and
+        for another student''s exam. `Cache-Control: private, no-store`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4104,13 +4394,20 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'The PDF report, as an attachment named `result-<exam-title>.pdf`.'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /analytics/exams:
     get:
       tags:
@@ -4438,7 +4735,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/role:
@@ -4479,7 +4780,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/suspend:
@@ -4520,7 +4825,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`OWN_ADMIN_ACCOUNT`: an admin cannot change the role of, suspend or delete their own account (A49).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /admin/users/{userId}/restore:
@@ -4630,13 +4939,70 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'Organization detail: counts, weekly usage, members and newest exams.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationDetailResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Admin
+      operationId: deleteAdminOrganizationsByOrganizationId
+      summary: Delete an organization; admin only
+      description: 'Screens: AdminOrganizationDetail. The same soft delete as the Owner route (O3): the
+        organization gets `deletedAt`, its memberships and pending invitations are removed, and every
+        member is notified (`organization.deleted`). Exams and results are kept. Refused while an exam of
+        the organization is Published, Open, Closed or In review. Recorded in the audit log
+        (`organization.deleted`).'
+      x-owner: Member 4
+      x-module: access-control
+      x-user-stories:
+      - US-05
+      - US-06
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - deletedAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  deletedAt:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ORGANIZATION_HAS_ACTIVE_EXAMS`: an exam is Published, Open, Closed or In review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/organizations/{organizationId}/suspend:
     post:
       tags:
@@ -4653,9 +5019,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendOrganizationRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Organization suspended; every member is notified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspendOrganizationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4684,7 +5060,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Organization active again; every member is notified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestoreOrganizationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4708,7 +5088,11 @@ paths:
       - US-20
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of exams across all organizations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminExamsPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4726,7 +5110,11 @@ paths:
       - US-30
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Live attempt counts, overall and per organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminActiveSessionsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4843,7 +5231,11 @@ paths:
       - US-37
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of integrity cases escalated to the admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminIntegrityCasesPageResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4890,8 +5282,8 @@ paths:
       tags:
       - Integrity
       operationId: getExamsByExamIdSystemCheckPolicy
-      summary: Required browser/device checks and fixes
-      description: 'Screens: StudentLobby.'
+      summary: Load the exam lobby and required browser/device checks
+      description: Returns the signed-in student's attempt when one exists.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -4905,20 +5297,34 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Lobby details and required checks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemCheckLobbyResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/system-checks:
     post:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdSystemChecks
       summary: Record check results and return pass/fail reasons
-      description: 'Screens: StudentLobby.'
+      description: Submit one observation for each required check. Duplicate check types are rejected.
+        A `browser` observation that passes is saved as failed when the `Sec-CH-UA` (or `User-Agent`) header is
+        not desktop Google Chrome (S15).
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -4930,9 +5336,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemCheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Saved result for the required checks, including guidance for failed checks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemCheckResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4940,16 +5356,28 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`INVITATION_REVOKED`, `REQUEST_DENIED`, `ORGANIZATION_SUSPENDED` (the exam''s organization is suspended, S16) or `CONFLICT` (approval pending, attempt not `invited`, exam not published or open, outside the entry window).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: '`TOO_MANY_REQUESTS`: this attempt already has 50 saved system checks. The teacher can still admit the student.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/integrity-policy:
     get:
       tags:
       - Integrity
       operationId: getExamsByExamIdIntegrityPolicy
-      summary: Security level, monitored events and violation rule
-      description: 'Screens: Wizard/secure exam.'
+      summary: Read the exam security level and violation policy
+      description: |
+        Available to the exam owner with an organization membership and to students with
+        an eligible invitation for a non-draft exam. A pending invitation requires approval.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -4964,17 +5392,27 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Security level, monitored events and violation rule.
+          description: Current policy, or standard and warn-only defaults when no policy has been saved.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/IntegrityPolicy'
+                oneOf:
+                - $ref: '#/components/schemas/IntegrityPolicyDefaults'
+                - $ref: '#/components/schemas/IntegrityPolicy'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: the student asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Integrity
@@ -4997,7 +5435,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IntegrityPolicy'
+              $ref: '#/components/schemas/UpdateIntegrityPolicy'
       responses:
         '200':
           description: Saved security and violation policy.
@@ -5013,7 +5451,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            security policy changes only in a draft).'
+            security policy changes only on an unarchived draft exam).'
           content:
             application/json:
               schema:
@@ -5026,7 +5464,20 @@ paths:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityEvents
       summary: HTTP fallback/batch ingestion for client events
-      description: 'Screens: StudentSecureExam.'
+      description: |
+        The student must own the attempt and have an eligible invitation. Submit 1 to 100 browser
+        events while the exam is open and scheduled and the attempt is in progress with time
+        remaining. The server returns the attempt-wide violation count and messages for counted
+        events in this request. Display each message once per eventId and show warningsRemaining
+        when it is a number, including zero.
+
+        While the attempt is active, retry with the same payload and clientEventId to recover the
+        same warning eventId. Retries do not add violations or consume the browser event limit.
+        The count and remaining warnings reflect the current totals when the retry is processed.
+
+        After commit, each new counted violation emits an internal integrity alert. At or above a
+        configured threshold, a new counted violation locks the attempt or submits it as flagged,
+        according to the policy, and the exam owner receives a notification.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5039,9 +5490,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrityEventRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Current violation count and warnings for this batch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityEventResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5049,9 +5510,22 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: The exam is closed or unscheduled, the attempt is inactive or expired, or the invitation is pending, denied or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: |
+            The batch would pass 200 saved counted violations for the attempt (S18). Nothing in the
+            batch is saved and the attempt is not locked. Log-only events never cause a 429: after
+            200 saved ones, later log-only events are accepted but not saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/integrity:
     get:
       tags:
@@ -5143,7 +5617,11 @@ paths:
       - Location
       operationId: getExamsByExamIdLocationRule
       summary: Load map/IP/room-code rule
-      description: 'Screens: Wizard, location check.'
+      description: >-
+        Returns explicit JSON null when no rule exists. A teacher owner who remains a member
+        can read the full saved rule, including in a suspended organization or after switching
+        the exam to remote. Eligible students can read the on-site rule with centerLat and
+        centerLng set to null and ipRanges empty. Neither response includes the room-code secret.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5158,23 +5636,35 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Load map/IP/room-code rule.
+          description: Persisted rule or the JSON literal null when unset.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LocationRule'
+                $ref: '#/components/schemas/GetLocationRuleResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`CONFLICT`: a student requested a rule for an exam that is not on-site, or asked to join and the teacher has not approved yet.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     put:
       tags:
       - Location
       operationId: putExamsByExamIdLocationRule
       summary: Save map center/radius, CIDR range and room-code policy
-      description: 'Screens: Wizard.'
+      description: >-
+        Only the authenticated teacher owner of an unarchived on-site draft in a writable
+        organization may save its rule. All methods may be disabled. Switching to remote
+        preserves the saved rule and room-code secret but prevents Location writes.
+        Re-enabling on-site mode makes the same rule available for editing.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5191,10 +5681,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LocationRule'
+              $ref: '#/components/schemas/UpdateLocationRule'
       responses:
         '200':
-          description: Save map center/radius, CIDR range and room-code policy.
+          description: Persisted rule with identifiers, timestamps and normalized values.
           content:
             application/json:
               schema:
@@ -5207,7 +5697,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: '`ORGANIZATION_SUSPENDED` (read-only, B12, checked first) or `CONFLICT` (the
-            location rule changes only in a draft).'
+            exam is remote, archived, non-draft, or changed concurrently).'
           content:
             application/json:
               schema:
@@ -5220,7 +5710,7 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationChecks
       summary: Validate coordinates accuracy/distance, request IP and/or room code
-      description: 'Screens: StudentLocationCheck.'
+      description: Checks the enabled map, school network and room-code rules for an invited student's on-site attempt in the lobby. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5232,9 +5722,14 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationCheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          $ref: '#/components/responses/LocationVerification'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5245,13 +5740,19 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this check would exceed 50 initial location check rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/room-code:
     get:
       tags:
       - Location
       operationId: getExamsByExamIdRoomCode
       summary: Authorized current rotating code and expiry
-      description: 'Screens: TeacherProjectorRoomCode.'
+      description: 'Screens: TeacherProjectorRoomCode. Exam owner only.'
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5265,20 +5766,32 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The current code, when it changes, and the check-in counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCode'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exam is remote or room-code verification is not enabled for this exam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/location-recheck:
     post:
       tags:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: 'Screens: Secure exam.'
+      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -5290,9 +5803,14 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRecheckRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          $ref: '#/components/responses/LocationVerification'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5303,6 +5821,12 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Saving this recheck would exceed 200 location recheck rows for the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /health:
     get:
       tags:
@@ -5371,7 +5895,7 @@ components:
       name: examId
       in: path
       required: true
-      description: The exam's id. A malformed id answers `400 BAD_REQUEST` (the exam guard checks it first).
+      description: The exam's id. A malformed id answers `422 VALIDATION_FAILED` (the exam guard checks it first).
       schema:
         type: string
         format: uuid
@@ -5458,11 +5982,11 @@ components:
         message:
           type: string
     ValidationError:
+      description: '`fieldErrors` (field path → messages) is present when named body or query fields
+        failed. A malformed path id or an invalid page cursor answers `code` and `message` only (B14).'
       allOf:
       - $ref: '#/components/schemas/Error'
       - type: object
-        required:
-        - fieldErrors
         properties:
           fieldErrors:
             type: object
@@ -5486,6 +6010,75 @@ components:
           type: integer
         pageCount:
           type: integer
+    TeacherExamListResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherExamListItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TeacherExamListItem:
+      type: object
+      required:
+      - id
+      - title
+      - group
+      - status
+      - type
+      - windowStartsAt
+      - owner
+      - questionCount
+      - submittedAttemptCount
+      - eligibleInvitationCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        group:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Scheduled start; null for an unscheduled draft.
+        owner:
+          type: object
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              description: Safe display name only; no email or credentials.
+        questionCount:
+          type: integer
+          minimum: 0
+          description: Number of selected ExamQuestion associations; question contents are not returned.
+        submittedAttemptCount:
+          type: integer
+          minimum: 0
+          description: Attempts with submittedAt set, including any later attempt state that retains the timestamp.
+        eligibleInvitationCount:
+          type: integer
+          minimum: 0
+          description: Unique invitation rows in invited, opened, pending_approval or joined state; denied and revoked are excluded.
     PlatformRole:
       type: string
       enum:
@@ -5605,30 +6198,6 @@ components:
       - teacher
       - violation_rule
       - session_ended
-    ImportFormat:
-      type: string
-      enum:
-      - csv
-      - docx
-    ImportStatus:
-      type: string
-      enum:
-      - queued
-      - processing
-      - ready
-      - failed
-      - committed
-    ImportParser:
-      type: string
-      enum:
-      - rules
-      - ai
-    ImportRowStatus:
-      type: string
-      enum:
-      - ok
-      - check
-      - error
     AiSuggestionStatus:
       type: string
       enum:
@@ -5688,6 +6257,102 @@ components:
       - OUT_OF_AREA
       - SIMILAR_ANSWERS
       description: Codes stay UPPER_SNAKE, as shown on screen (decision C4).
+    BrowserIntegrityEventType:
+      type: string
+      enum:
+      - FULLSCREEN_EXIT
+      - TAB_HIDDEN
+      - WINDOW_BLUR
+      - COPY_ATTEMPT
+      - PASTE_ATTEMPT
+      - CUT_ATTEMPT
+      - CONTEXT_MENU
+      - SELECT_ATTEMPT
+      - PRINT_ATTEMPT
+      - SHORTCUT_BLOCKED
+      - SECOND_SCREEN
+      - WINDOW_TOO_SMALL
+    IntegrityEventRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/IntegrityEventInput'
+    IntegrityEventInput:
+      type: object
+      additionalProperties: false
+      required: [clientEventId, type, occurredAt]
+      properties:
+        clientEventId:
+          type: string
+          format: uuid
+          description: Unique within the attempt. Reuse this ID and the original event data on retry.
+        type:
+          $ref: '#/components/schemas/BrowserIntegrityEventType'
+        occurredAt:
+          type: string
+          format: date-time
+          description: The browser's clock, stored as sent. The server also stores when it received the event.
+        durationMs:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+        details:
+          type: [object, 'null']
+          description: At most 2 KB as JSON; a larger one gets 422.
+      if:
+        properties:
+          type:
+            const: WINDOW_BLUR
+      then:
+        required: [durationMs, details]
+        properties:
+          durationMs:
+            type: integer
+          details:
+            type: object
+            required: [tabStayedVisible]
+            properties:
+              tabStayedVisible:
+                type: boolean
+                description: True if the exam tab stayed visible throughout the focus-loss episode.
+    IntegrityEventResponse:
+      type: object
+      required: [attemptId, violationCount, warningsRemaining, warnings]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        violationCount:
+          type: integer
+          minimum: 0
+          description: Total counted violations for the attempt, including earlier requests.
+        warningsRemaining:
+          type: [integer, 'null']
+          minimum: 0
+          description: Warnings until the configured threshold, clamped to zero. Null for warn-only.
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrityWarning'
+    IntegrityWarning:
+      type: object
+      required: [eventId, type, message]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Saved event ID. Use it to display each warning once, including after a retry.
+        type:
+          $ref: '#/components/schemas/BrowserIntegrityEventType'
+        message:
+          type: string
+          description: Student-facing explanation of what happened.
     IntegritySeverity:
       type: string
       enum:
@@ -5807,6 +6472,20 @@ components:
         expiresAt:
           type: string
           format: date-time
+    SignedOutSession:
+      type: object
+      required:
+      - user
+      - reason
+      properties:
+        user:
+          type: 'null'
+        reason:
+          type: string
+          enum:
+          - never
+          - expired
+          - revoked
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -6074,13 +6753,15 @@ components:
         completionRate:
           type: string
         autosaveLatency:
-          type: string
+          type: [string, 'null']
+          description : Average autosave latency, or null when measurements are unavailable.
         suspendedAccounts:
           type: string
         suspendedDelta:
           type: string
         uptimePct:
-          type: string
+          type: [string, 'null']
+          description: Uptime percentage, or null when measurements are unavailable.
         growth:
           $ref: '#/components/schemas/DashboardGrowthData'
         alertsByType:
@@ -6268,17 +6949,28 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    SuspendOrganizationRequest:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          description: Trimmed before the check.
+          minLength: 1
+          maxLength: 500
     AdminDeleteUserResponse:
       type: object
       required:
-      - deleted
-      - userId
+      - id
+      - deletedAt
       properties:
-        deleted:
-          type: boolean
-        userId:
+        id:
           type: string
           format: uuid
+        deletedAt:
+          type: string
+          format: date-time
     AdminOrganizationSummary:
       type: object
       required:
@@ -6373,6 +7065,291 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminAuditEventSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminOrganizationDetailResponse:
+      type: object
+      required:
+      - id
+      - name
+      - owner
+      - ownerCreatedAt
+      - status
+      - createdAt
+      - suspendedAt
+      - suspendReason
+      - membersCount
+      - examsCount
+      - attempts30d
+      - alerts30d
+      - cancelledAttempts
+      - usage
+      - members
+      - recentExams
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+          description: The Owner's name, or `No Owner`.
+        ownerCreatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the Owner joined the organization.
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        membersCount:
+          type: integer
+        examsCount:
+          type: integer
+        attempts30d:
+          type: integer
+          description: Attempts started in the organization's exams in the last 30 days.
+        alerts30d:
+          type: integer
+          description: Integrity events received in the last 30 days.
+        cancelledAttempts:
+          type: integer
+        usage:
+          type: array
+          description: Attempts per week for the last 6 weeks, oldest first.
+          items:
+            type: object
+            required:
+            - k
+            - v
+            properties:
+              k:
+                type: string
+                description: Week label.
+              v:
+                type: integer
+        members:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - email
+            - avatarUrl
+            - role
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              email:
+                type: string
+                format: email
+              avatarUrl:
+                type:
+                - string
+                - 'null'
+                description: Signed link to the avatar (10-20 minutes), or null.
+              role:
+                type: string
+                enum:
+                - Owner
+                - Member
+        recentExams:
+          type: array
+          description: The 5 newest exams.
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - status
+            - createdAt
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              status:
+                $ref: '#/components/schemas/ExamStatus'
+              createdAt:
+                type: string
+                format: date-time
+    SuspendOrganizationResponse:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - suspendReason
+      - suspendedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - suspended
+        suspendReason:
+          type:
+          - string
+          - 'null'
+        suspendedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    RestoreOrganizationResponse:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+    AdminExamSummary:
+      type: object
+      required:
+      - id
+      - title
+      - owner
+      - type
+      - students
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        owner:
+          type: string
+          description: The owning teacher's name.
+        type:
+          $ref: '#/components/schemas/ExamType'
+        students:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminExamsPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminExamSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminActiveSessionsResponse:
+      type: object
+      required:
+      - liveAttempts
+      - disconnected
+      - locked
+      - heartbeatP95Ms
+      - byOrganization
+      properties:
+        liveAttempts:
+          type: integer
+        disconnected:
+          type: integer
+        locked:
+          type: integer
+        heartbeatP95Ms:
+          type:
+          - integer
+          - 'null'
+        byOrganization:
+          type: array
+          items:
+            type: object
+            required:
+            - organizationId
+            - organizationName
+            - liveCount
+            properties:
+              organizationId:
+                type: string
+                format: uuid
+              organizationName:
+                type: string
+              liveCount:
+                type: integer
+    AdminIntegrityCaseSummary:
+      type: object
+      required:
+      - id
+      - organizationId
+      - organizationName
+      - examTitle
+      - source
+      - status
+      - detail
+      - escalatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        examTitle:
+          type: string
+        source:
+          $ref: '#/components/schemas/IntegrityCaseSource'
+        status:
+          $ref: '#/components/schemas/IntegrityCaseStatus'
+        detail:
+          type: string
+        escalatedAt:
+          type: string
+          format: date-time
+    AdminIntegrityCasesPageResponse:
+      type: object
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminIntegrityCaseSummary'
         meta:
           $ref: '#/components/schemas/PageMeta'
     OrganizationMembershipSummary:
@@ -7005,6 +7982,68 @@ components:
           - string
           - 'null'
           format: email
+    StudentExam:
+      type: object
+      description: One exam on the student's dashboard (US-21). Names only, never an email.
+      required:
+      - id
+      - title
+      - organizationName
+      - teacherName
+      - type
+      - status
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - questionCount
+      - myStatus
+      - cancelReason
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        organizationName:
+          description: Kept for an organization deleted since.
+          type: string
+        teacherName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          description: Never `draft`.
+          allOf:
+          - $ref: '#/components/schemas/ExamStatus'
+        windowStartsAt:
+          type: string
+          format: date-time
+        windowEndsAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        questionCount:
+          description: The questions each student gets, so the pool size when the exam draws from a pool (E6).
+          type: integer
+        myStatus:
+          type: string
+          enum:
+          - joined
+          - pending_approval
+        cancelReason:
+          type:
+          - string
+          - 'null'
+    StudentExamList:
+      type: object
+      required:
+      - exams
+      properties:
+        exams:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentExam'
     UpdateProfileRequest:
       type: object
       additionalProperties: false
@@ -7343,6 +8382,69 @@ components:
           - string
           - 'null'
           format: uuid
+    QuestionBankSummary:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, type, text, points, tags, difficulty, imageFileId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+        points:
+          type: number
+          description: PostgreSQL Decimal(6,2), sent as a JSON number.
+        tags:
+          type: array
+          items:
+            type: string
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        imageFileId:
+          type: [string, 'null']
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    QuestionBankResponse:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionBankSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+          description: |
+            Includes the requested page and pageSize, the filtered total across all pages, and
+            pageCount computed as max(1, ceil(total / pageSize)).
+    QuestionTagDiscoveryResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+        nextCursor:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 93
+          description: Opaque token for the next page, or null when there are no more tags.
     QuestionRecord:
       type: object
       required:
@@ -7500,6 +8602,657 @@ components:
       - $ref: '#/components/schemas/ShortAnswerQuestion'
       discriminator:
         propertyName: type
+    CreateDraftExamRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+          default: remote
+    CreateDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        group:
+          type:
+          - string
+          - 'null'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
+    PatchDraftExamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          pattern: '\S'
+          description: Trimmed before saving. Must contain a non-whitespace character.
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$'
+          description: Editable for remote exams only. Omit this property for on-site exams.
+        durationMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+        lateJoinMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: On-site override. Null uses the default 15-minute allowance for on-site exams.
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 2147483647
+          description: Null draws all selected questions.
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
+    PatchDraftExamResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        group:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/ExamType'
+        status:
+          type: string
+          const: draft
+        updatedAt:
+          type: string
+          format: date-time
+        windowStartsAt:
+          type: [string, 'null']
+          format: date-time
+        windowEndsAt:
+          type: [string, 'null']
+          format: date-time
+        durationMinutes:
+          type: [integer, 'null']
+        lateJoinMinutes:
+          type: [integer, 'null']
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        drawCount:
+          type: [integer, 'null']
+        resultsVisibility:
+          $ref: '#/components/schemas/ResultsVisibility'
+    SaveImportedQuestionsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - saveId
+      - questions
+      properties:
+        saveId:
+          type: string
+          format: uuid
+          description: New per Save click; reused only to retry a save whose answer was lost.
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CreateQuestionRequest'
+    SaveImportedQuestionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - examId
+      - questionIds
+      properties:
+        examId:
+          type: string
+          format: uuid
+        questionIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    GradingExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, scheduledDate, submittedCount, studentCount, pendingReviewCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+        scheduledDate: { type: string, description: 'Display date such as "Thu, 1 Oct 2026", or "Not scheduled".' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0, description: Invited, opened or joined invitations. }
+        pendingReviewCount: { type: integer, minimum: 0, description: Short answers with an AI status and no confirmed score. }
+    GradingExamHeader:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+    GradingChoiceQuestionIssue:
+      type: object
+      additionalProperties: false
+      required: [questionId, questionNumber, message]
+      properties:
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        message: { type: string }
+    GradingOverviewResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue,
+        shortAnswerQuestionCount, shortAnswerCount, reviewedShortAnswerCount, pendingSuggestionCount, failedSuggestionCount,
+        aiAvailable]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        autoGradedQuestionCount: { type: integer, minimum: 0, description: QCM questions, scored automatically on submit. }
+        totalQuestionCount: { type: integer, minimum: 0 }
+        choiceQuestionIssue:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/GradingChoiceQuestionIssue'
+        shortAnswerQuestionCount: { type: integer, minimum: 0 }
+        shortAnswerCount: { type: integer, minimum: 0, description: Submitted short answers. }
+        reviewedShortAnswerCount: { type: integer, minimum: 0, description: Short answers whose score a teacher confirmed. }
+        pendingSuggestionCount: { type: integer, minimum: 0, description: AI suggestions still in the queue. }
+        failedSuggestionCount: { type: integer, minimum: 0, description: AI suggestions that failed; graded by hand. }
+        aiAvailable: { type: boolean, description: False when the AI service is down or not configured. }
+    QcmAnswerDistribution:
+      type: object
+      additionalProperties: false
+      required: [optionId, optionText, chosenPercentage, isAnswerKey]
+      properties:
+        optionId: { type: string }
+        optionText: { type: string }
+        chosenPercentage: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts that picked it. }
+        isAnswerKey: { type: boolean }
+    QcmQuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [id, examId, questionNumber, questionText, type, points, partialCredit, submittedCount, correctRate, averageScore, suggestedOptionId, answerDistribution]
+      properties:
+        id: { type: string, format: uuid, description: The bank question id (the answer-key route target). }
+        examId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        questionText: { type: string }
+        type: { type: string, enum: [qcm_single, qcm_multiple] }
+        points: { type: number }
+        partialCredit: { type: boolean }
+        submittedCount: { type: integer, minimum: 0 }
+        correctRate: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts with full points. }
+        averageScore: { type: number, description: Mean final score over submitted attempts; a missing answer counts as 0. }
+        suggestedOptionId: { type: string, nullable: true }
+        answerDistribution:
+          type: array
+          items: { $ref: '#/components/schemas/QcmAnswerDistribution' }
+    QcmSummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, questions]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/QcmQuestionSummary' }
+    CorrectAnswerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [examId, correctOptionIds, reason]
+      properties:
+        examId: { type: string, format: uuid }
+        correctOptionIds:
+          type: array
+          minItems: 1
+          maxItems: 26
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
+          description: Option ids of the question; exactly one for qcm_single.
+        reason: { type: string, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log. }
+    ResultsExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, submittedCount, studentCount, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        publishedAt: { type: string, format: date-time, nullable: true }
+    PublicationCheck:
+      type: object
+      additionalProperties: false
+      required: [id, label, complete, blocking, targetUrl]
+      properties:
+        id:
+          type: string
+          enum: [exam-in-review, has-submissions, grades-complete, short-answers-confirmed, integrity-cases-closed, similar-answers-reviewed]
+        label: { type: string }
+        complete: { type: boolean }
+        blocking:
+          type: boolean
+          description: An incomplete blocking check stops publishing; a non-blocking one is a warning.
+        targetUrl: { type: string, nullable: true, description: App path of the page that fixes it. }
+    ResultsScoreBand:
+      type: object
+      additionalProperties: false
+      required: [label, studentCount]
+      properties:
+        label: { type: string, example: 40–59% }
+        studentCount: { type: integer, minimum: 0 }
+    ResultsNotificationPreview:
+      type: object
+      additionalProperties: false
+      required: [recipientCount, title, body, targetUrl]
+      properties:
+        recipientCount: { type: integer, minimum: 0 }
+        title: { type: string, example: 'Results published: Biology midterm' }
+        body: { type: string }
+        targetUrl: { type: string, example: /student/results/0191f7c0-0000-7000-8000-000000000000 }
+    ResultsPublicationResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, visibility, published, publishedAt, canPublish, checks, scoreDistribution, notification]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        visibility:
+          allOf: [{ $ref: '#/components/schemas/ResultsVisibility' }]
+          description: The exam's setting (E12); shown here, not changed here.
+        published: { type: boolean }
+        publishedAt: { type: string, format: date-time, nullable: true }
+        canPublish: { type: boolean, description: Not published and no blocking check incomplete. }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/PublicationCheck' }
+        scoreDistribution:
+          type: array
+          description: Five bands of final score as a % of the maximum; cancelled attempts left out.
+          items: { $ref: '#/components/schemas/ResultsScoreBand' }
+        notification: { $ref: '#/components/schemas/ResultsNotificationPreview' }
+    PublishResultsResponse:
+      type: object
+      additionalProperties: false
+      required: [publishedAt, resultCount, notifiedCount, alreadyPublished]
+      properties:
+        publishedAt: { type: string, format: date-time }
+        resultCount: { type: integer, minimum: 0 }
+        notifiedCount: { type: integer, minimum: 0, description: 0 when already published. }
+        alreadyPublished: { type: boolean }
+    StudentResultState:
+      type: string
+      enum: [pending, not_published, published]
+      description: '`pending`: submitted, results not published yet. `not_published`: submitted, but the exam
+        was cancelled, so results will never be published. `published`: the frozen AttemptResult exists (G12).'
+    StudentResultExam:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/ExamType' }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+    StudentResultScore:
+      type: object
+      additionalProperties: false
+      description: The frozen AttemptResult (G2). Scores are numbers with at most 2 decimals (C6).
+      required: [totalScore, maxScore, penaltyPoints, finalScore, cancelled, publishedAt]
+      properties:
+        totalScore: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        penaltyPoints: { type: number, minimum: 0 }
+        finalScore: { type: number, minimum: 0 }
+        cancelled: { type: boolean, description: An integrity decision cancelled the attempt; final score 0. }
+        publishedAt: { type: string, format: date-time }
+    StudentResultSummary:
+      type: object
+      additionalProperties: false
+      required: [exam, state, submittedAt, score]
+      properties:
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        state: { $ref: '#/components/schemas/StudentResultState' }
+        submittedAt: { type: string, format: date-time }
+        score:
+          oneOf:
+          - $ref: '#/components/schemas/StudentResultScore'
+          - type: 'null'
+          description: Null unless `state` is `published`.
+    StudentResultQuestion:
+      type: object
+      additionalProperties: false
+      required: [number, questionId, type, text, points, score, options, selectedOptionIds, answerText]
+      properties:
+        number: { type: integer, minimum: 1, description: Position in the order this student got the questions. }
+        questionId: { type: string, format: uuid }
+        type: { type: string, enum: [qcm_single, qcm_multiple, short] }
+        text: { type: string }
+        points: { type: number, minimum: 0 }
+        score: { type: number, minimum: 0, description: The final score; an unanswered question counts 0. }
+        options:
+          type: array
+          description: In the order this student saw them; empty for short answers.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: { type: string }
+              text: { type: string }
+        selectedOptionIds: { type: array, items: { type: string }, description: The student's own choice. }
+        answerText: { type: [string, 'null'], description: The student's own short answer. }
+        correctOptionIds:
+          type: array
+          items: { type: string }
+          description: Only with `score_and_corrections`.
+        referenceAnswer: { type: [string, 'null'], description: Only with `score_and_corrections` (short answers). }
+        comment: { type: [string, 'null'], description: The teacher's comment. Only with `score_and_corrections`. }
+    StudentResultUnpublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt]
+      properties:
+        state: { type: string, enum: [pending, not_published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+    StudentResultPublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt, visibility, teacherName, score, questions]
+      properties:
+        state: { type: string, enum: [published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+        visibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        teacherName: { type: string }
+        score: { $ref: '#/components/schemas/StudentResultScore' }
+        questions:
+          type: array
+          description: Empty when the attempt was cancelled.
+          items: { $ref: '#/components/schemas/StudentResultQuestion' }
+    StudentResultDetail:
+      oneOf:
+      - $ref: '#/components/schemas/StudentResultUnpublished'
+      - $ref: '#/components/schemas/StudentResultPublished'
+      discriminator:
+        propertyName: state
+        mapping:
+          pending: '#/components/schemas/StudentResultUnpublished'
+          not_published: '#/components/schemas/StudentResultUnpublished'
+          published: '#/components/schemas/StudentResultPublished'
+    RegradeQcmResponse:
+      type: object
+      additionalProperties: false
+      required: [regradedCount]
+      properties:
+        regradedCount: { type: integer, minimum: 0 }
+    GradingStudent:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    AiSuggestion:
+      type: object
+      additionalProperties: false
+      required: [status, score, reason, confidence]
+      description: A suggestion only; the teacher confirms every score (G9).
+      properties:
+        status: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        score: { type: number, nullable: true, minimum: 0, description: Set when `ready`. }
+        reason: { type: string, nullable: true, description: The one-line reason when `ready`; why it failed when `failed`. }
+        confidence: { type: number, nullable: true, minimum: 0, maximum: 1, description: The model's own estimate. Set when `ready`. }
+    ShortAnswerQueueItem:
+      type: object
+      additionalProperties: false
+      required: [answerId, questionId, questionNumber, student, maxScore, aiStatus, aiScore, aiConfidence, lowConfidence, finalScore, confirmedAt]
+      properties:
+        answerId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        maxScore: { type: number, minimum: 0 }
+        aiStatus: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        aiScore: { type: number, nullable: true }
+        aiConfidence: { type: number, nullable: true, minimum: 0, maximum: 1 }
+        lowConfidence: { type: boolean, description: A ready suggestion with confidence below 0.6. }
+        finalScore: { type: number, nullable: true }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+    ShortAnswerQueueResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, aiAvailable, total, shortAnswerCount, reviewedCount, items]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        aiAvailable: { type: boolean }
+        total: { type: integer, minimum: 0, description: Items matching the filter, before paging. }
+        shortAnswerCount: { type: integer, minimum: 0, description: Every short answer of the exam. }
+        reviewedCount: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ShortAnswerQueueItem' }
+    ShortAnswerGradingResponse:
+      type: object
+      additionalProperties: false
+      required: [answerId, exam, question, student, answerText, suggestion, finalScore, comment, confirmedBy, confirmedAt, aiAvailable]
+      properties:
+        answerId: { type: string, format: uuid }
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        question:
+          type: object
+          additionalProperties: false
+          required: [id, number, text, referenceAnswer, gradingNotes, points]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer, minimum: 1 }
+            text: { type: string }
+            referenceAnswer: { type: string, nullable: true }
+            gradingNotes: { type: string, nullable: true }
+            points: { type: number, minimum: 0 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        answerText: { type: string }
+        suggestion: { $ref: '#/components/schemas/AiSuggestion' }
+        finalScore: { type: number, nullable: true }
+        comment: { type: string, nullable: true }
+        confirmedBy:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/GradingStudent'
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        aiAvailable: { type: boolean }
+    SetFinalGradeRequest:
+      type: object
+      additionalProperties: false
+      required: [score]
+      properties:
+        score: { type: number, minimum: 0, multipleOf: 0.01, description: At most the question's points (checked by the server). }
+        comment:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: For the student, shown with the result. Trimmed; empty clears it.
+    PublishedExamOverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - organizationId
+      - title
+      - description
+      - group
+      - type
+      - status
+      - updatedAt
+      - windowStartsAt
+      - windowEndsAt
+      - durationMinutes
+      - lateJoinMinutes
+      - shuffleQuestions
+      - shuffleOptions
+      - drawCount
+      - resultsVisibility
+      - code
+      - url
+      - publishedAt
+      - questionCount
+      - questions
+      - totalPoints
+      - invitedCount
+      - submittedCount
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        group: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/ExamType' }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published, cancelled]
+        updatedAt: { type: string, format: date-time }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        durationMinutes: { type: [integer, 'null'] }
+        lateJoinMinutes: { type: [integer, 'null'] }
+        shuffleQuestions: { type: boolean }
+        shuffleOptions: { type: boolean }
+        drawCount: { type: [integer, 'null'] }
+        resultsVisibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        questionCount: { type: integer, minimum: 1 }
+        questions:
+          type: array
+          minItems: 1
+          description: The frozen copies in position order. Never options, correct answers, reference answers or grading notes.
+          items: { $ref: '#/components/schemas/PublishedExamQuestionSummary' }
+        totalPoints: { type: number, minimum: 0, description: Sum of the points of the selected questions. }
+        invitedCount: { type: integer, minimum: 0, description: 'Eligible invitations: invited, opened, pending approval or joined (as on the Exams index).' }
+        submittedCount: { type: integer, minimum: 0, description: Attempts with a submit time. }
+    PublishedExamQuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [position, type, text, points]
+      properties:
+        position: { type: integer, minimum: 0 }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        text: { type: string }
+        points: { type: number, minimum: 0 }
+    PublishExamResponse:
+      type: object
+      additionalProperties: false
+      required: [examId, status, code, url, publishedAt, updatedAt]
+      properties:
+        examId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [published, open, closed, in_review, results_published]
+        code: { type: string }
+        url: { type: string, format: uri, description: Full app URL for /exam/<code>. }
+        publishedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     ReplaceExamQuestionsRequest:
       type: object
       additionalProperties: false
@@ -7787,101 +9540,6 @@ components:
         savedAt:
           type: string
           format: date-time
-    ImportJob:
-      type: object
-      required:
-      - id
-      - examId
-      - fileId
-      - format
-      - status
-      - parser
-      - progress
-      - errorMessage
-      - rowCounts
-      - committedAt
-      - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        examId:
-          type: string
-          format: uuid
-        fileId:
-          type: string
-          format: uuid
-        format:
-          $ref: '#/components/schemas/ImportFormat'
-        status:
-          $ref: '#/components/schemas/ImportStatus'
-        parser:
-          anyOf:
-          - $ref: '#/components/schemas/ImportParser'
-          - type: 'null'
-        progress:
-          type: integer
-          minimum: 0
-          maximum: 100
-        errorMessage:
-          type:
-          - string
-          - 'null'
-        rowCounts:
-          type: object
-          required:
-          - ok
-          - check
-          - error
-          properties:
-            ok:
-              type: integer
-            check:
-              type: integer
-            error:
-              type: integer
-        committedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
-    ImportRowIssue:
-      type: object
-      required:
-      - field
-      - message
-      properties:
-        field:
-          type: string
-        message:
-          type: string
-    ImportRow:
-      type: object
-      description: One preview question; `draft` has the question fields as read from the file.
-      required:
-      - id
-      - position
-      - status
-      - issues
-      - draft
-      properties:
-        id:
-          type: string
-          format: uuid
-        position:
-          type: integer
-        status:
-          $ref: '#/components/schemas/ImportRowStatus'
-        issues:
-          type: array
-          items:
-            $ref: '#/components/schemas/ImportRowIssue'
-        draft:
-          type: object
-          additionalProperties: true
     AnswerGrade:
       type: object
       required:
@@ -8086,9 +9744,120 @@ components:
     IntegrityPolicy:
       type: object
       required:
+      - id
+      - examId
       - securityLevel
       - violationRule
       - violationThreshold
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 2147483647
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SystemCheckLobbyResponse:
+      type: object
+      required: [examId, examTitle, examType, attempt, requireChrome, requireFullscreen, requireSingleDisplay]
+      properties:
+        examId: { type: string, format: uuid }
+        examTitle: { type: string }
+        examType:
+          $ref: '#/components/schemas/ExamType'
+        attempt:
+          type: [object, 'null']
+          required: [id, status]
+          properties:
+            id: { type: string, format: uuid }
+            status:
+              $ref: '#/components/schemas/AttemptStatus'
+        requireChrome: { type: boolean }
+        requireFullscreen: { type: boolean }
+        requireSingleDisplay: { type: boolean }
+    SystemCheckObservation:
+      type: object
+      required: [check, passed]
+      properties:
+        check:
+          type: string
+          enum: [browser, fullscreen, screens]
+        passed: { type: boolean }
+    SystemCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          items:
+            allOf:
+            - $ref: '#/components/schemas/SystemCheckObservation'
+            unevaluatedProperties: false
+    SystemCheckResponse:
+      type: object
+      required: [id, attemptId, passed, results, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        passed: { type: boolean }
+        results:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/SystemCheckObservation'
+            - type: object
+              required: [fix]
+              properties:
+                fix: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    IntegrityPolicyDefaults:
+      type: object
+      not:
+        required:
+        - id
+      required:
+      - examId
+      - securityLevel
+      - violationRule
+      - violationThreshold
+      properties:
+        examId:
+          type: string
+          format: uuid
+        securityLevel:
+          $ref: '#/components/schemas/SecurityLevel'
+        violationRule:
+          $ref: '#/components/schemas/ViolationRule'
+        violationThreshold:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 2147483647
+    UpdateIntegrityPolicy:
+      type: object
+      required:
+      - securityLevel
+      - violationRule
       properties:
         securityLevel:
           $ref: '#/components/schemas/SecurityLevel'
@@ -8099,32 +9868,7 @@ components:
           - integer
           - 'null'
           minimum: 1
-    IntegrityEventInput:
-      type: object
-      description: One event sent by the exam page; `clientEventId` makes retries safe (decision S2).
-      required:
-      - clientEventId
-      - type
-      - occurredAt
-      properties:
-        clientEventId:
-          type: string
-          maxLength: 64
-        type:
-          $ref: '#/components/schemas/IntegrityEventType'
-        occurredAt:
-          type: string
-          format: date-time
-        durationMs:
-          type:
-          - integer
-          - 'null'
-          minimum: 0
-        details:
-          type:
-          - object
-          - 'null'
-          additionalProperties: true
+          maximum: 2147483647
     IntegrityEvent:
       type: object
       required:
@@ -8237,49 +9981,77 @@ components:
         createdAt:
           type: string
           format: date-time
-    SystemCheckItem:
+    UpdateLocationRule:
       type: object
-      required:
-      - check
-      - passed
-      - fix
+      additionalProperties: false
+      description: >-
+        Location verification is optional. When enabled, map verification requires coordinates and
+        a radius, and network verification requires at least one IPv4 or IPv6 CIDR range.
+        Disabled map fields are saved as null and disabled network ranges as an empty array.
+        Disabling room-code verification clears its server-managed secret. While enabled, an
+        existing secret is retained and a missing secret is generated.
+      required: [mapEnabled, networkEnabled, roomCodeEnabled]
       properties:
-        check:
-          type: string
-        passed:
+        mapEnabled:
           type: boolean
-        fix:
-          type:
-          - string
-          - 'null'
-    SystemCheckResult:
-      type: object
-      required:
-      - id
-      - attemptId
-      - passed
-      - results
-      - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        attemptId:
-          type: string
-          format: uuid
-        passed:
+        centerLat:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        centerLng:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        radiusM:
+          type: [integer, 'null']
+          minimum: 50
+          maximum: 500
+        networkEnabled:
           type: boolean
-        results:
+        ipRanges:
           type: array
           items:
-            $ref: '#/components/schemas/SystemCheckItem'
-        createdAt:
-          type: string
-          format: date-time
+            type: string
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
+        roomCodeEnabled:
+          type: boolean
+      allOf:
+      - if:
+          properties:
+            mapEnabled:
+              const: true
+        then:
+          required: [centerLat, centerLng, radiusM]
+          properties:
+            centerLat:
+              type: number
+            centerLng:
+              type: number
+            radiusM:
+              type: integer
+      - if:
+          properties:
+            networkEnabled:
+              const: true
+        then:
+          required: [ipRanges]
+          properties:
+            ipRanges:
+              minItems: 1
+    GetLocationRuleResponse:
+      oneOf:
+      - $ref: '#/components/schemas/LocationRule'
+      - $ref: '#/components/schemas/StudentLocationRule'
+      - type: 'null'
     LocationRule:
       type: object
-      description: The room-code secret is never sent.
+      additionalProperties: false
+      description: >-
+        Persisted location rule. Coordinates are rounded to six decimal places, with ties away
+        from zero, and returned as JSON numbers. The room-code secret is never sent.
       required:
+      - id
+      - examId
       - mapEnabled
       - centerLat
       - centerLng
@@ -8287,7 +10059,15 @@ components:
       - networkEnabled
       - ipRanges
       - roomCodeEnabled
+      - createdAt
+      - updatedAt
       properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
         mapEnabled:
           type: boolean
         centerLat:
@@ -8314,14 +10094,160 @@ components:
           type: array
           items:
             type: string
-            description: CIDR, for example 196.200.0.0/16
+            description: IPv4 or IPv6 CIDR with an explicit prefix. IPv4-mapped IPv6 bases are refused.
         roomCodeEnabled:
           type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    StudentLocationRule:
+      type: object
+      additionalProperties: false
+      description: Persisted on-site Location rule with the student-safe projection and exam title.
+      required:
+      - id
+      - examId
+      - mapEnabled
+      - centerLat
+      - centerLng
+      - radiusM
+      - networkEnabled
+      - ipRanges
+      - roomCodeEnabled
+      - createdAt
+      - updatedAt
+      - examTitle
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        mapEnabled:
+          type: boolean
+        centerLat:
+          type: 'null'
+        centerLng:
+          type: 'null'
+        radiusM:
+          type:
+          - integer
+          - 'null'
+          minimum: 50
+          maximum: 500
+        networkEnabled:
+          type: boolean
+        ipRanges:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+        roomCodeEnabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
+    LocationRecheckRequest:
+      type: object
+      additionalProperties: false
+      description: Send GPS fields when the map rule is enabled. The server reads the school-network IP from the request.
+      properties:
+        lat:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        lng:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        accuracyM:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1000000
+          description: Meters, as the browser reports it. The geofence counts at most 50 m of it.
+    LocationCheckRequest:
+      type: object
+      additionalProperties: false
+      description: Send GPS fields for the map rule and the projected code for the room-code rule. An empty object is sufficient for a network-only check.
+      properties:
+        lat:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/lat'
+        lng:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/lng'
+        accuracyM:
+          $ref: '#/components/schemas/LocationRecheckRequest/properties/accuracyM'
+        roomCode:
+          type: [string, 'null']
+          pattern: '^[0-9]{6}$'
+          examples: ['012345']
+    RoomCode:
+      type: object
+      required: [code, expiresInSeconds, periodSeconds, validUntil]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+        expiresInSeconds:
+          type: integer
+        periodSeconds:
+          type: integer
+          examples: [60]
+        validUntil:
+          type: string
+          format: date-time
+        examTitle:
+          type: string
+        stats:
+          type: object
+          required: [checkedIn, waiting, invited]
+          properties:
+            checkedIn:
+              type: integer
+              description: Attempts past the lobby (ready, in progress or submitted).
+            waiting:
+              type: integer
+            invited:
+              type: integer
+            group:
+              type: [string, 'null']
+            durationMinutes:
+              type: [integer, 'null']
+            windowStartsAt:
+              type: [string, 'null']
+              format: date-time
+            windowEndsAt:
+              type: [string, 'null']
+              format: date-time
+    LocationVerificationResult:
+      type: object
+      required: [passed, checks]
+      properties:
+        passed:
+          type: boolean
+          description: True when every evaluated check passes.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocationCheck'
+        errorMessage:
+          type: [string, 'null']
+          description: Combined failure reasons when verification fails.
     LocationCheck:
       type: object
       description: Result and distance only, never coordinates.
       required:
       - id
+      - attemptId
+      - examId
       - method
       - kind
       - passed
@@ -8331,6 +10257,12 @@ components:
       - checkedAt
       properties:
         id:
+          type: string
+          format: uuid
+        attemptId:
+          type: string
+          format: uuid
+        examId:
           type: string
           format: uuid
         method:
@@ -8400,6 +10332,12 @@ components:
           type: string
           format: date-time
   responses:
+    LocationVerification:
+      description: Verification completed. A failed location rule returns passed=false with the individual check results.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LocationVerificationResult'
     PendingSchema:
       description: Success. Response schema to be defined when this slice is implemented.
     Unauthenticated:

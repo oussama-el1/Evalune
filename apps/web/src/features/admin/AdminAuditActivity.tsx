@@ -64,7 +64,7 @@ export function AdminAuditActivity() {
   }, [searchQuery, actionFilter , page])
 
   return (
-    <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
       {/* Header with Breadcrumb Navigation */}
         <header className="mb-6">
             <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
@@ -264,6 +264,6 @@ export function AdminAuditActivity() {
           )}
         </div>
       </section>
-    </main>
+    </div>
   )
 }

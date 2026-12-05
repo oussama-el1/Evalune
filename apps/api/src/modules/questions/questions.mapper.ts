@@ -1,8 +1,39 @@
 import { HttpStatus } from '@nestjs/common'
-import type { QuestionInput, QuestionResponse } from '@evalune/contracts'
+import type { QuestionBankSummary, QuestionInput, QuestionResponse } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../common/errors/app-error'
 import { assertValidQuestionInput } from './question-validation'
+
+/** The bank never reads answer content or internal ownership and archival fields. */
+export const questionBankSelect = {
+  id: true,
+  organizationId: true,
+  type: true,
+  text: true,
+  points: true,
+  tags: true,
+  difficulty: true,
+  imageFileId: true,
+  createdAt: true,
+  updatedAt: true,
+} as const satisfies Prisma.QuestionSelect
+
+type QuestionBankRow = Prisma.QuestionGetPayload<{ select: typeof questionBankSelect }>
+
+export function toQuestionBankSummary(row: QuestionBankRow): QuestionBankSummary {
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    type: row.type,
+    text: row.text,
+    points: row.points.toNumber(),
+    tags: row.tags,
+    difficulty: row.difficulty,
+    imageFileId: row.imageFileId,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
 
 /** Fields required to serialize the owner-facing question response. */
 export const questionResponseSelect = {

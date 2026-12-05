@@ -111,9 +111,10 @@ function ConfirmAccount({ provider, next }: { provider: Provider; next: string |
     setProblem(null)
     setSubmitting(true)
     try {
-      const user = await authApi.confirmOAuth({ password })
+      const confirmation = await authApi.confirmOAuth({ password })
+      if (!confirmation?.isCurrent()) return
       await refresh()
-      navigate(landingPath(user, next), { replace: true })
+      if (confirmation.isCurrent()) navigate(landingPath(confirmation.user, next), { replace: true })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'INVALID_CREDENTIALS') setFieldError(['Incorrect password. After 5 failed attempts, sign-in is paused for 15 minutes.'])

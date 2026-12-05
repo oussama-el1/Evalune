@@ -13,6 +13,7 @@ import type {
 import type { Prisma } from '../../../generated/prisma/client'
 import { isUniqueViolation } from '../../../prisma/prisma-errors'
 import { PrismaService } from '../../../prisma/prisma.service'
+import { escapeLike } from '../../../common/search/escape-like'
 import { FilesService } from '../../files/files.service'
 import { NotificationsService } from '../../notifications/notifications.service'
 import { normalizeEmail } from '../email'
@@ -37,7 +38,6 @@ import {
 import {
   contactableUser,
   contactUserSelect,
-  escapeLike,
   relationsFrom,
   type ContactUserRow,
 } from './contacts.mapper'

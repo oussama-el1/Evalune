@@ -15,4 +15,8 @@ Built:
   US-08, US-10). Design `TeacherExamInvitations` in
   `reference/figma-make/src/features/teacher-organization/exam.tsx`. Panels: `InviteByEmailPanel`
   (paste checked by `email-paste.ts`), `OpenLinkPanel`, `StudentsPanel` (row rules in
-  `invitation-rows.ts`). Not reachable from a menu yet: the exam list is Member 2's.
+  `invitation-rows.ts`). Reached from the exam tabs and from `/teacher/invitations`.
+- `/teacher/invitations` (`TeacherInvitationsIndex.tsx`): the teacher's Open and Published exams, each
+  with **Manage** (US-10, decision I38). Design `TeacherInvitationsIndex` in
+  `reference/figma-make/src/features/teacher-organization/workspace.tsx`. `invitations-index-data.ts`
+  reads Member 2's exam list (`status=open`, then `status=published`, every page) and orders it.
