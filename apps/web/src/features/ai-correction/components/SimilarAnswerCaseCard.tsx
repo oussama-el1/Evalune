@@ -29,7 +29,7 @@ export function SimilarAnswerCaseCard({ pair, canDecide, busy, onDismiss, onEsca
     return (
         <Panel
             title={`Q${pair.questionNumber}  ·  ${Math.round(pair.score * 100)}% similar`}
-            sub={`${first.student.name} and ${second.student.name} · ${pair.questionText}`}
+            sub={`SIMILAR_ANSWERS · ${first.student.name} and ${second.student.name}`}
         >
             {statusLabel && (
                 <p className="mb-3">
@@ -57,7 +57,7 @@ export function SimilarAnswerCaseCard({ pair, canDecide, busy, onDismiss, onEsca
                         </Button>
                     )}
                     <Button type="button" variant="primary" size="sm" disabled={busy} onClick={() => onEscalate(pair.id)}>
-                        Escalate to integrity review
+                        Open integrity review
                     </Button>
                 </div>
             )}
