@@ -1,17 +1,28 @@
 // Owner: Member 2
 import { Module } from '@nestjs/common'
+import { IntegrityModule } from '../integrity/integrity.module'
+import { AttemptConnectionsGateway } from './attempt-connections.gateway'
+import { AttemptConnectionStateService } from './attempt-connection-state.service'
 import { ExamsModule } from '../exams/exams.module'
+import { FilesModule } from '../files/files.module'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { OrganizationsModule } from '../organizations/organizations.module'
 import { UsersModule } from '../users/users.module'
 import { ExamSessionsService } from './exam-sessions.service'
 import { StudentExamsController } from './student-exams.controller'
 import { StudentExamsService } from './student-exams.service'
+import { ExamSessionsController } from './exam-sessions.controller'
+import { PrismaModule } from '../../prisma/prisma.module'
+import { AccessControlModule } from '../access-control/access-control.module'
+import { AuditModule } from '../access-control/audit.module'
+import { LocationGateReadModule } from '../location/location-gate-read.module'
+import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 
 @Module({
-  imports: [ExamsModule, InvitationsModule, OrganizationsModule, UsersModule],
-  controllers: [StudentExamsController],
-  providers: [ExamSessionsService, StudentExamsService],
+  imports: [IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
+    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
+  controllers: [StudentExamsController, ExamSessionsController],
+  providers: [AttemptConnectionStateService, AttemptConnectionsGateway, ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })
 export class ExamSessionsModule {}

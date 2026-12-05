@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { INTEGRITY_ALERT } from "../../common/events";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import { ExamSessionsService } from "../exam-sessions/exam-sessions.service";
+import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../access-control/audit.service";
 import { AttemptStatus, ExamInvitationStatus, ExamStatus, GetLocationRuleResponse, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse, UpdateLocationRule,} from "@evalune/contracts";
@@ -51,7 +51,7 @@ export class LocationService {
     private readonly organizations: OrganizationsService,
     private readonly integrityService: IntegrityService,
     private readonly events: EventEmitter2,
-    private readonly examSessions: ExamSessionsService,
+    private readonly attemptTransitions: AttemptTransitionsService,
   ) {}
 
     async getRule(examId: string): Promise<GetLocationRuleResponse> {
@@ -282,6 +282,10 @@ export class LocationService {
 
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
+            // Match ExamSessions' Exam -> Attempt lock order before the LocationCheck FK read.
+            const exam_locked = await this.exams.lockForAttempt(tx, attempt.examId)
+            if (!exam_locked)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
             const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
             if (!attempt_locked)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
@@ -345,6 +349,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
 
        const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
         {
+             await this.attemptTransitions.lockParents(tx, attemptId)
              const [attempt_locked] = await tx.$queryRaw<{ id: string; status: AttemptStatus, ends_at : Date | null }[]
                                         >`SELECT id , status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
                     if (!attempt_locked)
@@ -362,7 +367,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             const createdChecks = await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
             if (!confirmedOutside) return {createdChecks , outOfAreaResult : null}
 
-            await this.examSessions.lock(tx, attemptId, 'OUT_OF_AREA', null)
+            await this.attemptTransitions.lock(tx, attemptId, 'OUT_OF_AREA', null)
             const outOfAreaResult = await this.integrityService.recordOutOfArea(tx, attemptId)
             return {createdChecks , outOfAreaResult}
         })

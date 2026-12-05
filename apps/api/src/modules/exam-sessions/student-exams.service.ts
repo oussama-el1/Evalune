@@ -5,6 +5,7 @@ import { ExamsService, type StudentExamRow } from '../exams/exams.service'
 import { InvitationsService, type StudentInvitation } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
+import { ExamSessionsService } from './exam-sessions.service'
 
 /** A join request only matters while the exam can still be taken. */
 const STATUSES_WHILE_PENDING = new Set<StudentExamRow['status']>(['published', 'open'])
@@ -20,6 +21,7 @@ export class StudentExamsService {
     private readonly exams: ExamsService,
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
+    private readonly sessions: ExamSessionsService,
   ) {}
 
   async list(studentId: string): Promise<StudentExamList> {
@@ -29,14 +31,16 @@ export class StudentExamsService {
     const rows = await this.exams.listForStudent([...myStatus.keys()])
     const visible = rows.filter((row) => isVisible(row, myStatus.get(row.id)))
 
-    const [organizationNames, teacherNames] = await Promise.all([
+    const [organizationNames, teacherNames, attempts] = await Promise.all([
       this.organizations.getNames(unique(visible.map((row) => row.organizationId))),
       this.teacherNames(unique(visible.map((row) => row.ownerId))),
+      this.sessions.listStudentAttempts(studentId, visible.filter((row) => myStatus.get(row.id) === 'joined').map((row) => row.id)),
     ])
 
     const exams = visible.map((row) =>
       toStudentExam(row, {
         myStatus: myStatus.get(row.id)!,
+        myAttempt: attempts.get(row.id) ?? null,
         organizationName: organizationNames.get(row.organizationId) ?? '',
         teacherName: teacherNames.get(row.ownerId) ?? '',
       }),
@@ -58,7 +62,7 @@ function isVisible(row: StudentExamRow, status: StudentInvitation['status'] | un
 
 function toStudentExam(
   row: StudentExamRow,
-  extra: Pick<StudentExam, 'myStatus' | 'organizationName' | 'teacherName'>,
+  extra: Pick<StudentExam, 'myStatus' | 'myAttempt' | 'organizationName' | 'teacherName'>,
 ): StudentExam {
   return {
     id: row.id,
@@ -72,6 +76,7 @@ function toStudentExam(
     durationMinutes: row.durationMinutes,
     questionCount: row.questionCount,
     myStatus: extra.myStatus,
+    myAttempt: extra.myAttempt,
     cancelReason: row.cancelReason,
   }
 }

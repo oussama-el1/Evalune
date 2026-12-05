@@ -288,6 +288,7 @@ erDiagram
         timestamptz openedAt
         timestamptz joinedAt
         timestamptz startedAt
+        timestamptz rulesAcceptedAt "null until the student acknowledges Exam rules"
         timestamptz revokedAt
     }
     Attempt {
@@ -602,7 +603,7 @@ stateDiagram-v2
 | From | To | Triggered by | Module that asks |
 | --- | --- | --- | --- |
 | (none) | `invited` | `POST /exams/{id}/attempts/prepare` by an invited or approved student (E8) | ExamSessions |
-| `invited` | `ready` | System check passes (Integrity), location passes for on-site exams (Location), rules accepted; or the teacher admits the student | Integrity, Location, ExamSessions |
+| `invited` | `ready` | Persisted system check passes (Integrity), applicable on-site location methods pass (Location; recorded teacher admission can waive location failure), and `rulesAcceptedAt` is set by the student-owned rules endpoint | ExamSessions, using Integrity and Location evidence |
 | `ready` | `in_progress` | `POST /attempts/{id}/start`: fixes the question order and `endsAt` | ExamSessions |
 | `in_progress` | `disconnected` and back | Missing heartbeats / `exam:join` again | Integrity → ExamSessions |
 | `in_progress` | `locked` | Violation rule "lock after N", `OUT_OF_AREA`, or the teacher | Integrity, Location, ExamSessions |
@@ -615,6 +616,12 @@ stateDiagram-v2
 Refused with `409`: starting before `ready` or outside the window; saving an answer or sending
 integrity events unless `in_progress`; submitting twice; any move out of `submitted`, `flagged` or
 `graded` except the ones drawn. The timer keeps running while `disconnected` or `locked` (E11).
+
+`rulesAcceptedAt` is nullable and has no acceptance backfill: existing Attempts are not presumed
+to have acknowledged an Exam's rules. The migration returns preexisting unstarted `ready`
+Attempts to `invited`. Preparation or rules acceptance can promote an eligible
+Attempt to `ready`; start rechecks all three gates in its transaction even if status is `ready`.
+An acknowledgment is recorded once and refused after submission.
 
 ### Exam invitation (table `ExamInvitation`, module `invitations`, Member 1)
 
@@ -676,12 +683,15 @@ sequenceDiagram
     ES-->>S: attempt invited, checks to run
     S->>INT: POST /attempts/{id}/system-checks
     S->>LOC: POST /attempts/{id}/location-checks (on-site)
-    INT->>ES: recordGateResult(attemptId, system, passed)
-    LOC->>ES: recordGateResult(attemptId, location, passed)
-    ES-->>S: ready
+    S->>ES: POST /attempts/{id}/rules/accept
+    S->>ES: POST /exams/{id}/attempts/prepare (retry/recover gate state)
+    ES->>INT: read persisted system gate
+    ES->>LOC: read persisted on-site location gate
+    ES->>ES: read rulesAcceptedAt
+    ES-->>S: authoritative gate state
     S->>ES: POST /attempts/{id}/start
-    ES-)INV: event attempt.started (sets startedAt)
-    ES-->>S: exam:started (questions, serverNow, endsAt)
+    ES->>INV: markStarted in the start transaction (I14 interim interface)
+    ES-->>S: assignment IDs, option order, serverTime, endsAt
     loop during the exam
         S->>ES: answer:save
         ES-->>S: saved (questionId, version, savedAt)

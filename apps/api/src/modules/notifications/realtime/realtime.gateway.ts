@@ -80,6 +80,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     const sockets = await this.server.in(userRoom(userId)).fetchSockets()
     if (sockets.length <= MAX_SOCKETS_PER_USER) return
     sockets
+      // A competing tab must not evict a healthy exam owner through the generic socket cap.
+      .filter((socket) => !socket.data.examAttemptId)
       .sort((a, b) => a.handshake.issued - b.handshake.issued)
       .slice(0, sockets.length - MAX_SOCKETS_PER_USER)
       .forEach((socket) => socket.disconnect(true))
