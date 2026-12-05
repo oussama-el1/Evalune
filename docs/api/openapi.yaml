@@ -3173,11 +3173,14 @@ paths:
         Every exam I joined, and every exam I asked to join while it is still Published or Open
         (E17). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
         `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
-        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
+        Joined exams include my personal Attempt summary when one exists, even after the start window closes.
+        The destination rechecks authorization.
+        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled, StudentInProgress.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
       - US-21
+      - US-27
       responses:
         '200':
           description: My exams.
@@ -3395,18 +3398,18 @@ paths:
       tags:
       - ExamSessions
       operationId: getAttemptsByAttemptId
-      summary: Recover authoritative attempt, server time and answer versions
+      summary: Discover or recover an authoritative Attempt
       description: >-
         Student-only read of the caller's persisted Attempt. Requires a current joined invitation
-        and active organization. Does not create an Attempt, regenerate assignments, restart the
-        timer or use the Exam start window. Before Start, questions and answers are empty and
-        timing fields are null. While In progress or Disconnected and before endsAt, questions
-        come from frozen ExamQuestion snapshots in the saved personal order; images use fresh
-        signed URLs. Locked, expired, Submitted, Flagged and Graded Attempts return no renderable
-        questions, but retain persisted timing, submission and saved-answer state. An expired
-        Attempt may still report its persisted running status until timeout submission is built;
-        clients must use serverTime and endsAt to prevent further exam interaction. No answer
-        keys or grading metadata are returned. Screens: StudentInProgress, StudentSecureExam.
+        and active organization. Without X-Exam-Connection, returns lifecycle metadata with empty
+        questions and answers and contentAccess metadata. This lets Start and Resume discover the
+        Attempt before joining its socket. A supplied credential must match the current live connection lease, student and
+        authenticated session, or the request returns 403 EXAM_CONNECTION_REQUIRED. A successful read with
+        a valid credential reports contentAccess protected. For a verified
+        running Attempt before endsAt, Recovery returns frozen Questions in personal order,
+        fresh signed image links and persisted Answers with versions. Locked, expired and terminal
+        Attempts omit Questions. An admitted lease can still recover persisted Answer receipts
+        as the Attempt changes state. The response uses Cache-Control no-store.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3419,9 +3422,16 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: false
+        description: Current server-issued exam lease credential for protected content.
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
-          description: Authoritative persisted Attempt state and available personal Questions.
+          description: Authoritative lifecycle metadata and content when the lease permits it.
           content:
             application/json:
               schema:
@@ -3443,16 +3453,11 @@ paths:
       operationId: postAttemptsByAttemptIdStart
       summary: Start after gates pass; freeze personal question order and end time
       description: >-
-        Bodyless, student-only start. Requires the joined invitation, persisted system check
-        and on-site location verification (or recorded manual location admission), a persisted
-        Exam-rules acknowledgment, and a
-        server time inside the Exam start window. Frozen questions and option IDs are assigned
-        once; retries while gates still pass, the Attempt remains active and before its deadline
-        return the same personal order, frozen student-visible content and deadline. Locked, submitted or expired
-        Attempts cannot use Start to retrieve questions.
-        Options are returned in this student's saved option order. The individual deadline may
-        extend beyond the Exam's entry-window end. Answer keys, reference answers and grading
-        metadata are never returned. Image URLs are short-lived signed file links.
+        Bodyless, student-only start. Requires the joined invitation, persisted system check,
+        applicable location verification or recorded manual admission, persisted rules acceptance
+        and an open entry window. Assigns frozen Questions and option order once. An eligible
+        retry returns the same Attempt identity and timing. Start returns lifecycle metadata only.
+        After Start, join the Attempt socket and use Recovery for protected Questions and Answers.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3467,7 +3472,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Stable Attempt timing and personally assigned frozen Questions.
+          description: Stable Attempt identity and timing.
           content:
             application/json:
               schema:
@@ -3489,16 +3494,15 @@ paths:
       operationId: putAttemptsByAttemptIdAnswersByQuestionId
       summary: Save one assigned answer with an increasing version
       description: >-
-        Screens: StudentSecureExam. The authenticated Attempt owner sends version 1 for a new
-        answer and the next integer for each change. Retrying the exact same version and answer
-        returns its original receipt without a write, including after the deadline or submission.
-        A stale version or the same version with
-        different content returns 409. An empty selectedOptionIds array or null short-answer
-        text clears an answer. Non-null Short Answer text is preserved as supplied.
-        Only personally assigned Questions can be saved while the Attempt is in progress
-        or disconnected. A new version is accepted only if the database clock sampled
-        immediately before issuing the write is strictly earlier than the personal Attempt
-        deadline. The receipt uses that sample as savedAt.
+        Requires the authenticated student, current joined invitation, active organization and
+        matching live X-Exam-Connection credential. Version 1 creates an Answer. Each edit sends
+        the next version. A new version requires an active Attempt before its deadline. The
+        canonical Attempt transaction checks ownership before reading or writing Answer state.
+        After reconnecting, the current credential can retry an exact saved payload and version
+        for its original receipt, even if the Attempt deadline or submission now prevents a new
+        write. A stale version or same version with different content returns 409. A missing or
+        retired credential returns 403 EXAM_CONNECTION_REQUIRED. Empty option IDs or null
+        short-answer text clear the Answer. Non-null Short Answer text is preserved as supplied.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3514,6 +3518,13 @@ paths:
       - name: questionId
         in: path
         required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: true
+        description: Current server-issued exam lease credential.
         schema:
           type: string
           format: uuid
@@ -7891,6 +7902,7 @@ components:
       - durationMinutes
       - questionCount
       - myStatus
+      - myAttempt
       - cancelReason
       properties:
         id:
@@ -7925,10 +7937,30 @@ components:
           enum:
           - joined
           - pending_approval
+        myAttempt:
+          description: The authenticated student's Attempt on a joined exam, or null.
+          oneOf:
+          - $ref: '#/components/schemas/StudentExamAttempt'
+          - type: 'null'
         cancelReason:
           type:
           - string
           - 'null'
+    StudentExamAttempt:
+      type: object
+      required: [id, status, endsAt, deadlineReached]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        endsAt:
+          type: [string, 'null']
+          format: date-time
+        deadlineReached:
+          type: boolean
+          description: Whether the personal deadline had passed when the server read the listing. Independent of submission.
     StudentExamList:
       type: object
       required:
@@ -8731,7 +8763,7 @@ components:
     StartAttemptResponse:
       type: object
       additionalProperties: false
-      required: [attemptId, examId, status, startedAt, endsAt, serverTime, questions]
+      required: [attemptId, examId, status, startedAt, endsAt, serverTime]
       properties:
         attemptId: { type: string, format: uuid }
         examId: { type: string, format: uuid }
@@ -8739,9 +8771,6 @@ components:
         startedAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         serverTime: { type: string, format: date-time }
-        questions:
-          type: array
-          items: { $ref: '#/components/schemas/AssignedQuestionResponse' }
     SavedAttemptAnswerResponse:
       type: object
       additionalProperties: false
@@ -8786,7 +8815,7 @@ components:
     RecoverAttemptResponse:
       type: object
       additionalProperties: false
-      required: [attemptId, examId, status, serverTime, startedAt, endsAt, submittedAt, submitReason, lockReason, questions, answers]
+      required: [attemptId, examId, status, serverTime, startedAt, endsAt, submittedAt, submitReason, lockReason, contentAccess, questions, answers]
       properties:
         attemptId: { type: string, format: uuid }
         examId: { type: string, format: uuid }
@@ -8800,6 +8829,10 @@ components:
           - $ref: '#/components/schemas/SubmitReason'
           - type: 'null'
         lockReason: { type: [string, 'null'] }
+        contentAccess:
+          type: string
+          enum: [metadata, protected]
+          description: Indicates whether the server admitted this request to read protected exam content.
         questions:
           type: array
           items: { $ref: '#/components/schemas/AssignedQuestionResponse' }

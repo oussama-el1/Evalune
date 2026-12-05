@@ -7,7 +7,9 @@ import path from 'node:path'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
-  optimizeDeps: { include: ['@evalune/contracts'] },
+  // Contracts are a linked CommonJS build whose exports change without a lockfile change.
+  // Rebuild the optimized bundle on startup after dev:web builds contracts.
+  optimizeDeps: { include: ['@evalune/contracts'], force: true },
   build: {
     commonjsOptions: {
       include: [/node_modules/, /[\\/]packages[\\/]contracts[\\/]dist[\\/]/],

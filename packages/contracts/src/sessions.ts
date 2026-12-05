@@ -62,7 +62,6 @@ export interface StartAttemptResponse {
   startedAt: string
   endsAt: string
   serverTime: string
-  questions: AssignedQuestionResponse[]
 }
 
 /** One persisted answer; absence from the array means this Question has no saved answer. */
@@ -103,7 +102,26 @@ export interface RecoverAttemptResponse {
   submittedAt: string | null
   submitReason: SubmitReason | null
   lockReason: string | null
-  /** Empty before start, while locked, after the deadline, and after submission. */
+  /** Empty without ownership, before start, while locked, and after the deadline or submission. */
   questions: AssignedQuestionResponse[]
+  /** Empty on metadata-only discovery. */
   answers: SavedAttemptAnswerResponse[]
+}
+
+/** The HTTP response identifies whether the server admitted a protected read. */
+export type RecoverAttemptHttpResponse = RecoverAttemptResponse & {
+  contentAccess: 'metadata' | 'protected'
+}
+
+/** The current socket lease credential also authorizes protected Attempt HTTP operations. */
+export const EXAM_CONNECTION_HEADER = 'x-exam-connection'
+
+/** Exam socket supervision uses HTTP Recovery for content and Answer reconciliation. */
+export type ExamConnectionAck =
+  | { ok: true; attemptId: string; status: AttemptStatus; serverTime: string; resumeToken: string }
+  | { ok: false; code: 'SECOND_SESSION' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CONFLICT' | 'INVALID_MESSAGE' | 'UNAVAILABLE' }
+
+export interface ExamClientEvents {
+  'exam:join': (message: { attemptId: string; resumeToken?: string }, ack: (reply: ExamConnectionAck) => void) => void
+  heartbeat: (message: { attemptId: string }, ack: (reply: ExamConnectionAck) => void) => void
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import type { AssignedQuestionResponse } from '@evalune/contracts'
 import { Button, Chip, Notice, Spinner } from '@evalune/ui'
@@ -27,7 +27,7 @@ export function StudentSecureExam() {
 }
 
 export function SecureContent({ attemptId, waiting }: { attemptId: string; waiting: string }) {
-  const { attempt: { snapshot, pending, feedback, run, reconcileAnswers }, fullscreen } = useExamSession()
+  const { attempt: { snapshot, pending, feedback, run, reconcileAnswers }, fullscreen, connection: { state: connection, getCredential, refresh: refreshProtected, retryEntry } } = useExamSession()
   // SecureContent is keyed by Attempt within the student, auth generation and
   // Exam boundary. Temporary loss of question access doesn't retire drafts.
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -37,6 +37,12 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const title = typeof state?.examTitle === 'string' ? state.examTitle : 'Secure exam'
   const received = snapshot?.kind === 'session' && snapshot.value.attemptId === attemptId ? snapshot : null
   const value = received?.value
+  const protectedSnapshot = received?.contentAccess === 'protected' ? received : null
+  // Keep navigation in the Attempt scope even when Recovery temporarily hides questions.
+  const navigationIds = useRef<readonly string[]>([])
+  const observedIds = useMemo(() => validateQuestions(protectedSnapshot?.value.questions ?? [])?.map((question) => question.examQuestionId) ?? [], [protectedSnapshot?.value.questions])
+  if (observedIds?.length && observedIds.join() !== navigationIds.current.join()) navigationIds.current = observedIds
+  const navigation = useQuestionNavigation(navigationIds.current)
   const error = feedback?.attemptId === attemptId ? feedback : null
   const deadline = received?.deadline ?? null
   const running = value?.status === 'in_progress' || value?.status === 'disconnected'
@@ -45,19 +51,28 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const remaining = deadline ? Math.max(0, deadline.localDeadline - now) : null
   const checkedDeadline = useRef<number | null>(null)
 
+  const hasSnapshot = Boolean(received)
   useEffect(() => {
+    if (hasSnapshot) return
     let retired = false
     queueMicrotask(() => { if (!retired) void run(attemptId) })
     return () => { retired = true }
-  }, [attemptId, run])
+  }, [attemptId, hasSnapshot, run])
+
+  const refresh = useCallback(() => {
+    if (!refreshProtected()) void run(attemptId)
+  }, [attemptId, refreshProtected, run])
 
   useEffect(() => {
     if (deadline === null || remaining !== 0 || !timed || pending || checkedDeadline.current === deadline.endsAt) return
     checkedDeadline.current = deadline.endsAt
-    void run(attemptId)
-  }, [attemptId, deadline, pending, remaining, run, timed])
+    refresh()
+  }, [deadline, pending, refresh, remaining, timed])
 
-  const refresh = () => void run(attemptId)
+  const recoverOwned = () => {
+    const token = getCredential()
+    return token ? reconcileAnswers(attemptId, token, () => getCredential() === token) : Promise.resolve(null)
+  }
   const localCutoffReached = running && remaining === 0
   const serverConfirmedExpiry = deadline !== null && deadline.serverTime >= deadline.endsAt
   const submittedAt = value && 'submittedAt' in value ? value.submittedAt : null
@@ -68,27 +83,55 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
 
   const autosave = useAnswerAutosave({
     attemptId,
-    observation: received ? { value: received.value, receivedAt: received.receivedAt } : null,
-    eligible: value?.status === 'in_progress' && fullscreen.active && !error && !localCutoffReached && !terminal,
+    observation: protectedSnapshot ? { value: protectedSnapshot.value, receivedAt: protectedSnapshot.receivedAt } : null,
+    eligible: Boolean(protectedSnapshot) && connection === 'connected' && value?.status === 'in_progress' && fullscreen.active && !error && !localCutoffReached && !terminal,
     localDeadline: deadline?.localDeadline ?? null,
-    recover: () => reconcileAnswers(attemptId),
+    getCredential,
+    recover: recoverOwned,
   })
 
   const remainingLabel = remaining === null ? null : formatRemaining(remaining)
-  const checking = pending === 'recovering'
+  const checking = pending === 'recovering' || connection === 'recovering'
+
+  if (connection === 'second-session' || connection === 'unavailable') {
+    return (
+      <main id="main" className="min-h-screen bg-canvas">
+        <ExamStateCard fullHeight tone="error" icon="monitor"
+          title={connection === 'second-session' ? 'This exam is open somewhere else' : 'Could not connect to your exam'}
+          actions={<>
+            {connection === 'second-session' && <Button onClick={retryEntry}>Try again</Button>}
+            <LinkButton to="/student">Back to dashboard</LinkButton>
+          </>}>
+          {connection === 'second-session'
+            ? <p>Your attempt is already running in another browser or device (SECOND_SESSION). Only one session is allowed. Close the other window, or ask your teacher for help.</p>
+            : <p>Return to the dashboard to try entering the exam again.</p>}
+        </ExamStateCard>
+      </main>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-canvas">
       <title>{`${title} · Evalune`}</title>
       <SkipLink />
       {!submitted && <SecureExamHeader title={title} studentName={studentName} remaining={remainingLabel}
-        lowTime={remaining !== null && remaining < 5 * 60_000} saveStatus={received ? autosave.summary() : null}
+        lowTime={remaining !== null && remaining < 5 * 60_000} saveStatus={protectedSnapshot ? autosave.summary() : null}
         onRetrySave={() => autosave.retry()} />}
       {studentName && value?.status === 'in_progress' && !terminal && (
         <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden opacity-[0.045]">
           <div className="absolute -inset-40 grid rotate-[-24deg] grid-cols-4 gap-x-24 gap-y-20 font-mono text-[13px]">
             {Array.from({ length: 48 }, (_, index) => <span key={index}>{studentName}</span>)}
           </div>
+        </div>
+      )}
+      {connection && connection !== 'connected' && (
+        <div role="status" className="fixed bottom-6 left-1/2 z-30 flex w-[calc(100%-3rem)] max-w-lg -translate-x-1/2 items-center gap-3 rounded-xl border border-line bg-surface px-5 py-3 text-[14px] shadow-[0_16px_40px_-20px_rgba(23,27,26,.4)]">
+          <span className="text-oxide"><Spinner /></span>
+          <span>{connection === 'connecting' ? 'Connecting to your exam…'
+              : connection === 'recovering' ? 'Connected. Checking your saved answers…'
+                : connection === 'recovery-error' ? 'Connected, but your attempt could not be recovered. Retrying…'
+                  : 'Exam connection interrupted. Reconnecting and checking your saved answers…'}</span>
+          {connection === 'recovery-error' && <Button size="sm" onClick={refreshProtected}>Retry recovery</Button>}
         </div>
       )}
       <main id="main" tabIndex={-1} className="relative outline-none">
@@ -131,7 +174,7 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
               </ExamStateCard>
             ) : value.status !== 'in_progress' ? (
               <ExamStateCard icon="info" title="Attempt unavailable" />
-            ) : !fullscreen.active ? (
+            ) : connection === 'connected' && protectedSnapshot && !fullscreen.active ? (
               <ExamStateCard tone="warning" icon="fullscreen" title="Return to fullscreen to continue"
                 actions={<Button variant="primary" icon="fullscreen" onClick={() => void fullscreen.enter()}>Enter fullscreen</Button>}>
                 <p>Questions are hidden while you are outside fullscreen.</p>
@@ -141,17 +184,17 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
             ) : null}
           </>
         )}
-        {received && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && (
-          <ExamQuestions questions={value.questions} autosave={autosave}
-            visible={fullscreen.active && !error} refresh={refresh} refreshing={checking}
-            receivedAt={received.receivedAt} flaggedIds={flaggedIds}
+        {protectedSnapshot && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && (
+          <ExamQuestions questions={value.questions} autosave={autosave} nav={navigation}
+            visible={fullscreen.active && !error && connection === 'connected' && Boolean(getCredential())} refresh={refreshProtected} refreshing={checking}
+            receivedAt={protectedSnapshot.receivedAt} flaggedIds={flaggedIds}
             onToggleFlag={(id) => setFlaggedIds((current) => {
               const next = new Set(current)
               if (next.has(id)) next.delete(id)
               else next.add(id)
               return next
             })}
-            canInteract={() => performance.now() < deadline.localDeadline} />
+            canInteract={() => Boolean(getCredential()) && performance.now() < deadline.localDeadline} />
         )}
       </main>
     </div>
@@ -165,8 +208,9 @@ function formatRemaining(milliseconds: number) {
 }
 
 function ExamQuestions({ questions, autosave, visible, refresh, refreshing, receivedAt,
-  flaggedIds, onToggleFlag, canInteract }: {
+  flaggedIds, onToggleFlag, canInteract, nav }: {
   questions: AssignedQuestionResponse[]
+  nav: ReturnType<typeof useQuestionNavigation>
   autosave: AnswerAutosave
   visible: boolean
   refresh: () => void
@@ -178,7 +222,6 @@ function ExamQuestions({ questions, autosave, visible, refresh, refreshing, rece
 }) {
   const valid = useMemo(() => validateQuestions(questions), [questions])
   const ids = useMemo(() => valid?.map((question) => question.examQuestionId) ?? [], [valid])
-  const nav = useQuestionNavigation(ids)
   if (!visible) return null
   const question = valid?.[nav.index]
   if (!valid || !question) return (

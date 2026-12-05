@@ -1,5 +1,8 @@
 // Owner: Member 2
 import { Module } from '@nestjs/common'
+import { IntegrityModule } from '../integrity/integrity.module'
+import { AttemptConnectionsGateway } from './attempt-connections.gateway'
+import { AttemptConnectionStateService } from './attempt-connection-state.service'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
 import { InvitationsModule } from '../invitations/invitations.module'
@@ -16,10 +19,10 @@ import { LocationGateReadModule } from '../location/location-gate-read.module'
 import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
+  imports: [IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
     InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
   controllers: [StudentExamsController, ExamSessionsController],
-  providers: [ExamSessionsService, StudentExamsService],
+  providers: [AttemptConnectionStateService, AttemptConnectionsGateway, ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })
 export class ExamSessionsModule {}

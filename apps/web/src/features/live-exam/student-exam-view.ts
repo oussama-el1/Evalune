@@ -1,5 +1,6 @@
-import type { StudentExam } from '@evalune/contracts'
+import type { StudentExam, StudentExamAttempt } from '@evalune/contracts'
 import { formatMoment } from '@/components/exam/exam-dates'
+import { secureExamPath } from './StudentExamSession'
 
 export type StudentExamTab = 'upcoming' | 'awaiting' | 'past'
 
@@ -22,38 +23,73 @@ export function tabFrom(value: string | null): StudentExamTab {
   return STUDENT_EXAM_TABS.some((tab) => tab.value === value) ? (value as StudentExamTab) : 'upcoming'
 }
 
-/** The API sends the earliest window first: upcoming keeps that order, finished exams show the newest first. */
-export function examsInTab(exams: StudentExam[], tab: StudentExamTab): StudentExam[] {
-  const inTab = exams.filter((exam) => TAB_OF_STATUS[exam.status] === tab)
-  return tab === 'upcoming' ? inTab : [...inTab].reverse()
+export type StudentExamGroup = StudentExamTab | 'in-progress'
+
+function examGroup(exam: StudentExam): StudentExamGroup {
+  const action = attemptEntry(exam.id, exam.myAttempt)
+  if (action?.kind === 'recovery') {
+    if (!action.completed) return 'in-progress'
+    return exam.status === 'results_published' ? 'past' : 'awaiting'
+  }
+  return TAB_OF_STATUS[exam.status]
 }
 
-export function isReady(exam: StudentExam): boolean {
-  return exam.myStatus === 'joined' && (exam.status === 'open' || exam.status === 'published')
+/** The API sends the earliest window first. History shows the newest windows first. */
+export function examsInTab(exams: StudentExam[], group: StudentExamGroup): StudentExam[] {
+  const shown = exams.filter((exam) => examGroup(exam) === group)
+  return group === 'awaiting' || group === 'past' ? shown.reverse() : shown
 }
 
-/** The exam the banner shows: an open one first, else the next published one. */
 export function nextExam(exams: StudentExam[]): StudentExam | null {
-  const ready = exams.filter(isReady)
-  return ready.find((exam) => exam.status === 'open') ?? ready[0] ?? null
-}
-
-export function lobbyPath(exam: StudentExam): string {
-  return `/student/exams/${exam.id}/lobby`
+  const active = examsInTab(exams, 'in-progress')
+  const upcoming = examsInTab(exams, 'upcoming').filter((exam) => exam.myStatus === 'joined'
+    && (exam.status === 'open' || exam.status === 'published'))
+  return active.find((exam) => !exam.myAttempt?.deadlineReached) ?? upcoming.find((exam) => exam.status === 'open')
+    ?? upcoming[0] ?? null
 }
 
 export function detailsPath(exam: StudentExam): string {
-  return `/student/exams/${exam.id}`
+  return `/student/exams/${encodeURIComponent(exam.id)}`
 }
 
-export type StartAction = { kind: 'lobby' } | { kind: 'disabled'; label: string }
+type RecoveryAction = { kind: 'recovery'; label: string; to: string; statusLabel: string; completed: boolean }
+export type StudentExamAction = RecoveryAction | { kind: 'lobby'; label: string; to: string }
+  | { kind: 'disabled'; label: string }
 
-/** The button under "When" on the details page. On-site exams open their lobby early for the location check. */
-export function startActionFor(exam: StudentExam): StartAction {
-  if (exam.status === 'cancelled') return { kind: 'disabled', label: 'Unavailable' }
+/** Also used with a fresh System Check policy response when a bookmarked Lobby is stale. */
+export function attemptEntry(examId: string, attempt?: Pick<StudentExamAttempt, 'id' | 'status'>
+  & Partial<Pick<StudentExamAttempt, 'deadlineReached'>> | null): RecoveryAction | null {
+  if (!attempt || attempt.status === 'invited' || attempt.status === 'ready') return null
+  const to = secureExamPath(examId, attempt.id)
+  switch (attempt.status) {
+    case 'submitted':
+    case 'flagged':
+    case 'graded':
+      return { kind: 'recovery', label: 'View attempt status', to, completed: true, statusLabel: {
+        submitted: 'Submitted', flagged: 'Flagged for review', graded: 'Graded',
+      }[attempt.status] }
+    case 'in_progress':
+    case 'disconnected':
+    case 'locked': {
+      const statusLabel = attempt.deadlineReached ? 'Time limit reached' : {
+        in_progress: 'In progress', disconnected: 'Disconnected', locked: 'Locked',
+      }[attempt.status]
+      return { kind: 'recovery', label: attempt.deadlineReached || attempt.status === 'locked'
+        ? 'View attempt status' : 'Resume exam', to, statusLabel, completed: false }
+    }
+    default:
+      return null
+  }
+}
+
+export function studentExamAction(exam: StudentExam): StudentExamAction {
   if (exam.myStatus === 'pending_approval') return { kind: 'disabled', label: 'Waiting for approval' }
-  if (exam.status === 'open') return { kind: 'lobby' }
-  if (exam.status === 'published' && exam.type === 'on_site') return { kind: 'lobby' }
+  const recovery = attemptEntry(exam.id, exam.myAttempt)
+  if (recovery) return recovery
+  if (exam.status === 'cancelled') return { kind: 'disabled', label: 'Unavailable' }
+  if (exam.status === 'open' || (exam.status === 'published' && exam.type === 'on_site')) {
+    return { kind: 'lobby', label: 'Go to lobby', to: `${detailsPath(exam)}/lobby` }
+  }
   if (exam.status === 'published') return { kind: 'disabled', label: `Opens ${formatMoment(exam.windowStartsAt)}` }
   return { kind: 'disabled', label: 'This exam has ended' }
 }
@@ -74,12 +110,13 @@ export function formatToday(now: Date): string {
 
 /** The sentence under the greeting. */
 export function dashboardSummary(exams: StudentExam[]): string {
-  const ready = exams.filter(isReady)
-  const openCount = ready.filter((exam) => exam.status === 'open').length
+  const activeCount = examsInTab(exams, 'in-progress').length
+  if (activeCount) return activeCount === 1 ? 'You have one attempt in progress.' : `You have ${activeCount} attempts in progress.`
+  const openCount = examsInTab(exams, 'upcoming').filter((exam) => exam.status === 'open' && exam.myStatus === 'joined').length
   if (openCount === 1) return 'One exam is open now.'
   if (openCount > 1) return `${openCount} exams are open now.`
 
-  const next = ready[0]
+  const next = nextExam(exams)
   if (next) return `Your next exam opens ${formatMoment(next.windowStartsAt)}.`
   return 'No upcoming exams.'
 }

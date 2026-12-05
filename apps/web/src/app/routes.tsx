@@ -98,7 +98,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
 
 export const routes: RouteObject[] = [
   {
@@ -151,6 +151,7 @@ export const routes: RouteObject[] = [
           path: 'student/exams/:examId',
           element: <StudentExamSession />,
           children: [
+            { index: true, element: <AppLayout><StudentExamDetailsPage /></AppLayout> },
             { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
             { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
           ],
@@ -178,7 +179,7 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
                   { path: 'student', element: <StudentDashboardPage /> },
-                  { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
+                  { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                 ],
               },
