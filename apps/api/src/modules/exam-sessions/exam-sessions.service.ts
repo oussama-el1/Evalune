@@ -386,6 +386,68 @@ export class ExamSessionsService {
     })
     return new Map(rows.map((row) => [row.examId, row._count._all]))
   }
+
+  /** Grading: the answers of submitted attempts to these questions of the exam. */
+  async listAnswers(
+    examId: string,
+    questionIds: readonly string[],
+    tx?: Prisma.TransactionClient,
+  ): Promise<SubmittedAnswer[]> {
+    if (questionIds.length === 0) return []
+    return (tx ?? this.prisma).answer.findMany({
+      where: { questionId: { in: [...questionIds] }, attempt: { examId, submittedAt: { not: null } } },
+      select: { id: true, attemptId: true, questionId: true, selectedOptionIds: true, text: true },
+    })
+  }
+
+  /** Grading: one answer of a submitted attempt, with its exam and student; null otherwise. */
+  async getSubmittedAnswer(answerId: string): Promise<SubmittedAnswerDetail | null> {
+    const answer = await this.prisma.answer.findUnique({
+      where: { id: answerId },
+      select: {
+        id: true, attemptId: true, questionId: true, selectedOptionIds: true, text: true,
+        attempt: { select: { examId: true, studentId: true, submittedAt: true } },
+      },
+    })
+    if (!answer || answer.attempt.submittedAt === null) return null
+    const { attempt, ...rest } = answer
+    return { ...rest, examId: attempt.examId, studentId: attempt.studentId }
+  }
+
+  /** Grading: attempt id → student id. */
+  async getStudentIds(attemptIds: readonly string[]): Promise<Map<string, string>> {
+    if (attemptIds.length === 0) return new Map()
+    const attempts = await this.prisma.attempt.findMany({
+      where: { id: { in: [...new Set(attemptIds)] } },
+      select: { id: true, studentId: true },
+    })
+    return new Map(attempts.map((attempt) => [attempt.id, attempt.studentId]))
+  }
+
+  /** Grading: per question, how many submitted attempts received it (with drawCount, not every student does). */
+  async countReceivedQuestions(examId: string, questionIds: readonly string[]): Promise<Map<string, number>> {
+    if (questionIds.length === 0) return new Map()
+    const rows = await this.prisma.attemptQuestion.findMany({
+      where: { attempt: { examId, submittedAt: { not: null } }, examQuestion: { questionId: { in: [...questionIds] } } },
+      select: { examQuestion: { select: { questionId: true } } },
+    })
+    const counts = new Map<string, number>()
+    for (const { examQuestion } of rows) counts.set(examQuestion.questionId, (counts.get(examQuestion.questionId) ?? 0) + 1)
+    return counts
+  }
+}
+
+export interface SubmittedAnswer {
+  id: string
+  attemptId: string
+  questionId: string
+  selectedOptionIds: string[]
+  text: string | null
+}
+
+export interface SubmittedAnswerDetail extends SubmittedAnswer {
+  examId: string
+  studentId: string
 }
 
 async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {

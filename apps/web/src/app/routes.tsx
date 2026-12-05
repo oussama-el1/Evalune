@@ -59,6 +59,11 @@ import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
+import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
+import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
+import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
+import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
+import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   const { examId } = useParams()
@@ -98,7 +103,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading']
 
 export const routes: RouteObject[] = [
   {
@@ -196,6 +201,11 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  { path: 'teacher/grading', element: <GradingIndexPage /> },
+                  { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
+                  { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
+                  { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},
+                  { path: 'teacher/exams/:examId/grading/qcm', element: <ChoiceQuestionReviewPage />},
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
                   { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },

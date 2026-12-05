@@ -84,8 +84,30 @@ and answers only from them. Response: `answer` (up to 2,000 characters) and `sou
 | `done` | The full response, as without streaming |
 | `error` | `{"detail": "..."}`: discard what arrived and retry |
 
+The `/score-short` reason is paced word by word (35 ms between words by default, so 500 characters
+take about 3 seconds): the model writes it in well under a second, which would look like a block of text
+appearing at once. `AI_STREAM_WORD_DELAY_MS` changes the pause (0 to 200; 0 turns pacing off). The JSON
+answer (no `Accept: text/event-stream`, used by the NestJS queue) is never paced.
+
 Nothing is saved before `done`. Errors found before the stream starts (`401`, `422`, `503`) are normal
 HTTP answers.
 
 FastAPI publishes its own OpenAPI description at `/openapi.json`, reachable only inside the Docker
 network.
+
+## The NestJS side (`apps/api/src/modules/ai-client/`, decision G9)
+
+- `AiClientService.scoreShort(input)` calls `POST /score-short` (95 s limit) and `streamShortScore(input)` streams
+  it. Errors become three kinds: `unavailable` (503, 401, network error, timeout: retry later),
+  `invalid_output` (502: retry) and `refused` (422, for example `POSSIBLE_PROMPT_INJECTION`: never retried, the
+  teacher grades by hand). `health()` calls `GET /health` and remembers the answer for 15 s.
+- `AiJobQueue` is a small Redis queue on the shared client: one worker, 100 s per try, 3 tries 10 s then 60 s
+  apart. A job is only an answer id, so no question or answer text is kept in Redis.
+- Grading queues a suggestion for each short answer when a student submits. The review page streams the reason to
+  the browser for every answer without a ready suggestion, and "Ask again" does the same
+  (`POST /answers/{answerId}/suggestion` with `Accept: text/event-stream`): at most 30 requests per teacher per
+  minute. An answer the AI refused is graded by hand: asking again answers 422 `AI_REFUSED` without calling the AI.
+- **When the AI is down:** suggestions end as `failed` after the retries, the review page shows "Suggestions
+  unavailable, grade manually", and the teacher can still confirm every score. QCM grading never calls the AI.
+  Pending suggestions are queued again when the API starts.
+
