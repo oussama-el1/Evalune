@@ -1,6 +1,8 @@
 # secure-exam
 
-Owner: Member 4
+Student Waiting Room and Secure Exam presentation: Member 2.
 
-Pages, components and hooks for this feature. Port the screens from
-`reference/figma-make/src` (see `docs/ownership.md` and `docs/design-handoff.md`).
+System Check, Location, Integrity detection and enforcement: Member 4.
+
+The Student Exam Session frontend currently lives in `features/live-exam`.
+Integrate Member 4 checks and policy through their existing interfaces.

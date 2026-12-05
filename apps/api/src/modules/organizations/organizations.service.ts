@@ -155,6 +155,15 @@ export class OrganizationsService {
     return { id: organization.id, name: organization.name }
   }
 
+  /** Hold the organization row against suspension/deletion for the caller's Attempt transaction. */
+  async assertActiveForAttempt(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR SHARE
+    `
+    if (!locked) throw organizationNotFound()
+    await this.requireWritable(organizationId, tx)
+  }
+
   /** The organization, suspended or not; `404` when it doesn't exist or was deleted. */
   async requireExisting(
     organizationId: string,

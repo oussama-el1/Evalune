@@ -23,6 +23,9 @@ import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
 import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
+import { StudentWaitingRoom } from '@/features/live-exam/StudentWaitingRoom'
+import { StudentExamSession } from '@/features/live-exam/StudentExamSession'
+import { StudentSecureExam } from '@/features/live-exam/StudentSecureExam'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
@@ -143,6 +146,17 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       {
+        element: <RequireRole role="student" />,
+        children: [{
+          path: 'student/exams/:examId',
+          element: <StudentExamSession />,
+          children: [
+            { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
+            { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+          ],
+        }],
+      },
+      {
         element: <AppLayout />,
         children: [
           {
@@ -166,7 +180,6 @@ export const routes: RouteObject[] = [
                   { path: 'student', element: <StudentDashboardPage /> },
                   { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
-                  { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
                 ],
               },
 

@@ -3311,7 +3311,11 @@ paths:
       - ExamSessions
       operationId: postExamsByExamIdAttemptsPrepare
       summary: Create/recover student's single attempt and return gate state
-      description: 'Screens: StudentExamDetails, StudentLobby.'
+      description: >-
+        Bodyless, student-only, and idempotent within the lobby window. Requires the student's
+        joined invitation and active organization. Creates at most one invited Attempt per
+        student and Exam; persisted system and applicable location checks plus the server-recorded
+        Exam-rules acknowledgment determine readiness.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3330,7 +3334,52 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Existing or newly prepared Attempt and authoritative gate state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareAttemptResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/rules/accept:
+    post:
+      tags:
+      - ExamSessions
+      operationId: postAttemptsByAttemptIdRulesAccept
+      summary: Acknowledge this Exam's rules for the student's own Attempt
+      description: >-
+        Bodyless and idempotent. Only the authenticated Attempt owner may acknowledge the
+        Exam rules while in the lobby. The server records rulesAcceptedAt once, audits that
+        change, and recomputes readiness from persisted system and applicable Location checks.
+        A repeated request returns the original timestamp. A new acknowledgment after start
+        or submission is refused; submitted Attempts cannot use this operation.
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-22
+      - US-24
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Authoritative Attempt and gate state with persisted acknowledgment time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3347,7 +3396,17 @@ paths:
       - ExamSessions
       operationId: getAttemptsByAttemptId
       summary: Recover authoritative attempt, server time and answer versions
-      description: 'Screens: StudentInProgress, StudentSecureExam.'
+      description: >-
+        Student-only read of the caller's persisted Attempt. Requires a current joined invitation
+        and active organization. Does not create an Attempt, regenerate assignments, restart the
+        timer or use the Exam start window. Before Start, questions and answers are empty and
+        timing fields are null. While In progress or Disconnected and before endsAt, questions
+        come from frozen ExamQuestion snapshots in the saved personal order; images use fresh
+        signed URLs. Locked, expired, Submitted, Flagged and Graded Attempts return no renderable
+        questions, but retain persisted timing, submission and saved-answer state. An expired
+        Attempt may still report its persisted running status until timeout submission is built;
+        clients must use serverTime and endsAt to prevent further exam interaction. No answer
+        keys or grading metadata are returned. Screens: StudentInProgress, StudentSecureExam.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3362,20 +3421,38 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Authoritative persisted Attempt state and available personal Questions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoverAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/start:
     post:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdStart
       summary: Start after gates pass; freeze personal question order and end time
-      description: 'Screens: StudentWaitingRoom.'
+      description: >-
+        Bodyless, student-only start. Requires the joined invitation, persisted system check
+        and on-site location verification (or recorded manual location admission), a persisted
+        Exam-rules acknowledgment, and a
+        server time inside the Exam start window. Frozen questions and option IDs are assigned
+        once; retries while gates still pass, the Attempt remains active and before its deadline
+        return the same personal order, frozen student-visible content and deadline. Locked, submitted or expired
+        Attempts cannot use Start to retrieve questions.
+        Options are returned in this student's saved option order. The individual deadline may
+        extend beyond the Exam's entry-window end. Answer keys, reference answers and grading
+        metadata are never returned. Image URLs are short-lived signed file links.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3390,7 +3467,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Stable Attempt timing and personally assigned frozen Questions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -8588,6 +8669,95 @@ components:
           items:
             type: string
             format: uuid
+    AttemptGateState:
+      type: object
+      additionalProperties: false
+      required: [systemPassed, locationPassed, rulesAccepted, ready]
+      properties:
+        systemPassed: { type: boolean }
+        locationPassed: { type: boolean }
+        rulesAccepted: { type: boolean }
+        ready: { type: boolean }
+    PrepareAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, gates, rulesAcceptedAt, serverTime]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        gates: { $ref: '#/components/schemas/AttemptGateState' }
+        rulesAcceptedAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
+    AssignedQuestionResponse:
+      type: object
+      additionalProperties: false
+      description: Personally assigned frozen Question content; no answer key or grading data.
+      required: [examQuestionId, questionId, position, optionOrder, type, text, options, points, imageUrl]
+      properties:
+        examQuestionId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid, description: Stable Question id used by the answer API. }
+        position: { type: integer, minimum: 0 }
+        optionOrder:
+          type: array
+          items: { type: string }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        text: { type: string }
+        options:
+          type: array
+          description: Frozen options in this student's persisted option order.
+          items: { $ref: '#/components/schemas/QuestionOption' }
+        points: { type: number, description: Decimal with 2 places in persistence. }
+        imageUrl: { type: [string, 'null'], format: uri-reference }
+    StartAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, startedAt, endsAt, serverTime, questions]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        startedAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/AssignedQuestionResponse' }
+    SavedAttemptAnswerResponse:
+      type: object
+      additionalProperties: false
+      required: [questionId, selectedOptionIds, text, version, savedAt]
+      properties:
+        questionId: { type: string, format: uuid }
+        selectedOptionIds:
+          type: array
+          items: { type: string }
+        text: { type: [string, 'null'] }
+        version: { type: integer, minimum: 0 }
+        savedAt: { type: string, format: date-time }
+    RecoverAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, serverTime, startedAt, endsAt, submittedAt, submitReason, lockReason, questions, answers]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        serverTime: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        submitReason:
+          anyOf:
+          - $ref: '#/components/schemas/SubmitReason'
+          - type: 'null'
+        lockReason: { type: [string, 'null'] }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/AssignedQuestionResponse' }
+        answers:
+          type: array
+          items: { $ref: '#/components/schemas/SavedAttemptAnswerResponse' }
     PublishedExamOverviewResponse:
       type: object
       additionalProperties: false
@@ -8707,38 +8877,7 @@ components:
           format: date-time
           description: ISO timestamp used as the parent Exam's optimistic-concurrency token.
     StudentQuestion:
-      type: object
-      description: 'A question during the exam: frozen copy, this student''s order, no answer key.'
-      required:
-      - questionId
-      - position
-      - type
-      - text
-      - options
-      - points
-      - imageUrl
-      properties:
-        questionId:
-          type: string
-          format: uuid
-        position:
-          type: integer
-        type:
-          $ref: '#/components/schemas/QuestionType'
-        text:
-          type: string
-        options:
-          type: array
-          items:
-            $ref: '#/components/schemas/QuestionOption'
-        points:
-          type: number
-          description: Decimal with 2 decimals (points or score).
-        imageUrl:
-          type:
-          - string
-          - 'null'
-          format: uri
+      $ref: '#/components/schemas/AssignedQuestionResponse'
     Exam:
       type: object
       required:
