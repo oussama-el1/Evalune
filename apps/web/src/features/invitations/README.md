@@ -19,4 +19,5 @@ Built:
 - `/teacher/invitations` (`TeacherInvitationsIndex.tsx`): the teacher's Open and Published exams, each
   with **Manage** (US-10, decision I38). Design `TeacherInvitationsIndex` in
   `reference/figma-make/src/features/teacher-organization/workspace.tsx`. `invitations-index-data.ts`
-  reads Member 2's exam list (`status=open`, then `status=published`, every page) and orders it.
+  reads Member 2's exam list (`status=open`, then `status=published`, every page) and orders it. The page layout is
+  the shared `components/exam/ScopedExamList.tsx`, also used by `/teacher/live`.

@@ -325,6 +325,8 @@ create audit rows (S8).
 | `listAnswers(examId, questionIds[], tx?)` | `{ id, attemptId, questionId, selectedOptionIds, text }[]` of submitted attempts only | grading (scoring, regrade, statistics, review queue), analytics | Final answers |
 | `getSubmittedAnswer(answerId)` | the answer with `examId` and `studentId`, or `null` when unknown or not submitted | grading | US-35 answer review |
 | `getStudentIds(attemptIds[])` | `Map<attemptId, studentId>` | grading | Student names in the review queue and the integrity panel |
+| `getSubmittedAttempts(attemptIds[])` | `Map<attemptId, { studentId, submittedAt }>` | grading | US-36 similar answers: who and when |
+| `listAnswerIds(attemptId)` | answer ids | grading | US-36 similar answers of one attempt (integrity report) |
 | `countReceivedQuestions(examId, questionIds[])` | `Map<questionId, number>` of submitted attempts that received it | grading | With `drawCount`, rates count only students who got the question |
 
 Emits: `attempt.started`, `attempt.submitted`.
@@ -342,11 +344,12 @@ already imports `exams`, and its "In progress" tab will need this module's attem
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `listSimilarityForAttempt(attemptId)` | pairs with score and status | integrity (report) | US-37 timeline |
+| `listSimilarityForAttempt(attemptId)` | `AttemptSimilarityItem[]` (contracts): `{ pairId, examId, questionId, questionNumber, score, status, decidedAt, ownAnswerId, otherAnswerId, otherAttemptId, otherStudent }`, highest score first, no answer texts | integrity (report) | US-37 timeline (built with US-36) |
 | `getResultsSummary(examId)` | per-attempt totals | analytics | Same owner; listed so the boundary stays clear |
 
 Listens to: `attempt.submitted` (score QCM from the frozen key, queue short-answer suggestions,
-create `AnswerGrade` rows).
+create `AnswerGrade` rows); `exam.closed` (queue the similar-answers check, US-36, G10).
+Calls: `IntegrityService.openCase` when a similarity pair is escalated (S5; not built yet, the route answers 501).
 Emits: `results.published`.
 
 **`analytics`**: `AnalyticsService`
@@ -358,10 +361,10 @@ Emits: `results.published`.
 **`import`** exports nothing; it calls exams and questions.
 
 **`ai-client`** (used by grading only; decision G9):
-- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`; later
-  `similarity(questionId, answers)` for US-36.
+- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
+  `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
-  a small Redis queue on the shared client. Grading queues answer ids on `short-score` and saves the results itself.
+  a small Redis queue on the shared client. Grading queues answer ids on `short-score` and exam ids on `similarity`, and saves the results itself.
 
 The AI service contract is in [api/ai-service.md](api/ai-service.md).
 
@@ -416,7 +419,7 @@ in `apps/api/src/common/events.ts`.
 | `exam.published` | exams | `{ examId, ownerId, code }` | invitations |
 | `exam.cancelled` | exams | `{ examId, reason? }` | invitations |
 | `exam.opened` | exams | `{ examId }` | exam-sessions (notify ready students "exam is open") |
-| `exam.closed` | exams | `{ examId }` | grading (check whether it can move to In review) |
+| `exam.closed` | exams | `{ examId }` | grading (check whether it can move to In review; queue the similar-answers check, G10) |
 | `attempt.started` | exam-sessions | `{ attemptId, examId, studentId, startedAt, endsAt }` | invitations, location |
 | `attempt.submitted` | exam-sessions | `{ attemptId, examId, studentId, submittedAt, reason, answers: [{ answerId, questionId, selectedOptionIds, text }] }` | grading, integrity, location |
 | `integrity.alert` | integrity | `{ attemptId, examId, type, severity, occurredAt, violationCount }` | exam-sessions |

@@ -8,6 +8,7 @@ import type {
   QcmQuestionSummary,
   QcmSummaryResponse,
   RegradeQcmResponse,
+  AttemptSimilarityItem,
 } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { AttemptSubmitted } from '../../common/events'
@@ -33,6 +34,7 @@ import {
 } from './grading-data'
 import { isChoiceQuestion, roundScore, scoreChoice } from './qcm-scoring'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
+import { SimilarAnswersService } from './similar-answers.service'
 
 export interface GradingExamSummary {
   id: string
@@ -48,8 +50,8 @@ export interface GradingExamSummary {
   pendingReviewCount: number
 }
 
-/** The grading index lists exams that can have submissions. */
-const INDEX_STATUSES: readonly ExamStatus[] = ['published', 'open', 'closed', 'in_review']
+/** The grading index lists exams that can have submissions (design TeacherGradingIndex). */
+const INDEX_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
 /** A wrong option picked by at least this share of submissions suggests a wrong key (features.md). */
 const SUSPECT_KEY_SHARE = 0.5
 /** ...once at least this many students submitted, so one or two answers don't raise a warning. */
@@ -74,6 +76,7 @@ export class GradingService {
     private readonly integrity: IntegrityService,
     private readonly organizations: OrganizationsService,
     private readonly shortAnswers: ShortAnswerGradingService,
+    private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
   ) {}
 
@@ -113,9 +116,10 @@ export class GradingService {
     const questions = await this.data.examQuestions(examId)
     const choiceQuestions = questions.filter(isChoiceRow)
     const shortQuestionIds = questions.filter(isShortRow).map((row) => row.questionId)
-    const [summaries, shortAnswers, integrityCases] = await Promise.all([
+    const [summaries, shortAnswers, similarAnswerCount, integrityCases] = await Promise.all([
       this.summarizeChoiceQuestions(examId, choiceQuestions),
       this.shortAnswers.overviewCounts(examId, shortQuestionIds),
+      this.similar.countOpen(examId),
       loadIntegrityPreview(this.integrity, this.sessions, this.users, examId),
     ])
 
@@ -128,10 +132,19 @@ export class GradingService {
       choiceQuestionIssue: worstIssue(summaries),
       shortAnswerQuestionCount: shortQuestionIds.length,
       ...shortAnswers,
+      similarAnswerCount,
       shortAnswerQuestionNumbers: questions.filter(isShortRow).map((row) => row.number),
       integrityCaseCount: integrityCases.length,
       integrityCases,
     }
+  }
+
+  /**
+   * For Member 4's integrity report (US-37, architecture.md "grading" exports): the similar-answer pairs that
+   * involve this attempt, highest score first, with the other student and the decision. No answer texts.
+   */
+  listSimilarityForAttempt(attemptId: string): Promise<AttemptSimilarityItem[]> {
+    return this.similar.listForAttempt(attemptId)
   }
 
   /** GET /exams/{examId}/grading/qcm: per question, the correct rate and what students picked. */

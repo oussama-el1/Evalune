@@ -18,6 +18,20 @@ export interface ShortScoreResult {
   confidence: number
 }
 
+/** One answer sent to POST /similarity. `answerId` is a random id made for this call (G7), not ours. */
+export interface SimilarityAnswerInput {
+  answerId: string
+  text: string
+}
+
+export interface SimilarityPairResult {
+  /** Sorted by the AI service: answerAId < answerBId as strings. */
+  answerAId: string
+  answerBId: string
+  /** 0 to 1: 0.7 × meaning + 0.3 × wording. */
+  score: number
+}
+
 export type ShortScoreEvent =
   | { event: 'delta'; text: string }
   | { event: 'done'; result: ShortScoreResult }
@@ -48,7 +62,8 @@ const HEALTH_CACHE_MS = 15_000
 
 /**
  * HTTP client for the internal Python AI service (decision G7). Only Grading uses it (architecture.md).
- * Nothing that identifies a student is sent: only the question, reference, notes and answer text.
+ * Nothing that identifies a student is sent: only the question, reference, notes and answer texts
+ * (with random ids for /similarity).
  */
 @Injectable()
 export class AiClientService {
@@ -64,13 +79,31 @@ export class AiClientService {
 
   /** POST /score-short, waiting for the whole answer. Used by the queue worker. */
   async scoreShort(input: ShortScoreInput, signal?: AbortSignal): Promise<ShortScoreResult> {
-    const response = await this.post('/score-short', input, 'application/json', signal)
+    const response = await this.post('/score-short', scoreShortBody(input), 'application/json', signal)
     return parseResult(await response.json().catch(() => null))
+  }
+
+  /**
+   * POST /similarity (US-36): pairs of answers to one question scoring at least `threshold`, highest first.
+   * The service takes 2 to 100 answers and 50,000 characters per call; the caller splits bigger sets.
+   */
+  async similarity(
+    questionId: string,
+    answers: SimilarityAnswerInput[],
+    threshold: number,
+    signal?: AbortSignal,
+  ): Promise<SimilarityPairResult[]> {
+    const response = await this.post('/similarity', {
+      question_id: questionId,
+      answers: answers.map((answer) => ({ answer_id: answer.answerId, text: answer.text })),
+      threshold,
+    }, 'application/json', signal)
+    return parseSimilarity(await response.json().catch(() => null))
   }
 
   /** POST /score-short with `Accept: text/event-stream`: the reason arrives piece by piece. */
   async *streamShortScore(input: ShortScoreInput, signal?: AbortSignal): AsyncGenerator<ShortScoreEvent> {
-    const response = await this.post('/score-short', input, 'text/event-stream', signal)
+    const response = await this.post('/score-short', scoreShortBody(input), 'text/event-stream', signal)
     if (!response.body) throw new AiServiceError('unavailable', 'The AI service sent no stream.')
     for await (const { event, data } of readServerSentEvents(response.body)) {
       if (event === 'delta') {
@@ -101,20 +134,14 @@ export class AiClientService {
     return available
   }
 
-  private async post(path: string, input: ShortScoreInput, accept: string, signal?: AbortSignal): Promise<Response> {
+  private async post(path: string, body: Record<string, unknown>, accept: string, signal?: AbortSignal): Promise<Response> {
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     let response: Response
     try {
       response = await fetch(`${this.baseUrl}${path}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json', accept },
-        body: JSON.stringify({
-          question: input.question,
-          reference_answer: input.referenceAnswer,
-          student_answer: input.studentAnswer,
-          grading_notes: input.gradingNotes,
-          max_score: input.maxScore,
-        }),
+        body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       })
     } catch (error) {
@@ -127,12 +154,37 @@ export class AiClientService {
       return response
     }
     await response.body?.cancel().catch(() => undefined)
-    if (response.status === 422) throw new AiServiceError('refused', 'This answer must be graded by hand.')
+    if (response.status === 422) throw new AiServiceError('refused', 'The AI service refused this request.')
     if (response.status === 502) throw new AiServiceError('invalid_output', 'The AI returned an invalid suggestion.')
     if (response.status === 401) this.logger.error('The AI service refused AI_SERVICE_TOKEN; check both containers.')
     if (response.status === 503 || response.status === 401) this.healthCache = { available: false, checkedAt: Date.now() }
     throw new AiServiceError('unavailable', `The AI service answered ${response.status}.`)
   }
+}
+
+function scoreShortBody(input: ShortScoreInput): Record<string, unknown> {
+  return {
+    question: input.question,
+    reference_answer: input.referenceAnswer,
+    student_answer: input.studentAnswer,
+    grading_notes: input.gradingNotes,
+    max_score: input.maxScore,
+  }
+}
+
+function parseSimilarity(body: unknown): SimilarityPairResult[] {
+  const pairs = (body as { pairs?: unknown } | null)?.pairs
+  if (!Array.isArray(pairs)) throw new AiServiceError('invalid_output', 'The AI returned an invalid similarity result.')
+  return pairs.map((pair: unknown) => {
+    const { answer_a_id, answer_b_id, score } = (pair ?? {}) as Record<string, unknown>
+    if (
+      typeof answer_a_id !== 'string' || typeof answer_b_id !== 'string' || answer_a_id === answer_b_id ||
+      typeof score !== 'number' || !Number.isFinite(score)
+    ) {
+      throw new AiServiceError('invalid_output', 'The AI returned an invalid similarity result.')
+    }
+    return { answerAId: answer_a_id, answerBId: answer_b_id, score: Math.min(1, Math.max(0, score)) }
+  })
 }
 
 function parseResult(body: unknown): ShortScoreResult {
