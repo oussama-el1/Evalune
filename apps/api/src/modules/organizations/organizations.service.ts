@@ -19,6 +19,11 @@ export class OrganizationsService {
   ) {}
 
   /** List organizations for a user */
+  /** Lock the organization row in the caller's transaction (Exam, Organization, Invitation, Attempt order). */
+  async lockForAttempt(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`
+  }
+
   async listForUser(userId: string): Promise<UserOrganization[]> {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, organization: { deletedAt: null } },

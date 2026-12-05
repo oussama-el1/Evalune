@@ -7,10 +7,10 @@ import { ExamsModule } from '../exams/exams.module';
 import { AccessControlModule } from '../access-control/access-control.module';
 import { IntegrityAttemptsController } from './integrity-attempts.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module';
+import { AttemptTransitionsModule } from '../exam-sessions/attempt-transitions.module';
 
 @Module({
-  imports: [ExamsModule , AccessControlModule, NotificationsModule, ExamSessionsModule],
+  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule],
   controllers: [IntegrityController, IntegrityAttemptsController],
   providers: [IntegrityService],
   exports: [IntegrityService],

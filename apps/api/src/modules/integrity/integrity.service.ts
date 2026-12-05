@@ -8,7 +8,7 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import { ExamSessionsService } from "../exam-sessions/exam-sessions.service";
+import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityWarning, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
@@ -35,7 +35,7 @@ export class IntegrityService
 					private readonly organizations : OrganizationsService ,
 					private readonly notifications: NotificationsService,
 					private readonly events: EventEmitter2,
-					private readonly examSessions: ExamSessionsService ) {}
+					private readonly attemptTransitions: AttemptTransitionsService ) {}
 	
 		/** The caller holds the parent Exam lock; no row is the valid S1 default. */
 	async assertReadyForPublication(tx: Prisma.TransactionClient, examId: string): Promise<void> {
@@ -346,6 +346,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 	}).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
    
 	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
+		await this.attemptTransitions.lockParents(tx, attemptId)
 		const [lockedAttempt] = await tx.$queryRaw<{ status: AttemptStatus , ends_at: Date | null }[]>`SELECT status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
 		
 		if (!lockedAttempt)
@@ -402,12 +403,12 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 			{
 				if (policy.violationRule === 'lock_after')
 				{
-					await this.examSessions.lock(tx, attemptId, 'violation_rule', null)
+						await this.attemptTransitions.lock(tx, attemptId, 'violation_rule', null)
 				}
 				else if (policy.violationRule === 'auto_submit_after')
 				{
-					const submission = await this.examSessions.submit(tx, attemptId, 'violation_rule')
-					afterSubmit = submission.afterCommit
+						const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule')
+						afterSubmit = () => submission.afterCommit((name, event) => this.events.emit(name, event))
 				}
 			}
 			const alerts: IntegrityAlert[] = newViolations.map((ev) => ({
