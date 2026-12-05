@@ -1,6 +1,6 @@
 // Owner: Member 2
 import { HttpStatus, Inject, Injectable } from '@nestjs/common'
-import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
 import { randomInt } from 'node:crypto'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
@@ -36,6 +36,21 @@ export class ExamSessionsService {
     private readonly locationGate: LocationGateReadService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Personal Attempt summaries for the dashboard, without loading questions or answers. */
+  async listStudentAttempts(studentId: string, examIds: string[]): Promise<Map<string, StudentExamAttempt>> {
+    if (examIds.length === 0) return new Map()
+    const attempts = await this.prisma.attempt.findMany({
+      where: { studentId, examId: { in: examIds } },
+      select: { examId: true, id: true, status: true, endsAt: true },
+    })
+    if (attempts.length === 0) return new Map()
+    const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+    return new Map(attempts.map(({ examId, id, status, endsAt }) => [examId, {
+      id, status, endsAt: endsAt?.toISOString() ?? null,
+      deadlineReached: endsAt !== null && endsAt <= now,
+    }]))
+  }
 
   async prepare(examId: string, studentId: string): Promise<PrepareAttemptResponse> {
     return this.prisma.$transaction(async (tx) => {

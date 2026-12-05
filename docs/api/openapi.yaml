@@ -3173,11 +3173,14 @@ paths:
         Every exam I joined, and every exam I asked to join while it is still Published or Open
         (E17). Never a draft, nor an exam whose invitation was revoked or denied. Sorted by
         `windowStartsAt`, earliest first. Students only: teachers and admins get 403.
-        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled.
+        Joined exams include my personal Attempt summary when one exists, even after the start window closes.
+        The destination rechecks authorization.
+        Screens: StudentDashboard, StudentDashboardEmpty, StudentExamDetails, StudentExamCancelled, StudentInProgress.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
       - US-21
+      - US-27
       responses:
         '200':
           description: My exams.
@@ -7891,6 +7894,7 @@ components:
       - durationMinutes
       - questionCount
       - myStatus
+      - myAttempt
       - cancelReason
       properties:
         id:
@@ -7925,10 +7929,30 @@ components:
           enum:
           - joined
           - pending_approval
+        myAttempt:
+          description: The authenticated student's Attempt on a joined exam, or null.
+          oneOf:
+          - $ref: '#/components/schemas/StudentExamAttempt'
+          - type: 'null'
         cancelReason:
           type:
           - string
           - 'null'
+    StudentExamAttempt:
+      type: object
+      required: [id, status, endsAt, deadlineReached]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        endsAt:
+          type: [string, 'null']
+          format: date-time
+        deadlineReached:
+          type: boolean
+          description: Whether the personal deadline had passed when the server read the listing. Independent of submission.
     StudentExamList:
       type: object
       required:
