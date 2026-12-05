@@ -1,6 +1,18 @@
 # Grading module: handoff notes
 
-Owner: Member 3 (oafidi). Branch: `feat/m3-grading`. Last updated: 2026-12-04.
+Owner: Member 3 (oafidi). Last updated: 2026-12-05.
+
+**Which branch holds which story** (team rule: one story = one branch = one PR):
+
+| Story | Branch | State |
+| --- | --- | --- |
+| US-34 QCM grading + US-35 short answers | `feat/m3-grading` | Committed locally, not pushed, no PR yet |
+| US-36 similar answers | `feat/m3-similar-answers` (made from `feat/m3-grading`) | Committed locally, not pushed, no PR yet. Its section 10 is in that branch's copy of this file |
+| US-38 publish results (and later US-39) | `feat/m3-results` (old results screens + `feat/m3-grading` merged in) | Committed locally (merge + US-38 commit), not pushed, no PR yet (see section 11) |
+
+Each branch is made from `feat/m3-grading`, so until that PR is merged, the US-36 and US-38 PRs also show the
+grading commits. That's expected. Never commit US-36 or US-38 work to `feat/m3-grading`, and never merge
+`feat/m3-similar-answers` into `feat/m3-results` (US-38 doesn't need it).
 
 This file is for the next person (or the next Claude session) who works on grading. It explains what the
 code does in plain words, what is finished, what is waiting on other people, and what to do next.
@@ -8,7 +20,9 @@ code does in plain words, what is finished, what is waiting on other people, and
 
 - Sections 1–7: **US-34**, automatic QCM grading.
 - Section 8: **US-35**, short answers reviewed with AI suggestions (also the `ai-client` module).
-- Section 9: **who we are waiting for, for both issues**, in one list.
+- Section 9: **who we are waiting for, for US-34 and US-35**, in one list.
+- Section 10: **US-36**, similar answers (only in the `feat/m3-similar-answers` copy of this file).
+- Section 11: **US-38**, publish results, and who we are waiting for.
 
 ---
 
@@ -372,3 +386,128 @@ Member names and GitHub accounts are in the root `README.md` and `docs/ownership
 1. Push `feat/m3-grading` and open the PR to `main` (US-34 and US-35 are both committed locally).
 2. Ask for the reviews above.
 3. US-36 (similar answers) will reuse `AiJobQueue` and add `AiClientService.similarity()`.
+
+---
+
+## 11. US-38: "Publish results"
+
+> As a Teacher, I want to publish results.
+> **Done when:** students are notified, and nothing is visible to them before.
+
+Branch: **`feat/m3-results`**. Decision **G11** (Proposed) in `docs/decisions.md`.
+
+### What was decided (with oafidi, 2026-12-05)
+1. **When:** only while the exam is **In review** (strict `database.md`). ⚠️ Today no exam ever gets there,
+   because Member 2's `markInReview` doesn't exist yet (see "Waiting for" below).
+2. **What blocks publishing** (409, also shown as the page's checklist):
+   - no submitted attempt;
+   - a submitted answer with no grade at all (fix: "Regrade all QCM", or open the short-answer review);
+   - a short answer whose grade is not confirmed (blank answers too, same as the US-35 "reviewed" count);
+   - an open integrity case.
+   Open similar-answer pairs (US-36) are only a **warning**: an escalated pair already becomes an integrity case.
+   oafidi wasn't sure about this list, so it's my default. Change it in one place: `checks` in
+   `loadSnapshot()` (the `blocking` flag).
+3. **Who gets a result:** only **submitted** attempts (flagged ones too, since they are submitted). A student who
+   never submitted gets no result and no notification.
+4. **How the score is computed** (`results-scoring.ts`): total = sum of the final scores (an unanswered
+   question = 0); max = frozen points of the questions **that attempt got** (question pools, E6);
+   final = total − penalty, never below 0; a cancelled attempt is kept with final 0 and `cancelled = true`.
+5. **Notification:** one per student with a result, category `result`, type `results.published`.
+   Title "Results published: {exam}". Body "{Teacher} published the results for {exam}. Your score (and
+   corrections) are available." Link `/student/results/{examId}`. That's the US-39 page: it isn't built yet,
+   but the link will work as soon as it is.
+6. **Visibility** (`score_only` / `score_and_corrections`) is **shown, not changed**, on this page: it's an exam
+   setting owned by Member 2. The mock's "notify students" switch was removed, since the story requires notifying.
+
+### Routes (all in `docs/api/openapi.yaml`, search `US-38`)
+| Route | What it does |
+| --- | --- |
+| `GET /results/exams` | The teacher's Closed / In review / Results published exams |
+| `GET /exams/{examId}/results/publication` | Checklist, score bands, visibility, notification preview. Writes nothing |
+| `POST /exams/{examId}/results/publish` | Publishes. ⚠️ Answers **501** until Member 2 ships `markResultsPublished` |
+
+Screens: `TeacherResultsIndex` → `ResultsIndexPage`; `TeacherResultsPublication` and
+`TeacherResultsPublicationBlocked` → `ResultsPublicationPage` (the blocked look comes from the checklist). The
+student side (`StudentNotifications`) is Member 1's notification center; we only send the notification.
+
+### How publishing works, in plain words
+`ResultsPublicationService.publish()` does everything in **one database transaction**:
+1. lock the exam row (`SELECT … FOR UPDATE`, read only), so two clicks wait for each other;
+2. read everything again (`loadSnapshot`): grades, attempts, integrity, similarity pairs, existing results;
+3. if results already exist → return the first publication (`alreadyPublished: true`), with no new rows,
+   audit or notification. `attempt_results.attempt_id` is unique as a last guard;
+4. if a blocking check fails → 409 listing them;
+5. ask Exams to set the status (`RESULTS_EXAM_STATUS.markResultsPublished`, see below);
+6. write the `AttemptResult` rows, the audit entry `grading.results_published`, and the notifications
+   (`notify(tx, …)`).
+After the commit, `send()` pushes the notifications on the socket (N3). If anything fails, everything rolls
+back and nobody is notified.
+
+**Nothing is visible to students before:** students only ever see `AttemptResult` rows (US-39), and those are
+written only by this publish. Grading screens are owner-only.
+
+**The seam for Member 2.** The status change goes through an injected provider, `RESULTS_EXAM_STATUS`. In
+production it's `PendingResultsExamStatus`, which throws 501, so the transaction rolls back and nothing is
+saved. The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
+second publication) is really tested.
+
+### Files added or changed for US-38
+| File | What it does |
+| --- | --- |
+| `grading/results-scoring.ts` | Pure rules: `computeAttemptResult`, `scoreBands` |
+| `grading/results-publication.service.ts` | List, publication page, publish; `RESULTS_EXAM_STATUS` + the 501 stub; temporary integrity reads |
+| `grading/results.controller.ts` | The 3 routes (`RolesGuard` teacher; `ExamOwnerGuard` on the exam routes) |
+| `grading/grading.module.ts` | Imports `NotificationsModule`; registers the above |
+| `packages/contracts/src/grading.ts` | `ResultsExamSummary`, `ResultsPublicationResponse`, `PublicationCheck`, `PublishResultsResponse`, … |
+| `apps/web/src/features/results/` | `results-api.ts`; both pages on the real API; read-only visibility panel; `results-mock-data.ts` deleted |
+| `apps/web/src/app/routes.tsx` | Merge only: `/teacher/results` added to the built pages |
+| Tests | `test/grading/results-routes.test.ts` (13 tests), `test/grading/results-scoring.test.ts` (7) |
+| Docs | `openapi.yaml` (3 routes + schemas + 501), `database.md` (how AttemptResult is computed, lifecycle row, sequence), `decisions.md` (G11) |
+
+### Definition of done
+- [x] Students are notified (in the publish transaction, pushed after the commit); nothing is visible before.
+- [x] Success, 422 (bad id, bad `Idempotency-Key`), 401/403/404, 409 (not in review, each blocker, suspended
+  organization), 501 and failure (rollback, no notification) tests.
+- [x] Shared guards (`RolesGuard`, `ExamOwnerGuard`); `AppError`; audit log (G3).
+- [x] Docs: `openapi.yaml`, `database.md`, `decisions.md` (G11).
+- [ ] Really publishes in production: blocked on Member 2 (`markResultsPublished`, and `markInReview` to reach In review).
+- [ ] G11 confirmed by the team; PR reviewed.
+
+### Who we are waiting for (US-38)
+Checked on 2026-12-05 with `git fetch` and
+`git grep -nE "markResultsPublished|markInReview|getDecisions|hasOpenCases" $(git branch -r) -- apps/api/src`: none exists anywhere.
+
+**Member 2, yslami (GitHub `yaasinslami`).** Ask for:
+1. **`ExamsService.markResultsPublished(tx, examId)`** (L2, `docs/architecture.md`). It should set `status =
+   results_published` and `resultsPublishedAt`, inside our transaction. **When it exists:**
+   - in `grading.module.ts`, replace `{ provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }`
+     with `{ provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }`;
+   - delete `PendingResultsExamStatus` in `results-publication.service.ts`;
+   - in `results-routes.test.ts`, the "answers 501" test can go (the others already use a working fake);
+   - in `openapi.yaml`, remove the `'501'` response of `POST /exams/{examId}/results/publish`;
+   - in `ResultsPublicationPage.tsx`, the 501 message in `publishErrorMessage()` can go.
+2. **`ExamsService.markInReview(tx, examId)`** (L2). Without it no exam reaches In review, so publishing is never
+   allowed. Same TODO as in US-35 (`ShortAnswerGradingService.setFinalGrade`).
+3. (Nice to have, C7) read methods for exams/attempts/answers. We read them with Prisma (`TODO(Member 2, C7)`).
+
+**Member 4, Tech Lead (ildaboun).** Ask for:
+1. **`IntegrityService.getDecisions(examId)`** and **`hasOpenCases(examId)`** (`docs/architecture.md`). Until
+   then, `loadIntegrity()` reads `integrity_cases` and `integrity_decisions` **read-only** (`TODO(Member 4, C7)`,
+   the swap code is in the comment). We never write them.
+2. **Review the contracts change** (`grading.ts`: the results types) and **confirm G11**.
+
+**Member 1.** Review: `grading.module.ts` now imports `NotificationsModule`; we call only `notify()`.
+
+### How to check
+```bash
+pnpm --filter @evalune/contracts build
+cd apps/api && rm -rf dist/test-build && pnpm test     # 95 tests, all passing on 2026-12-05
+pnpm --filter web build && pnpm typecheck
+```
+By hand, the page works today (checklist, bands, preview). The Publish button will answer the 501 notice
+until Member 2's method exists, and it's only enabled for an In review exam.
+
+### Next steps
+1. oafidi: confirm the blocker list (point 2 above), then push `feat/m3-results` and open the PR.
+2. US-39 (student results) goes on the same branch: `GET /students/me/results[/{examId}]` must read only
+   `AttemptResult` rows, so nothing is visible before publication.

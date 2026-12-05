@@ -4196,14 +4196,21 @@ paths:
       - Results
       operationId: getResultsExams
       summary: Teacher results publication queue
-      description: 'Screens: TeacherResultsIndex.'
+      description: 'Screens: TeacherResultsIndex. Teachers only. The caller''s own exams that are Closed, In
+        review or Results published, in an organization they still belong to, latest window first.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-38
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's exams that can be, or were, published.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResultsExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4214,7 +4221,11 @@ paths:
       - Results
       operationId: getExamsByExamIdResultsPublication
       summary: Checklist, blockers and notification preview
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication, TeacherResultsPublicationBlocked (the blocked look comes
+        from the checklist). Exam owner only (404 otherwise). Writes nothing. Blocking checks (decision G11):
+        the exam is In review, at least one submission, every submitted answer has a grade, every short answer
+        is confirmed, no open integrity case. Open similar-answer pairs are a warning only. Before publication
+        the score bands are computed live from the current grades; after, from the frozen `AttemptResult` rows.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4228,20 +4239,34 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The publication page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsPublicationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/results/publish:
     post:
       tags:
       - Results
       operationId: postExamsByExamIdResultsPublish
       summary: Freeze/publish results and notify students
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication. Exam owner only (404 otherwise). One transaction (G2,
+        G11): the exam row is locked, every check of the publication page runs again, the exam becomes Results
+        published (through Exams, L2), one `AttemptResult` is written per submitted attempt (total, maximum,
+        penalty, final score, cancelled), the audit log records `grading.results_published`, and every student
+        with a result gets a `result` notification (`results.published`) linking to `/student/results/{examId}`.
+        The socket push happens after the commit (N3). Publishing again changes nothing and returns the first
+        publication with `alreadyPublished: true`, so `Idempotency-Key` is optional (1–128 characters, else 422).
+        409 `CONFLICT` while a blocking check fails (the message lists them) or the exam is not In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4257,7 +4282,11 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Published now, or already published before (`alreadyPublished`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResultsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4268,6 +4297,14 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: the exam status is Member 2''s (L2), so a valid request answers
+            `NOT_IMPLEMENTED` until `ExamsService.markResultsPublished` exists. Every check above still runs
+            first, and nothing is saved or sent.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /students/me/results:
     get:
       tags:
@@ -8837,6 +8874,80 @@ components:
           items: { type: string, maxLength: 64 }
           description: Option ids of the question; exactly one for qcm_single.
         reason: { type: string, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log. }
+    ResultsExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, submittedCount, studentCount, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: string, nullable: true }
+        windowStartsAt: { type: string, format: date-time, nullable: true }
+        windowEndsAt: { type: string, format: date-time, nullable: true }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        publishedAt: { type: string, format: date-time, nullable: true }
+    PublicationCheck:
+      type: object
+      additionalProperties: false
+      required: [id, label, complete, blocking, targetUrl]
+      properties:
+        id:
+          type: string
+          enum: [exam-in-review, has-submissions, grades-complete, short-answers-confirmed, integrity-cases-closed, similar-answers-reviewed]
+        label: { type: string }
+        complete: { type: boolean }
+        blocking:
+          type: boolean
+          description: An incomplete blocking check stops publishing; a non-blocking one is a warning.
+        targetUrl: { type: string, nullable: true, description: App path of the page that fixes it. }
+    ResultsScoreBand:
+      type: object
+      additionalProperties: false
+      required: [label, studentCount]
+      properties:
+        label: { type: string, example: 40–59% }
+        studentCount: { type: integer, minimum: 0 }
+    ResultsNotificationPreview:
+      type: object
+      additionalProperties: false
+      required: [recipientCount, title, body, targetUrl]
+      properties:
+        recipientCount: { type: integer, minimum: 0 }
+        title: { type: string, example: 'Results published: Biology midterm' }
+        body: { type: string }
+        targetUrl: { type: string, example: /student/results/0191f7c0-0000-7000-8000-000000000000 }
+    ResultsPublicationResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, visibility, published, publishedAt, canPublish, checks, scoreDistribution, notification]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        visibility:
+          allOf: [{ $ref: '#/components/schemas/ResultsVisibility' }]
+          description: The exam's setting (E12); shown here, not changed here.
+        published: { type: boolean }
+        publishedAt: { type: string, format: date-time, nullable: true }
+        canPublish: { type: boolean, description: Not published and no blocking check incomplete. }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/PublicationCheck' }
+        scoreDistribution:
+          type: array
+          description: Five bands of final score as a % of the maximum; cancelled attempts left out.
+          items: { $ref: '#/components/schemas/ResultsScoreBand' }
+        notification: { $ref: '#/components/schemas/ResultsNotificationPreview' }
+    PublishResultsResponse:
+      type: object
+      additionalProperties: false
+      required: [publishedAt, resultCount, notifiedCount, alreadyPublished]
+      properties:
+        publishedAt: { type: string, format: date-time }
+        resultCount: { type: integer, minimum: 0 }
+        notifiedCount: { type: integer, minimum: 0, description: 0 when already published. }
+        alreadyPublished: { type: boolean }
     RegradeQcmResponse:
       type: object
       additionalProperties: false

@@ -431,6 +431,26 @@ stateDiagram-v2
 
 `confirmedAt` is independent of `aiStatus`: a confirmed grade keeps its `finalScore` when a new suggestion arrives.
 
+**Published results (US-38, G2, G11).** `POST /exams/{examId}/results/publish` writes one `AttemptResult` per
+**submitted** attempt; a student who never submitted gets none. For each one:
+
+| Column | Value |
+| --- | --- |
+| `totalScore` | Sum of the attempt's `AnswerGrade.finalScore`; an unanswered question counts 0 |
+| `maxScore` | Sum of the frozen `points` of the questions the attempt was given (`attempt_questions`, so a question pool counts only the drawn questions, E6); all exam questions when the attempt has no rows there |
+| `penaltyPoints` | The integrity decision's `penaltyPoints` when the decision is `penalty`, else 0 (S4) |
+| `cancelled` | The integrity decision is `cancel` |
+| `finalScore` | 0 when cancelled, else `max(0, totalScore − penaltyPoints)`; every value rounded to 2 decimals |
+| `publishedAt` | The same instant for every row of the exam |
+
+Publishing is refused (409) unless the exam is In review, at least one attempt is submitted, every submitted answer
+has a grade, every short-answer grade is confirmed, and no integrity case is open. Open similarity pairs only warn.
+The rows, the exam status change, the audit event `grading.results_published` and the students' notifications are
+one transaction, taken after `SELECT … FOR UPDATE` on the exam row. The rows never change afterwards: a second
+publish finds them and returns the first publication (`attemptId` is unique as a last guard). Until Member 4's
+`IntegrityService.getDecisions` and `hasOpenCases` exist, Grading reads `integrity_decisions` and `integrity_cases`
+itself, read-only (marked `TODO(Member 4, C7)`).
+
 ### Integrity, location, audit and settings (Member 4)
 
 ```mermaid
@@ -564,7 +584,7 @@ stateDiagram-v2
 | `published` | `open` | Server job at `windowStartsAt` (L1) | Exams |
 | `open` | `closed` | After `windowEndsAt`, when no attempt is still running; or the teacher ends the live session, which force-submits everyone | ExamSessions → Exams |
 | `closed` | `in_review` | Every submitted attempt has its automatic scores (L2) | Grading → Exams |
-| `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while a score is unconfirmed or an integrity case is open | Grading → Exams |
+| `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while an answer has no grade, a short answer is unconfirmed or an integrity case is open (G11) | Grading → Exams |
 
 Publishing an already published (or subsequently Open, Closed, In review or Results published)
 exam returns its existing code and current status without another freeze or audit event. A
@@ -697,10 +717,11 @@ sequenceDiagram
     T->>GR: PUT /answers/{id}/final-grade (confirm or change)
     T->>INT: POST /attempts/{id}/integrity-decision
     T->>GR: POST /exams/{id}/results/publish
-    GR->>INT: getDecisions(examId) for penalties
-    GR->>GR: write AttemptResult rows
-    GR->>EX: markResultsPublished(examId)
-    GR->>N: notify(each student, results published)
+    GR->>INT: hasOpenCases(examId), getDecisions(examId) for penalties
+    GR->>EX: markResultsPublished(tx, examId)
+    GR->>GR: write AttemptResult rows, audit grading.results_published
+    GR->>N: notify(tx, each student with a result, results published)
+    GR-->>T: published (after the commit)
     N-->>S: notification:new
 ```
 

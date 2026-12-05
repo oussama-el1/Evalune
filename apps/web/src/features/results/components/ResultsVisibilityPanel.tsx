@@ -1,45 +1,22 @@
-import { Panel, Switch } from '@evalune/ui'
+import { Panel } from '@evalune/ui'
 import type { ResultsVisibility } from '@evalune/contracts'
 
 interface ResultsVisibilityPanelProps {
     visibility: ResultsVisibility
-    notifyStudents: boolean
-    disabled: boolean
-    onVisibilityChange: (visibility: ResultsVisibility) => void
-    onNotifyStudentsChange: (notifyStudents: boolean) => void
 }
 
-export function ResultsVisibilityPanel({
-    visibility,
-    notifyStudents,
-    disabled,
-    onVisibilityChange,
-    onNotifyStudentsChange,
-}: ResultsVisibilityPanelProps) {
+/** Read only: results visibility is an exam setting, chosen when the exam is created (decision E12). */
+export function ResultsVisibilityPanel({ visibility }: ResultsVisibilityPanelProps) {
     return (
         <Panel title="Visibility">
-            <Switch
-                checked={visibility === 'score_and_corrections'}
-                disabled={disabled}
-                label="Per-question correction"
-                desc="Otherwise students only see their final score."
-                onChange={(checked) => {
-                    onVisibilityChange(
-                        checked
-                            ? 'score_and_corrections'
-                            : 'score_only',
-                    )
-                }}
-            />
-
-            <div className="results-visibility__notification">
-                <Switch
-                    checked={notifyStudents}
-                    disabled={disabled}
-                    label="Notify students by email and in Evalune"
-                    onChange={onNotifyStudentsChange}
-                />
-            </div>
+            <p className="results-visibility__value">
+                {visibility === 'score_and_corrections'
+                    ? 'Students see their score and the per-question correction.'
+                    : 'Students see their final score only.'}
+            </p>
+            <p className="results-visibility__hint">
+                Set in the exam settings. Students see nothing before you publish.
+            </p>
         </Panel>
     )
 }

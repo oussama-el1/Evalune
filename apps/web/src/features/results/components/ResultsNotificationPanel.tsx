@@ -1,44 +1,34 @@
 import { Button, Panel } from '@evalune/ui'
-import type { ResultsNotificationPreview, ResultsPublicationSummary} from '../results-types'
+import type { ResultsNotificationPreview } from '../results-types'
 
 interface ResultsNotificationPanelProps {
-    examTitle: string
     preview: ResultsNotificationPreview
-    visibility: ResultsPublicationSummary['visibility']
-    notifyStudents: boolean
-    ready: boolean
+    canPublish: boolean
     published: boolean
+    publishing: boolean
     onPublish: () => void
 }
 
 export function ResultsNotificationPanel({
-    examTitle,
     preview,
-    visibility,
-    notifyStudents,
-    ready,
+    canPublish,
     published,
+    publishing,
     onPublish,
 }: ResultsNotificationPanelProps) {
     return (
         <Panel title="Notification preview">
             <div className="results-notification-preview">
                 <p className="results-notification-preview__meta">
-                    {notifyStudents
-                        ? `To: ${preview.recipientCount} students · From: Evalune`
-                        : 'Student notifications are turned off.'}
+                    To: {preview.recipientCount} {preview.recipientCount === 1 ? 'student' : 'students'} · In Evalune
                 </p>
 
                 <p className="results-notification-preview__title">
-                    Results published: {examTitle}
+                    {preview.title}
                 </p>
 
                 <p className="results-notification-preview__body">
-                    Hello {preview.studentExampleName}, {' '}
-                    {preview.teacherName} has published results for {examTitle}. {' '}
-                    {visibility === 'score_and_corrections'
-                        ? 'Your score and per-question corrections are available.'
-                        : 'Your score is available.'}
+                    {preview.body}
                 </p>
 
                 <p className="results-notification-preview__link">
@@ -51,10 +41,10 @@ export function ResultsNotificationPanel({
                 variant="primary"
                 icon="send"
                 className="results-notification-preview__publish"
-                disabled={!ready || published}
+                disabled={!canPublish || published || publishing}
                 onClick={onPublish}
             >
-                {published ? 'Published' : 'Publish results'}
+                {published ? 'Published' : publishing ? 'Publishing...' : 'Publish results'}
             </Button>
         </Panel>
     )

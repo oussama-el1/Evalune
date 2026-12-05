@@ -83,6 +83,11 @@
     color: var(--oxide);
 }
 
+.publication-checklist__item--warning,
+.publication-checklist__item--warning > svg {
+    color: var(--signal-ink);
+}
+
 .publication-checklist__action {
     margin-top: 16px;
 }
@@ -122,8 +127,18 @@
     border-radius: 4px 4px 0 0;
 }
 
-.results-visibility__notification {
-    margin-top: 16px;
+.results-visibility__value {
+    margin: 0;
+    color: var(--graphite);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.results-visibility__hint {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
 }
 
 .results-notification-preview {
@@ -184,4 +199,11 @@
     .results-exam-list__information {
         flex-basis: 100%;
     }
+}
+
+.results-exam-list__message {
+    margin: 0;
+    padding: 24px;
+    color: var(--muted);
+    font-size: 14px;
 }

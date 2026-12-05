@@ -1,65 +1,77 @@
-import { useState } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { useParams } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { ApiError } from '@/lib/api'
 import { PublicationChecklist } from '../components/PublicationChecklist'
 import { ResultsNotificationPanel } from '../components/ResultsNotificationPanel'
 import { ResultsScoreDistribution } from '../components/ResultsScoreDistribution'
 import { ResultsVisibilityPanel } from '../components/ResultsVisibilityPanel'
-import { resultsExams, resultsPublicationByExamId} from '../results-mock-data'
-import type { ResultsPublicationSummary } from '../results-types'
+import { getResultsPublication, publishResults } from '../results-api'
+import type { PublishResultsResponse, ResultsPublicationResponse } from '../results-types'
 import '../styles/results.css'
 
+function publishErrorMessage(cause: unknown): string {
+    if (!(cause instanceof ApiError)) return 'Could not publish the results. Try again.'
+    if (cause.status === 501) {
+        return 'Publishing is not available yet: it is waiting on a server update (the exam status change). Nothing was published.'
+    }
+    if (cause.status === 409) return `${cause.message} The checklist has been refreshed.`
+    return cause.message || 'Could not publish the results. Try again.'
+}
+
+/** TeacherResultsPublication and TeacherResultsPublicationBlocked: the blocked look comes from the checklist. */
 export function ResultsPublicationPage() {
-    const { examId } = useParams<{ examId: string }>()
-    const initialPublication = examId ? resultsPublicationByExamId[examId] : undefined
-    const [publication, setPublication] = useState<ResultsPublicationSummary | undefined>(() => {
-        if (!initialPublication) {
-            return undefined
-        }
-
-        return {
-            ...initialPublication,
-            checks: initialPublication.checks.map((check) => ({ ...check })),
-            scoreDistribution: initialPublication.scoreDistribution.map((band) => ({ ...band })),
-            notification: { ...initialPublication.notification },
-        }
-    })
+    const { examId = '' } = useParams<{ examId: string }>()
+    const [publication, setPublication] = useState<ResultsPublicationResponse | null>(null)
+    const [loadError, setLoadError] = useState<string | null>(null)
     const [confirmationOpen, setConfirmationOpen] = useState(false)
+    const [publishing, setPublishing] = useState(false)
+    const [publishError, setPublishError] = useState<string | null>(null)
+    const [outcome, setOutcome] = useState<PublishResultsResponse | null>(null)
 
-    const exam = resultsExams.find((resultExam) => {
-        return resultExam.id === examId
-    })
+    const load = useCallback(async () => {
+        try {
+            setPublication(await getResultsPublication(examId))
+            setLoadError(null)
+        } catch (cause) {
+            setLoadError(cause instanceof ApiError && cause.status === 404
+                ? 'This exam was not found.'
+                : 'Could not load the results. Try refreshing the page.')
+        }
+    }, [examId])
 
-    if (!exam || !publication) {
-        return <Navigate to="/teacher/results" replace />
+    useEffect(() => {
+        void load()
+    }, [load])
+
+    async function publish() {
+        setPublishing(true)
+        setPublishError(null)
+        try {
+            setOutcome(await publishResults(examId))
+        } catch (cause) {
+            setPublishError(publishErrorMessage(cause))
+        } finally {
+            setPublishing(false)
+            await load()
+        }
     }
 
-    const ready = publication.checks.every((check) => {
-        return check.complete
-    })
-    const displayedExam = publication.published
-        ? { ...exam, status: 'results_published' as const }
-        : exam
-
-    function publishResults() {
-        setPublication((currentPublication) => {
-            if (!currentPublication) {
-                return currentPublication
-            }
-
-            return {
-                ...currentPublication,
-                published: true,
-                publishedAt: new Date().toISOString(),
-            }
-        })
+    if (loadError) {
+        return <p className="results-exam-list__message" role="alert">{loadError}</p>
     }
+    if (!publication) {
+        return <p className="results-exam-list__message">Loading results...</p>
+    }
+
+    const blockerCount = publication.checks.filter((check) => check.blocking && !check.complete).length
+    const recipientCount = publication.notification.recipientCount
 
     return (
         <>
             <ExamHeader
-                exam={displayedExam}
+                exam={publication.exam}
                 active="results"
             />
 
@@ -69,10 +81,34 @@ export function ResultsPublicationPage() {
                         tone="success"
                         title="Results published"
                     >
-                        {publication.notifyStudents
-                            ? `${publication.notification.recipientCount} students were notified. `
-                            : 'Student notifications were not sent. '}
-                        Status: Results published.
+                        {outcome && !outcome.alreadyPublished
+                            ? `${outcome.notifiedCount} ${outcome.notifiedCount === 1 ? 'student was' : 'students were'} notified. `
+                            : ''}
+                        {publication.publishedAt && `Published ${new Date(publication.publishedAt).toLocaleString('en-GB')}. `}
+                        Results are frozen and can no longer change.
+                    </Notice>
+                </div>
+            )}
+
+            {!publication.published && blockerCount > 0 && (
+                <div className="results-publication__notice">
+                    <Notice
+                        tone="warning"
+                        title="Not ready to publish"
+                    >
+                        {blockerCount === 1 ? '1 item still blocks' : `${blockerCount} items still block`} publishing.
+                        Students see nothing until you publish.
+                    </Notice>
+                </div>
+            )}
+
+            {publishError && (
+                <div className="results-publication__notice">
+                    <Notice
+                        tone="error"
+                        title="Results not published"
+                    >
+                        {publishError}
                     </Notice>
                 </div>
             )}
@@ -81,39 +117,17 @@ export function ResultsPublicationPage() {
                 <div className="results-publication-layout__main">
                     <PublicationChecklist checks={publication.checks} />
 
-                    <ResultsScoreDistribution
-                        bands={publication.scoreDistribution}
-                    />
+                    <ResultsScoreDistribution bands={publication.scoreDistribution} />
 
-                    <ResultsVisibilityPanel
-                        visibility={publication.visibility}
-                        notifyStudents={publication.notifyStudents}
-                        disabled={publication.published}
-                        onVisibilityChange={(visibility) => {
-                            setPublication((currentPublication) => {
-                                return currentPublication
-                                    ? { ...currentPublication, visibility }
-                                    : currentPublication
-                            })
-                        }}
-                        onNotifyStudentsChange={(notifyStudents) => {
-                            setPublication((currentPublication) => {
-                                return currentPublication
-                                    ? { ...currentPublication, notifyStudents }
-                                    : currentPublication
-                            })
-                        }}
-                    />
+                    <ResultsVisibilityPanel visibility={publication.visibility} />
                 </div>
 
                 <aside className="results-publication-layout__sidebar">
                     <ResultsNotificationPanel
-                        examTitle={exam.title}
                         preview={publication.notification}
-                        visibility={publication.visibility}
-                        notifyStudents={publication.notifyStudents}
-                        ready={ready}
+                        canPublish={publication.canPublish}
                         published={publication.published}
+                        publishing={publishing}
                         onPublish={() => {
                             setConfirmationOpen(true)
                         }}
@@ -126,13 +140,9 @@ export function ResultsPublicationPage() {
                 onClose={() => {
                     setConfirmationOpen(false)
                 }}
-                onConfirm={publishResults}
-                title={`Publish results for ${publication.notification.recipientCount} students?`}
-                body={
-                    publication.notifyStudents
-                        ? 'Students see results immediately. Changes after publishing are logged and students are notified again.'
-                        : 'Students see results immediately. Notifications are currently turned off.'
-                }
+                onConfirm={publish}
+                title={`Publish results for ${recipientCount} ${recipientCount === 1 ? 'student' : 'students'}?`}
+                body="Students are notified and see their results at once. Published results are frozen: scores can no longer change."
                 confirmLabel="Publish results"
             />
         </>

@@ -1,5 +1,5 @@
 // Grading and results (Member 3). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
-import type { ExamStatus, ExamType } from './exams'
+import type { ExamStatus, ExamType, ResultsVisibility } from './exams'
 
 export const AiSuggestionStatus = {
   pending: 'pending',
@@ -204,3 +204,76 @@ export type SuggestionStreamEvent =
   | { event: 'delta'; data: { text: string } }
   | { event: 'done'; data: ShortAnswerGradingResponse }
   | { event: 'error'; data: { code: string; message: string } }
+
+// ---- US-38: publish results (decision G11) ----
+
+/** GET /results/exams: one row of the teacher's results queue (Closed, In review or Results published). */
+export interface ResultsExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  code: string | null
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  submittedCount: number
+  studentCount: number
+  /** When the results were published, else null. */
+  publishedAt: string | null
+}
+
+/** The checklist lines of the publication page, in display order. */
+export type ResultsCheckId =
+  | 'exam-in-review'
+  | 'has-submissions'
+  | 'grades-complete'
+  | 'short-answers-confirmed'
+  | 'integrity-cases-closed'
+  | 'similar-answers-reviewed'
+
+export interface PublicationCheck {
+  id: ResultsCheckId
+  label: string
+  complete: boolean
+  /** An incomplete blocking check stops publishing; a non-blocking one is only a warning. */
+  blocking: boolean
+  /** App path of the page that fixes it, or null. */
+  targetUrl: string | null
+}
+
+export interface ResultsScoreBand {
+  /** For example "40–59%". */
+  label: string
+  studentCount: number
+}
+
+/** What every student with a result receives (one notification each). */
+export interface ResultsNotificationPreview {
+  recipientCount: number
+  title: string
+  body: string
+  targetUrl: string
+}
+
+/** GET /exams/{examId}/results/publication: checklist, blockers and notification preview. */
+export interface ResultsPublicationResponse {
+  exam: GradingExamHeader
+  /** The exam's setting (Member 2's exam settings); shown here, not changed here. */
+  visibility: ResultsVisibility
+  published: boolean
+  publishedAt: string | null
+  /** True when the exam is not published and no blocking check is incomplete. */
+  canPublish: boolean
+  checks: PublicationCheck[]
+  /** Final score as a % of the maximum, cancelled attempts left out. Live before publication, frozen after. */
+  scoreDistribution: ResultsScoreBand[]
+  notification: ResultsNotificationPreview
+}
+
+/** POST /exams/{examId}/results/publish. Publishing again returns the first publication with `alreadyPublished`. */
+export interface PublishResultsResponse {
+  publishedAt: string
+  resultCount: number
+  notifiedCount: number
+  alreadyPublished: boolean
+}
