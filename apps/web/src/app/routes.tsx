@@ -69,6 +69,8 @@ import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswer
 import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
+import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
+import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -102,7 +104,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results']
+const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results', '/student/results']
 
 export const routes: RouteObject[] = [
   {
@@ -174,6 +176,9 @@ export const routes: RouteObject[] = [
                   { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
+                  // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
+                  { path: 'student/results', element: <StudentResultsPage /> },
+                  { path: 'student/results/:examId', element: <StudentResultPage /> },
                 ],
               },
 

@@ -388,8 +388,9 @@ function isPublished(snapshot: Snapshot): boolean {
   return snapshot.existing.length > 0 || snapshot.exam.status === 'results_published'
 }
 
+/** The frozen rows' instant first: it is what students see (US-39); Exams may stamp the exam a moment earlier. */
 function publishedAt(snapshot: Snapshot): Date | null {
-  return snapshot.exam.resultsPublishedAt ?? snapshot.existing[0]?.publishedAt ?? null
+  return snapshot.existing[0]?.publishedAt ?? snapshot.exam.resultsPublishedAt ?? null
 }
 
 function blockers(checks: PublicationCheck[]): PublicationCheck[] {

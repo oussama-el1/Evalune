@@ -13,18 +13,28 @@ import { GradingService } from './grading.service'
 import { PendingResultsExamStatus, RESULTS_EXAM_STATUS, ResultsPublicationService } from './results-publication.service'
 import { ExamResultsController, ResultsController } from './results.controller'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
+import { StudentResultsController } from './student-results.controller'
+import { StudentResultsService } from './student-results.service'
 
 @Module({
   // AccessControlModule brings the guards and OrganizationsModule; ExamsModule the exam access info;
   // UsersModule the student names (getSummaries); AiClientModule the AI service client and job queue;
   // NotificationsModule tells students their results are published (US-38).
   imports: [AccessControlModule, ExamsModule, UsersModule, AiClientModule, NotificationsModule],
-  controllers: [GradingController, ExamGradingController, AnswerGradingController, ResultsController, ExamResultsController],
+  controllers: [
+    GradingController,
+    ExamGradingController,
+    AnswerGradingController,
+    ResultsController,
+    ExamResultsController,
+    StudentResultsController,
+  ],
   providers: [
     GradingService,
     ShortAnswerGradingService,
     GradingListener,
     ResultsPublicationService,
+    StudentResultsService,
     // TODO(Member 2, L2): when ExamsService.markResultsPublished exists, use
     //   { provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }
     // and delete PendingResultsExamStatus (results-publication.service.ts).

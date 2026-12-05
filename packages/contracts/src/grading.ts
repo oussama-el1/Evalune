@@ -277,3 +277,83 @@ export interface PublishResultsResponse {
   notifiedCount: number
   alreadyPublished: boolean
 }
+
+// ---- US-39: a student's own results (decision G12) ----
+
+/**
+ * Where a student's result stands. `pending`: submitted, results not published yet. `not_published`: submitted,
+ * but the exam was cancelled, so results will never be published. `published`: the frozen AttemptResult exists.
+ */
+export type StudentResultState = 'pending' | 'not_published' | 'published'
+
+/** The exam, as the student's results pages show it. */
+export interface StudentResultExam {
+  id: string
+  title: string
+  type: ExamType
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+}
+
+/** The frozen score (G2). Present only once results are published. */
+export interface StudentResultScore {
+  totalScore: number
+  maxScore: number
+  penaltyPoints: number
+  finalScore: number
+  /** An integrity decision cancelled the attempt: final score 0 and no per-question list. */
+  cancelled: boolean
+  publishedAt: string
+}
+
+/** GET /students/me/results: one exam the student submitted. `score` is null until results are published. */
+export interface StudentResultSummary {
+  exam: StudentResultExam
+  state: StudentResultState
+  submittedAt: string
+  score: StudentResultScore | null
+}
+
+/**
+ * One question of a published result, from the frozen copy (E1), in the order the student got it.
+ * `correctOptionIds`, `referenceAnswer` and `comment` are present only when the exam's visibility is
+ * `score_and_corrections` (E12); with `score_only` they are absent.
+ */
+export interface StudentResultQuestion {
+  number: number
+  questionId: string
+  type: 'qcm_single' | 'qcm_multiple' | 'short'
+  text: string
+  points: number
+  /** The final score (unanswered = 0). */
+  score: number
+  options: { id: string; text: string }[]
+  /** The student's own answer. */
+  selectedOptionIds: string[]
+  answerText: string | null
+  correctOptionIds?: string[]
+  referenceAnswer?: string | null
+  /** The teacher's comment on this answer, if any. */
+  comment?: string | null
+}
+
+export interface StudentResultPending {
+  state: 'pending' | 'not_published'
+  exam: StudentResultExam
+  submittedAt: string
+}
+
+export interface StudentResultPublished {
+  state: 'published'
+  exam: StudentResultExam
+  submittedAt: string
+  visibility: ResultsVisibility
+  /** The exam owner's name, for "Published … by …". */
+  teacherName: string
+  score: StudentResultScore
+  /** Empty when the attempt was cancelled. */
+  questions: StudentResultQuestion[]
+}
+
+/** GET /students/me/results/{examId}: the state only, or the published score and corrections. */
+export type StudentResultDetail = StudentResultPending | StudentResultPublished

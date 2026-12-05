@@ -451,6 +451,13 @@ publish finds them and returns the first publication (`attemptId` is unique as a
 `IntegrityService.getDecisions` and `hasOpenCases` exist, Grading reads `integrity_decisions` and `integrity_cases`
 itself, read-only (marked `TODO(Member 4, C7)`).
 
+**Student results (US-39, G12).** `GET /students/me/results[/{examId}]` reads the student's own `Attempt` (by
+`examId` + `studentId`, unique) and its `AttemptResult`. With no `AttemptResult` the answer is a state only
+(`pending`, or `not_published` for a cancelled exam) and nothing else is read. With one, the per-question list comes
+from `ExamQuestion.frozen` (E1), `AttemptQuestion` (which questions and options, in the student's order), the
+student's `Answer` rows and only `AnswerGrade.finalScore` and `comment`; the key, the reference answer and the
+comment are left out with `score_only`. Nothing is written.
+
 ### Integrity, location, audit and settings (Member 4)
 
 ```mermaid

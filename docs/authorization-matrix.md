@@ -139,7 +139,7 @@ at once, and every link stops working when the exam window closes.
 | Similar answers: view, dismiss, escalate | Yes | No | No | No |
 | Integrity report: read and decide (accept, penalty or cancel, with a comment) | Yes | No | Read the escalated cases (`/admin/integrity-cases`) | No |
 | Publish results | Yes | No | No | No |
-| See own results and PDF report | n/a | n/a | n/a | Own, only after publication |
+| See own results and PDF report | n/a | n/a | n/a | Own, only after publication (before: the state only; another student's exam: `404`) |
 | Exam statistics and exports | Yes | No | Platform statistics only | No |
 
 ## Platform administration (US-11)

@@ -4310,15 +4310,24 @@ paths:
       tags:
       - Results
       operationId: getStudentsMeResults
-      summary: Only results current student may see
-      description: 'Screens: StudentResultsList.'
+      summary: The signed-in student's results
+      description: 'Screens: StudentResultsList. Students only (decision G12). Every exam the caller submitted,
+        latest submission first. `score` is present only once results are published (the frozen AttemptResult,
+        G2); before that the row carries a state only (`pending`, or `not_published` for a cancelled exam).
+        Exams never submitted are not listed. Read-only: no notification, no audit.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-39
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The caller's submitted exams with their result state.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentResultSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4329,7 +4338,12 @@ paths:
       - Results
       operationId: getStudentsMeResultsByExamId
       summary: Published score and per-question correction; otherwise state only
-      description: 'Screens: Student result states.'
+      description: 'Screens: StudentResultPending, StudentResultNotPublished, StudentResultDetail. Students only
+        (G12). Before publication: `{ state, exam, submittedAt }` and nothing else (E12). After: the frozen score
+        and, unless the attempt was cancelled, one entry per question the attempt got (question pools, E6), in
+        its order, from the frozen copy (E1). With `score_only` the questions have no `correctOptionIds`,
+        `referenceAnswer` or `comment`; with `score_and_corrections` they do. AI suggestions and automatic scores
+        are never sent. Another student''s exam, or one the caller never submitted, answers `404`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4343,20 +4357,29 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The result state, or the published result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResultDetail'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /students/me/results/{examId}/report.pdf:
     get:
       tags:
       - Results
       operationId: getStudentsMeResultsByExamIdReportPdf
-      summary: Authorized student PDF report
-      description: 'Screens: StudentResultDetail.'
+      summary: The student's own result as a PDF
+      description: 'Screens: StudentResultDetail ("Download PDF"). Students only (G12). Generated on request
+        from the same published detail as `GET /students/me/results/{examId}`, so it never shows more than the
+        page (no key, reference answer or comment with `score_only`). `404` until results are published, and
+        for another student''s exam. `Cache-Control: private, no-store`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4371,13 +4394,20 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'The PDF report, as an attachment named `result-<exam-title>.pdf`.'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /analytics/exams:
     get:
       tags:
@@ -8948,6 +8978,108 @@ components:
         resultCount: { type: integer, minimum: 0 }
         notifiedCount: { type: integer, minimum: 0, description: 0 when already published. }
         alreadyPublished: { type: boolean }
+    StudentResultState:
+      type: string
+      enum: [pending, not_published, published]
+      description: '`pending`: submitted, results not published yet. `not_published`: submitted, but the exam
+        was cancelled, so results will never be published. `published`: the frozen AttemptResult exists (G12).'
+    StudentResultExam:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/ExamType' }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+    StudentResultScore:
+      type: object
+      additionalProperties: false
+      description: The frozen AttemptResult (G2). Scores are numbers with at most 2 decimals (C6).
+      required: [totalScore, maxScore, penaltyPoints, finalScore, cancelled, publishedAt]
+      properties:
+        totalScore: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        penaltyPoints: { type: number, minimum: 0 }
+        finalScore: { type: number, minimum: 0 }
+        cancelled: { type: boolean, description: An integrity decision cancelled the attempt; final score 0. }
+        publishedAt: { type: string, format: date-time }
+    StudentResultSummary:
+      type: object
+      additionalProperties: false
+      required: [exam, state, submittedAt, score]
+      properties:
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        state: { $ref: '#/components/schemas/StudentResultState' }
+        submittedAt: { type: string, format: date-time }
+        score:
+          oneOf:
+          - $ref: '#/components/schemas/StudentResultScore'
+          - type: 'null'
+          description: Null unless `state` is `published`.
+    StudentResultQuestion:
+      type: object
+      additionalProperties: false
+      required: [number, questionId, type, text, points, score, options, selectedOptionIds, answerText]
+      properties:
+        number: { type: integer, minimum: 1, description: Position in the order this student got the questions. }
+        questionId: { type: string, format: uuid }
+        type: { type: string, enum: [qcm_single, qcm_multiple, short] }
+        text: { type: string }
+        points: { type: number, minimum: 0 }
+        score: { type: number, minimum: 0, description: The final score; an unanswered question counts 0. }
+        options:
+          type: array
+          description: In the order this student saw them; empty for short answers.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: { type: string }
+              text: { type: string }
+        selectedOptionIds: { type: array, items: { type: string }, description: The student's own choice. }
+        answerText: { type: [string, 'null'], description: The student's own short answer. }
+        correctOptionIds:
+          type: array
+          items: { type: string }
+          description: Only with `score_and_corrections`.
+        referenceAnswer: { type: [string, 'null'], description: Only with `score_and_corrections` (short answers). }
+        comment: { type: [string, 'null'], description: The teacher's comment. Only with `score_and_corrections`. }
+    StudentResultUnpublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt]
+      properties:
+        state: { type: string, enum: [pending, not_published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+    StudentResultPublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt, visibility, teacherName, score, questions]
+      properties:
+        state: { type: string, enum: [published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+        visibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        teacherName: { type: string }
+        score: { $ref: '#/components/schemas/StudentResultScore' }
+        questions:
+          type: array
+          description: Empty when the attempt was cancelled.
+          items: { $ref: '#/components/schemas/StudentResultQuestion' }
+    StudentResultDetail:
+      oneOf:
+      - $ref: '#/components/schemas/StudentResultUnpublished'
+      - $ref: '#/components/schemas/StudentResultPublished'
+      discriminator:
+        propertyName: state
+        mapping:
+          pending: '#/components/schemas/StudentResultUnpublished'
+          not_published: '#/components/schemas/StudentResultUnpublished'
+          published: '#/components/schemas/StudentResultPublished'
     RegradeQcmResponse:
       type: object
       additionalProperties: false
