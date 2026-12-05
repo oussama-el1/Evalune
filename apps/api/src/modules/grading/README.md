@@ -625,3 +625,34 @@ answers 501). The pages were built and type-checked but **not yet looked at in a
 2. Push `feat/m3-results` and open one PR for US-38 + US-39; ask Member 4 (G11, G12, pdfkit, routes) and
    Member 2 (the two methods) to review.
 3. US-40 (statistics and exports): reuse `renderResultReport()` for the PDF part.
+
+---
+
+## 13. Pages brought back to the design (2026-12-05)
+
+The overview had drifted from the design (`TeacherGradingOverview`). An uncommitted rewrite, made before US-34,
+had replaced the four-number strip, the Short answers / Integrity / Next panels with two plain boxes, and US-34
+kept it. Now on `feat/m3-grading`, matching the screenshots again:
+
+- **Grading index:** "N answers need review in <exam>." when they are all in one exam.
+- **Overview:** the strip (Submitted, Auto-graded "X of Y questions", Short answers to review, Integrity cases),
+  then Choice questions | Short answers ("Q3 and Q8 · 34 answers") / Integrity | Next. The key warning reads
+  "Only 8% chose the keyed answer, while 81% chose option C." "Go to results publication" is enabled once every
+  short answer is reviewed and no integrity case is open, and links to `/teacher/exams/{id}/results` (US-38).
+- **QCM page:** a warning bar "Possible answer-key error on Q4" with **Change key to C** (single-answer questions),
+  the correct-rate chart (click a bar to show that question; "View as table"), and the distribution with options
+  shown as **A, B, C…**. The required reason is asked for in the confirmation dialog. **Regrade all QCM** moved
+  into the exam's "···" menu.
+- **Short-answer page:** **0–N score buttons** (a number input only for decimal or more than 10 points),
+  "Accept 4/4 [A]", the shortcuts line (A, 0–N, ← →), the reference answer collapsed, "Prev / Next", and no
+  extra banner when the AI is down: the design's notice is in the Suggestion panel. "Ask the AI again" and
+  "Try again" (a failed suggestion while the AI is back) stay, because US-35 needs them.
+
+**API:** `GET /exams/{examId}/grading` now also returns `shortAnswerQuestionNumbers`, `integrityCaseCount` and
+`integrityCases` (`[{ id, attemptId, studentName, label }]`). The label is `SIMILAR_ANSWERS` for a case opened from
+a similarity pair, else the latest counted violation (`FULLSCREEN_EXIT`, …). `grading/integrity-preview.ts` reads
+Member 4's `integrity_cases` / `integrity_events` **read-only** (the same rule as the US-38 blocker), marked
+`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. "Decide" opens
+`/teacher/integrity`, Member 4's page (US-37).
+
+Not seen in a browser yet: the running Docker stack is built from another branch.

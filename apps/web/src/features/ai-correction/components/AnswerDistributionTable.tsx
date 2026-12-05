@@ -1,16 +1,14 @@
 import { Chip, Panel } from '@evalune/ui'
+import { optionLetter } from '../option-letter'
 import type { ChoiceQuestionAnalysis } from '../grading-types'
 
 interface AnswerDistributionTableProps {
     question: ChoiceQuestionAnalysis
 }
 
-export function AnswerDistributionTable({question}: AnswerDistributionTableProps) {
+export function AnswerDistributionTable({ question }: AnswerDistributionTableProps) {
     return (
-        <Panel
-            title={`Q${question.questionNumber} answer distribution`}
-            padded={false}
-        >
+        <Panel title={`Q${question.questionNumber} answer distribution`} padded={false}>
             {question.answerDistribution.length > 0 ? (
                 <div className="answer-distribution-table__container">
                     <table className="answer-distribution-table">
@@ -22,21 +20,15 @@ export function AnswerDistributionTable({question}: AnswerDistributionTableProps
                                 <th scope="col">Key</th>
                             </tr>
                         </thead>
-
                         <tbody>
-                            {question.answerDistribution.map((option) => (
+                            {question.answerDistribution.map((option, index) => (
                                 <tr key={option.optionId}>
-                                    <td>{option.optionId}</td>
+                                    <td>{optionLetter(index)}</td>
                                     <td>{option.optionText}</td>
                                     <td>{option.chosenPercentage}%</td>
                                     <td>
                                         {option.isAnswerKey && (
-                                            <Chip
-                                                tone="success"
-                                                icon="check"
-                                            >
-                                                Key
-                                            </Chip>
+                                            <Chip tone="success" icon="check">Key</Chip>
                                         )}
                                     </td>
                                 </tr>
@@ -45,9 +37,7 @@ export function AnswerDistributionTable({question}: AnswerDistributionTableProps
                     </table>
                 </div>
             ) : (
-                <p className="answer-distribution-table__empty">
-                    No answer distribution is available.
-                </p>
+                <p className="answer-distribution-table__empty">No answer distribution is available.</p>
             )}
         </Panel>
     )

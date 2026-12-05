@@ -41,23 +41,30 @@ export function GradingSuggestionPanel({
         )
     }
 
-    const unavailable = suggestion.status === 'failed' || (suggestion.status === 'pending' && !aiAvailable)
-    if (unavailable) {
+    if (!aiAvailable && suggestion.status !== 'ready') {
+        return (
+            <Panel title="Suggestion">
+                <Notice tone="warning" title="Suggestions unavailable">
+                    The scoring assistant is not responding. Grade manually: nothing is lost. Suggestions will
+                    return automatically.
+                </Notice>
+            </Panel>
+        )
+    }
+
+    if (suggestion.status === 'failed') {
         return (
             <Panel title="Suggestion">
                 <Notice
                     tone="warning"
-                    title="Suggestions unavailable"
+                    title="Suggestion unavailable"
                     action={(
                         <Button type="button" size="sm" disabled={busy} onClick={onRetry}>
                             Try again
                         </Button>
                     )}
                 >
-                    {suggestion.status === 'failed' && suggestion.reason
-                        ? `${suggestion.reason} `
-                        : 'The scoring assistant is not responding. '}
-                    Grade manually; nothing is lost.
+                    {suggestion.reason ? `${suggestion.reason} ` : ''}Grade manually: nothing is lost.
                 </Notice>
             </Panel>
         )
@@ -95,6 +102,7 @@ export function GradingSuggestionPanel({
 
             <Button type="button" variant="primary" className="grading-suggestion__accept" disabled={busy} onClick={onAccept}>
                 Accept {suggestion.score}/{maxPoints}
+                <kbd className="grading-kbd" aria-hidden="true">A</kbd>
             </Button>
             <Button type="button" size="sm" variant="tertiary" className="grading-suggestion__retry" disabled={busy} onClick={onRetry}>
                 Ask the AI again
