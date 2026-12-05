@@ -109,7 +109,8 @@ Frontend
 - [ ] Location settings in the exam settings page: map with radius, IP range, room code switch (US-18)
 - [ ] Location check in the lobby, room code input (US-23) and room code display for the projector (US-32)
 - [ ] Secure Exam Mode on the exam page: fullscreen, tab and focus detection, blocked actions and shortcuts, screen and window checks, heartbeat, watermark, warnings (US-28)
-- [ ] Alerts in the live monitor (US-31) and integrity report page (US-37)
+- [ ] Alerts in the live monitor (US-31)
+- [ ] Integrity review from the Exams page, exam-level affected attempts, and individual attempt reports (US-37)
 
 Backend
 

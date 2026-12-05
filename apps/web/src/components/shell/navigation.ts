@@ -1,4 +1,5 @@
 import type { IconName } from '@evalune/ui'
+import { integrityReviewPath } from '@/components/exam/exam-tabs'
 
 export type Owner = 'Member 1' | 'Member 2' | 'Member 3' | 'Member 4'
 
@@ -38,7 +39,7 @@ const teacherWorkNav: NavGroup[] = [
     label: 'Review',
     items: [
       { label: 'Grading', to: '/teacher/grading', icon: 'grading', owner: 'Member 3' },
-      { label: 'Integrity', to: '/teacher/integrity', icon: 'shield', owner: 'Member 4' },
+      { label: 'Integrity', to: integrityReviewPath, icon: 'shield', owner: 'Member 4' },
       { label: 'Results', to: '/teacher/results', icon: 'results', owner: 'Member 3' },
       { label: 'Analytics', to: '/teacher/analytics', icon: 'analytics', owner: 'Member 3' },
     ],

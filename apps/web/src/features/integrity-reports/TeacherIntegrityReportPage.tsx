@@ -1,32 +1,51 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import type {
-  IntegrityDecisionType, IntegritySeverity, RecordedIntegrityDecision, TeacherIntegrityReport,
+  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityReport,
 } from '@evalune/contracts'
-import { Button, Chip, ConfirmDialog, EmptyState, Field, Input, Notice, Panel, Radio, Spinner, Textarea, type ChipTone } from '@evalune/ui'
+import { Button, Chip, ConfirmDialog, EmptyState, Field, Input, Notice, Panel, Radio, Spinner, Textarea } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { useToast } from '@/components/toast/ToastProvider'
 import { api, ApiError } from '@/lib/api'
+import { useSession } from '@/lib/session'
+import { formatIntegrityLabel as label, IntegrityBreadcrumb, IntegritySeverityChip } from './integrity-review-ui'
 
-const severityTone: Record<IntegritySeverity, ChipTone> = { high: 'error', medium: 'warning', low: 'info', info: 'info' }
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const label = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).replaceAll('_', ' ')
+const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
 const choices = [
   ['accept', 'Accept attempt', 'No penalty. Events stay in the record.'],
   ['penalty', 'Apply a penalty', 'Deduct points from the final score.'],
   ['cancel', 'Cancel attempt', 'The attempt receives no score.'],
 ] as const
 
+const unavailableMessages: Record<IntegrityDecisionUnavailableReason, string> = {
+  exam_not_in_review: 'Decisions are available when the exam is closed or in review.',
+  attempt_not_submitted: 'This attempt must be submitted before you can record a decision.',
+  organization_suspended: 'The organization is suspended. You can still review the saved evidence.',
+  results_published: 'The exam results have been published. The decision can no longer change.',
+  decision_already_recorded: 'A decision has already been recorded.',
+}
+
 export function TeacherIntegrityReportPage() {
   const { examId, attemptId } = useParams()
+  const { state: session } = useSession()
+  const teacherId = session.status === 'signed-in' ? session.session.user.id : undefined
   if (!examId || !attemptId) return <Notice tone="error" title="Integrity report unavailable" />
-  return <Report key={`${examId}/${attemptId}`} examId={examId} attemptId={attemptId} />
+  return <Report key={`${teacherId}/${examId}/${attemptId}`} examId={examId} attemptId={attemptId} />
 }
 
 function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   const [report, setReport] = useState<TeacherIntegrityReport>()
   const [error, setError] = useState('')
-  const [request, retry] = useState(0)
+  const [conflict, setConflict] = useState('')
+  const [request, setRequest] = useState(0)
+  const [completedRequest, setCompletedRequest] = useState(-1)
+  const refreshing = request !== completedRequest
+
+  function refresh() {
+    setError('')
+    setRequest((current) => current + 1)
+  }
+
   useEffect(() => {
     const controller = new AbortController()
     async function read() {
@@ -34,12 +53,17 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
         const data = await api<TeacherIntegrityReport>(`/attempts/${encodeURIComponent(attemptId)}/integrity-report`, { signal: controller.signal })
         if (controller.signal.aborted) return
         if (data.exam.id !== examId) {
+          setReport(undefined)
           setError('This attempt belongs to another exam.')
           return
         }
         setReport(data)
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof ApiError ? err.message : 'Try loading the report again.')
+        if (controller.signal.aborted) return
+        setReport(undefined)
+        setError(err instanceof ApiError ? err.message : 'Try loading the report again.')
+      } finally {
+        if (!controller.signal.aborted) setCompletedRequest(request)
       }
     }
     void read()
@@ -47,7 +71,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   }, [attemptId, examId, request])
 
   if (error) return <Notice tone="error" title="Could not load integrity report" action={
-    <Button size="sm" onClick={() => { setError(''); retry(request + 1) }}>Retry</Button>
+    <Button size="sm" onClick={refresh}>Retry</Button>
   }>{error}</Notice>
   if (!report) return <div role="status" className="flex items-center gap-2 p-5 text-muted"><Spinner /> Loading integrity report…</div>
 
@@ -58,12 +82,14 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
 
   return (
     <>
-      <ExamHeader exam={report.exam} active="grading" />
+      <title>{student.name} · Integrity report · Evalune</title>
+      <ExamHeader exam={report.exam} active="grading" breadcrumb={<IntegrityBreadcrumb exam={report.exam} student={student.name} />} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title={`Integrity report · ${student.name}`}
-          sub={`${student.id} · ${timeline.length} events · ${violationCount} violations`} padded={false}>
+          actions={<Button icon="refresh" size="sm" loading={refreshing} onClick={() => { setConflict(''); refresh() }}>Refresh report</Button>}
+          sub={`${timeline.length} timeline ${timeline.length === 1 ? 'entry' : 'entries'} · ${violationCount} counted ${violationCount === 1 ? 'violation' : 'violations'}`} padded={false}>
           {timeline.length === 0 ? <EmptyState title="No evidence recorded" body="Saved events and checks for this attempt will appear here." /> : (
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Integrity evidence timeline" tabIndex={0} className="overflow-x-auto">
               <table className="w-full text-left text-[14px]">
                 <thead className="text-muted">
                   <tr>{['Time', 'Event', 'Severity', 'Duration', 'Detail'].map((column) => (
@@ -79,7 +105,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                     </td>
                     <td className="px-4 py-3 font-mono text-[12px]">{entry.type}</td>
                     <td className="px-4 py-3">{entry.severity ? (
-                      <Chip tone={severityTone[entry.severity]} icon={entry.severity === 'high' ? 'alert' : 'info'}>{label(entry.severity)}</Chip>
+                      <IntegritySeverityChip severity={entry.severity} />
                     ) : '—'}</td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono">{entry.durationMs === null ? '—' : `${entry.durationMs / 1000} s`}</td>
                     <td className="px-4 py-3 text-ink-2">{entry.detail}</td>
@@ -92,18 +118,31 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
         <aside className="space-y-6">
           <Panel title="Context">
             <dl className="space-y-2 text-[14px]">
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">Student ID</dt>
+                <dd className="break-all text-right font-mono text-meta">{student.id}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Status</dt>
                 <dd><Chip tone={status === 'locked' || status === 'flagged' ? 'warning' : 'neutral'}>{label(status)}</Chip></dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Score before decision</dt>
-                <dd className="font-mono">{score ? `${score.total}/${score.max}` : 'Pending'}</dd></div>
+                <dd className="font-mono">{score ? `${score.total}/${score.max}` : 'Unavailable until graded'}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Policy</dt><dd>{label(policy.securityLevel)} · {policyText}</dd></div>
             </dl>
           </Panel>
           <Panel title="Decision">
-            {decision ? <RecordedDecision value={decision} /> : (
-              <DecisionForm attemptId={attemptId} student={student.name} enabled={report.canRecordDecision} onSaved={(saved) =>
-                setReport({ ...report, decision: saved, canRecordDecision: false })} />
-            )}
+            {conflict && <div className="mb-3"><Notice tone="warning" title="Decision could not be recorded">{conflict}</Notice></div>}
+            {decision ? <RecordedDecision value={decision} published={report.exam.status === 'results_published'} />
+              : report.canRecordDecision ? (
+                <DecisionForm attemptId={attemptId} student={student.name} disabled={refreshing}
+                  onSaved={(saved) => {
+                    setConflict('')
+                    setReport((current) => current && {
+                      ...current, decision: saved, canRecordDecision: false, decisionUnavailableReason: 'decision_already_recorded',
+                    })
+                  }}
+                  onConflict={(message) => { setConflict(message); refresh() }} />
+              ) : <Notice tone="info" title="Decision unavailable">
+                {report.decisionUnavailableReason ? unavailableMessages[report.decisionUnavailableReason]
+                  : 'Decisions require a submitted attempt in a closed exam or an exam in review, and an active organization.'}
+              </Notice>}
           </Panel>
         </aside>
       </div>
@@ -111,7 +150,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   )
 }
 
-function RecordedDecision({ value }: { value: RecordedIntegrityDecision }) {
+function RecordedDecision({ value, published }: { value: RecordedIntegrityDecision; published: boolean }) {
   const outcome = {
     accept: 'Attempt accepted without penalty.',
     penalty: `${value.penaltyPoints} points deducted.`,
@@ -119,66 +158,78 @@ function RecordedDecision({ value }: { value: RecordedIntegrityDecision }) {
   }[value.decision]
   return (
     <Notice tone="success" title="Decision recorded">
-      <p>{outcome} The student sees the outcome when results are published.</p>
+      <p>{outcome} {published ? 'Results have been published.' : 'The student sees the outcome when results are published.'}</p>
       {value.comment && <p className="mt-2 break-words whitespace-pre-wrap">{value.comment}</p>}
     </Notice>
   )
 }
 
-function DecisionForm({ student, attemptId, enabled, onSaved }: {
+function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
   student: string
   attemptId: string
-  enabled: boolean
+  disabled: boolean
   onSaved: (decision: RecordedIntegrityDecision) => void
+  onConflict: (message: string) => void
 }) {
   const toast = useToast()
   const [decision, select] = useState<IntegrityDecisionType>('accept')
-  const [points, setPoints] = useState('5')
+  const [points, setPoints] = useState('')
   const [comment, setComment] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error | null>(null)
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+  const fieldErrors = error instanceof ApiError ? error.fieldErrors : {}
   const penalty = Number(points)
-  const validPenalty = /^\d+(\.\d{1,2})?$/.test(points) && penalty > 0 && penalty <= 9999.99
-  const allowed = enabled && (decision === 'accept' || comment.trim()) && (decision !== 'penalty' || validPenalty)
+  const validPenalty = /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(points) && penalty >= 0.01 && penalty <= 9999.99
+  const allowed = !disabled && (decision === 'accept' || comment.trim().length > 0) && (decision !== 'penalty' || validPenalty)
 
   async function record() {
-    if (!allowed) return
+    if (!allowed || pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    const body: RecordIntegrityDecisionRequest = {
+      decision, comment: comment.trim(), ...(decision === 'penalty' && { penaltyPoints: penalty }),
+    }
     try {
       const saved = await api<RecordedIntegrityDecision>(`/attempts/${encodeURIComponent(attemptId)}/integrity-decision`, {
-        method: 'POST',
-        body: { decision, comment: comment.trim(), ...(decision === 'penalty' && { penaltyPoints: penalty }) },
+        method: 'POST', body, signal: controller.signal,
       })
       onSaved(saved)
       toast.show({ tone: 'success', title: 'Integrity decision recorded', body: student })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Try recording the decision again.')
+      if (controller.signal.aborted) return
       setConfirm(false)
+      if (err instanceof ApiError && [403, 404, 409].includes(err.status)) onConflict(err.message)
+      else setError(err instanceof ApiError ? err : new Error('Try recording the decision again.'))
+    } finally {
+      pending.current = null
     }
   }
 
   return (
     <>
-      {!enabled && <Notice tone="info" title="Decision unavailable">Decisions require a submitted attempt in a closed exam or an exam in review, and an active organization.</Notice>}
-      {error && <Notice tone="error" title="Could not record decision">{error}</Notice>}
-      <fieldset disabled={!enabled} className="space-y-3">
+      {error && <Notice tone="error" title="Could not record decision">{error.message}</Notice>}
+      <fieldset disabled={disabled} className="space-y-3">
         <legend className="sr-only">Integrity decision</legend>
         {choices.map(([value, title, desc]) => (
           <Radio key={value} name="integrity-decision" checked={value === decision}
-            onChange={() => select(value)} label={title} desc={desc} />
+            onChange={() => { setError(null); select(value) }} label={title} desc={desc} />
         ))}
         {decision === 'penalty' && <div className="w-32">
-          <Field label="Points">
+          <Field label="Points" error={fieldErrors.penaltyPoints ?? (points && !validPenalty ? 'Enter 0.01 to 9999.99 points with up to two decimal places.' : undefined)}>
             <Input type="number" min="0.01" max="9999.99" step="0.01"
               className="font-mono" value={points} onChange={(event) => setPoints(event.target.value)} />
           </Field>
         </div>}
         <Field label="Reason for the record"
+          error={fieldErrors.comment}
           hint={decision === 'accept' ? 'Optional.' : 'Required. Visible when results are published.'}>
           <Textarea value={comment} maxLength={2000} onChange={(event) => setComment(event.target.value)} />
         </Field>
       </fieldset>
       <Button variant={decision === 'accept' ? 'primary' : 'danger'} className="mt-4 w-full"
-        disabled={!allowed} onClick={() => { setError(''); setConfirm(true) }}>Record decision</Button>
+        disabled={!allowed} onClick={() => { setError(null); setConfirm(true) }}>Record decision</Button>
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={record} danger={decision !== 'accept'}
         title="Record this decision?" confirmLabel="Record"
         body={`${student} · ${decision === 'accept' ? 'Accept without penalty' : decision === 'penalty'

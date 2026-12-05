@@ -499,6 +499,12 @@ saved rows where the column is `true`, so unlocking an attempt preserves its cou
 The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
 without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
 
+For US-37, the teacher's review lists derive alert totals from the shared `ALERT_EVENT_FILTER`.
+An event qualifies when `countsAsViolation` is true or its type is `SECOND_SESSION` or
+`OUT_OF_AREA`. An attempt with a qualifying alert or a similarity case referred for review is
+counted once per exam. The similarity case contributes to the affected-attempt count. Alert
+severity comes only from qualifying events. The lists use existing records and columns.
+
 ## Lifecycles
 
 Each status lives in one table and is changed by one module. Another module that needs a change calls

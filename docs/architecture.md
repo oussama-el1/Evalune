@@ -265,6 +265,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
 | `countAdminOpen()` | number of Open Exams | access-control dashboard | Existing admin count |
+| `readIntegrityExamHeaders(tx, teacherId, examIds[])` | owned exam headers in organizations where the teacher is a member | integrity | US-37 review screens |
 | `listAdminExams({ page, pageSize, q?, matchingOwnerIds?, status?, type? })` | stable Exam page with owner ids | access-control | `GET /admin/exams`; when searching, UsersService supplies all owner ids matching the name, then AccessControl resolves page names and Attempt totals through their owning services |
 | `organizationIdsForExams(examIds[])` | Exam-to-organization map | access-control | Group live Attempt totals; resolve names through OrganizationsService |
 
@@ -322,6 +323,7 @@ create audit rows (S8).
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `listIntegrityAttempts(tx, examId, attemptIds[])` | attempt IDs, student IDs and statuses for an exam | integrity | US-37 review list |
 | `adminAttemptStats(startOfToday)` | total, today, in-progress and submitted Attempt counts | access-control dashboard | Existing admin counting semantics |
 | `adminLiveAttemptStats()` | live, disconnected, locked and per-Exam counts | access-control admin sessions | One grouped Attempt query |
 | `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | access-control admin Exam list | Existing students column, regardless of Attempt status |

@@ -10,7 +10,7 @@ import { IntegrityEventType, type IntegrityEventResponse } from '@evalune/contra
 import { ATTEMPT_SUBMITTED, INTEGRITY_ALERT, type AttemptSubmitted, type IntegrityAlert } from '../../src/common/events'
 import { HttpExceptionFilter } from '../../src/common/filters/http-exception.filter'
 import { validationExceptionFactory } from '../../src/common/validation/validation-exception.factory'
-import type { AttemptStatus, IntegrityPolicy, Prisma, SubmitReason } from '../../src/generated/prisma/client'
+import { Prisma, type AttemptStatus, type IntegrityPolicy, type SubmitReason } from '../../src/generated/prisma/client'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
@@ -20,6 +20,8 @@ import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessio
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
+import { IntegrityReportController } from '../../src/modules/integrity/integrity-report.controller'
+import { IntegrityReportService } from '../../src/modules/integrity/integrity-report.service'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import { MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT } from '../../src/modules/integrity/utils/integrity-event-rules'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
@@ -33,6 +35,7 @@ import type { Request } from 'express'
 
 const studentId = randomUUID()
 const teacherId = randomUUID()
+const otherTeacherId = randomUUID()
 const otherStudentId = randomUUID()
 const adminId = randomUUID()
 const attemptId = randomUUID()
@@ -68,16 +71,31 @@ type AttemptFixtureOptions = {
   invitation?: boolean
   expired?: boolean
   onSite?: boolean
+  inReview?: boolean
+  resultsPublished?: boolean
+  suspended?: boolean
 }
+
+type StoredDecision = Omit<CreateDecision['data'], 'penaltyPoints'> & { penaltyPoints: Prisma.Decimal | null }
+type CreateDecision = { data: {
+  attemptId: string
+  examId: string
+  decidedById: string
+  decision: 'accept' | 'penalty' | 'cancel'
+  penaltyPoints: number | null
+  comment: string
+} }
 
 async function startApi(
   test: TestContext,
   options: AttemptFixtureOptions = {},
 ) {
+  const submitted = options.inReview || options.resultsPublished
+  const organizationStatus = options.suspended ? 'suspended' : 'active'
   const state = {
     attempt: {
-      status: options.active === false ? 'ready' : 'in_progress',
-      submittedAt: null,
+      status: submitted ? 'submitted' : options.active === false ? 'ready' : 'in_progress',
+      submittedAt: submitted ? date : null,
       submitReason: null,
       lockedAt: null,
       lockReason: null,
@@ -86,14 +104,17 @@ async function startApi(
     audits: [] as Prisma.AuditEventUncheckedCreateInput[],
     events: [] as StoredEvent[],
     locationChecks: [] as Prisma.LocationCheckUncheckedCreateInput[],
+    similarityMatches: [] as { id: string; createdAt: Date; score: Prisma.Decimal; status: 'escalated' }[],
     notifications: [] as StoredNotification[],
+    decision: null as StoredDecision | null,
+    openCases: 1,
     failCommit: false,
     inTransaction: false,
   }
   const exam = {
     id: examId,
     title: 'Biology midterm',
-    status: 'open',
+    status: options.resultsPublished ? 'results_published' : options.inReview ? 'in_review' : 'open',
     archivedAt: null,
     ownerId: teacherId,
     organizationId,
@@ -141,6 +162,8 @@ async function startApi(
       const events = [...state.events]
       const locationChecks = [...state.locationChecks]
       const notifications = [...state.notifications]
+      let decision = state.decision
+      let openCases = state.openCases
       const transaction = {
         $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
           const sql = strings.join('?').replace(/"/g, '').replace(/\s+/g, ' ').trim()
@@ -150,6 +173,14 @@ async function startApi(
             nextLock = 'organization'
             return [{ id: examId }]
           }
+          if (sql === 'SELECT id FROM organizations WHERE id = ?::uuid FOR SHARE') {
+            assert.equal(state.inTransaction, true)
+            assert.equal(transaction, activeTransaction)
+            assert.equal(nextLock, 'organization')
+            assert.deepEqual(values, [organizationId])
+            nextLock = 'invitation'
+            return [{ id: organizationId }]
+          }
           if (/^SELECT (?:id\s*,\s*)?status\s*,\s*ends_at FROM attempts WHERE id = \?::uuid AND student_id = \?::uuid AND exam_id = \?::uuid FOR UPDATE$/i.test(sql)) {
             assert.equal(nextLock, 'attempt')
             assert.deepEqual(values, [attemptId, studentId, examId])
@@ -157,9 +188,32 @@ async function startApi(
             return [{ ...attempt, ...nextAttempt, ends_at: endsAt }]
           }
           if (/^SELECT clock_timestamp\(\) AS now$/i.test(sql)) return [{ now: new Date() }]
+          if (sql === 'SELECT id FROM attempts WHERE id = ?::uuid AND exam_id = ?::uuid FOR UPDATE') {
+            assert.equal(nextLock, 'invitation')
+            assert.deepEqual(values, [attemptId, examId])
+            nextLock = 'done'
+            return [{ id: attemptId }]
+          }
           throw new Error(`Unexpected transaction SQL: ${sql}`)
         },
         attempt: {
+          findFirst: async ({ where }: { where: {
+            id: string
+            exam: { ownerId: string; organization: { deletedAt: null; memberships: { some: { userId: string } } } }
+          } }) => {
+            assert.deepEqual(where.exam.organization, { deletedAt: null, memberships: { some: { userId: where.exam.ownerId } } })
+            if (where.id !== attemptId || where.exam.ownerId !== teacherId) return null
+            return {
+              ...attempt, ...nextAttempt,
+              student: { id: studentId, name: 'Biology student' },
+              exam: {
+                id: exam.id, title: exam.title, organizationId: exam.organizationId, code: null,
+                status: exam.status, type: exam.type, windowStartsAt: exam.windowStartsAt, windowEndsAt: exam.windowEndsAt,
+                integrityPolicy: exam.integrityPolicy, organization: { status: organizationStatus },
+              },
+              integrityDecision: decision,
+            }
+          },
           findUnique: async (query: { where: Prisma.AttemptWhereUniqueInput }) => findAttempt(query, nextAttempt),
           updateManyAndReturn: async ({ where, data }: {
             where: { id: string; status: AttemptStatus | { in: AttemptStatus[] }; submittedAt: null }
@@ -176,6 +230,12 @@ async function startApi(
           findUnique: prisma.exam.findUnique,
           findUniqueOrThrow: async () => exam,
         },
+        organization: {
+          findFirst: async ({ where }: { where: Prisma.OrganizationWhereInput }) => {
+            assert.deepEqual(where, { id: organizationId, deletedAt: null })
+            return { id: organizationId, name: 'Biology department', status: organizationStatus }
+          },
+        },
         integrityPolicy: {
           findUnique: async ({ where }: { where: { examId: string } }) =>
             where.examId === examId ? exam.integrityPolicy : null,
@@ -185,6 +245,27 @@ async function startApi(
             where.examId === examId ? exam.locationRule : null,
         },
         answer: { findMany: async () => state.answers },
+        attemptResult: { findUnique: async () => options.resultsPublished
+          ? { totalScore: new Prisma.Decimal(8), maxScore: new Prisma.Decimal(10) }
+          : null },
+        attemptQuestion: { findMany: async () => [] },
+        similarityPair: { findMany: async () => state.similarityMatches },
+        integrityDecision: {
+          create: async ({ data }: CreateDecision) => {
+            assert.equal(nextLock, 'done')
+            assert.equal(decision, null)
+            decision = { ...data, penaltyPoints: data.penaltyPoints === null ? null : new Prisma.Decimal(data.penaltyPoints) }
+            return decision
+          },
+        },
+        integrityCase: {
+          updateMany: async ({ where }: { where: { attemptId: string; status: string } }) => {
+            assert.deepEqual(where, { attemptId, status: 'open' })
+            const count = openCases
+            openCases = 0
+            return { count }
+          },
+        },
         auditEvent: {
           create: async ({ data }: { data: Prisma.AuditEventUncheckedCreateInput }) => {
             audits.push(data)
@@ -197,13 +278,16 @@ async function startApi(
               (where.countsAsViolation === undefined || row.countsAsViolation === where.countsAsViolation) &&
               (!where.type || where.type.in.includes(row.type)),
             ).length,
-          findMany: async ({ where }: { where: { clientEventId: { in: string[] } } }) =>
-            events.filter((row) => row.clientEventId && where.clientEventId.in.includes(row.clientEventId)),
+          findMany: async ({ where }: { where: { attemptId: string; clientEventId?: { in: string[] } } }) =>
+            events.filter((row) => row.attemptId === where.attemptId &&
+              (!where.clientEventId || (row.clientEventId && where.clientEventId.in.includes(row.clientEventId)))),
           createManyAndReturn: async ({ data }: { data: Prisma.IntegrityEventCreateManyInput[] }) =>
             data.map(saveEvent),
           create: async ({ data }: { data: Prisma.IntegrityEventCreateManyInput }) => saveEvent(data),
         },
         locationCheck: {
+          findMany: async ({ where }: { where: { attemptId: string; examId: string } }) =>
+            locationChecks.filter((row) => row.attemptId === where.attemptId && row.examId === where.examId),
           count: async () => locationChecks.length,
           create: async ({ data }: { data: Prisma.LocationCheckUncheckedCreateInput }) => {
             locationChecks.push(data)
@@ -234,6 +318,8 @@ async function startApi(
         state.events = events
         state.locationChecks = locationChecks
         state.notifications = notifications
+        state.decision = decision
+        state.openCases = openCases
         return result
       } finally {
         activeTransaction = undefined
@@ -251,9 +337,10 @@ async function startApi(
 
   @Module({
     imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
-    controllers: [IntegrityController, IntegrityAttemptsController, AttemptLocationController],
+    controllers: [IntegrityController, IntegrityAttemptsController, AttemptLocationController, IntegrityReportController],
     providers: [
       IntegrityService,
+      IntegrityReportService,
       LocationService,
       ExamsService,
       AttemptTransitionsService,
@@ -264,15 +351,7 @@ async function startApi(
       } satisfies Pick<ExamSessionsService, 'getAttemptAccess'> },
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
-      { provide: OrganizationsService, useValue: {
-        assertActiveForAttempt: async (tx: unknown, id: string) => {
-          assert.equal(state.inTransaction, true)
-          assert.equal(tx, activeTransaction)
-          assert.equal(id, organizationId)
-          assert.equal(nextLock, 'organization')
-          nextLock = 'invitation'
-        },
-      } },
+      OrganizationsService,
       { provide: InvitationsService, useValue: {
         lockForAttempt: InvitationsService.prototype.lockForAttempt,
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
@@ -293,7 +372,7 @@ async function startApi(
       } },
       { provide: UsersService, useValue: {
         getAccessProfile: async (userId: string) => ({
-          role: userId === adminId ? 'admin' : userId === teacherId ? 'teacher' : 'student',
+          role: userId === adminId ? 'admin' : userId === teacherId || userId === otherTeacherId ? 'teacher' : 'student',
           status: 'active',
           emailVerified: true,
           onboarded: true,
@@ -339,8 +418,8 @@ async function startApi(
 
   const authHeaders = (userId: string | null): Record<string, string> =>
     userId ? { 'x-test-user': userId } : {}
-  const post = (route: string, body: unknown, userId: string | null = studentId) =>
-    fetch(`${url}/api/v1/attempts/${attemptId}/${route}`, {
+  const post = (route: string, body: unknown, userId: string | null = studentId, id: string = attemptId) =>
+    fetch(`${url}/api/v1/attempts/${id}/${route}`, {
       method: 'POST',
       headers: { ...authHeaders(userId), 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -350,6 +429,10 @@ async function startApi(
     alerts,
     submissions,
     notificationRecipients,
+    getReport: (userId: string | null = teacherId, id: string = attemptId) =>
+      fetch(`${url}/api/v1/attempts/${id}/integrity-report`, { headers: authHeaders(userId) }),
+    recordDecision: (body: unknown, userId: string | null = teacherId, id: string = attemptId) =>
+      post('integrity-decision', body, userId, id),
     post: (body: unknown, userId: string | null = studentId) =>
       post('integrity-events', body, userId),
     recheck: (body: unknown) => post('location-recheck', body),
@@ -364,6 +447,172 @@ async function assertError(response: Response, status: number, code: string) {
   assert.equal(response.status, status, JSON.stringify(body))
   assert.equal(body.code, code)
 }
+
+it('loads the report timeline and policy for the exam owner', async (test) => {
+  const api = await startApi(test, { inReview: true })
+  const eventId = randomUUID()
+  const locationId = randomUUID()
+  const similarityId = randomUUID()
+  const checkedAt = new Date(date.getTime() - 1000)
+  const comparedAt = new Date(date.getTime() + 1000)
+  api.state.events = [{
+    id: eventId, attemptId, examId, type: 'TAB_HIDDEN', severity: 'medium',
+    occurredAt: date, durationMs: 1300, countsAsViolation: true,
+  }]
+  api.state.locationChecks = [{
+    id: locationId, attemptId, examId, method: 'map_area', kind: 'initial', passed: true,
+    checkedAt, distanceM: 10,
+  }]
+  api.state.similarityMatches = [{
+    id: similarityId, createdAt: comparedAt, score: new Prisma.Decimal('0.91'), status: 'escalated',
+  }]
+  const response = await api.getReport()
+  assert.equal(response.status, 200)
+  const report = await response.json()
+  assert.equal(report.exam.id, examId)
+  assert.deepEqual(report.student, { id: studentId, name: 'Biology student' })
+  assert.equal(report.status, 'submitted')
+  assert.equal(report.violationCount, 1)
+  assert.deepEqual(report.timeline.map(({ id, type, occurredAt, severity, durationMs }: Record<string, unknown>) =>
+    ({ id, type, occurredAt, severity, durationMs })), [
+    { id: locationId, type: 'LOCATION_CHECK', occurredAt: checkedAt.toISOString(), severity: null, durationMs: null },
+    { id: eventId, type: 'TAB_HIDDEN', occurredAt: date.toISOString(), severity: 'medium', durationMs: 1300 },
+    { id: similarityId, type: 'SIMILAR_ANSWERS', occurredAt: comparedAt.toISOString(), severity: null, durationMs: null },
+  ])
+  assert.match(report.timeline[0].detail, /Passed.*10 m/)
+  assert.match(report.timeline[2].detail, /91% match.*escalated/)
+  assert.equal(report.policy.securityLevel, 'strict')
+  assert.equal(report.score, null)
+  assert.equal(report.decision, null)
+  assert.equal(report.canRecordDecision, true)
+  assert.equal(report.decisionUnavailableReason, null)
+})
+
+for (const input of [
+  { decision: 'accept', comment: 'Reviewed the timeline' },
+  { decision: 'penalty', penaltyPoints: 2.5, comment: '  Reviewed the repeated violations  ' },
+  { decision: 'cancel', comment: 'Reviewed the supporting evidence' },
+] as const) {
+  it(`records an integrity decision to ${input.decision} and returns it on reload and retry`, async (test) => {
+    const api = await startApi(test, { inReview: true })
+    const expected = {
+      decision: input.decision,
+      penaltyPoints: 'penaltyPoints' in input ? input.penaltyPoints : null,
+      comment: input.comment.trim(),
+    }
+    for (const body of [input, { ...input, comment: expected.comment }]) {
+      const response = await api.recordDecision(body)
+      assert.equal(response.status, 200)
+      assert.deepEqual(await response.json(), expected)
+    }
+    assert.equal(api.state.decision?.decidedById, teacherId)
+    assert.equal(api.state.openCases, 0)
+    assert.equal(api.state.audits.length, 1)
+    assert.equal(api.state.audits[0].action, 'integrity.decision_recorded')
+    assert.equal(api.state.audits[0].targetId, attemptId)
+    assert.deepEqual(api.notificationRecipients, [studentId])
+    assert.equal(api.state.notifications.length, 1)
+    const [notification] = api.state.notifications
+    assert.equal(notification.userId, studentId)
+    assert.equal(notification.type, 'exam.review_updated')
+    assert.equal(notification.category, 'update')
+    assert.equal(notification.title, 'Exam review updated')
+    assert.equal(notification.body, 'Your teacher updated an exam review. The outcome will be available when results are published.')
+    assert.equal(notification.payload, undefined)
+    assert.equal(notification.targetUrl, null)
+    const report = await api.getReport()
+    assert.equal(report.status, 200)
+    const saved = await report.json()
+    assert.deepEqual(saved.decision, expected)
+    assert.equal(saved.canRecordDecision, false)
+    assert.equal(saved.decisionUnavailableReason, 'decision_already_recorded')
+
+    await assertError(await api.recordDecision({ ...input, comment: 'Different reason' }), 409, 'CONFLICT')
+    assert.equal(api.state.decision?.comment, expected.comment)
+    assert.equal(api.state.audits.length, 1)
+    assert.deepEqual(api.notificationRecipients, [studentId])
+    assert.equal(api.state.notifications.length, 1)
+  })
+}
+
+it('requires authentication, a teacher role, and exam ownership on both report routes', async (test) => {
+  const api = await startApi(test, { inReview: true })
+  const decision = { decision: 'accept' }
+  for (const [userId, status, code] of [
+    [null, 401, 'UNAUTHENTICATED'],
+    [studentId, 403, 'FORBIDDEN'],
+    [adminId, 403, 'FORBIDDEN'],
+    [otherTeacherId, 404, 'NOT_FOUND'],
+  ] as const) {
+    await assertError(await api.getReport(userId), status, code)
+    await assertError(await api.recordDecision(decision, userId), status, code)
+  }
+  assert.equal(api.state.decision, null)
+})
+
+it('returns 422 for malformed attempt IDs and invalid decision bodies', async (test) => {
+  const api = await startApi(test, { inReview: true })
+  await assertError(await api.getReport(teacherId, 'invalid'), 422, 'VALIDATION_FAILED')
+  await assertError(await api.recordDecision({ decision: 'accept' }, teacherId, 'invalid'), 422, 'VALIDATION_FAILED')
+  for (const body of [
+    {}, { decision: 'ignore' }, { decision: 'accept', penaltyPoints: 1 },
+    { decision: 'cancel', comment: ' ' }, { decision: 'penalty', comment: 'Required points' },
+    { decision: 'penalty', penaltyPoints: 1 },
+    ...[0, 10000, 0.123, '2', null].map((penaltyPoints) => ({ decision: 'penalty', penaltyPoints, comment: 'Reviewed' })),
+    { decision: 'accept', comment: null }, { decision: 'accept', comment: 'a'.repeat(2001) },
+    { decision: 'accept', extra: true },
+  ]) {
+    await assertError(await api.recordDecision(body), 422, 'VALIDATION_FAILED')
+  }
+  assert.equal(api.state.decision, null)
+  assert.deepEqual(api.state.audits, [])
+})
+
+it('allows a report read and returns 409 for a decision while the exam is open', async (test) => {
+  const api = await startApi(test)
+  const response = await api.getReport()
+  assert.equal(response.status, 200)
+  const report = await response.json()
+  assert.equal(report.canRecordDecision, false)
+  assert.equal(report.decisionUnavailableReason, 'exam_not_in_review')
+  await assertError(await api.recordDecision({ decision: 'accept' }), 409, 'CONFLICT')
+  assert.equal(api.state.decision, null)
+})
+
+for (const [state, options, code, reason] of [
+  ['the results are published', { resultsPublished: true }, 'CONFLICT', 'results_published'],
+  ['the organization is suspended', { inReview: true, suspended: true }, 'ORGANIZATION_SUSPENDED', 'organization_suspended'],
+] as const) {
+  it(`allows a report read and blocks a decision when ${state}`, async (test) => {
+    const api = await startApi(test, options)
+    const response = await api.getReport()
+    assert.equal(response.status, 200)
+    const report = await response.json()
+    assert.equal(report.canRecordDecision, false)
+    assert.equal(report.decisionUnavailableReason, reason)
+    assert.deepEqual(report.score, 'resultsPublished' in options ? { total: 8, max: 10 } : null)
+    await assertError(await api.recordDecision({ decision: 'accept' }), 409, code)
+    assert.equal(api.state.decision, null)
+    assert.deepEqual(api.state.audits, [])
+    assert.deepEqual(api.notificationRecipients, [])
+  })
+}
+
+it('returns 500 on transaction failure and rolls back the integrity decision, case and audit', async (test) => {
+  const api = await startApi(test, { inReview: true })
+  api.state.failCommit = true
+  await assertError(await api.getReport(), 500, 'INTERNAL_ERROR')
+  await assertError(await api.recordDecision({ decision: 'accept' }), 500, 'INTERNAL_ERROR')
+  assert.equal(api.state.decision, null)
+  assert.equal(api.state.openCases, 1)
+  assert.deepEqual(api.state.audits, [])
+  assert.deepEqual(api.state.notifications, [])
+  assert.deepEqual(api.notificationRecipients, [])
+  api.state.failCommit = false
+  const response = await api.recordDecision({ decision: 'accept' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { decision: 'accept', penaltyPoints: null, comment: '' })
+})
 
 it('uses the cumulative violation count, recovers retry warnings, and delivers only new alerts', async (test) => {
   const api = await startApi(test)

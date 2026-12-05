@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityReport } from '@evalune/contracts'
+import type { IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityReport } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
-import { ExamsService } from '../exams/exams.service'
+import { ExamsService, ownedIntegrityExamWhere } from '../exams/exams.service'
+import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { TEACHER_NOTIFICATION_MESSAGES, WARNING_MESSAGES } from './utils/integrity-event-rules'
 
@@ -24,11 +25,14 @@ const reportContext = {
 
 type ReportContext = Prisma.AttemptGetPayload<{ select: typeof reportContext }>
 
-function reviewable(attempt: ReportContext) {
-  return attempt.submittedAt !== null && ['closed', 'in_review'].includes(attempt.exam.status)
+function lifecycleBlock(attempt: ReportContext): IntegrityDecisionUnavailableReason | null {
+  if (attempt.exam.status === 'results_published') return 'results_published'
+  if (attempt.exam.status !== 'closed' && attempt.exam.status !== 'in_review') return 'exam_not_in_review'
+  if (attempt.submittedAt === null) return 'attempt_not_submitted'
+  return null
 }
 
-function decisionResponse(decision: NonNullable<ReportContext['integrityDecision']>): RecordedIntegrityDecision {
+export function decisionResponse(decision: NonNullable<ReportContext['integrityDecision']>): RecordedIntegrityDecision {
   return { decision: decision.decision, comment: decision.comment, penaltyPoints: decision.penaltyPoints?.toNumber() ?? null }
 }
 
@@ -39,14 +43,13 @@ export class IntegrityReportService {
     private readonly exams: ExamsService,
     private readonly organizations: OrganizationsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async context(tx: Prisma.TransactionClient, attemptId: string, teacherId: string)
   {
     const attempt = await tx.attempt.findFirst({
-      where: { id: attemptId, exam: { ownerId: teacherId, organization: {
-        deletedAt: null, memberships: { some: { userId: teacherId } },
-      } } },
+      where: { id: attemptId, exam: ownedIntegrityExamWhere(teacherId) },
       select: reportContext,
     })
     if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
@@ -57,15 +60,15 @@ export class IntegrityReportService {
   {
     return this.prisma.$transaction(async (tx) => {
 
-      const attempt = await this.context(tx, attemptId, teacherId) 
+      const attempt = await this.context(tx, attemptId, teacherId)
       const examId = attempt.exam.id
       const events = await tx.integrityEvent.findMany({
-        where: { attemptId },
+        where: { attemptId, examId },
         select: { id: true, type: true, severity: true, occurredAt: true, durationMs: true, countsAsViolation: true },
       })
       const checks = await tx.locationCheck.findMany({
         where: { attemptId, examId },
-        select: { id: true, method: true, kind: true, passed: true, checkedAt: true, distanceM: true },
+        select: { id: true, method: true, kind: true, passed: true, checkedAt: true, distanceM: true, failureReason: true },
       })
       const matches = await tx.similarityPair.findMany({
         where: { examId, OR: [{ answerA: { attemptId } }, { answerB: { attemptId } }] },
@@ -88,7 +91,8 @@ export class IntegrityReportService {
           type: 'LOCATION_CHECK',
           severity: null,
           durationMs: null,
-          detail: `${check.kind.replaceAll('_', ' ')} · ${check.method.replaceAll('_', ' ')} · ${check.passed ? 'Passed' : 'Failed'}${check.distanceM === null ? '' : ` · ${check.distanceM} m`}`,
+          detail: [check.kind, check.method.replaceAll('_', ' '), check.passed ? 'Passed' : 'Failed',
+            check.distanceM === null ? null : `${check.distanceM} m`, check.passed ? null : check.failureReason].filter(Boolean).join(' · '),
         })),
         ...matches.map((match) => ({
           id: match.id, occurredAt: match.createdAt.toISOString(), type: 'SIMILAR_ANSWERS',
@@ -97,6 +101,8 @@ export class IntegrityReportService {
       ]
       timeline.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
       const { organization, integrityPolicy, windowStartsAt, windowEndsAt, ...header } = attempt.exam
+      const decisionUnavailableReason = attempt.integrityDecision ? 'decision_already_recorded'
+        : organization.status === 'suspended' ? 'organization_suspended' : lifecycleBlock(attempt)
       return {
         exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
         student: attempt.student, status: attempt.status,
@@ -104,7 +110,8 @@ export class IntegrityReportService {
         timeline, score,
         policy: integrityPolicy ?? { examId, securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null },
         decision: attempt.integrityDecision ? decisionResponse(attempt.integrityDecision) : null,
-        canRecordDecision: reviewable(attempt) && organization.status === 'active' && attempt.integrityDecision === null,
+        canRecordDecision: decisionUnavailableReason === null,
+        decisionUnavailableReason,
       }
     }, { isolationLevel: 'RepeatableRead' })
   }
@@ -116,7 +123,7 @@ export class IntegrityReportService {
       throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'A reason is required for penalties and cancellation. Supply points only for a penalty.')
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const { decision, send } = await this.prisma.$transaction(async (tx) => {
       const original = await this.context(tx, attemptId, teacherId)
       const exam = await this.exams.lockForSession(tx, original.exam.id)
       if (!exam || exam.ownerId !== teacherId) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
@@ -128,10 +135,12 @@ export class IntegrityReportService {
       const attempt = await this.context(tx, attemptId, teacherId)
       if (attempt.integrityDecision) {
         const recorded = decisionResponse(attempt.integrityDecision)
-        if (recorded.decision === input.decision && recorded.comment === comment && recorded.penaltyPoints === penaltyPoints) return recorded
+        if (recorded.decision === input.decision && recorded.comment === comment && recorded.penaltyPoints === penaltyPoints) {
+          return { decision: recorded, send: null }
+        }
         throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'A decision has already been recorded.')
       }
-      if (!reviewable(attempt)) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Decisions require a submitted attempt in a closed exam or an exam in review.')
+      if (lifecycleBlock(attempt)) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Decisions require a submitted attempt in a closed exam or an exam in review.')
 
       const recorded = await tx.integrityDecision.create({
         data: { attemptId, examId: exam.id, decision: input.decision, penaltyPoints, comment, decidedById: teacherId },
@@ -145,8 +154,17 @@ export class IntegrityReportService {
         action: 'integrity.decision_recorded', actorId: teacherId, targetType: 'attempt', targetId: attemptId,
         organizationId: exam.organizationId, details: { decision: input.decision, penaltyPoints },
       })
-      return decisionResponse(recorded)
+      const send = await this.notifications.notify(tx, {
+        userIds: [attempt.student.id],
+        category: 'update',
+        type: 'exam.review_updated',
+        title: 'Exam review updated',
+        body: 'Your teacher updated an exam review. The outcome will be available when results are published.',
+      })
+      return { decision: decisionResponse(recorded), send }
     })
+    send?.()
+    return decision
   }
 
   private async score(tx: Prisma.TransactionClient, attempt: ReportContext) {

@@ -17,6 +17,7 @@ import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
 import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
+import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
 import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
 import { InvitationsService } from "../invitations/invitations.service";
 
@@ -339,7 +340,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
   if (!attempt)
     throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
 
-	dto.events.forEach((ev) => validateEvents(ev)) // validate each event in the request body , and valid the WINDOW_BLUR event details if it is present
+	dto.events.forEach((ev) => validateEvents(ev)) // validate each event in the request body , and validate the WINDOW_BLUR event details if it is present
 
 	const seen  = new Set<string>()
 
@@ -356,7 +357,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
         if (!exam.windowStartsAt || !exam.windowEndsAt)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no opening schedule.')
 
-        await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+        await this.organizations.assertActiveForAttempt(tx, exam.organizationId) // Lock and validate the organization, (if the organization is suspended, the attempt cannot proceed.)
 
         await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId) // Lock and validate the invitation
 
@@ -394,7 +395,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 			throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt.')
 
 		const savedLogged = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: false, type: { in: [...CLIENT_EVENT_TYPES] } } })
-		const logRoom = Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - savedLogged)
+		const logRoom = Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - savedLogged) // compute how many more log-only events can be saved for this attempt
 		const keptLogged = newEvents.filter((ev) => !ev.counted).slice(0, logRoom)
 
 		 const insertedEvents = await  tx.integrityEvent.createManyAndReturn({
@@ -424,7 +425,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 															message: WARNING_MESSAGES[event.type] ?? 'An exam rule was violated.',
 														})
 														)
-			const newViolations = insertedEvents.filter((ev) => ev.countsAsViolation)
+			const newViolations = insertedEvents.filter((ev) => ev.countsAsViolation) // only the new violations from this request, not including any that were already recorded in previous requests , so that we can send alerts only for the new violations
 			let afterSubmit: AttemptSubmission['afterCommit'] | undefined
 			if (thresholdReached && newViolations.length > 0)
 			{
@@ -434,8 +435,8 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 				}
 				else if (policy.violationRule === 'auto_submit_after')
 				{
-					const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule')
-					afterSubmit = submission.afterCommit
+					const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule') // submit the attempt due to violation rule
+					afterSubmit = submission.afterCommit // We will call this after the transaction commits, to emit the 'attempt.submitted' event
 				}
 			}
 			const alerts: IntegrityAlert[] = newViolations.map((ev) => ({
@@ -481,6 +482,17 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 async countViolations(tx: Prisma.TransactionClient, attemptId: string): Promise<number>
 {
 	return tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
+}
+
+async countAlerts(attemptIds: string[], tx: Prisma.TransactionClient): Promise<Map<string, number>>
+{
+	if (attemptIds.length === 0) return new Map()
+	const alerts = await tx.integrityEvent.groupBy({
+		by: ['attemptId'],
+		where: { attemptId: { in: attemptIds }, ...ALERT_EVENT_FILTER },
+		_count: { _all: true },
+	})
+	return new Map(alerts.map(({ attemptId, _count }) => [attemptId, _count._all]))
 }
 
 async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: SessionIntegrityEventType) 

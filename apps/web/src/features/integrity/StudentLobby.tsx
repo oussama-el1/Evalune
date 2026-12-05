@@ -9,7 +9,6 @@ import { attemptApi } from '../live-exam/attempt-api'
 import { attemptEntry } from '../live-exam/student-exam-view'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
 import { getStudentLocationRule } from '../location/api'
-import { attemptApi } from '../live-exam/attempt-api'
 
 function readSetup()
 {

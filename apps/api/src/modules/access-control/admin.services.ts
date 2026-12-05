@@ -6,6 +6,7 @@ import { QueryAdminExamsDto } from "./dto/query-admin-exams.dto";
 import { AdminActiveSessionsResponse, AdminExamsPageResponse, AdminIntegrityCasesPageResponse, AdminOrgActiveSessions, AttemptStatus } from "@evalune/contracts";
 import { Prisma } from "../../generated/prisma/client";
 import { QueryAdminIntegrityCasesDto } from "./dto/query-admin-integrity-cases.dto";
+import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 import { AdminUsersService } from "../users/admin-users.services";
 import { ModuleRef } from '@nestjs/core'
 import { ExamsService } from '../exams/exams.service'
@@ -167,7 +168,7 @@ async getAdminActiveSessions(): Promise<AdminActiveSessionsResponse>
                     attempt: {
                         select: {
                             _count: {
-                                select: { integrityEvents: true },
+                                select: { integrityEvents: { where: ALERT_EVENT_FILTER } },
                             },
                         },
                     },

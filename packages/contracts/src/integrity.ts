@@ -2,6 +2,7 @@
 
 import type { ExamStatus, ExamType } from './exams'
 import type { AttemptStatus } from './sessions'
+import type { PageMeta } from './admin'
 
 export const SecurityLevel = {
   standard: 'standard',
@@ -65,6 +66,13 @@ export interface RecordedIntegrityDecision {
   comment: string
 }
 
+export type IntegrityDecisionUnavailableReason =
+  | 'exam_not_in_review'
+  | 'attempt_not_submitted'
+  | 'organization_suspended'
+  | 'results_published'
+  | 'decision_already_recorded'
+
 export interface TeacherIntegrityReport {
   exam: {
     id: string
@@ -91,6 +99,36 @@ export interface TeacherIntegrityReport {
   policy: IntegrityPolicyDefaultsResponse
   decision: RecordedIntegrityDecision | null
   canRecordDecision: boolean
+  decisionUnavailableReason: IntegrityDecisionUnavailableReason | null
+}
+
+export interface TeacherIntegrityExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  alertCount: number
+  affectedAttemptCount: number
+}
+
+export interface TeacherIntegrityAttemptSummary {
+  attemptId: string
+  student: TeacherIntegrityReport['student']
+  status: AttemptStatus
+  alertCount: number
+  highestSeverity: IntegritySeverity | null
+  decision: RecordedIntegrityDecision | null
+}
+
+export interface TeacherIntegrityIndexResponse {
+  items: TeacherIntegrityExamSummary[]
+  meta: PageMeta
+}
+
+export interface TeacherExamIntegrityResponse {
+  exam: TeacherIntegrityReport['exam']
+  items: TeacherIntegrityAttemptSummary[]
+  meta: PageMeta
 }
 
 export const IntegrityCaseSource = {

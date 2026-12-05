@@ -1,6 +1,15 @@
 import { IntegrityEventInput, IntegrityEventType, IntegritySeverity, SecurityLevel } from "@evalune/contracts"
 import { AppError } from "../../../common/errors/app-error"
 import { HttpStatus } from "@nestjs/common/enums/http-status.enum"
+import type { Prisma } from "../../../generated/prisma/client"
+
+export const ALERT_EVENT_FILTER: Prisma.IntegrityEventWhereInput = {
+  OR: [
+    { countsAsViolation: true },
+    { type: 'SECOND_SESSION' },
+    { type: 'OUT_OF_AREA' },
+  ],
+}
 
 
 
@@ -209,3 +218,6 @@ export type SessionIntegrityEventType =
     SIMILAR_ANSWERS:
       'Similar answers were detected and require your review.'
   }
+
+
+  

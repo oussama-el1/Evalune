@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Req, UseGuards } from '@nestjs/common'
 import type { Request } from 'express'
 import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'

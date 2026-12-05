@@ -82,6 +82,14 @@ const sessionExamSelect = {
   lateJoinMinutes: true, archivedAt: true, shuffleQuestions: true, shuffleOptions: true, drawCount: true,
 } satisfies Prisma.ExamSelect
 
+/** Exam visibility for owner-only integrity review, including historical exams. */
+export function ownedIntegrityExamWhere(teacherId: string): Prisma.ExamWhereInput {
+  return {
+    ownerId: teacherId,
+    organization: { deletedAt: null, memberships: { some: { userId: teacherId } } },
+  }
+}
+
 /** A published exam as a student's dashboard shows it (US-21). */
 export interface StudentExamRow {
   id: string
@@ -196,6 +204,16 @@ export class ExamsService {
 
   findOwnedSession(examId: string, ownerId: string): Promise<SessionExamInfo | null> {
     return this.prisma.exam.findFirst({ where: { id: examId, ownerId }, select: sessionExamSelect })
+  }
+
+  readIntegrityExamHeaders(tx: Prisma.TransactionClient, teacherId: string, examIds: string[]) {
+    return tx.exam.findMany({
+      where: { ...ownedIntegrityExamWhere(teacherId), id: { in: examIds } },
+      select: {
+        id: true, title: true, organizationId: true, status: true, type: true,
+        code: true, windowStartsAt: true, windowEndsAt: true,
+      },
+    })
   }
 
   /** Frozen Exam-owned selection; the caller must never serialize `frozen` to students. */

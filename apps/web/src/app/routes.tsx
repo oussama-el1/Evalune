@@ -1,6 +1,7 @@
 import { Navigate, useParams, type RouteObject } from 'react-router'
 import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
+import { integrityReviewPath } from '@/components/exam/exam-tabs'
 import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
@@ -54,6 +55,7 @@ import { RequireRole } from './RequireRole'
 import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
 import { StudentLobby } from '@/features/integrity/StudentLobby'
 import { TeacherIntegrityReportPage } from '@/features/integrity-reports/TeacherIntegrityReportPage'
+import { TeacherExamIntegrity, TeacherIntegrityIndex } from '@/features/integrity-reports/TeacherIntegrityReviewPages'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
@@ -101,7 +103,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations']
+const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', integrityReviewPath]
 
 export const routes: RouteObject[] = [
   {
@@ -203,6 +205,9 @@ export const routes: RouteObject[] = [
                   { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: integrityReviewPath.slice(1), element: <TeacherIntegrityIndex /> },
+                  { path: 'teacher/integrity', element: <Navigate to={integrityReviewPath} replace /> },
+                  { path: 'teacher/exams/:examId/integrity', element: <TeacherExamIntegrity /> },
                   { path: 'teacher/exams/:examId/integrity/:attemptId', element: <TeacherIntegrityReportPage /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
                   { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },

@@ -10,11 +10,14 @@ import { AttemptTransitionsModule } from '../exam-sessions/attempt-transitions.m
 import { InvitationsModule } from '../invitations/invitations.module';
 import { IntegrityReportController } from './integrity-report.controller'
 import { IntegrityReportService } from './integrity-report.service'
+import { IntegrityReviewController } from './integrity-review.controller'
+import { IntegrityReviewService } from './integrity-review.service'
+import { UsersModule } from '../users/users.module'
 
 @Module({
-  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule],
-  controllers: [IntegrityController, IntegrityAttemptsController, IntegrityReportController],
-  providers: [IntegrityService, IntegrityReportService],
+  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule, UsersModule],
+  controllers: [IntegrityController, IntegrityAttemptsController, IntegrityReportController, IntegrityReviewController],
+  providers: [IntegrityService, IntegrityReportService, IntegrityReviewService],
   exports: [IntegrityService],
 })
 export class IntegrityModule {}

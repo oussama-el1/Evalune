@@ -402,6 +402,13 @@ export class ExamSessionsService {
     })
   }
 
+  listIntegrityAttempts(tx: Prisma.TransactionClient, examId: string, attemptIds: string[]) {
+    return tx.attempt.findMany({
+      where: { examId, id: { in: attemptIds } },
+      select: { id: true, studentId: true, status: true },
+    })
+  }
+
   /** Same counting semantics as the existing admin dashboard, from Attempt-owned rows. */
   async adminAttemptStats(startOfToday: Date): Promise<{
     totalAttempts: number; attemptsToday: number; liveAttempts: number; submittedAttempts: number
