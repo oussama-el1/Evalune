@@ -319,7 +319,9 @@ export class ResultsPublicationService {
       },
       {
         id: 'short-answers-confirmed',
-        label: `Short answers reviewed (${confirmedShort}/${shortAnswerCount})`,
+        label: shortAnswerCount === 0
+          ? 'No short answers to review'
+          : `Short answers reviewed (${confirmedShort}/${shortAnswerCount})`,
         complete: confirmedShort === shortAnswerCount,
         blocking: true,
         targetUrl: `${base}/grading/short`,
@@ -331,7 +333,9 @@ export class ResultsPublicationService {
           : `Integrity cases decided (${integrity.openCaseCount} still open)`,
         complete: integrity.openCaseCount === 0,
         blocking: true,
-        targetUrl: '/teacher/integrity',
+        // The exam's grading overview lists its open cases (Integrity panel). There is no teacher integrity index
+        // (decision E20); Member 4 adds the per-student report (US-37).
+        targetUrl: `${base}/grading`,
       },
       {
         id: 'similar-answers-reviewed',

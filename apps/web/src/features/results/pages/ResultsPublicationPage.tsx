@@ -70,6 +70,7 @@ export function ResultsPublicationPage() {
 
     return (
         <>
+            <title>{`Results · ${publication.exam.title} · Evalune`}</title>
             <ExamHeader
                 exam={publication.exam}
                 active="results"

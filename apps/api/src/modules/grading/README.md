@@ -787,8 +787,9 @@ kept it. Now on `feat/m3-grading`, matching the screenshots again:
 `integrityCases` (`[{ id, attemptId, studentName, label }]`). The label is `SIMILAR_ANSWERS` for a case opened from
 a similarity pair, else the latest counted violation (`FULLSCREEN_EXIT`, …). `grading/integrity-preview.ts` reads
 Member 4's `integrity_cases` / `integrity_events` **read-only** (the same rule as the US-38 blocker), marked
-`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. "Decide" opens
-`/teacher/integrity`, Member 4's page (US-37).
+`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. There is no
+"Decide" link: Member 4's per-student report (US-37) has no route yet, and there is no teacher integrity index
+(decision E20). The US-38 checklist's "Fix" for open cases opens this overview.
 
 Not seen in a browser yet: the running Docker stack is built from another branch.
 

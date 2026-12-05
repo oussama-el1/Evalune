@@ -371,6 +371,8 @@ it('lists every blocker, and keeps open similar answers as a warning only', asyn
   assert.equal(checkOf(body, 'exam-in-review').targetUrl, null)
   assert.equal(checkOf(body, 'short-answers-confirmed').label, 'Short answers reviewed (2/4)')
   assert.equal(checkOf(body, 'similar-answers-reviewed').label, 'Similar answers reviewed (2 pairs still open)')
+  // No teacher integrity index exists (E20): the open cases are listed on the exam's grading overview.
+  assert.equal(checkOf(body, 'integrity-cases-closed').targetUrl, `/teacher/exams/${examId}/grading`)
 
   const warningOnly = await startApi(test, { openPairs: 1 })
   assert.equal(((await (await warningOnly.publication()).json()) as ResultsPublicationResponse).canPublish, true)
