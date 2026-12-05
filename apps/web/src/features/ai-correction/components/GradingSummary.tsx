@@ -6,6 +6,7 @@ interface GradingSummaryProps {
     autoGradedQuestionCount: number
     totalQuestionCount: number
     shortAnswerCount: number
+    reviewedShortAnswerCount: number
     integrityCaseCount: number
 }
 
@@ -16,8 +17,11 @@ export function GradingSummary({
     autoGradedQuestionCount,
     totalQuestionCount,
     shortAnswerCount,
+    reviewedShortAnswerCount,
     integrityCaseCount,
 }: GradingSummaryProps) {
+    // Still to review, not the total: "15 to review" next to "15 of 15 reviewed" read as a contradiction.
+    const toReview = Math.max(0, shortAnswerCount - reviewedShortAnswerCount)
     return (
         <dl className="grading-summary" aria-label="Grading summary">
             <div className="grading-summary__item">
@@ -45,7 +49,7 @@ export function GradingSummary({
                     <Icon name="grading" size={14} />
                     Short answers to review
                 </dt>
-                <dd className="grading-summary__value">{shortAnswerCount}</dd>
+                <dd className="grading-summary__value">{toReview}</dd>
             </div>
 
             <div className="grading-summary__item">

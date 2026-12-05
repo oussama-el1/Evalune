@@ -45,6 +45,7 @@ export function GradingOverviewPage() {
                 autoGradedQuestionCount={overview.autoGradedQuestionCount}
                 totalQuestionCount={overview.totalQuestionCount}
                 shortAnswerCount={overview.shortAnswerCount}
+                reviewedShortAnswerCount={overview.reviewedShortAnswerCount}
                 integrityCaseCount={overview.integrityCaseCount}
             />
             <div className="grading-overview-grid">
