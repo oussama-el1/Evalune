@@ -11,8 +11,14 @@ export type Db = Prisma.TransactionClient | PrismaService
 
 /** Scores may change while answers come in and during review; never after results are published (G2). */
 export const GRADABLE_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
-/** Invitation statuses that count as "a student of this exam". */
-export const STUDENT_INVITATION_STATUSES = ['invited', 'opened', 'joined'] as const
+/**
+ * Invitation statuses that count as "a student of this exam": the "Y" of "X/Y submitted". The team's definition
+ * of eligible invitations (`eligibleInvitationCount` in openapi.yaml, `ELIGIBLE_STATUSES` in Member 1's
+ * InvitationsService): denied and revoked are left out, a request waiting for approval counts. Keep the two equal,
+ * so grading, results and analytics show the same number as the Exams and Invitations pages.
+ * TODO(Member 1, C7): count through InvitationsService.countEligible(examIds) instead of reading the table.
+ */
+export const STUDENT_INVITATION_STATUSES = ['invited', 'opened', 'pending_approval', 'joined'] as const
 
 export interface ExamQuestionRow {
   questionId: string
