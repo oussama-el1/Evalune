@@ -50,8 +50,8 @@ export interface GradingExamSummary {
   pendingReviewCount: number
 }
 
-/** The grading index lists exams that can have submissions. */
-const INDEX_STATUSES: readonly ExamStatus[] = ['published', 'open', 'closed', 'in_review']
+/** The grading index lists exams that can have submissions (design TeacherGradingIndex). */
+const INDEX_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
 /** A wrong option picked by at least this share of submissions suggests a wrong key (features.md). */
 const SUSPECT_KEY_SHARE = 0.5
 /** ...once at least this many students submitted, so one or two answers don't raise a warning. */

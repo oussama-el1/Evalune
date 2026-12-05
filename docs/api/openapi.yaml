@@ -3834,7 +3834,7 @@ paths:
       - US-34
       responses:
         '200':
-          description: The teacher's published, open, closed and in-review exams, newest window first.
+          description: The teacher's open, closed and in-review exams, newest window first.
           content:
             application/json:
               schema:
