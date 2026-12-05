@@ -1,6 +1,6 @@
 // Owner: Member 2
 import { HttpStatus, Inject, Injectable } from '@nestjs/common'
-import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
 import { randomInt } from 'node:crypto'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
@@ -13,6 +13,7 @@ import { SystemGateReadService } from '../integrity/system-gate-read.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { LocationGateReadService } from '../location/location-gate-read.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { AttemptConnectionsGateway, type ExamConnectionProof } from './attempt-connections.gateway'
 import { toStudentQuestion } from './student-question.mapper'
 import { isValidShortAnswerText, SHORT_ANSWER_TEXT_ERROR, type SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 
@@ -25,6 +26,9 @@ export class ExamSessionsService {
   // Property injection preserves the existing service constructor used by older local fixtures.
   @Inject(FilesService)
   private readonly files!: FilesService
+
+  @Inject(AttemptConnectionsGateway)
+  private readonly connections!: AttemptConnectionsGateway
 
   constructor(
     private readonly prisma: PrismaService,
@@ -156,7 +160,7 @@ export class ExamSessionsService {
         if (!['in_progress', 'disconnected'].includes(attempt.status) || now >= attempt.endsAt) {
           throw stateConflict('Attempt is no longer in progress.')
         }
-        return this.startedResponse(tx, attemptId, exam.id, attempt.status, attempt.startedAt, attempt.endsAt, now)
+        return startedResponse(attemptId, exam.id, attempt.status, attempt.startedAt, attempt.endsAt, now)
       }
       if (attempt.status !== 'invited' && attempt.status !== 'ready') throw stateConflict('Attempt is not ready to start.')
       assertStartWindow(exam, now)
@@ -185,12 +189,12 @@ export class ExamSessionsService {
         actorId: studentId, action: 'attempt.started', targetType: 'attempt', targetId: attemptId,
         organizationId: exam.organizationId, details: { questionCount: chosen.length },
       })
-      return this.startedResponse(tx, attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
+      return startedResponse(attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
   }
 
   /** A read of persisted state; the Exam start window does not bound an already-running Attempt. */
-  async recover(attemptId: string, studentId: string): Promise<RecoverAttemptResponse> {
+  async recover(attemptId: string, studentId: string, proof?: ExamConnectionProof): Promise<RecoverAttemptHttpResponse> {
     const locator = await this.prisma.attempt.findFirst({
       where: { id: attemptId, studentId }, select: { examId: true },
     })
@@ -220,7 +224,8 @@ export class ExamSessionsService {
 
       let questions: AssignedQuestionResponse[] = []
       let answers: SavedAttemptAnswerResponse[] = []
-      if (started) {
+      if (proof) this.connections.assertOwnership(attemptId, studentId, proof)
+      if (started && proof) {
         const showQuestions = ['in_progress', 'disconnected'].includes(attempt.status)
           && now < attempt.endsAt!
         const assigned = await this.assignedState(tx, attemptId, exam.id, showQuestions)
@@ -242,14 +247,14 @@ export class ExamSessionsService {
         endsAt: attempt.endsAt?.toISOString() ?? null,
         submittedAt: attempt.submittedAt?.toISOString() ?? null,
         submitReason: attempt.submitReason, lockReason: attempt.lockReason,
-        questions, answers,
+        contentAccess: proof ? 'protected' : 'metadata', questions, answers,
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
   }
 
   /** Save one personally assigned answer. The parent locks serialize this with lifecycle writers. */
   async saveAnswer(
-    attemptId: string, questionId: string, studentId: string, input: SaveAttemptAnswerDto,
+    attemptId: string, questionId: string, studentId: string, input: SaveAttemptAnswerDto, proof?: ExamConnectionProof,
   ): Promise<SaveAttemptAnswerResponse> {
     const locator = await this.prisma.attempt.findFirst({
       where: { id: attemptId, studentId }, select: { examId: true },
@@ -269,6 +274,9 @@ export class ExamSessionsService {
         select: { status: true, startedAt: true, endsAt: true, submittedAt: true },
       })
       if (!attempt) throw attemptNotFound()
+      // Admission is linearized here under the canonical database locks. A
+      // later transport retirement does not revoke an already admitted request.
+      this.connections.assertOwnership(attemptId, studentId, proof)
       const selection = await this.exams.frozenSelection(tx, exam.id)
       const snapshot = selection.find((row) => row.questionId === questionId)
       if (!snapshot || snapshot.frozenAt === null) throw attemptQuestionNotFound()
@@ -287,7 +295,7 @@ export class ExamSessionsService {
         }
         throw stateConflict('This answer version contains different content.')
       }
-      if (exam.status !== 'open' || !['in_progress', 'disconnected'].includes(attempt.status)
+      if (exam.status !== 'open' || attempt.status !== 'in_progress'
         || attempt.startedAt === null || attempt.endsAt === null || attempt.submittedAt !== null) {
         throw stateConflict('Attempt is not accepting answers.')
       }
@@ -339,17 +347,6 @@ export class ExamSessionsService {
       organizationId: exam.organizationId,
     })
     return 'ready'
-  }
-
-  private async startedResponse(
-    tx: Prisma.TransactionClient, attemptId: string, examId: string,
-    status: AttemptStatus, startedAt: Date, endsAt: Date, now: Date,
-  ): Promise<StartAttemptResponse> {
-    const { questions } = await this.assignedState(tx, attemptId, examId, true)
-    return {
-      attemptId, examId, status, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
-      serverTime: now.toISOString(), questions,
-    }
   }
 
   private async assignedState(
@@ -496,4 +493,13 @@ function sameAnswer(
 function invalidAnswer(fieldErrors: Record<string, string[]>): AppError {
   return new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED',
     'Answer does not match the assigned Question.', { fieldErrors })
+}
+
+function startedResponse(
+  attemptId: string, examId: string, status: AttemptStatus, startedAt: Date, endsAt: Date, now: Date,
+): StartAttemptResponse {
+  return {
+    attemptId, examId, status, startedAt: startedAt.toISOString(),
+    endsAt: endsAt.toISOString(), serverTime: now.toISOString(),
+  }
 }

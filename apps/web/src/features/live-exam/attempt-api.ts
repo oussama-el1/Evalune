@@ -1,4 +1,5 @@
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
 import { ApiError, api } from '@/lib/api'
 
 export const attemptApi = {
@@ -8,11 +9,17 @@ export const attemptApi = {
     api<AcceptExamRulesResponse>(`/attempts/${encodeURIComponent(attemptId)}/rules/accept`, { method: 'POST', signal }),
   start: (attemptId: string, signal?: AbortSignal) =>
     api<StartAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}/start`, { method: 'POST', signal }),
-  recover: (attemptId: string, signal?: AbortSignal) =>
-    api<RecoverAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal }),
-  saveAnswer: (attemptId: string, questionId: string, body: SaveAttemptAnswerRequest, signal?: AbortSignal) =>
+  discover: (attemptId: string, signal: AbortSignal) =>
+    api<RecoverAttemptHttpResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal }),
+  recover: (attemptId: string, signal: AbortSignal, token: string) =>
+    api<RecoverAttemptHttpResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal, headers: connectionHeaders(token) }),
+  saveAnswer: (attemptId: string, questionId: string, body: SaveAttemptAnswerRequest, signal: AbortSignal, token: string) =>
     api<SaveAttemptAnswerResponse>(`/attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,
-      { method: 'PUT', body, signal }),
+      { method: 'PUT', body, signal, headers: connectionHeaders(token) }),
+}
+
+function connectionHeaders(token?: string) {
+  return token ? { [EXAM_CONNECTION_HEADER]: token } : undefined
 }
 
 /** Status and code must both identify a rejection from the integrated API. */

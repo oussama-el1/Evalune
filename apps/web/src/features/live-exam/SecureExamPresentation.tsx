@@ -49,17 +49,18 @@ const tones = {
 } as const
 
 /** Centered exam state card. Questions are gated separately by the session. */
-export function ExamStateCard({ title, icon, tone = 'neutral', children, actions, submitted = false }: {
+export function ExamStateCard({ title, icon, tone = 'neutral', children, actions, submitted = false, fullHeight = false }: {
   title: string
   icon: IconName
   tone?: keyof typeof tones
   children?: ReactNode
   actions?: ReactNode
   submitted?: boolean
+  fullHeight?: boolean
 }) {
   const titleId = useId()
   return (
-    <div className={cx('grid place-items-center px-4 py-8 sm:p-6', submitted ? 'min-h-screen' : 'min-h-[calc(100dvh-4rem)]')}>
+    <div className={cx('grid place-items-center px-4 py-8 sm:p-6', submitted || fullHeight ? 'min-h-[100dvh]' : 'min-h-[calc(100dvh-4rem)]')}>
       <section aria-labelledby={titleId}
         className={cx('w-full rounded-xl border border-line bg-surface p-6 sm:p-8',
           submitted ? 'max-w-[520px]' : 'max-w-[480px] shadow-[0_24px_60px_-30px_rgba(23,27,26,.35)]')}>
