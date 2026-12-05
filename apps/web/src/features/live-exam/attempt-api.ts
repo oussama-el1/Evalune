@@ -1,13 +1,6 @@
-<<<<<<< HEAD
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
-import { api } from '@/lib/api'
-
-/** These are the operational student Attempt routes. Question content is not delivered by them. */
-=======
 import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ApiError, api } from '@/lib/api'
 
->>>>>>> origin/main
 export const attemptApi = {
   prepare: (examId: string, signal?: AbortSignal) =>
     api<PrepareAttemptResponse>(`/exams/${encodeURIComponent(examId)}/attempts/prepare`, { method: 'POST', signal }),
@@ -15,8 +8,6 @@ export const attemptApi = {
     api<AcceptExamRulesResponse>(`/attempts/${encodeURIComponent(attemptId)}/rules/accept`, { method: 'POST', signal }),
   start: (attemptId: string, signal?: AbortSignal) =>
     api<StartAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}/start`, { method: 'POST', signal }),
-<<<<<<< HEAD
-=======
   recover: (attemptId: string, signal?: AbortSignal) =>
     api<RecoverAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal }),
   saveAnswer: (attemptId: string, questionId: string, body: SaveAttemptAnswerRequest, signal?: AbortSignal) =>
@@ -35,5 +26,4 @@ export function isAttemptRejection(cause: unknown): cause is ApiError {
     case 422: return cause.code === 'VALIDATION_FAILED'
     default: return false
   }
->>>>>>> origin/main
 }

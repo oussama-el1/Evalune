@@ -129,7 +129,7 @@ for (const flow of ['browser event', 'location recheck'] as const) {
     const notifications = new NotificationsService(prisma, new RealtimeService())
     const organizations = new OrganizationsService(prisma, exams, notifications)
     const invitations = new InvitationsService(prisma, {} as InvitationDeliveryService)
-    const transitions = new AttemptTransitionsService(exams, audit)
+    const transitions = new AttemptTransitionsService(exams, organizations, invitations, audit)
     const integrity = new IntegrityService(prisma, exams, audit, organizations, notifications, events, transitions, invitations)
     const location = new LocationService(exams, prisma, audit, organizations, integrity, events, transitions, invitations)
     const auth: AuthContext = {

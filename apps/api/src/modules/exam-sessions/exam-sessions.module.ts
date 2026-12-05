@@ -18,7 +18,7 @@ import { AttemptTransitionsModule } from './attempt-transitions.module'
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
-    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
+    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule, AttemptTransitionsModule],
   controllers: [StudentExamsController, ExamSessionsController],
   providers: [ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService, AttemptTransitionsModule],

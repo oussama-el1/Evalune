@@ -95,7 +95,7 @@ export class AdminOrganizationsService {
         return Array.from({ length: 6 }, (_, i) => {
         const weeksAgo = 5 - i // 5 , 4 , 3 ... 0
             return {
-            label: `W${i + 1}`,
+            label: i === 0 ? 'This Week' : `W${i + 1}`,
             start: new Date(now - (weeksAgo + 1) * ONE_WEEK_MS),
             end: new Date(now - weeksAgo * ONE_WEEK_MS),
             }

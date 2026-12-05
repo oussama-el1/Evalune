@@ -21,7 +21,7 @@ import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.
 import { InvitationsService } from "../invitations/invitations.service";
 
 
-const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
+const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000 // we need the member 2 lobby lead time , (we re not using a fixed 15 min value)
 // At two rows every five minutes, this covers 12 hours of scheduled rechecks.
 const MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT = 200
 const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']

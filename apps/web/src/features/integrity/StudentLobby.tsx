@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
 import { useNavigate } from 'react-router'
 import { getStudentLocationRule } from '../location/api'
-
+import { attemptApi } from '../live-exam/attempt-api'
 
 function readSetup()
 {
@@ -46,18 +46,44 @@ function Lobby({ examId }: { examId: string }) // get system check policy and di
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
 
-  useEffect(() => {
+ useEffect(() =>
+{
     let active = true
+
     setLoadError('')
 
-    getSystemCheckLobby(examId).then(
-      (data) => { if (active) setPolicy(data) },
-      (error) => {
-        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load the system-check policy.')
-      },
-    )
+    async function loadLobby()
+    {
+        try
+        {
+            await attemptApi.prepare(examId) // ensure the student has an attempt in the lobby (or ready to start) before loading the policy
+
+            if (!active)
+                return
+
+            try
+            {
+              const data = await getSystemCheckLobby(examId)
+                if (active)
+                  setPolicy(data)
+            }
+            catch (error)
+            {
+                if (active)
+                    setLoadError(error instanceof Error ? error.message : 'Could not load the system-check policy.')
+            }
+        }
+        catch (error)
+        {
+            if (active)
+                setLoadError(error instanceof Error
+                    ? error.message
+                    : 'Could not prepare the exam attempt. Please try again later.')
+        }
+    }
+    loadLobby()
     return () => { active = false }
-  }, [examId, reload])
+}, [examId, reload])
 
   return (
     <div className="mx-auto max-w-[720px]">
