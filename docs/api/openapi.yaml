@@ -4122,8 +4122,10 @@ paths:
         With `Accept: application/json` (default): the suggestion becomes `pending` and is queued; poll
         `GET /answers/{answerId}/grading`. With `Accept: text/event-stream`: the reason is streamed (events
         `delta` `{text}`, then `done` with the saved `ShortAnswerGradingResponse`, or `error` `{code, message}`
-        after which the suggestion is `failed`). 503 `AI_UNAVAILABLE` before the stream starts when the AI
-        service is down; 422 when the question has no reference answer.'
+        after which the suggestion is `failed`; `code` is `AI_REFUSED` when the AI refused the answer as possible
+        prompt injection, otherwise `AI_UNAVAILABLE`). 503 `AI_UNAVAILABLE` before the stream starts when the AI
+        service is down; 422 when the question has no reference answer, and 422 `AI_REFUSED` when the answer
+        must be graded by hand (refused before): it is never sent to the AI again.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -8952,9 +8954,9 @@ components:
         title: { type: string }
         status: { $ref: '#/components/schemas/ExamStatus' }
         type: { $ref: '#/components/schemas/ExamType' }
-        code: { type: string, nullable: true }
-        windowStartsAt: { type: string, format: date-time, nullable: true }
-        windowEndsAt: { type: string, format: date-time, nullable: true }
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
         scheduledDate: { type: string, description: 'Display date such as "Thu, 1 Oct 2026", or "Not scheduled".' }
         submittedCount: { type: integer, minimum: 0 }
         studentCount: { type: integer, minimum: 0, description: 'Eligible invitations: invited, opened, pending_approval or joined (denied and revoked excluded), the same count as eligibleInvitationCount.' }
@@ -8969,9 +8971,9 @@ components:
         title: { type: string }
         status: { $ref: '#/components/schemas/ExamStatus' }
         type: { $ref: '#/components/schemas/ExamType' }
-        code: { type: string, nullable: true }
-        windowStartsAt: { type: string, format: date-time, nullable: true }
-        windowEndsAt: { type: string, format: date-time, nullable: true }
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
     GradingChoiceQuestionIssue:
       type: object
       additionalProperties: false
@@ -8990,12 +8992,12 @@ components:
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
         submittedCount: { type: integer, minimum: 0 }
         studentCount: { type: integer, minimum: 0 }
-        autoGradedQuestionCount: { type: integer, minimum: 0, description: QCM questions, scored automatically on submit. }
+        autoGradedQuestionCount: { type: integer, minimum: 0, description: 'QCM questions, scored automatically on submit.' }
         totalQuestionCount: { type: integer, minimum: 0 }
         choiceQuestionIssue:
-          nullable: true
-          allOf:
+          anyOf:
           - $ref: '#/components/schemas/GradingChoiceQuestionIssue'
+          - type: 'null'
         shortAnswerQuestionCount: { type: integer, minimum: 0 }
         shortAnswerCount: { type: integer, minimum: 0, description: Submitted short answers. }
         reviewedShortAnswerCount: { type: integer, minimum: 0, description: Short answers whose score a teacher confirmed. }
@@ -9020,8 +9022,7 @@ components:
         attemptId: { type: string, format: uuid }
         studentName: { type: string }
         label:
-          type: string
-          nullable: true
+          type: [string, 'null']
           description: SIMILAR_ANSWERS for a case opened from a similarity pair, otherwise the student's latest counted violation code (FULLSCREEN_EXIT, …), or null.
     QcmAnswerDistribution:
       type: object
@@ -9044,10 +9045,10 @@ components:
         type: { type: string, enum: [qcm_single, qcm_multiple] }
         points: { type: number }
         partialCredit: { type: boolean }
-        submittedCount: { type: integer, minimum: 0 }
-        correctRate: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts with full points. }
-        averageScore: { type: number, description: Mean final score over submitted attempts; a missing answer counts as 0. }
-        suggestedOptionId: { type: string, nullable: true }
+        submittedCount: { type: integer, minimum: 0, description: 'Submitted attempts that received this question; with drawCount, not every student does.' }
+        correctRate: { type: integer, minimum: 0, maximum: 100, description: Share of those attempts with full points. }
+        averageScore: { type: number, description: 'Mean final score over those attempts; a missing answer counts as 0.' }
+        suggestedOptionId: { type: [string, 'null'] }
         answerDistribution:
           type: array
           items: { $ref: '#/components/schemas/QcmAnswerDistribution' }
@@ -9094,9 +9095,9 @@ components:
       description: A suggestion only; the teacher confirms every score (G9).
       properties:
         status: { $ref: '#/components/schemas/AiSuggestionStatus' }
-        score: { type: number, nullable: true, minimum: 0, description: Set when `ready`. }
-        reason: { type: string, nullable: true, description: The one-line reason when `ready`; why it failed when `failed`. }
-        confidence: { type: number, nullable: true, minimum: 0, maximum: 1, description: The model's own estimate. Set when `ready`. }
+        score: { type: [number, 'null'], minimum: 0, description: Set when `ready`. }
+        reason: { type: [string, 'null'], description: The one-line reason when `ready`; why it failed when `failed`. }
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1, description: The model's own estimate. Set when `ready`. }
     ShortAnswerQueueItem:
       type: object
       additionalProperties: false
@@ -9108,11 +9109,11 @@ components:
         student: { $ref: '#/components/schemas/GradingStudent' }
         maxScore: { type: number, minimum: 0 }
         aiStatus: { $ref: '#/components/schemas/AiSuggestionStatus' }
-        aiScore: { type: number, nullable: true }
-        aiConfidence: { type: number, nullable: true, minimum: 0, maximum: 1 }
+        aiScore: { type: [number, 'null'] }
+        aiConfidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
         lowConfidence: { type: boolean, description: A ready suggestion with confidence below 0.6. }
-        finalScore: { type: number, nullable: true }
-        confirmedAt: { type: string, format: date-time, nullable: true }
+        finalScore: { type: [number, 'null'] }
+        confirmedAt: { type: [string, 'null'], format: date-time }
     ShortAnswerQueueResponse:
       type: object
       additionalProperties: false
@@ -9120,7 +9121,7 @@ components:
       properties:
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
         aiAvailable: { type: boolean }
-        total: { type: integer, minimum: 0, description: Items matching the filter, before paging. }
+        total: { type: integer, minimum: 0, description: 'Items matching the filter, before paging.' }
         shortAnswerCount: { type: integer, minimum: 0, description: Every short answer of the exam. }
         reviewedCount: { type: integer, minimum: 0 }
         items:
@@ -9141,19 +9142,19 @@ components:
             id: { type: string, format: uuid }
             number: { type: integer, minimum: 1 }
             text: { type: string }
-            referenceAnswer: { type: string, nullable: true }
-            gradingNotes: { type: string, nullable: true }
+            referenceAnswer: { type: [string, 'null'] }
+            gradingNotes: { type: [string, 'null'] }
             points: { type: number, minimum: 0 }
         student: { $ref: '#/components/schemas/GradingStudent' }
         answerText: { type: string }
         suggestion: { $ref: '#/components/schemas/AiSuggestion' }
-        finalScore: { type: number, nullable: true }
-        comment: { type: string, nullable: true }
+        finalScore: { type: [number, 'null'] }
+        comment: { type: [string, 'null'] }
         confirmedBy:
-          nullable: true
-          allOf:
+          anyOf:
           - $ref: '#/components/schemas/GradingStudent'
-        confirmedAt: { type: string, format: date-time, nullable: true }
+          - type: 'null'
+        confirmedAt: { type: [string, 'null'], format: date-time }
         aiAvailable: { type: boolean }
     SetFinalGradeRequest:
       type: object
@@ -9162,8 +9163,7 @@ components:
       properties:
         score: { type: number, minimum: 0, multipleOf: 0.01, description: At most the question's points (checked by the server). }
         comment:
-          type: string
-          nullable: true
+          type: [string, 'null']
           maxLength: 2000
           description: For the student, shown with the result. Trimmed; empty clears it.
     AttemptGateState:

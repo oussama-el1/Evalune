@@ -1,8 +1,12 @@
+import { useEffect, useRef } from 'react'
 import { LOW_CONFIDENCE_THRESHOLD } from '@evalune/contracts'
 import { Button, Chip, Notice, Panel, type ChipTone } from '@evalune/ui'
 import type { AiSuggestion } from '../grading-types'
+import { useTypewriter } from '../use-typewriter'
 
 interface GradingSuggestionPanelProps {
+    /** The reason types out again each time another answer opens. */
+    answerId: string
     suggestion: AiSuggestion
     aiAvailable: boolean
     maxPoints: number
@@ -21,6 +25,10 @@ export interface SuggestionFailure {
     canRetry: boolean
 }
 
+function TypingCaret() {
+    return <span className="grading-suggestion__caret" aria-hidden="true" />
+}
+
 function confidenceTone(confidence: number): ChipTone {
     if (confidence >= 0.8) return 'success'
     if (confidence >= LOW_CONFIDENCE_THRESHOLD) return 'info'
@@ -33,6 +41,7 @@ function confidenceTone(confidence: number): ChipTone {
  * when the AI service has a problem (TeacherShortAnswerReviewAiDown).
  */
 export function GradingSuggestionPanel({
+    answerId,
     suggestion,
     aiAvailable,
     maxPoints,
@@ -42,11 +51,22 @@ export function GradingSuggestionPanel({
     onAccept,
     onRetry,
 }: GradingSuggestionPanelProps) {
+    const reason = suggestion.reason ?? ''
+    // A reason the teacher just watched stream in is not typed a second time.
+    const lastStreamed = useRef<string | null>(null)
+    useEffect(() => {
+        if (streamingText !== null) lastStreamed.current = streamingText
+    }, [streamingText])
+    const typedReason = useTypewriter(reason, answerId, reason !== lastStreamed.current)
+
     if (streamingText !== null) {
         return (
             <Panel title="Suggestion">
                 <p className="grading-suggestion__status">Writing a suggestion…</p>
-                <p className="grading-suggestion__explanation" aria-live="polite">{streamingText}</p>
+                <p className="grading-suggestion__explanation" aria-live="polite">
+                    {streamingText}
+                    <TypingCaret />
+                </p>
             </Panel>
         )
     }
@@ -69,7 +89,7 @@ export function GradingSuggestionPanel({
             <Panel title="Suggestion">
                 <Notice
                     tone="warning"
-                    title="Suggestion unavailable"
+                    title={failure.canRetry ? 'Suggestion unavailable' : 'Grade this answer by hand'}
                     action={failure.canRetry ? (
                         <Button type="button" size="sm" disabled={busy} onClick={onRetry}>
                             Try again
@@ -108,7 +128,12 @@ export function GradingSuggestionPanel({
                 </Chip>
             </div>
 
-            {suggestion.reason && <p className="grading-suggestion__explanation">{suggestion.reason}</p>}
+            {reason && (
+                <p className="grading-suggestion__explanation" aria-live="polite">
+                    {typedReason}
+                    {typedReason.length < reason.length && <TypingCaret />}
+                </p>
+            )}
 
             <p className="grading-suggestion__disclaimer">A suggestion only. You make the final decision.</p>
 

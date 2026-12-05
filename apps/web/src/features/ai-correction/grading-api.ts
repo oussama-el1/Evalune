@@ -106,11 +106,17 @@ export async function streamSuggestion(
             if (!event) continue
             if (event.event === 'delta') onDelta(event.data.text)
             else if (event.event === 'done') return event.data
-            else throw new ApiError(503, 'AI_UNAVAILABLE', event.data.message)
+            else throw streamError(event.data)
         }
         if (done) break
     }
     throw new ApiError(503, 'AI_UNAVAILABLE', 'The AI stopped before finishing. Try again or grade by hand.')
+}
+
+/** A refused answer is final (422, grade by hand); anything else means the AI failed (503, try again). */
+function streamError({ code, message }: { code: string; message: string }): ApiError {
+    if (code === 'AI_REFUSED') return new ApiError(422, 'AI_REFUSED', message)
+    return new ApiError(503, 'AI_UNAVAILABLE', message)
 }
 
 function parseEvent(block: string): SuggestionStreamEvent | null {

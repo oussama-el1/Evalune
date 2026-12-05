@@ -18,12 +18,13 @@ import { REDIS_CLIENT, type RedisClient } from '../../redis/redis.constants'
 import { AuditService } from '../access-control/audit.service'
 import { AiClientService, AiServiceError, type SimilarityAnswerInput } from '../ai-client/ai-client.service'
 import { AiJobQueue } from '../ai-client/ai-job-queue'
+import { ExamSessionsService, type SubmittedAnswer } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import type { SimilarAnswersQueryDto } from './dto/similar-answers-query.dto'
 import type { SimilarityDecisionDto } from './dto/similarity-decision.dto'
-import { isShortRow, loadExamQuestions, loadExamSummary, notFound, type ExamQuestionRow } from './grading-data'
+import { GradingDataService, isShortRow, notFound, type ExamQuestionRow } from './grading-data'
 
 /** The Redis queue of similarity checks (ai-client). A job is an exam id, so one check per exam at a time. */
 export const SIMILARITY_QUEUE = 'similarity'
@@ -101,7 +102,9 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly data: GradingDataService,
     private readonly exams: ExamsService,
+    private readonly sessions: ExamSessionsService,
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
     private readonly ai: AiClientService,
@@ -124,8 +127,8 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
   /** GET /exams/{examId}/similar-answers */
   async listPairs(examId: string, query: Pick<SimilarAnswersQueryDto, 'status'>): Promise<SimilarAnswersResponse> {
     const [{ exam }, questions, rows, check, aiAvailable] = await Promise.all([
-      loadExamSummary(this.prisma, examId),
-      loadExamQuestions(this.prisma, examId),
+      this.data.examSummary(examId),
+      this.data.examQuestions(examId),
       this.prisma.similarityPair.findMany({ where: { examId }, select: pairSelect }),
       this.readCheck(examId),
       this.ai.health(),
@@ -203,12 +206,8 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
       await this.finishCheck(examId, { status: 'failed', reason: REASON_NOT_CHECKABLE })
       return
     }
-    const shortRows = (await loadExamQuestions(this.prisma, examId)).filter(isShortRow)
-    // TODO(Member 2, C7): ExamSessionsService.listAnswers(examId, { questionId }) when it exists.
-    const answers = shortRows.length === 0 ? [] : await this.prisma.answer.findMany({
-      where: { questionId: { in: shortRows.map((row) => row.questionId) }, attempt: { examId, submittedAt: { not: null } } },
-      select: { id: true, questionId: true, text: true },
-    })
+    const shortRows = (await this.data.examQuestions(examId)).filter(isShortRow)
+    const answers = await this.sessions.listAnswers(examId, shortRows.map((row) => row.questionId))
 
     const found: FoundPair[] = []
     for (const row of shortRows) {
@@ -302,7 +301,8 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
    * its side, highest score first. Exposed through GradingService.listSimilarityForAttempt.
    */
   async listForAttempt(attemptId: string): Promise<AttemptSimilarityItem[]> {
-    // TODO(Member 2, C7): read through ExamSessionsService when it lists an attempt's answers.
+    // TODO(Member 2, C7): no ExamSessionsService method gives an attempt's answer ids yet (e.g. listAnswerIds(attemptId)).
+    // Until it exists this one read of Member 2's table stays here.
     const own = await this.prisma.answer.findMany({ where: { attemptId }, select: { id: true } })
     const ownIds = own.map((answer) => answer.id)
     if (ownIds.length === 0) return []
@@ -314,11 +314,12 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
 
     const ownSet = new Set(ownIds)
     const otherIds = rows.map((row) => (ownSet.has(row.answerAId) ? row.answerBId : row.answerAId))
+    const examId = rows[0]!.examId
     const [others, questions] = await Promise.all([
-      this.prisma.answer.findMany({ where: { id: { in: otherIds } }, select: { id: true, attemptId: true } }),
-      loadExamQuestions(this.prisma, rows[0]!.examId),
+      this.answersById(examId, rows, otherIds),
+      this.data.examQuestions(examId),
     ])
-    const attemptOf = new Map(others.map((answer) => [answer.id, answer.attemptId]))
+    const attemptOf = new Map([...others.values()].map((answer) => [answer.id, answer.attemptId]))
     const students = await this.studentsOf([...attemptOf.values()])
     const numberOf = new Map(questions.map((row) => [row.questionId, row.number]))
 
@@ -410,20 +411,16 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
   private async loadPair(pairId: string): Promise<SimilarAnswerPair> {
     const pair = await this.prisma.similarityPair.findUnique({ where: { id: pairId }, select: pairSelect })
     if (!pair) throw notFound('Pair not found.')
-    const [view] = await this.toPairs([pair], await loadExamQuestions(this.prisma, pair.examId))
+    const [view] = await this.toPairs([pair], await this.data.examQuestions(pair.examId))
     return view!
   }
 
   /** Both sides of each pair: the student's name, when they submitted, and the answer text. */
   private async toPairs(rows: PairRecord[], questions: ExamQuestionRow[]): Promise<SimilarAnswerPair[]> {
     if (rows.length === 0) return []
-    // TODO(Member 2, C7): ExamSessionsService.getAnswer / attempt → student when they exist.
-    const answers = await this.prisma.answer.findMany({
-      where: { id: { in: rows.flatMap((row) => [row.answerAId, row.answerBId]) } },
-      select: { id: true, attemptId: true, text: true },
-    })
-    const answerOf = new Map(answers.map((answer) => [answer.id, answer]))
-    const students = await this.studentsOf(answers.map((answer) => answer.attemptId))
+    // Every caller passes the pairs of one exam.
+    const answerOf = await this.answersById(rows[0]!.examId, rows, rows.flatMap((row) => [row.answerAId, row.answerBId]))
+    const students = await this.studentsOf([...answerOf.values()].map((answer) => answer.attemptId))
     const questionOf = new Map(questions.map((row) => [row.questionId, row]))
 
     const side = (answerId: string) => {
@@ -453,9 +450,18 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
     })
   }
 
+  /** The submitted answers with these ids, read through ExamSessionsService (pairs keep their question ids). */
+  private async answersById(examId: string, rows: PairRecord[], answerIds: string[]): Promise<Map<string, SubmittedAnswer>> {
+    const wanted = new Set(answerIds)
+    const answers = await this.sessions.listAnswers(examId, [...new Set(rows.map((row) => row.questionId))])
+    return new Map(answers.filter((answer) => wanted.has(answer.id)).map((answer) => [answer.id, answer]))
+  }
+
   private async studentsOf(attemptIds: string[]): Promise<Map<string, { student: GradingStudent; submittedAt: Date | null }>> {
     if (attemptIds.length === 0) return new Map()
-    // TODO(Member 2, C7): ExamSessionsService should give attempt → student; read directly like listExams() does.
+    // TODO(Member 2, C7): getStudentIds gives the student but not the submit time the page shows. When
+    // ExamSessionsService gives both (e.g. getSubmittedAttempts(attemptIds) → { studentId, submittedAt }), use it.
+    // Until then this one read of Member 2's table stays here.
     const attempts = await this.prisma.attempt.findMany({
       where: { id: { in: [...new Set(attemptIds)] } },
       select: { id: true, studentId: true, submittedAt: true },

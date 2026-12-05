@@ -27,13 +27,16 @@ import {
 import type { JobHandler, QueueOptions } from '../../src/modules/ai-client/ai-job-queue'
 import { AiJobQueue } from '../../src/modules/ai-client/ai-job-queue'
 import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { EXAM_CLOSED_EVENT, GradingListener } from '../../src/modules/grading/grading.listener'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { ExamSimilarAnswersController, SimilarityPairsController } from '../../src/modules/grading/similar-answers.controller'
 import { SimilarAnswersService, splitBlocks } from '../../src/modules/grading/similar-answers.service'
+import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -190,7 +193,12 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     integrityCase: { findMany: async () => [] },
     // The overview's QCM part (US-34, tested in grading-routes.test.ts): no QCM grades here.
     answerGrade: { findMany: async () => [] },
+    // ExamSessionsService.countReceivedQuestions for the overview's QCM part: not tested here.
+    attemptQuestion: { findMany: async () => [] },
+    // Member 1's table: 4 eligible invitations (InvitationsService.countEligible).
+    examInvitation: { groupBy: async () => [{ examId, _count: { _all: 4 } }] },
     attempt: {
+      groupBy: async () => [{ examId, _count: { _all: attemptIds.length } }],
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
         attemptIds.filter((id) => where.id.in.includes(id))
           .map((id) => ({ id, studentId: studentIds[attemptIds.indexOf(id)]!, submittedAt })),
@@ -259,6 +267,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     },
   }
 
+  /** The real owner services grading calls; their read methods use only `this.prisma`, here the fake. */
+  const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
+    Object.assign(Object.create(service.prototype) as T, { prisma })
+
   @Global()
   @Module({
     providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
@@ -270,6 +282,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
     controllers: [ExamGradingController, ExamSimilarAnswersController, SimilarityPairsController],
     providers: [
+      GradingDataService,
       GradingService,
       SimilarAnswersService,
       GradingListener,
@@ -297,7 +310,11 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
           return { id: organizationId, name: 'Lycée' }
         },
       } },
-      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: InvitationsService, useValue: Object.assign(onFakePrisma(InvitationsService), {
+        findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
+      }) },
+      { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
+      { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),

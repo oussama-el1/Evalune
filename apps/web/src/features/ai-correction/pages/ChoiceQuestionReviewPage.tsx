@@ -184,7 +184,7 @@ function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
 
 function answerKeyErrorMessage(cause: unknown): string {
     if (!(cause instanceof ApiError)) return 'Could not change the answer key. Try again.'
-    if (cause.status === 501) return 'Answer-key correction is not available yet. Change the key in the question bank, then use "Regrade all QCM" in the ··· menu.'
+    if (cause.status === 501) return 'Answer-key correction is not available yet. Scores keep the key the exam was published with.'
     const fieldMessage = Object.values(cause.fieldErrors).flat()[0]
     if (cause.status === 422 && fieldMessage) return fieldMessage
     if (cause.status === 409) return cause.message

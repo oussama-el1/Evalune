@@ -221,10 +221,21 @@
 }
 
 .grading-suggestion__explanation {
-    margin: 14px 0 0;
-    color: var(--graphite);
-    font-size: 13px;
-    line-height: 20px;
+    min-height: 80px;
+    margin: 12px 0 0;
+    color: var(--ink-2);
+    font-size: 14px;
+}
+
+/* The blinking bar after the text while the reason is typed (design: TeacherShortAnswerReview). */
+.grading-suggestion__caret {
+    display: inline-block;
+    width: 6px;
+    height: 16px;
+    margin-left: 2px;
+    vertical-align: middle;
+    background: var(--evergreen);
+    animation: ev-pulse 1.6s ease-in-out infinite;
 }
 
 .grading-suggestion__disclaimer {
@@ -381,7 +392,7 @@
 .question-correct-rate-chart__track {
     display: flex;
     align-items: flex-end;
-    min-height: 0;
+    height: 150px;
     border-bottom: 1px solid var(--line);
 }
 
