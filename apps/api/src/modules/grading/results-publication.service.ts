@@ -296,10 +296,14 @@ export class ResultsPublicationService {
     const checks: PublicationCheck[] = [
       {
         id: 'exam-in-review',
-        label: exam.status === 'closed' ? 'Exam in review (waiting for the automatic scores)' : 'Exam in review',
+        // TODO(Member 2, L2): a Closed exam moves to In review through ExamsService.markInReview, which does not
+        // exist yet. The teacher can't do anything about it, so the label says so and there is no "Fix" link.
+        label: exam.status === 'closed'
+          ? 'Exam in review (moving a closed exam to review is not available yet)'
+          : 'Exam in review',
         complete: exam.status === 'in_review' || exam.status === 'results_published',
         blocking: true,
-        targetUrl: `${base}/grading`,
+        targetUrl: null,
       },
       {
         id: 'has-submissions',
