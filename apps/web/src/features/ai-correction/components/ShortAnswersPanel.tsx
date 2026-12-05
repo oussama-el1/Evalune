@@ -3,7 +3,8 @@ import { LinkButton } from '@/components/LinkButton'
 
 interface ShortAnswersPanelProps {
     examId: string
-    questionCount: number
+    /** Exam question numbers of the short questions ("Q3 and Q8"). */
+    questionNumbers: number[]
     totalAnswerCount: number
     reviewedAnswerCount: number
     pendingSuggestionCount: number
@@ -16,7 +17,7 @@ interface ShortAnswersPanelProps {
 /** Overview panel (US-35): how many short answers the teacher confirmed, and the state of the AI suggestions. */
 export function ShortAnswersPanel({
     examId,
-    questionCount,
+    questionNumbers,
     totalAnswerCount,
     reviewedAnswerCount,
     pendingSuggestionCount,
@@ -31,10 +32,18 @@ export function ShortAnswersPanel({
             ? `${plural(pendingSuggestionCount, 'suggestion')} still being prepared`
             : 'AI suggestions available'
 
+    if (questionNumbers.length === 0) {
+        return (
+            <Panel title="Short answers">
+                <p className="grading-panel-message">This exam has no short-answer questions.</p>
+            </Panel>
+        )
+    }
+
     return (
         <Panel
             title="Short answers"
-            sub={`${plural(questionCount, 'question')} · ${plural(totalAnswerCount, 'answer')}`}
+            sub={`${questionList(questionNumbers)} · ${plural(totalAnswerCount, 'answer')}`}
         >
             <Progress
                 value={reviewedAnswerCount}
@@ -63,4 +72,10 @@ export function ShortAnswersPanel({
             </div>
         </Panel>
     )
+}
+
+/** "Q3", "Q3 and Q8", "Q3, Q5 and Q8". */
+function questionList(numbers: number[]): string {
+    const labels = numbers.map((number) => `Q${number}`)
+    return labels.length === 1 ? labels[0]! : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`
 }

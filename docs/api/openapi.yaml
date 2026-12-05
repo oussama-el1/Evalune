@@ -8923,7 +8923,7 @@ components:
       additionalProperties: false
       required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue,
         shortAnswerQuestionCount, shortAnswerCount, reviewedShortAnswerCount, pendingSuggestionCount, failedSuggestionCount,
-        aiAvailable]
+        aiAvailable, shortAnswerQuestionNumbers, integrityCaseCount, integrityCases]
       properties:
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
         submittedCount: { type: integer, minimum: 0 }
@@ -8940,6 +8940,26 @@ components:
         pendingSuggestionCount: { type: integer, minimum: 0, description: AI suggestions still in the queue. }
         failedSuggestionCount: { type: integer, minimum: 0, description: AI suggestions that failed; graded by hand. }
         aiAvailable: { type: boolean, description: False when the AI service is down or not configured. }
+        shortAnswerQuestionNumbers:
+          type: array
+          items: { type: integer, minimum: 1 }
+          description: Exam question numbers of the short questions ("Q3 and Q8").
+        integrityCaseCount: { type: integer, minimum: 0, description: Open integrity cases (decisions needed before publishing). }
+        integrityCases:
+          type: array
+          items: { $ref: '#/components/schemas/GradingIntegrityCasePreview' }
+    GradingIntegrityCasePreview:
+      type: object
+      additionalProperties: false
+      required: [id, attemptId, studentName, label]
+      properties:
+        id: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        studentName: { type: string }
+        label:
+          type: string
+          nullable: true
+          description: SIMILAR_ANSWERS for a case opened from a similarity pair, otherwise the student's latest counted violation code (FULLSCREEN_EXIT, …), or null.
     QcmAnswerDistribution:
       type: object
       additionalProperties: false

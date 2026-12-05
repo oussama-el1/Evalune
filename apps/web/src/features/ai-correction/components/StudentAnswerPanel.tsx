@@ -31,7 +31,7 @@ export function StudentAnswerPanel({
             actions={(
                 <div className="short-answer-review__navigation">
                     <Button type="button" size="sm" icon="chevronL" disabled={isFirstAnswer} onClick={onPrevious}>
-                        Previous
+                        Prev
                     </Button>
                     <Button type="button" size="sm" iconRight="chevronR" disabled={isLastAnswer} onClick={onNext}>
                         Next

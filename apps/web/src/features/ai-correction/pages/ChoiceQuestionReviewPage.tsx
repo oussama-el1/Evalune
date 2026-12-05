@@ -1,157 +1,190 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { Button, ConfirmDialog, Notice } from '@evalune/ui'
+import { Button, Dialog, Field, Notice, Textarea } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { ApiError } from '@/lib/api'
 import { AnswerDistributionTable } from '../components/AnswerDistributionTable'
 import { QuestionCorrectRateChart } from '../components/QuestionCorrectRateChart'
 import { correctAnswerKey, getQcmSummary, regradeQcm } from '../grading-api'
+import { optionLetter } from '../option-letter'
 import type { LiveChoiceQuestionAnalysis, QcmSummaryResponse } from '../grading-types'
 import '../styles/grading.css'
 
+const REASON_MIN = 3
+const REASON_MAX = 1000
+
+/**
+ * TeacherQcmSummary (US-34): the possible answer-key error, the correct rate by question and one question's
+ * answer distribution, as in the design. Clicking a bar shows that question. "Regrade all QCM" is in the
+ * exam's "···" menu.
+ */
 export function ChoiceQuestionReviewPage() {
     const { examId } = useParams<{ examId: string }>()
     const [data, setData] = useState<QcmSummaryResponse | null>(null)
     const [selectedId, setSelectedId] = useState<string | null>(null)
-    const [keyIds, setKeyIds] = useState<string[]>([])
-    const [reason, setReason] = useState('')
-    const [confirm, setConfirm] = useState(false)
-    const [busy, setBusy] = useState(false)
+    const [loadError, setLoadError] = useState(false)
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
+    const [keyChange, setKeyChange] = useState<{ question: LiveChoiceQuestionAnalysis; optionId: string } | null>(null)
+
+    const load = useCallback(async (id: string) => {
+        const result = await getQcmSummary(id)
+        setData(result)
+        // Keep the shown question; otherwise the possible key error, otherwise the first question.
+        setSelectedId((current) => current && result.questions.some((question) => question.id === current)
+            ? current
+            : (result.questions.find((question) => question.suggestedOptionId) ?? result.questions[0])?.id ?? null)
+    }, [])
 
     useEffect(() => {
         if (!examId) return
-        let cancelled = false
-        getQcmSummary(examId).then((result) => {
-            if (cancelled) return
-            setData(result)
-            const first = result.questions.find((question) => question.suggestedOptionId) ?? result.questions[0]
-            setSelectedId(first?.id ?? null)
-            setKeyIds(first?.answerDistribution.filter((option) => option.isAnswerKey).map((option) => option.optionId) ?? [])
-        }).catch(() => { if (!cancelled) setError('Could not load QCM grading.') })
-        return () => { cancelled = true }
-    }, [examId])
-
-    const question = data?.questions.find((item) => item.id === selectedId)
-
-    function selectQuestion(item: LiveChoiceQuestionAnalysis) {
-        setSelectedId(item.id)
-        setKeyIds(item.answerDistribution.filter((option) => option.isAnswerKey).map((option) => option.optionId))
-        setReason('')
-        setSuccess('')
-        setError('')
-    }
-
-    async function reload() {
-        if (!examId) return
-        const result = await getQcmSummary(examId)
-        setData(result)
-        const current = result.questions.find((item) => item.id === selectedId)
-        setKeyIds(current?.answerDistribution.filter((option) => option.isAnswerKey).map((option) => option.optionId) ?? [])
-    }
-
-    async function saveKey() {
-        if (!question || !examId) return
-        setError('')
-        try {
-            await correctAnswerKey(question.id, examId, keyIds, reason.trim())
-            await reload()
-            setReason('')
-            setSuccess('Answer key saved and submitted answers regraded.')
-        } catch (cause) {
-            setError(answerKeyErrorMessage(cause))
-            throw new Error('Answer key update failed')
-        }
-    }
+        load(examId).catch(() => setLoadError(true))
+    }, [examId, load])
 
     async function regrade() {
         if (!examId) return
+        setError('')
+        setSuccess('')
+        try {
+            const { regradedCount } = await regradeQcm(examId)
+            await load(examId)
+            setSuccess(`${regradedCount} submitted ${regradedCount === 1 ? 'answer was' : 'answers were'} regraded.`)
+        } catch (cause) {
+            setError(cause instanceof ApiError && cause.status === 409 ? cause.message : 'Could not regrade QCM answers.')
+        }
+    }
+
+    if (loadError) return <p role="alert">Could not load QCM grading.</p>
+    if (!data) return <p>Loading QCM grading...</p>
+
+    const question = data.questions.find((item) => item.id === selectedId)
+    const flagged = data.questions.find((item) => item.suggestedOptionId) ?? null
+
+    return (
+        <>
+            <ExamHeader
+                exam={data.exam}
+                active="grading"
+                menuItems={[{ label: 'Regrade all QCM', icon: 'grading', onSelect: () => void regrade(), disabled: data.questions.length === 0 }]}
+            />
+            <div className="choice-question-review-page">
+                {error && <Notice tone="error" title="Action failed">{error}</Notice>}
+                {success && <Notice tone="success" title="Grading updated">{success}</Notice>}
+                {flagged && (
+                    <KeyErrorBanner
+                        question={flagged}
+                        onChangeKey={(optionId) => setKeyChange({ question: flagged, optionId })}
+                    />
+                )}
+
+                {data.questions.length === 0 ? (
+                    <Notice tone="info" title="No choice questions">This exam has no QCM questions to grade.</Notice>
+                ) : (
+                    <>
+                        <QuestionCorrectRateChart questions={data.questions} selectedId={selectedId} onSelect={setSelectedId} />
+                        {question && <AnswerDistributionTable question={question} />}
+                    </>
+                )}
+            </div>
+
+            {keyChange && examId && (
+                <ChangeKeyDialog
+                    question={keyChange.question}
+                    optionId={keyChange.optionId}
+                    onClose={() => setKeyChange(null)}
+                    onSave={async (reason) => {
+                        setError('')
+                        await correctAnswerKey(keyChange.question.id, examId, [keyChange.optionId], reason)
+                        await load(examId)
+                        setSuccess(`Q${keyChange.question.questionNumber}: the key was changed and submitted answers regraded.`)
+                    }}
+                />
+            )}
+        </>
+    )
+}
+
+/** "Possible answer-key error on Q4": what the key says, what most students chose, and the fix. */
+function KeyErrorBanner({ question, onChangeKey }: {
+    question: LiveChoiceQuestionAnalysis
+    onChangeKey: (optionId: string) => void
+}) {
+    const options = question.answerDistribution
+    const describe = (index: number) => `${optionLetter(index)} (${options[index]!.optionText})`
+    const keyed = options.flatMap((option, index) => option.isAnswerKey ? [describe(index)] : [])
+    const suggestedIndex = options.findIndex((option) => option.optionId === question.suggestedOptionId)
+    if (suggestedIndex < 0) return null
+    const suggested = options[suggestedIndex]!
+
+    return (
+        <Notice
+            tone="warning"
+            title={`Possible answer-key error on Q${question.questionNumber}`}
+            action={question.type === 'qcm_single' ? (
+                <Button type="button" size="sm" onClick={() => onChangeKey(suggested.optionId)}>
+                    Change key to {optionLetter(suggestedIndex)}
+                </Button>
+            ) : undefined}
+        >
+            “{question.questionText}” is keyed {keyed.join(' and ')}. {suggested.chosenPercentage}% of students
+            chose {describe(suggestedIndex)}.
+        </Notice>
+    )
+}
+
+/** The API needs a reason for every key change (kept in the audit log), so the confirmation asks for it. */
+function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
+    question: LiveChoiceQuestionAnalysis
+    optionId: string
+    onClose: () => void
+    onSave: (reason: string) => Promise<void>
+}) {
+    const [reason, setReason] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
+    const index = question.answerDistribution.findIndex((option) => option.optionId === optionId)
+    const letter = optionLetter(index)
+    const trimmed = reason.trim()
+
+    async function save() {
         setBusy(true)
         setError('')
         try {
-            await regradeQcm(examId)
-            await reload()
-            setSuccess('Submitted QCM answers regraded.')
+            await onSave(trimmed)
+            onClose()
         } catch (cause) {
-            setError(cause instanceof ApiError && cause.status === 409
-                ? cause.message
-                : 'Could not regrade QCM answers.')
+            setError(answerKeyErrorMessage(cause))
         } finally {
             setBusy(false)
         }
     }
 
-    if (error && !data) return <p role="alert">{error}</p>
-    if (!data) return <p>Loading QCM grading...</p>
-
-    const currentKey = question?.answerDistribution.filter((option) => option.isAnswerKey).map((option) => option.optionId) ?? []
-    const changed = keyIds.length !== currentKey.length || keyIds.some((id) => !currentKey.includes(id))
-
     return (
-        <>
-            <ExamHeader exam={data.exam} active="grading" />
-            <div className="choice-question-review-page">
-                {error && <Notice tone="error" title="Action failed">{error}</Notice>}
-                {success && <Notice tone="success" title="Grading updated">{success}</Notice>}
-                <div className="flex flex-wrap items-center gap-3">
-                    <label htmlFor="qcm-question">Question</label>
-                    <select id="qcm-question" value={selectedId ?? ''} onChange={(event) => {
-                        const next = data.questions.find((item) => item.id === event.target.value)
-                        if (next) selectQuestion(next)
-                    }} className="rounded-lg border border-[var(--line-strong)] bg-white px-3 py-2">
-                        {data.questions.map((item) => <option key={item.id} value={item.id}>Q{item.questionNumber}</option>)}
-                    </select>
-                    <Button size="sm" onClick={() => void regrade()} loading={busy} disabled={data.questions.length === 0}>
-                        Regrade all QCM
+        <Dialog
+            open
+            onClose={busy ? () => {} : onClose}
+            title={`Change the key of Q${question.questionNumber} to ${letter}?`}
+            description="Every submitted answer to this question will be regraded. Students see results only after publication."
+            size="sm"
+            footer={(
+                <>
+                    <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
+                    <Button type="button" variant="primary" loading={busy} disabled={trimmed.length < REASON_MIN} onClick={() => void save()}>
+                        Change key and regrade
                     </Button>
-                </div>
-                {data.questions.length === 0 && <p>This exam has no choice questions.</p>}
-                {question && (
-                    <>
-                        {question.suggestedOptionId && <Notice tone="warning" title={`Possible answer-key error on Q${question.questionNumber}`}>
-                            Many students chose option {question.suggestedOptionId}. Review the key before changing it.
-                        </Notice>}
-                        <p>{question.questionText}</p>
-                        <p>{question.correctRate}% received full points · {question.submittedCount} submitted answers</p>
-                        <fieldset className="space-y-2">
-                            <legend className="font-semibold">Correct {question.type === 'qcm_single' ? 'option' : 'options'}</legend>
-                            {question.answerDistribution.map((option) => (
-                                <label key={option.optionId} className="flex items-center gap-2">
-                                    <input type={question.type === 'qcm_single' ? 'radio' : 'checkbox'} name="answer-key"
-                                        checked={keyIds.includes(option.optionId)} onChange={() => {
-                                            setKeyIds((ids) => question.type === 'qcm_single'
-                                                ? [option.optionId]
-                                                : ids.includes(option.optionId)
-                                                    ? ids.filter((id) => id !== option.optionId)
-                                                    : [...ids, option.optionId])
-                                        }} />
-                                    {option.optionId}: {option.optionText}
-                                </label>
-                            ))}
-                        </fieldset>
-                        <label className="block space-y-1">
-                            <span>Reason for changing the key</span>
-                            <textarea value={reason} onChange={(event) => setReason(event.target.value)}
-                                rows={2} maxLength={1000} className="block w-full rounded-lg border border-[var(--line-strong)] p-2" />
-                        </label>
-                        <Button variant="primary" disabled={!changed || keyIds.length === 0 || reason.trim().length < 3}
-                            onClick={() => setConfirm(true)}>Change key and regrade</Button>
-                        <QuestionCorrectRateChart questions={data.questions} />
-                        <AnswerDistributionTable question={question} />
-                    </>
-                )}
-            </div>
-            <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={saveKey}
-                title="Change answer key?" body="All submitted answers to this question will be regraded. Students see results only after publication."
-                confirmLabel="Change and regrade" />
-        </>
+                </>
+            )}
+        >
+            <Field label="Reason" hint="Kept in the audit log." error={error || undefined}>
+                <Textarea rows={3} maxLength={REASON_MAX} value={reason} onChange={(event) => setReason(event.target.value)} />
+            </Field>
+        </Dialog>
     )
 }
 
 function answerKeyErrorMessage(cause: unknown): string {
     if (!(cause instanceof ApiError)) return 'Could not change the answer key. Try again.'
-    if (cause.status === 501) return 'Answer-key correction is not available yet. Change the key in the question bank, then use "Regrade all QCM".'
+    if (cause.status === 501) return 'Answer-key correction is not available yet. Change the key in the question bank, then use "Regrade all QCM" in the ··· menu.'
     const fieldMessage = Object.values(cause.fieldErrors).flat()[0]
     if (cause.status === 422 && fieldMessage) return fieldMessage
     if (cause.status === 409) return cause.message

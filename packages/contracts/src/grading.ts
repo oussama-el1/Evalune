@@ -57,6 +57,21 @@ export interface GradingOverviewResponse {
   failedSuggestionCount: number
   /** False when the AI service answers 503 or can't be reached ("AI down"). */
   aiAvailable: boolean
+  /** Exam question numbers (1-based) of the short questions, for "Q3 and Q8". */
+  shortAnswerQuestionNumbers: number[]
+  // ---- Integrity panel of the design (read from Member 4's open cases) ----
+  /** Open integrity cases: decisions needed before publishing (US-38 blocks on them). */
+  integrityCaseCount: number
+  integrityCases: GradingIntegrityCasePreview[]
+}
+
+/** One open integrity case on the grading overview. */
+export interface GradingIntegrityCasePreview {
+  id: string
+  attemptId: string
+  studentName: string
+  /** `SIMILAR_ANSWERS` for a case opened from a similarity pair, else the latest violation code, or null. */
+  label: string | null
 }
 
 export interface QcmAnswerDistribution {

@@ -8,6 +8,7 @@ import type {
 export type {
     AiSuggestion,
     GradingExamHeader,
+    GradingIntegrityCasePreview,
     GradingOverviewResponse,
     QcmQuestionSummary,
     QcmSummaryResponse,
@@ -39,7 +40,8 @@ export interface ChoiceQuestionIssue {
     message: string
 }
 
-export interface GradingIntegrityCasePreview {
+/** Mock data only (grading-mock-data.ts); the real panel uses GradingIntegrityCasePreview from contracts. */
+export interface MockGradingIntegrityCase {
     id: string
     studentName: string
     eventType: IntegrityEventType
@@ -55,7 +57,7 @@ export interface GradingOverviewSummary {
     similarAnswerCount: number
     aiSuggestionsAvailable: boolean
     integrityCaseCount: number
-    integrityCases: GradingIntegrityCasePreview[]
+    integrityCases: MockGradingIntegrityCase[]
     choiceQuestionIssue: ChoiceQuestionIssue | null
 }
 
