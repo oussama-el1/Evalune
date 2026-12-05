@@ -4005,7 +4005,7 @@ paths:
       description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Asks the AI again (G9).
         Owner only (404 otherwise). 409 `CONFLICT` unless the exam is Open, Closed or In review, or when a
         suggestion for this answer is already pending or streaming; 409 `ORGANIZATION_SUSPENDED` in a suspended
-        organization. At most 10 requests per teacher per minute (429). Never changes the final score.
+        organization. At most 30 requests per teacher per minute (429). The stream may take over a suggestion still in the queue (the review page streams one automatically for every answer without a ready suggestion). Never changes the final score.
 
 
         With `Accept: application/json` (default): the suggestion becomes `pending` and is queued; poll
