@@ -93,6 +93,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | Live attempt state: socket id, last heartbeat, connection quality | Members 2 and 4 | Changes every 10 seconds; the status in `Attempt` is the durable part |
 | Job queues and timers (auto-submit, open and close exams, emails, AI jobs) | Each job's owner | Redis is the queue |
 | AI suggestion queue (US-35, G9): `ai:queue:short-score` (ready list of answer ids), `…:active` (running), `…:delayed` (sorted set by retry time), `ai:job:short-score:<answerId>` (one-hour "already queued" lock), `ai:stream:<answerId>` (a teacher's stream, 2 min), `ai:rate:suggestion:<userId>` (requests this minute) | Member 3 | A job holds only an answer id; `AnswerGrade.aiStatus = pending` is the truth, so pending grades are queued again when the API starts |
+| Similarity checks (US-36, G10): `ai:queue:similarity` (+ `…:active`, `…:delayed`; a job is an exam id), `ai:job:similarity:<examId>` (one-hour "already queued" lock), `similarity:check:<examId>` (the last check: `running`, `done` or `failed`, when, why, how many pairs; 30 days) | Member 3 | Losing it loses no pair: pairs are in `similarity_pairs`; the page shows "not checked" and the teacher checks again |
 | Rate limits | Member 4 | Short-lived counters |
 
 ## Entity relationship diagrams
@@ -430,6 +431,23 @@ stateDiagram-v2
 ```
 
 `confirmedAt` is independent of `aiStatus`: a confirmed grade keeps its `finalScore` when a new suggestion arrives.
+
+**Similarity pairs (US-36, G5, G10).** A check compares the submitted, non-blank `short` answers of each question
+and stores every pair whose score is at least 0.8, once, with `answerAId < answerBId` (the unique key). `score` is
+the AI's `0.7 × meaning + 0.3 × wording`, 3 decimals. A new check creates missing pairs as `open` and updates
+the score of `open` pairs only; it never changes a `dismissed` or `escalated` pair. Pairs are never deleted.
+Decisions are allowed only while the exam is Closed or In review, set `decidedAt`, and are audit events
+(`grading.similarity_dismissed`, `grading.similarity_escalated`, G3). Escalating also creates the
+`IntegrityCase` through `IntegrityService.openCase` (S5, Member 4; not available yet, so the route answers 501).
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: check finds score >= 0.8
+    open --> open: a new check updates the score
+    open --> dismissed: teacher dismisses (false positive)
+    open --> escalated: teacher escalates (integrity case opened)
+    dismissed --> escalated: teacher changes their mind
+```
 
 ### Integrity, location, audit and settings (Member 4)
 

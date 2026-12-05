@@ -53,6 +53,7 @@ export function GradingOverviewPage() {
                         pendingSuggestionCount={overview.pendingSuggestionCount}
                         failedSuggestionCount={overview.failedSuggestionCount}
                         aiSuggestionsAvailable={overview.aiAvailable}
+                        similarAnswerCount={overview.similarAnswerCount}
                     />
                 )}
             </div>

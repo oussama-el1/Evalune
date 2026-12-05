@@ -25,6 +25,7 @@ import { GradingController } from '../../src/modules/grading/grading.controller'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
+import { SimilarAnswersService } from '../../src/modules/grading/similar-answers.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -170,6 +171,8 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingService,
       GradingListener,
+      // Similar answers (US-36) have their own tests: similar-answer-routes.test.ts.
+      { provide: SimilarAnswersService, useValue: { countOpen: async () => 0, checkOnClose: async () => undefined } },
       // Short answers (US-35) have their own tests: short-answer-routes.test.ts.
       { provide: ShortAnswerGradingService, useValue: {
         gradeSubmission: async () => 0,

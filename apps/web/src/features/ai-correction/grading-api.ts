@@ -7,6 +7,10 @@ import type {
     ShortAnswerGradingResponse,
     ShortAnswerQueueQuery,
     ShortAnswerQueueResponse,
+    SimilarAnswerPair,
+    SimilarAnswersResponse,
+    SimilarAnswersStatusFilter,
+    SimilarityDecisionRequest,
     SuggestionStreamEvent,
 } from '@evalune/contracts'
 import { ApiError, api, errorFromAnswer, networkError, parseJson } from '@/lib/api'
@@ -114,4 +118,28 @@ function parseEvent(block: string): SuggestionStreamEvent | null {
     const data = parseJson(block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n'))
     if ((event === 'delta' || event === 'done' || event === 'error') && data) return { event, data } as SuggestionStreamEvent
     return null
+}
+
+// ---- US-36: similar answers ----
+
+export function getSimilarAnswers(
+    examId: string,
+    status: SimilarAnswersStatusFilter = 'open',
+    signal?: AbortSignal,
+): Promise<SimilarAnswersResponse> {
+    return api<SimilarAnswersResponse>(`/exams/${examId}/similar-answers?status=${status}`, { signal })
+}
+
+/** Queues a check of every short question (202); the pairs arrive when it is done. */
+export function checkSimilarAnswers(examId: string): Promise<SimilarAnswersResponse> {
+    return api<SimilarAnswersResponse>(`/exams/${examId}/similar-answers/check`, { method: 'POST' })
+}
+
+export function dismissSimilarityPair(pairId: string, body: SimilarityDecisionRequest = {}): Promise<SimilarAnswerPair> {
+    return api<SimilarAnswerPair>(`/similarity-pairs/${pairId}/dismiss`, { method: 'POST', body })
+}
+
+/** Opens an integrity case (501 until Member 4's IntegrityService.openCase exists, decision S5). */
+export function escalateSimilarityPair(pairId: string, body: SimilarityDecisionRequest = {}): Promise<SimilarAnswerPair> {
+    return api<SimilarAnswerPair>(`/similarity-pairs/${pairId}/escalate`, { method: 'POST', body })
 }

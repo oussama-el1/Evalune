@@ -9,14 +9,23 @@ import { ExamGradingController } from './exam-grading.controller'
 import { GradingController } from './grading.controller'
 import { GradingListener } from './grading.listener'
 import { GradingService } from './grading.service'
+import { ExamSimilarAnswersController, SimilarityPairsController } from './similar-answers.controller'
+import { SimilarAnswersService } from './similar-answers.service'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
 
 @Module({
   // AccessControlModule brings the guards and OrganizationsModule; ExamsModule the exam access info;
   // UsersModule the student names (getSummaries); AiClientModule the AI service client and job queue.
   imports: [AccessControlModule, ExamsModule, UsersModule, AiClientModule],
-  controllers: [GradingController, ExamGradingController, AnswerGradingController],
-  providers: [GradingService, ShortAnswerGradingService, GradingListener],
+  // TODO(Member 4, S5): add IntegrityModule here when IntegrityService.openCase exists (SimilarAnswersService.escalate).
+  controllers: [
+    GradingController,
+    ExamGradingController,
+    AnswerGradingController,
+    ExamSimilarAnswersController,
+    SimilarityPairsController,
+  ],
+  providers: [GradingService, ShortAnswerGradingService, SimilarAnswersService, GradingListener],
   exports: [GradingService],
 })
 export class GradingModule {}

@@ -9,6 +9,7 @@ import type {
   QcmQuestionSummary,
   QcmSummaryResponse,
   RegradeQcmResponse,
+  AttemptSimilarityItem,
 } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { AttemptSubmitted } from '../../common/events'
@@ -31,6 +32,7 @@ import {
 } from './grading-data'
 import { isChoiceQuestion, parseFrozenQuestion, roundScore, scoreChoice } from './qcm-scoring'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
+import { SimilarAnswersService } from './similar-answers.service'
 
 export interface GradingExamSummary {
   id: string
@@ -66,6 +68,7 @@ export class GradingService {
     private readonly exams: ExamsService,
     private readonly organizations: OrganizationsService,
     private readonly shortAnswers: ShortAnswerGradingService,
+    private readonly similar: SimilarAnswersService,
   ) {}
 
   async listExams(teacherId: string): Promise<GradingExamSummary[]> {
@@ -120,9 +123,10 @@ export class GradingService {
     const questions = await loadExamQuestions(this.prisma, examId)
     const choiceQuestions = questions.filter(isChoiceRow)
     const shortQuestionIds = questions.filter(isShortRow).map((row) => row.questionId)
-    const [summaries, shortAnswers] = await Promise.all([
+    const [summaries, shortAnswers, similarAnswerCount] = await Promise.all([
       this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount),
       this.shortAnswers.overviewCounts(examId, shortQuestionIds),
+      this.similar.countOpen(examId),
     ])
 
     return {
@@ -134,7 +138,16 @@ export class GradingService {
       choiceQuestionIssue: worstIssue(summaries),
       shortAnswerQuestionCount: shortQuestionIds.length,
       ...shortAnswers,
+      similarAnswerCount,
     }
+  }
+
+  /**
+   * For Member 4's integrity report (US-37, architecture.md "grading" exports): the similar-answer pairs that
+   * involve this attempt, highest score first, with the other student and the decision. No answer texts.
+   */
+  listSimilarityForAttempt(attemptId: string): Promise<AttemptSimilarityItem[]> {
+    return this.similar.listForAttempt(attemptId)
   }
 
   /** GET /exams/{examId}/grading/qcm: per question, the correct rate and what students picked. */

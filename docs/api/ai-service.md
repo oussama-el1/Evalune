@@ -110,3 +110,11 @@ network.
   unavailable, grade manually", and the teacher can still confirm every score. QCM grading never calls the AI.
   Pending suggestions are queued again when the API starts.
 
+- **Similar answers (US-36, decision G10).** `AiClientService.similarity(questionId, answers, threshold)` calls
+  `POST /similarity` with threshold 0.8. Grading queues one job per exam (`similarity`, 15 minutes per try, 3 tries)
+  when the teacher presses "Check similar answers" or the exam closes. For each short question it sends the
+  submitted, non-blank answers **under random ids made for that call, and a random question id**, so the service
+  never sees our ids or anything about a student (G7). Over 50 answers or 25,000 characters, the answers are
+  split into blocks and every two blocks are sent together (at most 100 answers and 50,000 characters per call),
+  so every two answers are compared at least once; the best score of a pair is kept. When the AI is down, the
+  check ends as `failed`, the pairs already found stay, and the page offers "Try again".

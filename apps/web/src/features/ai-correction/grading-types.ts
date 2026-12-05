@@ -14,6 +14,9 @@ export type {
     ShortAnswerGradingResponse,
     ShortAnswerQueueItem,
     ShortAnswerQueueResponse,
+    SimilarAnswer,
+    SimilarAnswerPair,
+    SimilarAnswersResponse,
 } from '@evalune/contracts'
 
 /** One QCM question as GET /exams/{examId}/grading/qcm returns it; also a ChoiceQuestionAnalysis. */
@@ -57,22 +60,6 @@ export interface GradingOverviewSummary {
     integrityCaseCount: number
     integrityCases: GradingIntegrityCasePreview[]
     choiceQuestionIssue: ChoiceQuestionIssue | null
-}
-
-export interface SimilarAnswerStudent {
-    studentId: string
-    studentName: string
-    submittedAt: string
-    answerText: string
-}
-
-export interface SimilarAnswerCase {
-    id: string
-    examId: string
-    questionNumber: number
-    similarityPercentage: number
-    firstStudent: SimilarAnswerStudent
-    secondStudent: SimilarAnswerStudent
 }
 
 export interface ChoiceAnswerDistribution {
