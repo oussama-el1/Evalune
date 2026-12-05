@@ -20,7 +20,7 @@ const difficulties = [
 
 const letter = (index: number) => String.fromCharCode(65 + index)
 
-export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, saveDisabled, imageField, onChange, onSave, submitLabel = 'Save question', alternateSave, primaryDisabled = false }: {
+export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, saveDisabled, imageField, onChange, onSave, submitLabel = 'Save question', alternateSave, primaryDisabled = false, startAction }: {
   draft: QuestionDraft
   errors: QuestionErrors
   readOnly: boolean
@@ -30,6 +30,7 @@ export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, sa
   onChange: (draft: QuestionDraft) => void
   onSave: () => void
   submitLabel?: string
+  startAction?: ReactNode
   primaryDisabled?: boolean
   alternateSave?: { label: string; onSave: () => void }
 }) {
@@ -118,6 +119,7 @@ export function QuestionForm({ draft, errors: serverErrors, readOnly, saving, sa
       {imageField}
       {!readOnly && (
         <div className="flex flex-wrap justify-end gap-2 pt-1">
+          {startAction && <div className="mr-auto">{startAction}</div>}
           <Button type="submit" variant="primary" loading={saving} disabled={saveDisabled || primaryDisabled}>{submitLabel}</Button>
           {alternateSave && <Button type="submit" value="bank-only" disabled={saveDisabled || saving}>{alternateSave.label}</Button>}
         </div>
