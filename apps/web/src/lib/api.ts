@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-type RequestOptions = { method?: Method; body?: unknown; signal?: AbortSignal }
+type RequestOptions = { method?: Method; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> }
 type AuthenticationGeneration = Readonly<{ id: number; ended: boolean }>
 
 const SESSION_ENDED_CODES: ApiErrorCode[] = ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'SESSION_REVOKED']
@@ -61,7 +61,7 @@ export function onSessionEnded(listener: (code: ApiErrorCode) => void): () => vo
   }
 }
 
-export async function api<T = void>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
+export async function api<T = void>(path: string, { method = 'GET', body, signal, headers }: RequestOptions = {}): Promise<T> {
   signal?.throwIfAborted()
   const requestAuthentication = getAuthenticationGeneration()
   let response: Response
@@ -69,7 +69,7 @@ export async function api<T = void>(path: string, { method = 'GET', body, signal
     response = await fetch(`/api/v1${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       ...(signal && { signal }),
     })
