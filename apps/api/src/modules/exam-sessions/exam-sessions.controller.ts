@@ -1,5 +1,7 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, UseGuards } from '@nestjs/common'
-import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Req, UseGuards } from '@nestjs/common'
+import type { Request } from 'express'
+import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
@@ -48,9 +50,16 @@ export class ExamSessionsController {
   }
 
   @Get('attempts/:attemptId')
+  @Header('Cache-Control', 'no-store')
   @Roles('student')
-  recover(@CurrentUser() user: SessionUser, @Param('attemptId', ParseUuidPipe) attemptId: string): Promise<RecoverAttemptResponse> {
-    return this.sessions.recover(attemptId, user.userId)
+  recover(
+    @CurrentUser() user: SessionUser,
+    @Param('attemptId', ParseUuidPipe) attemptId: string,
+    @Req() request: Request,
+  ): Promise<RecoverAttemptHttpResponse> {
+    const token = request.get(EXAM_CONNECTION_HEADER)
+    return this.sessions.recover(attemptId, user.userId,
+      token === undefined ? undefined : { token, sessionId: request.sessionID })
   }
 
   @Put('attempts/:attemptId/answers/:questionId')
@@ -60,7 +69,9 @@ export class ExamSessionsController {
     @Param('attemptId', ParseUuidPipe) attemptId: string,
     @Param('questionId', ParseUuidPipe) questionId: string,
     @Body() dto: SaveAttemptAnswerDto,
+    @Req() request: Request,
   ): Promise<SaveAttemptAnswerResponse> {
-    return this.sessions.saveAnswer(attemptId, questionId, user.userId, dto)
+    return this.sessions.saveAnswer(attemptId, questionId, user.userId, dto,
+      { token: request.get(EXAM_CONNECTION_HEADER), sessionId: request.sessionID })
   }
 }

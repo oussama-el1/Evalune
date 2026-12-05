@@ -6,8 +6,15 @@ import { reconcileExamDeadline, type ExamDeadline } from './useExamClock'
 
 type Snapshot =
   | { kind: 'prepared'; value: PrepareAttemptResponse; receivedAt: number }
-  | { kind: 'session'; value: StartAttemptResponse | RecoverAttemptResponse; receivedAt: number; deadline: ExamDeadline | null }
+  | { kind: 'session'; value: RecoverAttemptResponse; contentAccess: 'metadata' | 'protected'; receivedAt: number; deadline: ExamDeadline | null }
 
+type ProtectedRecovery = {
+  attemptId: string
+  token: string
+  controller: AbortController
+  isCurrent: () => boolean
+  response: Promise<RecoverAttemptResponse | null>
+}
 type Operation = 'preparing' | 'accepting' | 'checking-rules' | 'fullscreen' | 'starting' | 'recovering'
 type Feedback = {
   attemptId?: string
@@ -46,6 +53,7 @@ export function useAttemptSession(examId: string, routeKey: string) {
   const [pending, setPending] = useState<Operation | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const current = useRef<AbortController | null>(null)
+  const protectedRequest = useRef<ProtectedRecovery | null>(null)
   const unreconciledStart = useRef<string | null>(null)
   // Keep timing across preparation and secure-route transitions within this
   // authenticated Exam scope. Only verified Attempts are recorded here.
@@ -58,22 +66,35 @@ export function useAttemptSession(examId: string, routeKey: string) {
     return () => {
       current.current?.abort()
       current.current = null
+      protectedRequest.current?.controller.abort()
+      protectedRequest.current = null
     }
   }, [examId, routeKey, auth])
 
-  const publishSession = useCallback((value: StartAttemptResponse | RecoverAttemptResponse, sentAt: number) => {
+  const publishSession = useCallback((
+    value: RecoverAttemptResponse, sentAt: number, contentAccess: 'metadata' | 'protected',
+  ) => {
     const previous = deadlines.current.get(value.attemptId)
     const receivedAt = performance.now()
+    let deadline: ExamDeadline | null = null
     if (value.endsAt === null) {
       if (previous) return false
-      setSnapshot({ kind: 'session', value, receivedAt, deadline: null })
-      return true
+    } else {
+      deadline = reconcileExamDeadline(previous, Date.parse(value.serverTime), Date.parse(value.endsAt), sentAt)
+      if (!deadline) return false
+      deadlines.current.set(value.attemptId, deadline)
     }
 
-    const deadline = reconcileExamDeadline(previous, Date.parse(value.serverTime), Date.parse(value.endsAt), sentAt)
-    if (!deadline) return false
-    deadlines.current.set(value.attemptId, deadline)
-    setSnapshot({ kind: 'session', value, receivedAt, deadline })
+    setSnapshot(current => {
+      // Discovery may finish after protected Recovery. Preserve admitted content
+      // for the same lifecycle state, even when discovery samples a newer clock.
+      if (contentAccess === 'metadata' && current?.kind === 'session' && current.contentAccess === 'protected'
+        && current.value.attemptId === value.attemptId && current.value.status === value.status
+        && (!deadline || deadline.serverTime < deadline.endsAt)) {
+        return { ...current, deadline, value: { ...value, questions: current.value.questions, answers: current.value.answers } }
+      }
+      return { kind: 'session', value, receivedAt, deadline, contentAccess }
+    })
     return true
   }, [])
 
@@ -159,7 +180,8 @@ export function useAttemptSession(examId: string, routeKey: string) {
           const sentAt = performance.now()
           const value = await attemptApi.start(attemptId, signal)
           if (!active()) return
-          if (matches(value, examId, attemptId) && !isPreStart(value) && publishSession(value, sentAt)) {
+          if (matches(value, examId, attemptId) && !isPreStart(value) && publishSession({ ...value, questions: [], answers: [],
+            submittedAt: null, submitReason: null, lockReason: null }, sentAt, 'metadata')) {
             unreconciledStart.current = null
             open?.()
             return
@@ -177,7 +199,7 @@ export function useAttemptSession(examId: string, routeKey: string) {
       setPending('recovering')
       try {
         const sentAt = performance.now()
-        const value = await attemptApi.recover(attemptId, signal)
+        const value = await attemptApi.discover(attemptId, signal)
         if (!active()) return
         if (!matches(value, examId, attemptId)) throw new Error('The server returned an invalid Attempt.')
         if (open && isPreStart(value)) {
@@ -193,7 +215,7 @@ export function useAttemptSession(examId: string, routeKey: string) {
           if (preparation.status !== 'ready' && preparation.status !== 'invited') open()
           return
         }
-        if (!publishSession(value, sentAt)) {
+        if (!publishSession({ ...value, questions: [], answers: [] }, sentAt, 'metadata')) {
           if (open) setFeedback(startUnconfirmed(attemptId))
           return
         }
@@ -209,16 +231,31 @@ export function useAttemptSession(examId: string, routeKey: string) {
       }
     }), [examId, publishSession, transact])
 
-  /** Reuse the lifecycle owner's serialized Recovery for Answer reconciliation. */
-  const reconcileAnswers = useCallback(async (attemptId: string): Promise<RecoverAttemptResponse | null> => {
-    const value = await transact('recovering', async (signal, active) => {
-      const sentAt = performance.now()
-      const recovered = await attemptApi.recover(attemptId, signal)
-      if (!active() || !matches(recovered, examId, attemptId) || !publishSession(recovered, sentAt)) return null
-      return recovered
+  /** Share a protected read within the same live lease. Retired reads cannot block its successor. */
+  const reconcileAnswers = useCallback((attemptId: string, token: string, isCurrent: () => boolean): Promise<RecoverAttemptResponse | null> => {
+    if (auth.ended || auth !== getAuthenticationGeneration() || !isCurrent()) return Promise.resolve(null)
+    const pending = protectedRequest.current
+    if (pending?.attemptId === attemptId && pending.token === token && pending.isCurrent()) return pending.response
+
+    pending?.controller.abort()
+    const controller = new AbortController()
+    const active = () => protectedRequest.current?.controller === controller && !controller.signal.aborted
+      && auth === getAuthenticationGeneration() && isCurrent()
+    const sentAt = performance.now()
+    // A stalled response cannot hold the current lease in reconciliation indefinitely.
+    const timeout = window.setTimeout(() => controller.abort(), 8000)
+    const response = attemptApi.recover(attemptId, controller.signal, token).then(recovered => {
+      if (!active()) return null
+      if (recovered?.contentAccess !== 'protected') throw new Error('Protected exam content was not returned.')
+      if (!matches(recovered, examId, attemptId)) throw new Error('The server returned an invalid Attempt.')
+      return publishSession(recovered, sentAt, 'protected') ? recovered : null
+    }).finally(() => {
+      window.clearTimeout(timeout)
+      if (protectedRequest.current?.controller === controller) protectedRequest.current = null
     })
-    return value ?? null
-  }, [examId, publishSession, transact])
+    protectedRequest.current = { attemptId, token, controller, isCurrent, response }
+    return response
+  }, [auth, examId, publishSession])
 
   return { snapshot, pending, feedback, prepare, confirmRules, run, reconcileAnswers }
 }

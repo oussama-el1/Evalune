@@ -73,6 +73,9 @@ export const ErrorCode = {
   REQUEST_DENIED: 'REQUEST_DENIED', // 409: the teacher denied my request to join
   EXAM_FULL: 'EXAM_FULL', // 409: the open link reached its capacity (I10)
 
+  // Exam sessions (Member 2)
+  EXAM_CONNECTION_REQUIRED: 'EXAM_CONNECTION_REQUIRED', // 403: missing or retired Attempt ownership
+
   // Files (Member 1)
   FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413: over the purpose limit, or over 10 MB
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED', // 422: extension not accepted, or content doesn't match it

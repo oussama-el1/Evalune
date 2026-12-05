@@ -1,8 +1,8 @@
 // Owner: Member 2
 import { Module } from '@nestjs/common'
-import { PrismaModule } from '../../prisma/prisma.module'
-import { AccessControlModule } from '../access-control/access-control.module'
-import { AuditModule } from '../access-control/audit.module'
+import { IntegrityModule } from '../integrity/integrity.module'
+import { AttemptConnectionsGateway } from './attempt-connections.gateway'
+import { AttemptConnectionStateService } from './attempt-connection-state.service'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
 import { InvitationsModule } from '../invitations/invitations.module'
@@ -17,10 +17,10 @@ import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 import { AttemptTransitionsModule } from './attempt-transitions.module'
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
-    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule, AttemptTransitionsModule],
+  imports: [IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
+    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
   controllers: [StudentExamsController, ExamSessionsController],
-  providers: [ExamSessionsService, StudentExamsService],
-  exports: [ExamSessionsService, AttemptTransitionsModule],
+  providers: [AttemptConnectionStateService, AttemptConnectionsGateway, ExamSessionsService, StudentExamsService],
+  exports: [ExamSessionsService],
 })
 export class ExamSessionsModule {}

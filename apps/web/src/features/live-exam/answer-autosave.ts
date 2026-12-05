@@ -12,6 +12,7 @@ type Operation = {
   readonly version: number
   readonly content: Content
   readonly payload: SaveAttemptAnswerRequest
+  blockedCredential?: string
   attempts: number
   recovered: boolean
   phase: 'queued' | 'sending' | 'reconciling' | 'held'
@@ -123,6 +124,7 @@ export class AnswerAutosave {
     send: (questionId: string, payload: SaveAttemptAnswerRequest, signal: AbortSignal) => Promise<SaveAttemptAnswerResponse>
     recover: () => Promise<RecoverAttemptResponse>
     canWrite: () => boolean
+    credential?: () => string | undefined
     isScopeActive?: () => boolean
   }) {}
 
@@ -243,6 +245,9 @@ export class AnswerAutosave {
     const entry = this.entries.get(questionId)
     if (!entry) return { state: 'checking', message: 'Checking saved answer…', retry: false }
     if (entry.issue) return { state: entry.issue.kind, message: entry.issue.message, retry: entry.issue.kind !== 'invalid' }
+    if (entry.operation?.phase === 'queued' && (entry.operation.blockedCredential || !this.mayWrite())) {
+      return { state: 'unsaved', message: 'Unsaved changes', retry: false }
+    }
     if (entry.operation) return entry.operation.phase === 'held'
       ? { state: 'unable', message: 'Unable to confirm this save.', retry: true }
       : { state: 'saving', message: entry.operation.phase === 'reconciling' ? 'Checking saved answer…' : 'Saving changes…', retry: false }
@@ -336,6 +341,8 @@ export class AnswerAutosave {
     for (const entry of this.entries.values()) {
       if (this.active >= MAX_CONCURRENT) break
       if (entry.operation?.phase === 'queued' && !entry.timer) {
+        const blocked = entry.operation.blockedCredential
+        if (blocked && blocked === this.options.credential?.()) continue
         void this.send(entry, entry.operation)
       } else if (!entry.operation && !entry.timer && entry.local && !entry.issue) {
         const content = normalize(entry.question, entry.local)
@@ -352,6 +359,8 @@ export class AnswerAutosave {
 
   private async send(entry: Entry, operation: Operation) {
     if (this.retired || !this.mayWrite() || this.active >= MAX_CONCURRENT || entry.operation !== operation) return
+    const credential = this.options.credential?.()
+    operation.blockedCredential = undefined
     operation.phase = 'sending'
     operation.attempts++
     const controller = new AbortController()
@@ -369,7 +378,13 @@ export class AnswerAutosave {
     } catch (cause) {
       if (epoch !== this.epoch || entry.operation !== operation) return
       if (!this.scopeActive()) { this.retire(); return }
-      if (cause instanceof ApiError && cause.status === 409) {
+      if (cause instanceof ApiError && cause.code === 'EXAM_CONNECTION_REQUIRED' && credential) {
+        // This request was refused before mutation. Hold the same operation
+        // until an authorized Recovery has made a new credential usable.
+        operation.attempts--
+        operation.blockedCredential = credential
+        operation.phase = 'queued'
+      } else if (cause instanceof ApiError && cause.status === 409) {
         void this.reconcile(entry, operation)
       } else if (cause instanceof ApiError && [401, 403, 404, 422].includes(cause.status)) {
         operation.phase = 'held'

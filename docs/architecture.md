@@ -616,3 +616,45 @@ as in development.
 
 Before opening a pull request, run from the repository root: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 and `pnpm build`.
+
+### Student examination connection supervision (US-27)
+
+AttemptConnectionsGateway shares the existing root Socket.IO authentication
+middleware and session revocation. It additionally rechecks Redis session
+identity and active student role on each exam message. Generic notification
+presence does not own examination connections. Per-Attempt serialization prevents
+overlapping joins and retired sweeps from replacing a newer owner. A socket
+supervises one Attempt. Ownership is process-local and bounded by grace expiry.
+
+Start assigns the Questions once and returns lifecycle metadata. An authenticated
+Resume or direct secure route can discover Attempt status and timing through
+credential-free HTTP Recovery. In the secure route, StudentExamSession joins the
+Attempt socket and then requests protected Recovery. The same opaque credential
+identifies the socket generation on reconnect and authorizes protected Recovery
+and Answer PUT. The Recovery response identifies its access mode as metadata or
+protected. Discovery updates lifecycle and timing without overwriting admitted
+content for the same lifecycle state. Only a fresh protected read can reopen
+answering. A new lease can replace an outstanding protected read from a retired
+connection. Each protected request has an eight-second timeout. The credential
+is scoped to the Attempt, student and authenticated browser session, and rotates
+on replacement. Clients keep it in memory and send it in
+X-Exam-Connection on HTTP requests. Recovery responses prohibit caching.
+
+HTTP checks the live, unexpired socket generation after taking the canonical
+Exam, Organization, Invitation and Attempt locks and before reading protected
+content or entering the Answer protocol. That check admits the request. A socket
+retiring afterward cannot cancel an admitted transaction. The database locks
+serialize subsequent operations, and the deadline is still checked before a new
+write. A reconnect's current credential can reconcile the original version and
+payload. An exact retry returns the original saved receipt without a new version.
+A competing or retired credential cannot reconcile receipts or mutate Answers.
+
+The frontend gates interaction and new autosave writes on successful ownership,
+protected Recovery and fullscreen. Existing writes can settle while the socket is
+interrupted. Outstanding immutable operations and newer drafts survive same-route
+reconnect together with flags, Question position and the authoritative countdown.
+A full reload restores acknowledged Answers and versions after joining, with
+explicit fullscreen re-entry. Dashboard Resume in the same document can use a
+short-lived in-memory handoff while a prior socket close is still in flight.
+Unsent edits, flags and Question position are in-memory only. A refresh overlapping a still-healthy previous transport can
+receive SECOND_SESSION and can Resume again once that lease retires.
