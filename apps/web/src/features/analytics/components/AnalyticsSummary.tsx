@@ -1,46 +1,51 @@
 import { Icon } from '@evalune/ui'
-import type { AnalyticsExamDetail } from '../analytics-types'
+import type { AnalyticsKpis } from '@evalune/contracts'
+import { formatNumber, formatPercent } from '../analytics-format'
 
 interface AnalyticsSummaryProps {
-    analytics: AnalyticsExamDetail
+    kpis: AnalyticsKpis
+    passRatio: number
 }
 
-export function AnalyticsSummary({analytics}: AnalyticsSummaryProps) {
+/** The four headline numbers of the design, plus alerts. */
+export function AnalyticsSummary({ kpis, passRatio }: AnalyticsSummaryProps) {
+    const delta = kpis.passRateDelta
     return (
         <dl className="analytics-summary">
             <div className="analytics-summary__item">
-                <dt>
-                    <Icon name="analytics" size={14} />
-                    Average
-                </dt>
+                <dt><Icon name="analytics" size={14} />Average</dt>
                 <dd>
-                    {analytics.averageScore} / {analytics.maximumScore}
+                    {kpis.averageScore === null
+                        ? '–'
+                        : `${formatNumber(kpis.averageScore)} / ${formatNumber(kpis.averageMaxScore ?? 0)}`}
                 </dd>
+                <p>{formatPercent(kpis.averagePercent)} · {kpis.includedCount} of {kpis.submittedCount} submitted</p>
             </div>
 
             <div className="analytics-summary__item">
-                <dt>
-                    <Icon name="target" size={14} />
-                    Median
-                </dt>
-                <dd>{analytics.medianScore}</dd>
+                <dt><Icon name="target" size={14} />Median</dt>
+                <dd>{formatPercent(kpis.medianPercent)}</dd>
+                <p>Range {formatPercent(kpis.lowestPercent)} – {formatPercent(kpis.highestPercent)}</p>
             </div>
 
             <div className="analytics-summary__item">
-                <dt>
-                    <Icon name="check" size={14} />
-                    Pass rate
-                </dt>
-                <dd>{analytics.passRate}%</dd>
-                <p>+{analytics.passRateDelta} pts vs Quiz 2</p>
+                <dt><Icon name="check" size={14} />Pass rate</dt>
+                <dd>{formatPercent(kpis.passRate)}</dd>
+                <p>
+                    {delta === null
+                        ? `Pass mark ${Math.round(passRatio * 100)}%`
+                        : `${delta >= 0 ? '+' : ''}${formatNumber(delta)} pts vs previous exam`}
+                </p>
             </div>
 
             <div className="analytics-summary__item">
-                <dt>
-                    <Icon name="clock" size={14} />
-                    Avg time
-                </dt>
-                <dd>{analytics.averageTimeMinutes} min</dd>
+                <dt><Icon name="clock" size={14} />Avg time</dt>
+                <dd>{kpis.averageTimeMinutes === null ? '–' : `${Math.round(kpis.averageTimeMinutes)} min`}</dd>
+                <p>
+                    {kpis.alertCount === 0
+                        ? 'No integrity alerts'
+                        : `${kpis.alertCount} integrity alert${kpis.alertCount === 1 ? '' : 's'} (${kpis.attemptsWithAlerts} student${kpis.attemptsWithAlerts === 1 ? '' : 's'})`}
+                </p>
             </div>
         </dl>
     )

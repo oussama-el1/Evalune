@@ -9,6 +9,7 @@ Owner: Member 3 (oafidi). Last updated: 2026-12-05 (US-39).
 | US-34 QCM grading + US-35 short answers | `feat/m3-grading` | Committed locally, not pushed, no PR yet |
 | US-36 similar answers | `feat/m3-similar-answers` (made from `feat/m3-grading`) | Committed locally, not pushed, no PR yet. Its section 10 is in that branch's copy of this file |
 | US-38 publish results + US-39 student results | `feat/m3-results` (old results screens + `feat/m3-grading` merged in) | US-38 committed locally (ba4dd49), US-39 committed locally after it (see section 12). Not pushed, no PR yet. US-38 + US-39 in one PR is the team's deliberate exception |
+| US-40 statistics and exports | `feat/m3-analytics` (old analytics screens + `feat/m3-results` merged in, 649f4f6) | Committed locally (`feat(analytics): show exam statistics and export PDF / CSV (US-40)`), not pushed, no PR yet. Handoff: [`../analytics/README.md`](../analytics/README.md). Never merge `feat/m3-similar-answers` into it |
 
 Each branch is made from `feat/m3-grading`, so until that PR is merged, the US-36 and US-38 PRs also show the
 grading commits. That's expected. Never commit US-36 or US-38 work to `feat/m3-grading`, and never merge
@@ -24,6 +25,7 @@ code does in plain words, what is finished, what is waiting on other people, and
 - Section 10: **US-36**, similar answers (only in the `feat/m3-similar-answers` copy of this file).
 - Section 11: **US-38**, publish results, and who we are waiting for.
 - Section 12: **US-39**, a student's own score and corrections, and who we are waiting for.
+- **US-40** (statistics and exports) has its own handoff: [`apps/api/src/modules/analytics/README.md`](../analytics/README.md).
 
 ---
 
@@ -624,4 +626,4 @@ answers 501). The pages were built and type-checked but **not yet looked at in a
 1. oafidi: look at `/student/results` in the browser (US-39 is committed; fix anything found in a new commit).
 2. Push `feat/m3-results` and open one PR for US-38 + US-39; ask Member 4 (G11, G12, pdfkit, routes) and
    Member 2 (the two methods) to review.
-3. US-40 (statistics and exports): reuse `renderResultReport()` for the PDF part.
+3. ~~US-40 (statistics and exports)~~: built on `feat/m3-analytics`, see [`../analytics/README.md`](../analytics/README.md). It reuses `computeAttemptResult()` and `loadExamQuestions()` from this module (imported, nothing moved). The PDF export is a class summary in the same pdfkit style; `renderResultReport()` stays the student report.

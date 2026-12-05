@@ -458,6 +458,31 @@ from `ExamQuestion.frozen` (E1), `AttemptQuestion` (which questions and options,
 student's `Answer` rows and only `AnswerGrade.finalScore` and `comment`; the key, the reference answer and the
 comment are left out with `score_only`. Nothing is written.
 
+**Statistics (US-40, G13).** Analytics writes only `export_jobs`. Per exam it reads the submitted `Attempt` rows,
+`AnswerGrade.finalScore`, the frozen questions and, once results are published, the `AttemptResult` rows (else the
+total is computed live with the G11 rule and the response is `provisional`). Integrity decisions and alert counts
+are read from `integrity_decisions` and `integrity_events`, read-only, until Member 4's `getDecisions` and
+`countAlerts` are merged (`TODO(Member 4, C7)`). The index and the trend load all their exams in one query per table.
+
+**Export jobs (US-40, G6, G13).** `POST /exams/{examId}/exports` stores `format` (`pdf` or `csv`; `json` and `xml`
+are refused for now) and the page's `filters` (`group`, `from`, `to`, `attempts`), writes the audit event
+`analytics.export_requested` in the same transaction, then queues the job id on Redis (queue `export`, the shared
+`AiJobQueue`). The row is the truth: jobs still `queued` or `processing` are queued again at start, and a poll of a
+`queued` job queues it again if Redis lost it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: POST (or the same job still waiting is returned)
+    queued --> processing: worker takes it
+    processing --> ready: file saved (createGenerated), fileId + expiresAt = now + 24 h
+    processing --> failed: files method missing, or 2 tries failed (errorMessage)
+    ready --> ready: 24 h later the cleanup deletes the File (fileId becomes null, the row stays)
+```
+
+`ready` and the `File` row (purpose `export`, owner = `requestedById`) are written in one transaction. Every 15
+minutes Analytics deletes the files of jobs whose `expiresAt` has passed with `FilesService.delete`; `file_id` is
+`SetNull`, so the job stays as history and the API reports it `expired`.
+
 ### Integrity, location, audit and settings (Member 4)
 
 ```mermaid
