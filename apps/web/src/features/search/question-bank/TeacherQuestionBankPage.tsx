@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
-import { EmptyState, PageHeader, Panel } from '@evalune/ui'
+import { Button, EmptyState, PageHeader, Panel } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { QuestionEditDrawer } from '@/features/question-editor/QuestionEditDrawer'
@@ -15,8 +15,6 @@ import {
 import { useQuestionBank } from './use-question-bank'
 
 const searchDelay = 300
-const newQuestion = '/teacher/questions/new'
-
 export function TeacherQuestionBankPage() {
   const { state: session } = useSession()
   const ownerId = session.status === 'signed-in' ? session.session.user.id : undefined
@@ -45,7 +43,7 @@ export function TeacherQuestionBankPage() {
   const canonical = serializeQuestionBankQuery(query).toString()
   const { state, retry } = useQuestionBank(organizationId, query)
   const editorScope = useMemo(() => ({ organizationId, ownerId, authentication }), [organizationId, ownerId, authentication])
-  const [editing, setEditing] = useState<{ id: string; scope: typeof editorScope } | null>(null)
+  const [editing, setEditing] = useState<{ id?: string; scope: typeof editorScope } | null>(null)
   if (editing && editing.scope !== editorScope) setEditing(null)
   const [searchDraft, setSearchDraft] = useState<{ scope: typeof scope; text: string } | null>(null)
   const draft = searchDraft?.scope === scope ? searchDraft.text : null
@@ -114,6 +112,19 @@ export function TeacherQuestionBankPage() {
     retry()
   }, [retry])
 
+  const headerAction = useRef<HTMLSpanElement>(null)
+  const restoreFocusAfterRemoval = useRef(false)
+  function closeEditorAfterRemoval() {
+    restoreFocusAfterRemoval.current = true
+    closeEditorAfterSave()
+  }
+
+  useEffect(() => {
+    if (editing || !restoreFocusAfterRemoval.current) return
+    restoreFocusAfterRemoval.current = false
+    headerAction.current?.querySelector('button')?.focus()
+  }, [editing])
+
   const total = state.status === 'ready' && state.pageKind !== 'out-of-range' ? state.response.meta.total : null
   const filtered = Boolean(query.q || query.type || query.difficulty || query.tags.length)
   const count = total === null ? null : `${total.toLocaleString()} ${filtered ? 'matching ' : ''}${total === 1 ? 'question' : 'questions'}`
@@ -129,7 +140,11 @@ export function TeacherQuestionBankPage() {
             {' '}Find and manage your questions.
           </>
         ) : 'Find and manage questions for your organization.'}
-        actions={organization && <LinkButton to={newQuestion} variant="primary" icon="plus">New question</LinkButton>}
+        actions={organization && (
+          <span ref={headerAction}>
+            <Button variant="primary" icon="plus" onClick={() => setEditing({ scope: editorScope })}>New question</Button>
+          </span>
+        )}
       />
       <Panel padded={false}>
         {organization ? (
@@ -154,7 +169,7 @@ export function TeacherQuestionBankPage() {
                   sortBy: current.sortBy, sortDir: current.sortDir, pageSize: current.pageSize,
                 }))
               }}
-              newQuestion={newQuestion}
+              onCreate={() => setEditing({ scope: editorScope })}
               onEdit={(id) => setEditing({ id, scope: editorScope })}
             />
           </>
@@ -168,8 +183,8 @@ export function TeacherQuestionBankPage() {
         )}
       </Panel>
       {editing?.scope === editorScope && organizationId && ownerId && (
-        <QuestionEditDrawer questionId={editing.id} organizationId={organizationId} ownerId={ownerId}
-          onClose={closeEditor} onSaved={closeEditorAfterSave} />
+        <QuestionEditDrawer key={editing.id ?? 'new'} questionId={editing.id} organizationId={organizationId} ownerId={ownerId}
+          onClose={closeEditor} onSaved={closeEditorAfterSave} onRemoved={closeEditorAfterRemoval} />
       )}
     </div>
   )

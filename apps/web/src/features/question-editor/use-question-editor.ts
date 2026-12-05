@@ -161,6 +161,7 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
     if (!validation.ok) return
 
     const request = validation.request
+    const expectedId = question?.id
     const patch = question ? questionPatch(request, question) : null
     if (patch && Object.keys(patch).length === 0 && baseline) {
       changeDraft(baseline)
@@ -177,7 +178,8 @@ export function useQuestionEditor({ questionId, creationOrganizationId, initial 
         ? await updateQuestion(question.id, patch)
         : await createQuestion(creationOrganizationId!, request)
       if (!mounted.current) return
-      if (validateResponse && (!validateResponse(saved, question?.id) || saved.archivedAt !== null)) {
+      if ((expectedId !== undefined && saved?.id !== expectedId)
+        || (validateResponse && (!validateResponse(saved, expectedId) || saved.archivedAt !== null))) {
         throw new ApiError(500, 'INTERNAL_ERROR', 'The server returned an invalid question acknowledgment.')
       }
 

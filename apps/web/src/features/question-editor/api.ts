@@ -15,6 +15,10 @@ export function updateQuestion(id: string, body: UpdateQuestionRequest): Promise
   return api(questionPath(id), { method: 'PATCH', body })
 }
 
+export function removeQuestion(id: string, signal?: AbortSignal): Promise<void> {
+  return api(questionPath(id), { method: 'DELETE', signal })
+}
+
 export function getQuestionImage(id: string): Promise<FileInfo> {
   return api(`/files/${encodeURIComponent(id)}`)
 }

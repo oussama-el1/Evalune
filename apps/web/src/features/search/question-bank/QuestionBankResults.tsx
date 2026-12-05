@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { getVisiblePages, type PageMeta, type QuestionBankSummary } from '@evalune/contracts'
 import { Button, Checkbox, cx, EmptyState, Icon, Notice, Spinner } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { questionTypeLabels, type QuestionBankFilterChange } from './QuestionBankFilters'
 import { QuestionDifficultyBadge } from './QuestionDifficultyBadge'
 import { QUESTION_BANK_MAX_PAGE_SIZE, type QuestionBankQueryState } from './question-bank-query'
@@ -18,7 +17,7 @@ type QuestionBankSelection = {
   onChange: (id: string, checked: boolean) => void
 }
 
-export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, newQuestion, onEdit, selection }: {
+export function QuestionBankResults({ state, query, onPage, onFilterChange, onRetry, onClearFilters, onCreate, onEdit, selection }: {
   state: QuestionBankState
   query: QuestionBankQueryState
   onPage: (page: number) => void
@@ -26,8 +25,8 @@ export function QuestionBankResults({ state, query, onPage, onFilterChange, onRe
   onRetry: () => void
   onClearFilters: () => void
 } & (
-  | { newQuestion: string; onEdit: (questionId: string) => void; selection?: never }
-  | { selection: QuestionBankSelection; newQuestion?: never; onEdit?: never }
+  | { onCreate: () => void; onEdit: (questionId: string) => void; selection?: never }
+  | { selection: QuestionBankSelection; onCreate?: never; onEdit?: never }
 )) {
   const region = useRef<HTMLDivElement>(null)
   const sortFocus = useRef<ColumnSort | null>(null)
@@ -95,7 +94,7 @@ export function QuestionBankResults({ state, query, onPage, onFilterChange, onRe
         <EmptyState
           title="No questions yet"
           body="Create your first question to start building this organization’s question bank."
-          action={newQuestion && <LinkButton to={newQuestion} variant="primary" icon="plus">New question</LinkButton>}
+          action={onCreate && <Button variant="primary" icon="plus" onClick={onCreate}>New question</Button>}
         />
       )}
       {ready?.pageKind === 'no-matches' && (
@@ -157,15 +156,14 @@ function QuestionTable({ items, sort, onSort, onEdit }: {
 }) {
   return (
     <div tabIndex={0} role="region" aria-label="Scrollable question table" className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-ever">
-      <table className="w-full min-w-[46rem] table-fixed border-collapse text-left text-[14px]">
+      <table className="w-full min-w-[45rem] table-fixed border-collapse text-left text-[14px]">
         <caption className="sr-only">Questions</caption>
         <colgroup>
           <col className="w-[37%]" />
-          <col className="w-30" />
+          <col className="w-36" />
           <col />
           <col className="w-24" />
           <col className="w-22" />
-          <col className="w-16" />
         </colgroup>
         <thead>
           <tr>
@@ -174,16 +172,23 @@ function QuestionTable({ items, sort, onSort, onEdit }: {
             <th scope="col" className={heading}>Tags</th>
             <th scope="col" className={heading}>Difficulty</th>
             <SortHeader label="Points" field="points" sort={sort} onSort={onSort} />
-            <th scope="col" className={heading}><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {items.map((item) => (
-            <tr key={item.id} className="hover:bg-surface-2">
+            <tr key={item.id} className="cursor-pointer hover:bg-surface-2 focus-within:bg-surface-2"
+              onClick={(event) => {
+                if (event.target instanceof Element && event.target.closest('button')) return
+                event.currentTarget.querySelector('button')?.focus({ preventScroll: true })
+                onEdit?.(item.id)
+              }}>
               <th scope="row" className="px-3 py-2 text-left font-medium text-ink">
-                <span className="line-clamp-2 whitespace-pre-wrap wrap-anywhere leading-snug" title={item.text}>{item.text}</span>
+                <button type="button" aria-haspopup="dialog" aria-label={`Edit question: ${item.text || 'Untitled question'}`}
+                  onClick={() => onEdit?.(item.id)}
+                  className="line-clamp-2 w-full whitespace-pre-wrap text-left leading-snug wrap-anywhere focus-visible:rounded focus-visible:outline-2 focus-visible:outline-ever"
+                  title={item.text}>{item.text || 'Untitled question'}</button>
               </th>
-              <td className="px-3 py-2 text-ink-2">{questionTypeLabels[item.type]}</td>
+              <td className="px-3 py-2 whitespace-nowrap text-ink-2">{questionTypeLabels[item.type]}</td>
               <td className="px-3 py-2 text-meta text-muted">
                 {item.tags.length ? (
                   <ul className="flex flex-wrap gap-x-2 gap-y-1">
@@ -195,15 +200,6 @@ function QuestionTable({ items, sort, onSort, onEdit }: {
               </td>
               <td className="px-3 py-2"><QuestionDifficultyBadge difficulty={item.difficulty} /></td>
               <td className="px-3 py-2 text-right font-mono tabular-nums text-ink-2">{item.points}</td>
-              <td className="py-1 pr-2 text-right">
-                <Button
-                  size="sm" variant="tertiary" aria-haspopup="dialog" onClick={() => onEdit?.(item.id)}
-                  className="focus-visible:outline-2 focus-visible:outline-ever"
-                >
-                  <span aria-hidden="true">Edit</span>
-                  <span className="sr-only">{`Edit question: ${item.text.slice(0, 100)}${item.text.length > 100 ? '…' : ''}`}</span>
-                </Button>
-              </td>
             </tr>
           ))}
         </tbody>
