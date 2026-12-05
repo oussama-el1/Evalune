@@ -1,4 +1,4 @@
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
 import { ApiError, api } from '@/lib/api'
 
 export const attemptApi = {
@@ -10,6 +10,9 @@ export const attemptApi = {
     api<StartAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}/start`, { method: 'POST', signal }),
   recover: (attemptId: string, signal?: AbortSignal) =>
     api<RecoverAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal }),
+  saveAnswer: (attemptId: string, questionId: string, body: SaveAttemptAnswerRequest, signal?: AbortSignal) =>
+    api<SaveAttemptAnswerResponse>(`/attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,
+      { method: 'PUT', body, signal }),
 }
 
 /** Status and code must both identify a rejection from the integrated API. */

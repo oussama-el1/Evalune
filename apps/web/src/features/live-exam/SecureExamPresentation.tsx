@@ -1,12 +1,14 @@
 import { useId, type ReactNode } from 'react'
-import { Button, EvaluneMark, Icon, cx, type IconName } from '@evalune/ui'
+import { Button, EvaluneMark, Icon, Spinner, cx, type IconName } from '@evalune/ui'
+import type { AnswerSaveStatus } from './answer-autosave'
 
-export function SecureExamHeader({ title, studentName, remaining, lowTime, unsaved }: {
+export function SecureExamHeader({ title, studentName, remaining, lowTime, saveStatus, onRetrySave }: {
   title: string
   studentName?: string
   remaining: string | null
   lowTime: boolean
-  unsaved: boolean
+  saveStatus: AnswerSaveStatus | null
+  onRetrySave: () => void
 }) {
   return (
     <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 sm:px-6">
@@ -18,9 +20,14 @@ export function SecureExamHeader({ title, studentName, remaining, lowTime, unsav
         </div>
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 sm:gap-5">
-        <span role="status" className={cx('text-meta text-signal-ink', !unsaved && 'sr-only')}>
-          {unsaved ? 'Unsaved changes' : ''}
-        </span>
+        {saveStatus && <span role="status" aria-live="polite" className={cx('flex items-center gap-1.5 text-meta',
+          saveStatus.state === 'saved' ? 'text-leaf' :
+            ['unable', 'reconcile', 'invalid'].includes(saveStatus.state) ? 'text-oxide' : 'text-muted')}>
+          {saveStatus.state === 'saving' ? <Spinner /> : <Icon name={saveStatus.state === 'saved' ? 'check' :
+            ['unable', 'reconcile', 'invalid'].includes(saveStatus.state) ? 'alert' : 'clock'} size={14} />}
+          {saveStatus.message}
+          {saveStatus.retry && <Button size="sm" variant="tertiary" onClick={onRetrySave}>Retry</Button>}
+        </span>}
         {remaining !== null && (
           <div role="timer" aria-label="Time remaining"
             className={cx('flex h-10 items-center gap-2 rounded-lg border px-3', lowTime ? 'border-oxide bg-oxide-100 text-oxide' : 'border-line')}>

@@ -77,7 +77,7 @@ export function useAttemptSession(examId: string, routeKey: string) {
     return true
   }, [])
 
-  const transact = useCallback(async (step: Operation, work: (signal: AbortSignal, active: () => boolean) => Promise<void>) => {
+  const transact = useCallback(async <T,>(step: Operation, work: (signal: AbortSignal, active: () => boolean) => Promise<T>): Promise<T | undefined> => {
     if (current.current || auth.ended || auth !== getAuthenticationGeneration()) return
     const controller = new AbortController()
     current.current = controller
@@ -86,7 +86,7 @@ export function useAttemptSession(examId: string, routeKey: string) {
     setFeedback(null)
     setPending(step)
     try {
-      await work(controller.signal, active)
+      return await work(controller.signal, active)
     } finally {
       if (active()) {
         current.current = null
@@ -209,7 +209,18 @@ export function useAttemptSession(examId: string, routeKey: string) {
       }
     }), [examId, publishSession, transact])
 
-  return { snapshot, pending, feedback, prepare, confirmRules, run }
+  /** Reuse the lifecycle owner's serialized Recovery for Answer reconciliation. */
+  const reconcileAnswers = useCallback(async (attemptId: string): Promise<RecoverAttemptResponse | null> => {
+    const value = await transact('recovering', async (signal, active) => {
+      const sentAt = performance.now()
+      const recovered = await attemptApi.recover(attemptId, signal)
+      if (!active() || !matches(recovered, examId, attemptId) || !publishSession(recovered, sentAt)) return null
+      return recovered
+    })
+    return value ?? null
+  }, [examId, publishSession, transact])
+
+  return { snapshot, pending, feedback, prepare, confirmRules, run, reconcileAnswers }
 }
 
 function startUnconfirmed(attemptId: string): Feedback {

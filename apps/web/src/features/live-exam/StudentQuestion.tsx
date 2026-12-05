@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Icon, Spinner, cx } from '@evalune/ui'
 import type { QuestionType } from '@evalune/contracts'
+import type { AnswerSaveStatus } from './answer-autosave'
 
 /** Presentation data projected from the student-safe frozen assignment. */
 export type StudentQuestionView = {
@@ -15,7 +16,7 @@ export type StudentQuestionView = {
 export type LocalAnswer = { selectedOptionIds: string[]; text: string }
 
 export function StudentQuestion({ question, number, total, value, onChange, flagged, onToggleFlag,
-  unsaved = true, onRefreshImage, refreshingImage, imageRevision }: {
+  saveStatus, onRetrySave, onResolveSave, onRefreshImage, refreshingImage, imageRevision }: {
   question: StudentQuestionView
   number: number
   total: number
@@ -23,7 +24,9 @@ export function StudentQuestion({ question, number, total, value, onChange, flag
   onChange: (value: LocalAnswer) => void
   flagged: boolean
   onToggleFlag: () => void
-  unsaved?: boolean
+  saveStatus: AnswerSaveStatus
+  onRetrySave: () => void
+  onResolveSave: (choice: 'keep-local' | 'use-saved') => void
   onRefreshImage?: () => void
   refreshingImage?: boolean
   imageRevision?: number
@@ -86,7 +89,20 @@ export function StudentQuestion({ question, number, total, value, onChange, flag
           Clear answer
         </Button>
       )}
-      {unsaved && <p className="mt-5 text-meta text-muted">Your changes have not been saved.</p>}
+      <p role="status" aria-live="polite" className={cx('mt-5 flex items-center gap-2 text-meta',
+        saveStatus.state === 'saved' ? 'text-leaf' :
+          ['unable', 'reconcile', 'invalid'].includes(saveStatus.state) ? 'text-oxide' : 'text-muted')}>
+        {saveStatus.state === 'saving' ? <Spinner /> : <Icon name={saveStatus.state === 'saved' ? 'check' :
+          ['unable', 'reconcile', 'invalid'].includes(saveStatus.state) ? 'alert' : 'clock'} size={14} />}
+        <span>{saveStatus.state === 'unsaved' ? 'Your changes have not been saved.' : saveStatus.message}</span>
+        {saveStatus.retry && <Button size="sm" variant="tertiary" onClick={onRetrySave}>
+          {saveStatus.state === 'reconcile' ? 'Check saved answer' : 'Retry save'}
+        </Button>}
+      </p>
+      {saveStatus.state === 'reconcile' && <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={() => onResolveSave('keep-local')}>Save my current answer</Button>
+        <Button size="sm" variant="tertiary" onClick={() => onResolveSave('use-saved')}>Use saved answer</Button>
+      </div>}
     </section>
   )
 }
