@@ -12,9 +12,29 @@ services:
 
   api:              # NestJS modular monolith + Socket.IO
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
-    env_file: .env
-    environment:
+    environment:      # only what the API reads;
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      NODE_ENV:
+      API_PORT:
+      APP_URL:
+      SESSION_SECRET:
+      FILE_URL_SECRET:
+      UPLOADS_DIR:
+      REDIS_URL:
+      SMTP_HOST:
+      SMTP_PORT:
+      SMTP_SECURE:
+      SMTP_USER:
+      SMTP_PASSWORD:
+      MAIL_FROM:
+      OAUTH_GOOGLE_CLIENT_ID:
+      OAUTH_GOOGLE_CLIENT_SECRET:
+      OAUTH_GOOGLE_SERVER_URL:
+      OAUTH_FORTY_TWO_CLIENT_ID:
+      OAUTH_FORTY_TWO_CLIENT_SECRET:
+      OAUTH_FORTY_TWO_SERVER_URL:
+      AI_SERVICE_URL:
+      AI_SERVICE_TOKEN:
     volumes: [uploads:/app/uploads]
     depends_on:
       db: { condition: service_healthy }

@@ -9,6 +9,8 @@ supportedArchitectures:
     - linux
   cpu:
     - x64
+    # The Oracle server is ARM (aarch64).
+    - arm64
   libc:
     - glibc
     # The Docker images run on Alpine Linux, which uses musl.

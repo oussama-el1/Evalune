@@ -64,6 +64,14 @@ export class InvitationsService {
     }
   }
 
+  /** Lock the student's invitation rows for this Exam in the caller's transaction. */
+  async lockForAttempt(tx: Prisma.TransactionClient, examId: string, studentId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM exam_invitations WHERE exam_id = ${examId}::uuid
+        AND user_id = ${studentId}::uuid ORDER BY id FOR UPDATE
+    `
+  }
+
   async markStarted(examId: string, studentId: string, startedAt: Date, tx?: Prisma.TransactionClient): Promise<void> {
     const { count } = await (tx ?? this.prisma).examInvitation.updateMany({
       where: { examId, userId: studentId, status: 'joined', startedAt: null },

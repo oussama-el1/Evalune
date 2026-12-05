@@ -8839,38 +8839,6 @@ components:
         answers:
           type: array
           items: { $ref: '#/components/schemas/SavedAttemptAnswerResponse' }
-    SaveImportedQuestionsRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - saveId
-      - questions
-      properties:
-        saveId:
-          type: string
-          format: uuid
-          description: New per Save click; reused only to retry a save whose answer was lost.
-        questions:
-          type: array
-          minItems: 1
-          maxItems: 200
-          items:
-            $ref: '#/components/schemas/CreateQuestionRequest'
-    SaveImportedQuestionsResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - examId
-      - questionIds
-      properties:
-        examId:
-          type: string
-          format: uuid
-        questionIds:
-          type: array
-          items:
-            type: string
-            format: uuid
     PublishedExamOverviewResponse:
       type: object
       additionalProperties: false
