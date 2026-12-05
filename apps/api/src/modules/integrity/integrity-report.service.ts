@@ -90,6 +90,7 @@ export class IntegrityReportService {
           occurredAt: check.checkedAt.toISOString(),
           type: 'LOCATION_CHECK',
           severity: null,
+          passed : check.passed,
           durationMs: null,
           detail: [check.kind, check.method.replaceAll('_', ' '), check.passed ? 'Passed' : 'Failed',
             check.distanceM === null ? null : `${check.distanceM} m`, check.passed ? null : check.failureReason].filter(Boolean).join(' · '),

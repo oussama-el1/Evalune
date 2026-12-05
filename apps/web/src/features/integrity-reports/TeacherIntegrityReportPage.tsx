@@ -106,7 +106,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                     <td className="px-4 py-3 font-mono text-[12px]">{entry.type}</td>
                     <td className="px-4 py-3">{entry.severity ? (
                       <IntegritySeverityChip severity={entry.severity} />
-                    ) : '—'}</td>
+                    ) : <Chip tone="neutral">No severity</Chip>}</td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono">{entry.durationMs === null ? '—' : `${entry.durationMs / 1000} s`}</td>
                     <td className="px-4 py-3 text-ink-2">{entry.detail}</td>
                   </tr>

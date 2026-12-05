@@ -95,7 +95,7 @@ export class ExamPublicationService {
       if (count !== 1) throw lifecycleConflict()
       await this.audit.record(tx, {
         actorId: ownerId, action: 'exam.published', targetType: 'exam', targetId: examId,
-        organizationId: exam.organizationId, details: { questionCount: associations.length },
+        organizationId: exam.organizationId, details: { questionCount: associations.length , targetName : exam.title },
       })
       return { response: publishedResponse({ ...exam, status: 'published', code, publishedAt, updatedAt }, this.links), transitioned: true }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })

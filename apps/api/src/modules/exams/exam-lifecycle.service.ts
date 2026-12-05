@@ -29,12 +29,12 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
     const [opened] = await tx.exam.updateManyAndReturn({
       where: { id: examId, status: 'published', archivedAt: null, windowStartsAt: { lte: now } },
       data: { status: 'open', openedAt: now },
-      select: { id: true, organizationId: true },
+      select: { id: true, organizationId: true , title : true },
     })
     if (!opened) return false
     await this.audit.record(tx, {
       action: 'exam.opened', targetType: 'exam', targetId: examId,
-      organizationId: opened.organizationId,
+      organizationId: opened.organizationId, details: { targetName : opened.title },
     })
     return true
   }

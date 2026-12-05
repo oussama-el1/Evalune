@@ -121,7 +121,7 @@ export class ExamSessionsService {
       const attempt = await tx.attempt.findFirst({
         where: { id: attemptId, studentId, examId: exam.id },
         select: { id: true, status: true, submittedAt: true, startedAt: true,
-          admittedAt: true, rulesAcceptedAt: true },
+          admittedAt: true, rulesAcceptedAt: true , student : { select : { name : true } } },
       })
       if (!attempt) throw attemptNotFound()
       if (attempt.submittedAt !== null || ['submitted', 'flagged', 'graded'].includes(attempt.status)) {
@@ -143,7 +143,7 @@ export class ExamSessionsService {
         rulesAcceptedAt = now
         await this.audit.record(tx, {
           actorId: studentId, action: 'attempt.rules_accepted', targetType: 'attempt', targetId: attemptId,
-          organizationId: exam.organizationId,
+          organizationId: exam.organizationId, details: { targetName : attempt?.student?.name ?? null },
         })
       }
       const gates = await this.gates(tx, exam, attemptId, attempt.admittedAt, rulesAcceptedAt)
@@ -170,7 +170,7 @@ export class ExamSessionsService {
       const attempt = await tx.attempt.findFirst({
         where: { id: attemptId, studentId, examId: exam.id },
         select: { status: true, startedAt: true, endsAt: true, admittedAt: true,
-          rulesAcceptedAt: true, extraSeconds: true },
+          rulesAcceptedAt: true, extraSeconds: true , student : { select : { name : true } } },
       })
       if (!attempt) throw attemptNotFound()
       const now = await databaseNow(tx)
@@ -207,7 +207,7 @@ export class ExamSessionsService {
       await this.invitations.markStarted(exam.id, studentId, startedAt, tx)
       await this.audit.record(tx, {
         actorId: studentId, action: 'attempt.started', targetType: 'attempt', targetId: attemptId,
-        organizationId: exam.organizationId, details: { questionCount: chosen.length },
+        organizationId: exam.organizationId, details: { questionCount: chosen.length, targetName : attempt?.student?.name ?? null },
       })
       return startedResponse(attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
@@ -364,7 +364,7 @@ export class ExamSessionsService {
     if (count !== 1) throw stateConflict('Attempt state changed. Reload and try again.')
     await this.audit.record(tx, {
       actorId: studentId, action: 'attempt.ready', targetType: 'attempt', targetId: attemptId,
-      organizationId: exam.organizationId,
+      organizationId: exam.organizationId, 
     })
     return 'ready'
   }
