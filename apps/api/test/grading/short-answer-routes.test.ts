@@ -28,12 +28,15 @@ import {
 } from '../../src/modules/ai-client/ai-client.service'
 import { AiJobQueue, type JobHandler } from '../../src/modules/ai-client/ai-job-queue'
 import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { AnswerGradingController } from '../../src/modules/grading/answer-grading.controller'
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
+import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -127,6 +130,8 @@ class FakeAi {
 
   async *streamShortScore(input: ShortScoreInput): AsyncGenerator<ShortScoreEvent> {
     this.calls.push(input)
+    const result = this.results.get(input.studentAnswer)
+    if (result instanceof Error) throw result
     yield { event: 'delta', text: 'Mentions light ' }
     yield { event: 'delta', text: 'and sugar.' }
     if (this.streamFails) throw new AiServiceError('unavailable', 'The AI stopped while writing its reason.')
@@ -183,7 +188,6 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     windowEndsAt: new Date('2026-10-01T11:00:00.000Z'),
     durationMinutes: 60,
     lateJoinMinutes: 0,
-    _count: { invitations: 3, attempts: attemptIds.length },
   }
   const examQuestions = [shortId, singleId, notesId].map((questionId, position) => ({
     id: randomUUID(), examId, questionId, position, frozen: frozen[questionId],
@@ -194,6 +198,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
   const prisma = {
     exam: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? exam : null),
+    },
+    // Member 1's table: the exam has 3 eligible invitations.
+    examInvitation: {
+      groupBy: async () => [{ examId, _count: { _all: 3 } }],
     },
     examQuestion: {
       findMany: async ({ where }: { where: { examId: string } }) => examQuestions.filter((row) => row.examId === where.examId),
@@ -213,9 +221,17 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
         }
       },
     },
+    // Member 2's table, read by the overview's QCM summary: every submitted attempt received every question.
+    attemptQuestion: {
+      findMany: async ({ where }: { where: { examQuestion: { questionId: { in: string[] } } } }) =>
+        attemptIds.filter((id) => !state.unsubmitted.has(id)).flatMap(() => examQuestions
+          .filter((row) => where.examQuestion.questionId.in.includes(row.questionId))
+          .map((row) => ({ examQuestion: { questionId: row.questionId } }))),
+    },
     // Member 4's table, read by the overview's Integrity panel: no case in these tests.
     integrityCase: { findMany: async () => [] },
     attempt: {
+      groupBy: async () => [{ examId, _count: { _all: attemptIds.length } }],
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
         attemptIds.filter((id) => where.id.in.includes(id)).map((id) => ({ id, studentId: studentIds[attemptIds.indexOf(id)]! })),
     },
@@ -286,6 +302,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     },
   }
 
+  /** The real owner services grading calls; their read methods use only `this.prisma`, here the fake. */
+  const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
+    Object.assign(Object.create(service.prototype) as T, { prisma })
+
   @Global()
   @Module({
     providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
@@ -297,6 +317,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
     controllers: [ExamGradingController, AnswerGradingController],
     providers: [
+      GradingDataService,
       GradingService,
       ShortAnswerGradingService,
       GradingListener,
@@ -317,7 +338,11 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
           return { id: organizationId, name: 'Lycée' }
         },
       } },
-      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: InvitationsService, useValue: Object.assign(onFakePrisma(InvitationsService), {
+        findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
+      }) },
+      { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
+      { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
@@ -680,6 +705,24 @@ it('marks the suggestion failed when the stream breaks', async (test) => {
     data: { code: 'AI_UNAVAILABLE', message: 'The AI was unavailable. Grade by hand or try again later.' },
   })
   assert.deepEqual([api.gradeOf(answerId).aiStatus, api.gradeOf(answerId).aiScore], ['failed', null])
+})
+
+it('grades a refused answer by hand and never sends it to the AI again', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+  await api.runWorker()
+  const answerId = api.answerOf(shortId, 0).id
+  api.ai.results.set('Light becomes sugar.', new AiServiceError('refused', 'Possible prompt injection.'))
+
+  const events = parseEvents(await (await api.suggestStream(answerId)).text())
+  assert.deepEqual(events.at(-1), { event: 'error', data: { code: 'AI_REFUSED', message: 'This answer must be graded by hand.' } })
+  assert.equal(api.gradeOf(answerId).aiStatus, 'failed')
+
+  api.ai.calls.length = 0
+  await assertError(await api.suggestStream(answerId), 422, 'AI_REFUSED')
+  await assertError(await api.suggest(answerId), 422, 'AI_REFUSED')
+  assert.equal(api.ai.calls.length, 0, 'a refused answer is never sent again (G9)')
+  assert.equal(api.gradeOf(answerId).aiStatus, 'failed')
 })
 
 it('limits AI requests per teacher (429)', async (test) => {

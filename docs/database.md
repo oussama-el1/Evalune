@@ -409,7 +409,8 @@ teacher's `finalScore`; the others follow `autoScore`. Scoring rule (G8):
 | `qcm_multiple` | `points` when every key option and no other is picked, else 0 |
 | `qcm_multiple` with `partialCredit` | `points × max(0, (right picked − wrong picked) / key size)`, rounded to 2 decimals |
 
-An empty answer scores 0. A question the student never answered has no `Answer` and no grade, and counts as 0.
+An empty answer scores 0. A question the student never answered has no `Answer` and no grade, and counts as 0. The QCM summary's rates and averages count only the submitted attempts that received the question
+(`AttemptQuestion`): with `drawCount`, a student who never saw a question does not lower its rate.
 
 **Short-answer grades (US-35, G9).** On `attempt.submitted`, Grading also writes one `AnswerGrade` per `short`
 answer: `aiStatus = pending` and an AI job is queued, or, for a blank answer, `aiStatus = ready` with `aiScore` 0
@@ -431,6 +432,8 @@ stateDiagram-v2
 ```
 
 `confirmedAt` is independent of `aiStatus`: a confirmed grade keeps its `finalScore` when a new suggestion arrives.
+A grade `failed` because the AI refused the answer (possible prompt injection) or the question has no reference
+answer stays `failed`: asking again answers 422 `AI_REFUSED` and never calls the AI (G9).
 
 ### Integrity, location, audit and settings (Member 4)
 
