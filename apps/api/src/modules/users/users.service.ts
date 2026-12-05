@@ -176,10 +176,10 @@ export class UsersService {
   }
 
   /** Names, emails and avatars of the given users. */
-  async getSummaries(userIds: string[]): Promise<UserSummaryWithEmail[]> {
+  async getSummaries(userIds: string[], tx?: Prisma.TransactionClient): Promise<UserSummaryWithEmail[]> {
     if (userIds.length === 0) return []
 
-    const rows = await this.prisma.user.findMany({
+    const rows = await (tx ?? this.prisma).user.findMany({
       where: { id: { in: userIds } },
       select: summarySelect,
     })

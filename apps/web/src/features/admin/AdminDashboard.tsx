@@ -1,4 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  BarChart,
+  Bar,
+  Cell,
+} from 'recharts'
 import { Link } from 'react-router'
 import { Chip, Icon, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
@@ -88,55 +101,43 @@ function DashboardPanel({
   )
 }
 
+// ─── LineSeries: describes one line in the chart ──────────────────────────────
+// Same shape as before so the call-site doesn't change.
 interface LineSeries {
-  name: string
-  values: number[]
-  color: string
-  dashed?: boolean
+  name: string        // legend label ("Students" / "Teachers")
+  values: number[]    // one number per label
+  color: string       // CSS color (we pass our design-system vars)
+  dashed?: boolean    // Teachers line is dashed
 }
 
-function GrowthLineChart({
-  labels,
-  series,
-  label,
-  height = 180,
-  loading = false,
-}: {
-  labels: string[]
+// ─── GrowthLineChart (Recharts version) ───────────────────────────────────────
+// WHY Recharts?
+//  • ResponsiveContainer replaces the manual ResizeObserver + useRef + useState
+//  • Coordinate math (scaling, flipping Y) is handled internally
+//  • We get hover tooltips, animated transitions, and a Y-axis for free
+function GrowthLineChart({labels, series, label, height = 200, loading = false,}: {
+  labels: string[] // periods (e.g. "W1", "W2", "W3") or monthly (e.g. "Jan", "Feb", "Mar") ...
   series: LineSeries[]
-  label: string
-  height?: number
+  label: string // (e.g. "Platform growth")
+  height?: number 
   loading?: boolean
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(600)
 
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-
-    const update = () => {
-      const nextWidth = Math.round(el.getBoundingClientRect().width)
-      if (nextWidth > 0) setWidth(nextWidth)
-    }
-
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
+  // ── Loading skeleton (unchanged) ──────────────────────────────────────────
+  // WHY keep this? Recharts doesn't render anything useful with empty data,
+  // so we show the same animated placeholder the user already sees.
   if (loading) {
     return (
       <div
         aria-busy="true"
         aria-label={`Loading ${label.toLowerCase()}`}
         className="w-full animate-pulse rounded-md bg-[var(--surface-2)]"
-        style={{ height: height + 20 }}
+        style={{ height }}
       />
     )
   }
 
+  // ── Empty state (unchanged) ───────────────────────────────────────────────
   if (labels.length === 0) {
     return (
       <p className="py-12 text-center text-[14px] text-[var(--muted)]">
@@ -145,88 +146,87 @@ function GrowthLineChart({
     )
   }
 
-  const max = Math.max(1, ...series.flatMap((s) => s.values)) * 1.1
-  const getX = (index: number) =>
-    labels.length > 1 ? (index * width) / (labels.length - 1) : width / 2
+  //  Transform data ────────────────────────────────────────────────
+  // WHY? Recharts expects ONE array of objects (rows), not separate arrays.
+  // Before:  labels=["W1","W2"],  students=[1200,1450],  teachers=[85,96]
+  // After:   [{ period:"W1", Students:1200, Teachers:85 }, ...]
+  const data = labels.map((period, i) => {
+    const point: Record<string, string | number> = { period } // eg period : eg "W1"
+    for (const s of series) {
+      point[s.name] = s.values[i] ?? 0
+    }
+    return point
+  })
 
   return (
+    
     <figure>
-      <div ref={containerRef} className="w-full">
-        <svg
-          role="img"
-          aria-label={label}
-          viewBox={`0 0 ${width} ${height + 20}`}
-          className="w-full overflow-visible"
-          style={{ height: height + 20 }}
-        >
-          {[0.25, 0.5, 0.75, 1].map((fraction) => (
-            <line
-              key={fraction}
-              x1="0"
-              x2={width}
-              y1={height - height * fraction}
-              y2={height - height * fraction}
-              stroke="var(--line)"
-            />
-          ))}
+      {/* ResponsiveContainer: fills parent width, fixed height.*/}
+      <ResponsiveContainer width="100%" height={height}>
+
+        {/* LineChart: the main container. It receives the data array and
+            internally computes X/Y scales (replaces getX + max + Y-flip math). */}
+        <LineChart data={data} margin={{ top: 5, right: 10, bottom: 0, left: -20 }}>
+
+          {/* CartesianGrid: light horizontal dashed lines.
+              REPLACES: the 4 manually-positioned <line> elements. */}
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+
+          {/* XAxis: reads the "period" key from each data object and renders
+              labels at the bottom. REPLACES: the <text> elements loop. */}
+          <XAxis
+            dataKey="period"
+            tick={{ fontSize: 12, fill: 'var(--muted)' }}
+            axisLine={{ stroke: 'var(--line)' }}
+            tickLine={false}
+          />
+          
+          {/* YAxis: auto-calculates nice tick values (0, 500, 1000...) and
+              draws them on the left. We didn't have this before — free upgrade. */}
+          <YAxis
+            tick={{ fontSize: 12, fill: 'var(--muted)' }}
+            axisLine={false}
+            tickLine={false}
+          />
+
+          {/* Tooltip: hover any point to see its exact value in a floating box.
+              REPLACES: the <title> inside each <rect> (which only showed on
+              long-hover and wasn't mobile-friendly). */}
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'var(--surface)',
+              border: '1px solid var(--line)',
+              borderRadius: 8,
+              fontSize: 13,
+            }}
+          />
+
+          {/* Legend: shows colored markers + series names below the chart.
+              REPLACES: the manual <span> loop we had in the <figcaption>. */}
+          <Legend
+            iconType="plainline"
+            wrapperStyle={{ fontSize: 13, color: 'var(--muted)' }}
+          />
+
+          {/* One <Line> per series. Each reads its dataKey from the data objects.
+              // REPLACES: <polyline> + <rect> per series (~30 lines of SVG math). */}
           {series.map((s) => (
-            <polyline
+            <Line
               key={s.name}
-              fill="none"
-              stroke={s.color}
-              strokeWidth="2"
-              strokeDasharray={s.dashed ? '5 4' : undefined}
-              points={s.values
-                .map((value, index) => `${getX(index)},${height - (value / max) * height}`)
-                .join(' ')}
+              type="monotone"            // smooth curve (not jagged)
+              dataKey={s.name}           // which field to plot ("Students" / "Teachers")
+              stroke={s.color}           // line color from our design system
+              strokeWidth={2}
+              strokeDasharray={s.dashed ? '5 4' : undefined}  // dashed for Teachers
+              dot={{ r: 3, fill: s.color }}                    // small dots at each point
+              activeDot={{ r: 5 }}                             // bigger dot on hover
             />
           ))}
-          {series.map((s) =>
-            s.values.map((value, index) => (
-              <rect
-                key={`${s.name}-${labels[index] ?? index}`}
-                x={getX(index) - 2.5}
-                y={height - (value / max) * height - 2.5}
-                width="5"
-                height="5"
-                fill={s.color}
-              >
-                <title>{`${s.name} ${labels[index] ?? ''}: ${value.toLocaleString()}`}</title>
-              </rect>
-            )),
-          )}
-          {labels.map((period, index) => (
-            <text
-              key={`${period}-${index}`}
-              x={getX(index)}
-              y={height + 16}
-              fontSize="10"
-              textAnchor={
-                labels.length === 1
-                  ? 'middle'
-                  : index === 0
-                    ? 'start'
-                    : index === labels.length - 1
-                      ? 'end'
-                      : 'middle'
-              }
-              fill="var(--muted)"
-              fontFamily="var(--font-mono)"
-            >
-              {period}
-            </text>
-          ))}
-        </svg>
-      </div>
+        </LineChart>
+      </ResponsiveContainer>
+
+      {/* Screen-reader caption (unchanged) */}
       <figcaption className="sr-only">{label}</figcaption>
-      <div className="mt-2 flex flex-wrap gap-4 text-[13px] leading-[18px] text-[var(--muted)]">
-        {series.map((s) => (
-          <span key={s.name} className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4" style={{ background: s.color }} />
-            {s.name}
-          </span>
-        ))}
-      </div>
     </figure>
   )
 }
@@ -262,71 +262,67 @@ function AlertsBarChart({
       </p>
     )
   }
-
-  const max = Math.max(1, ...data.map((d) => d.v))
-
+  const maxValue = Math.max(...data.map((point) => point.v))
   return (
     <figure>
-      <svg
-        role="img"
-        aria-label={label}
-        viewBox={`0 0 ${data.length * 40} ${height}`}
-        className="w-full"
-        preserveAspectRatio="none"
-        style={{ height }}
-      >
-        {[0.25, 0.5, 0.75, 1].map((fraction) => (
-          <line
-            key={fraction}
-            x1="0"
-            x2={data.length * 40}
-            y1={height - height * fraction}
-            y2={height - height * fraction}
-            stroke="var(--line)"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
+      <ResponsiveContainer width="100%" height={height + 22}>
+        <BarChart
+          data={data}
+          margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+        >
+          <CartesianGrid vertical={false} stroke="var(--line)" />
+
+          <XAxis
+            dataKey="k"
+            axisLine={false}
+            tickLine={false}
+            interval={0}
+            tick={{
+              fill: 'var(--muted)',
+              fontSize: 10,
+              fontFamily: 'IBM Plex Mono, monospace',
+            }}
           />
-        ))}
-        {data.map((point, index) => {
-          const barHeight = (point.v / max) * (height - 8)
-          return (
-            <g key={point.k}>
-              <rect
-                x={index * 40 + 8}
-                y={height - barHeight}
-                width="24"
-                height={barHeight}
-                rx="2"
-                fill={point.tone || 'var(--evergreen)'}
-                className="transition-all duration-500"
-              >
-                <title>{`${point.k}: ${point.v}${unit}`}</title>
-              </rect>
-            </g>
-          )
-        })}
-      </svg>
-      <div
-        aria-hidden="true"
-        className="mt-1.5 grid font-mono text-[10px] leading-none text-[var(--muted)] tnum"
-        style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}
-      >
-        {data.map((point) => (
-          <span key={point.k} className="truncate text-center">
-            {point.k}
-          </span>
-        ))}
-      </div>
+
+          <YAxis hide allowDecimals={false} />
+
+          <Tooltip
+            cursor={false}
+            formatter={(value) => [`${value ?? 0}${unit}`, 'Alerts']}
+            contentStyle={{
+              backgroundColor: 'var(--surface)',
+              border: '1px solid var(--line)',
+              borderRadius: 8,
+              fontSize: 13,
+            }}
+          />
+
+          <Bar dataKey="v" maxBarSize={70} radius={[4, 4, 4, 4]}>
+            {data.map((point) => (
+              <Cell
+                key={point.k}
+                fill={point.v > maxValue / 2 ? 'var(--evergreen)' : 'var(--signal-ink)'}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+
       <figcaption className="sr-only">{label}</figcaption>
+
       <details className="mt-2 text-[13px] leading-[18px] text-[var(--muted)]">
         <summary className="cursor-pointer hover:text-[var(--graphite)]">
           View as table
         </summary>
+
         <table className="mt-2 w-full text-left">
+          <caption className="sr-only">{label}</caption>
           <tbody>
             {data.map((point) => (
               <tr key={point.k} className="border-t border-[var(--line)]">
-                <td className="py-1">{point.k}</td>
+                <th scope="row" className="py-1 font-normal">
+                  {point.k}
+                </th>
                 <td className="py-1 text-right font-mono tnum">
                   {point.v}
                   {unit}
@@ -382,6 +378,7 @@ export function AdminDashboard() {
   return () => clearInterval(interval);
 }, [])
 
+
   useEffect(() => {
     let cancelled = false
 
@@ -389,12 +386,12 @@ export function AdminDashboard() {
       try {
         setListsError(null)
         const [auditEvents, organizations] = await Promise.all([
-          getAdminAuditEvents(),
-          getAdminOrganizations(),
+          getAdminAuditEvents({ page: 1, pageSize: 4 }),
+          getAdminOrganizations({page : 1 , pageSize : 4 , status : 'suspended' }),
         ])
         if (cancelled) return
-        setRecentAudit(auditEvents.slice(0, 4))
-        setAttentionOrgs(organizations.filter((org) => org.status !== 'Active'))
+        setRecentAudit(auditEvents)
+        setAttentionOrgs(organizations)
       } catch {
         if (!cancelled) {
           setListsError('Unable to load recent admin lists.')
@@ -439,7 +436,7 @@ export function AdminDashboard() {
   }, [range])
 
   return (
-    <main className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
       {/* ── Page Header & Time Range Toggle ─────────────────────────────── */}
       <header className="mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -567,9 +564,9 @@ export function AdminDashboard() {
           subtitle={stats?.growth.subtitle ?? 'Monthly active accounts'}
         >
           <GrowthLineChart
+            labels={stats?.growth.labels ?? []} //  periods (e.g. "W1", "W2", "W3") or monthly (e.g. "Jan", "Feb", "Mar") ...
             label="Platform growth"
             loading={isStatsLoading && stats === null}
-            labels={stats?.growth.labels ?? []}
             series={[
               {
                 name: 'Students',
@@ -673,6 +670,6 @@ export function AdminDashboard() {
           )}
         </DashboardPanel>
       </div>
-    </main>
+    </div>
   )
 }

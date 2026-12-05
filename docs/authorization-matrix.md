@@ -33,12 +33,14 @@ and every module applies them to its HTTP routes and socket events.
 | No session, or the session has expired | `401` |
 | Signed in, but the role or membership check fails on a resource the user is allowed to see | `403` |
 | The resource does not exist, or the user is not allowed to see it (another teacher's exam, another organization, another student's attempt) | `404` |
-| Valid request, but the state does not allow it (publishing an invalid exam, submitting twice) | `409` |
+| Valid request, but the lifecycle or a concurrent change does not allow it (for example, publishing a cancelled exam) | `409` |
+| Persisted exam publication readiness fails (settings, questions or applicable policies) | `422` with field errors |
 | The request body fails validation | `422` |
 | A change on an exam of a suspended organization, by someone who could otherwise make it (B12) | `409` |
 | Too many attempts (sign-in paused for that email, see decisions.md A18) | `429`, with `Retry-After` |
 
-Every error body is `{ code, message }` (plus `fieldErrors` on a `422`); the codes are listed in
+Every error body is `{ code, message }`, plus `fieldErrors` on a `422` when named body or query
+fields failed (decisions.md B14); the codes are listed in
 `packages/contracts/src/errors.ts`. A `POST`, `PUT`, `PATCH` or `DELETE` sent from another site
 answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is marked `@Public()`.
 
@@ -48,7 +50,8 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | --- | --- | --- | --- | --- |
 | Sign up, log in, forgot or reset password, OAuth (Google, 42) | Yes | n/a | n/a | n/a |
 | Confirm the email (verification link), resend the link | Yes | Yes | Yes | Yes |
-| Log out, read own session | No | Yes | Yes | Yes |
+| Log out | No | Yes | Yes | Yes |
+| Read own session (a visitor gets `user: null` and the reason, A46) | Yes | Yes | Yes | Yes |
 | Choose teacher or student, once after sign-up | No | Yes (until chosen) | No (already chosen) | No |
 | View or edit own profile (name) and avatar; the email and role are read-only (A25) | No | Own | Own | Own |
 | See own sign-in methods; link or unlink Google or 42 (never the last way to sign in, A45) | No | Own | Own | Own |
@@ -68,7 +71,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Create an organization (the creator becomes Owner) | Yes | Yes | Yes | No | No |
 | View the organization and its member list | No | Yes | Yes | Yes (admin routes) | No |
 | Edit organization settings | No | No | Yes | No | No |
-| Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review) | No | No | Yes | No | No |
+| Delete the organization (soft delete; refused while an exam is Published, Open, Closed or In review). The admin uses `DELETE /admin/organizations/{id}`, same rules (O16) | No | No | Yes | Yes | No |
 | Invite teachers (by email or from own teacher contacts, I35), resend or revoke an invitation (O11, O13) | No | No | Yes | No | No |
 | Accept an organization invitation (only the invited email, verified; a student or admin account gets `403`, O9) | Only if invited | n/a | n/a | No | No |
 | Remove a member (access is lost at once; refused with `409` while the member owns an exam that is Published, Open, Closed or In review, O4; the Owner cannot be removed, O10) | No | No | Yes | No | No |
@@ -76,7 +79,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Suspend or restore an organization | No | No | No | Yes | No |
 
 Admins do not belong to organizations. They act on them only through the `/admin` routes: view,
-suspend and restore.
+suspend, restore and delete (O16).
 
 ## Questions and exams (US-12 to US-20)
 
@@ -84,7 +87,7 @@ suspend and restore.
 | --- | --- | --- | --- | --- |
 | Search the question bank of an organization | No | Own questions only | Own questions only | No |
 | Create, edit, delete or duplicate questions | No | Own, Org | Own, Org | No |
-| Import a .csv or .docx file, edit the preview, save | No | Own exam | Own exam | No |
+| Import a .csv or .docx file, edit the preview, save (`POST /exams/{examId}/import-questions`: exam owner, active draft; another teacher's exam gets `404`, a student or an admin gets `403`) | No | Own exam | Own exam | No |
 | Download the import templates | No | Yes | Yes | No |
 | Create, edit, duplicate, archive or cancel an exam | No | Own | Own | No |
 | Set the location rule and the integrity policy | No | Own exam | Own exam | No |

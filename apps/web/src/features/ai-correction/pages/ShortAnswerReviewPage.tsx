@@ -1,151 +1,253 @@
-import { useState } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router'
+import { Notice } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { LinkButton } from '@/components/LinkButton'
+import { ApiError } from '@/lib/api'
 import { GradingSuggestionPanel } from '../components/GradingSuggestionPanel'
 import { ScoreOverridePanel } from '../components/ScoreOverridePanel'
 import { ShortAnswerQuestionPanel } from '../components/ShortAnswerQuestionPanel'
 import { StudentAnswerPanel } from '../components/StudentAnswerPanel'
-import { gradingExams, gradingOverviewByExamId, shortAnswerReviewsByExamId} from '../grading-mock-data'
-import type { ShortAnswerReview } from '../grading-types'
+import { getAnswerGrading, getShortAnswerQueue, setFinalGrade, streamSuggestion } from '../grading-api'
+import type { ShortAnswerGradingResponse, ShortAnswerQueueItem, ShortAnswerQueueResponse } from '../grading-types'
 import '../styles/grading.css'
 
+/** How often a pending suggestion is checked again. */
+const POLL_MS = 5000
+const PAGE_SIZE = 100
+
+/** Loads the whole queue (an exam has at most a few hundred short answers), in the server's order. */
+async function loadQueue(examId: string, questionId?: string): Promise<ShortAnswerQueueResponse> {
+    const first = await getShortAnswerQueue(examId, { questionId, limit: PAGE_SIZE })
+    const items = [...first.items]
+    while (items.length < first.total) {
+        const next = await getShortAnswerQueue(examId, { questionId, limit: PAGE_SIZE, offset: items.length })
+        if (next.items.length === 0) break
+        items.push(...next.items)
+    }
+    return { ...first, items }
+}
+
+function errorText(error: unknown): string {
+    if (error instanceof ApiError) {
+        if (error.code === 'AI_UNAVAILABLE') return 'The AI is unavailable right now. Grade by hand; nothing is lost.'
+        if (error.code === 'TOO_MANY_REQUESTS') return `Too many AI requests. Try again in ${error.retryAfterSeconds ?? 60} seconds.`
+        if (error.fieldErrors?.score?.[0]) return error.fieldErrors.score[0]
+        return error.message
+    }
+    return 'Something went wrong. Try again.'
+}
+
+/**
+ * TeacherShortAnswerReview and TeacherShortAnswerReviewAiDown (US-35): one answer at a time, with the reference,
+ * the AI suggestion (score, reason, confidence) and the teacher's final score. The AI-down state comes from the
+ * data (a failed suggestion, or the AI unavailable), not from a separate page.
+ */
 export function ShortAnswerReviewPage() {
     const { examId } = useParams<{ examId: string }>()
-    const initialAnswers = examId
-        ? shortAnswerReviewsByExamId[examId] ?? []
-        : []
-    const [answers, setAnswers] = useState<ShortAnswerReview[]>(() => {
-        return initialAnswers.map((answer) => ({ ...answer }))
-    })
-    const [currentAnswerIndex, setCurrentAnswerIndex] = useState(0)
-    const [selectedScore, setSelectedScore] = useState<number | null>(
-        initialAnswers[0]?.score ?? null,
-    )
-    const [comment, setComment] = useState(
-        initialAnswers[0]?.comment ?? '',
-    )
+    const [searchParams] = useSearchParams()
+    const questionId = searchParams.get('questionId') ?? undefined
 
-    const exam = gradingExams.find((gradingExam) => {
-        return gradingExam.id === examId
-    })
-    const overview = exam
-        ? gradingOverviewByExamId[exam.id]
-        : undefined
-    const currentAnswer = answers[currentAnswerIndex]
+    const [queue, setQueue] = useState<ShortAnswerQueueResponse | null>(null)
+    const [loadError, setLoadError] = useState<string | null>(null)
+    const [index, setIndex] = useState(0)
+    const [grading, setGrading] = useState<ShortAnswerGradingResponse | null>(null)
+    const [score, setScore] = useState<number | null>(null)
+    const [comment, setComment] = useState('')
+    const [streamingText, setStreamingText] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
+    const [saveError, setSaveError] = useState<string | null>(null)
+    const [aiMessage, setAiMessage] = useState<string | null>(null)
 
-    if (!exam || !overview || !currentAnswer) {
-        return <Navigate to="/teacher/grading" replace />
-    }
+    const items = queue?.items ?? []
+    const current: ShortAnswerQueueItem | undefined = items[index]
+    const currentId = current?.answerId
 
-    const isFirstAnswer = currentAnswerIndex === 0
-    const isLastAnswer = currentAnswerIndex === answers.length - 1
-    const initialReviewedCount = initialAnswers.filter((answer) => {
-        return answer.reviewed
-    }).length
-    const currentReviewedCount = answers.filter((answer) => {
-        return answer.reviewed
-    }).length
-    const reviewedAnswerCount =
-        overview.reviewedShortAnswerCount +
-        currentReviewedCount -
-        initialReviewedCount
+    useEffect(() => {
+        if (!examId) return
+        let cancelled = false
+        loadQueue(examId, questionId)
+            .then((data) => { if (!cancelled) setQueue(data) })
+            .catch((error: unknown) => { if (!cancelled) setLoadError(errorText(error)) })
+        return () => { cancelled = true }
+    }, [examId, questionId])
 
-    function showAnswer(answerIndex: number) {
-        const nextAnswer = answers[answerIndex]
-
-        if (!nextAnswer) {
-            return
-        }
-
-        setCurrentAnswerIndex(answerIndex)
-        setSelectedScore(nextAnswer.score)
-        setComment(nextAnswer.comment)
-    }
-
-    function showPreviousAnswer() {
-        showAnswer(currentAnswerIndex - 1)
-    }
-
-    function showNextAnswer() {
-        showAnswer(currentAnswerIndex + 1)
-    }
-
-    function saveGrade(score: number, savedComment: string) {
-        setAnswers((currentAnswers) => {
-            return currentAnswers.map((answer, answerIndex) => {
-                if (answerIndex !== currentAnswerIndex) {
-                    return answer
-                }
-
-                return {
-                    ...answer,
-                    reviewed: true,
-                    score,
-                    comment: savedComment,
-                }
-            })
+    const showGrading = useCallback((data: ShortAnswerGradingResponse) => {
+        setGrading(data)
+        setQueue((previous) => previous && {
+            ...previous,
+            items: previous.items.map((item) => item.answerId !== data.answerId ? item : {
+                ...item,
+                aiStatus: data.suggestion.status,
+                aiScore: data.suggestion.score,
+                aiConfidence: data.suggestion.confidence,
+                finalScore: data.finalScore,
+                confirmedAt: data.confirmedAt,
+            }),
         })
-    }
+    }, [])
 
-    function handleAcceptSuggestion() {
-        if (!currentAnswer.suggestion) {
-            return
+    // Load the current answer; reset the form to what is saved.
+    useEffect(() => {
+        if (!currentId) return
+        const controller = new AbortController()
+        setGrading(null)
+        setSaveError(null)
+        setAiMessage(null)
+        getAnswerGrading(currentId, controller.signal)
+            .then((data) => {
+                showGrading(data)
+                setScore(data.finalScore)
+                setComment(data.comment ?? '')
+            })
+            .catch((error: unknown) => {
+                if (!controller.signal.aborted) setLoadError(errorText(error))
+            })
+        return () => controller.abort()
+    }, [currentId, showGrading])
+
+    // A pending suggestion is checked again until the queue worker finishes it.
+    const isPending = grading?.suggestion.status === 'pending' && streamingText === null
+    useEffect(() => {
+        if (!isPending || !currentId) return
+        const timer = window.setTimeout(() => {
+            getAnswerGrading(currentId).then(showGrading).catch(() => undefined)
+        }, POLL_MS)
+        return () => window.clearTimeout(timer)
+    }, [isPending, currentId, grading, showGrading])
+
+    async function save(value: number) {
+        if (!grading) return
+        setSaving(true)
+        setSaveError(null)
+        try {
+            const saved = await setFinalGrade(grading.answerId, { score: value, comment: comment.trim() || null })
+            showGrading(saved)
+            setScore(saved.finalScore)
+        } catch (error) {
+            setSaveError(errorText(error))
+        } finally {
+            setSaving(false)
         }
-
-        const suggestedScore = currentAnswer.suggestion.score
-
-        setSelectedScore(suggestedScore)
-        saveGrade(suggestedScore, comment)
     }
 
-    function handleSaveScore() {
-        if (selectedScore === null) {
-            return
+    function accept() {
+        if (grading?.suggestion.status !== 'ready' || grading.suggestion.score === null) return
+        setScore(grading.suggestion.score)
+        void save(grading.suggestion.score)
+    }
+
+    async function retry() {
+        if (!grading) return
+        const answerId = grading.answerId
+        setAiMessage(null)
+        setStreamingText('')
+        try {
+            const saved = await streamSuggestion(answerId, {
+                onDelta: (text) => setStreamingText((previous) => (previous ?? '') + text),
+            })
+            showGrading(saved)
+        } catch (error) {
+            setAiMessage(errorText(error))
+            // The server saved the suggestion as failed (or left it as it was): show what it has.
+            getAnswerGrading(answerId).then(showGrading).catch(() => undefined)
+        } finally {
+            setStreamingText(null)
         }
-
-        saveGrade(selectedScore, comment)
     }
+
+    // Keyboard shortcuts of the design: a = accept, ← / → = previous / next answer.
+    useEffect(() => {
+        function onKey(event: KeyboardEvent) {
+            const target = event.target as HTMLElement
+            if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || event.metaKey || event.ctrlKey || event.altKey) return
+            if (event.key === 'ArrowRight') setIndex((value) => Math.min(items.length - 1, value + 1))
+            else if (event.key === 'ArrowLeft') setIndex((value) => Math.max(0, value - 1))
+            else if (event.key === 'a' && !saving && streamingText === null) accept()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    })
+
+    if (loadError) return <p role="alert">{loadError}</p>
+    if (!queue) return <p>Loading short answers...</p>
+
+    if (items.length === 0) {
+        return (
+            <>
+                <ExamHeader exam={queue.exam} active="grading" />
+                <Notice tone="info" title="No short answers to review">
+                    Short answers appear here once students submit.
+                </Notice>
+                <div className="mt-4">
+                    <LinkButton to={`/teacher/exams/${queue.exam.id}/grading`} size="sm">Back to grading</LinkButton>
+                </div>
+            </>
+        )
+    }
+
+    const reviewedCount = items.filter((item) => item.confirmedAt !== null).length
+    const hasSuggestion = grading?.suggestion.status === 'ready' && grading.suggestion.score !== null
 
     return (
         <>
-            <ExamHeader
-                exam={exam}
-                active="grading"
-            />
+            <ExamHeader exam={queue.exam} active="grading" />
 
-            <div className="short-answer-review-layout">
-                <div className="short-answer-review-layout__main">
-                    <ShortAnswerQuestionPanel answer={currentAnswer} />
-
-                    <StudentAnswerPanel
-                        answer={currentAnswer}
-                        answerNumber={currentAnswerIndex + 1}
-                        totalAnswers={overview.totalShortAnswerCount}
-                        reviewedAnswers={reviewedAnswerCount}
-                        isFirstAnswer={isFirstAnswer}
-                        isLastAnswer={isLastAnswer}
-                        onPrevious={showPreviousAnswer}
-                        onNext={showNextAnswer}
-                    />
+            {!queue.aiAvailable && (
+                <div className="mb-4">
+                    <Notice tone="warning" title="AI suggestions are unavailable">
+                        The scoring assistant is not responding. Grade manually; nothing is lost. Suggestions will
+                        return automatically.
+                    </Notice>
                 </div>
+            )}
 
-                <aside className="short-answer-review-layout__sidebar">
-                    <GradingSuggestionPanel
-                        suggestion={currentAnswer.suggestion}
-                        maxPoints={currentAnswer.maxPoints}
-                        onAccept={handleAcceptSuggestion}
-                    />
+            {!grading ? (
+                <p>Loading answer...</p>
+            ) : (
+                <div className="short-answer-review-layout">
+                    <div className="short-answer-review-layout__main">
+                        <ShortAnswerQuestionPanel question={grading.question} />
+                        <StudentAnswerPanel
+                            grading={grading}
+                            answerNumber={index + 1}
+                            totalAnswers={items.length}
+                            reviewedAnswers={reviewedCount}
+                            isFirstAnswer={index === 0}
+                            isLastAnswer={index === items.length - 1}
+                            onPrevious={() => setIndex(index - 1)}
+                            onNext={() => setIndex(index + 1)}
+                        />
+                    </div>
 
-                    <ScoreOverridePanel
-                        maxPoints={currentAnswer.maxPoints}
-                        score={selectedScore}
-                        comment={comment}
-                        onScoreChange={setSelectedScore}
-                        onCommentChange={setComment}
-                        onSave={handleSaveScore}
-                    />
-                </aside>
-            </div>
+                    <aside className="short-answer-review-layout__sidebar">
+                        <GradingSuggestionPanel
+                            suggestion={grading.suggestion}
+                            aiAvailable={grading.aiAvailable}
+                            maxPoints={grading.question.points}
+                            streamingText={streamingText}
+                            busy={saving || streamingText !== null}
+                            onAccept={accept}
+                            onRetry={() => void retry()}
+                        />
+                        {aiMessage && (
+                            <p className="grading-suggestion__error" role="alert">{aiMessage}</p>
+                        )}
+
+                        <ScoreOverridePanel
+                            title={hasSuggestion ? 'Override' : 'Score'}
+                            maxPoints={grading.question.points}
+                            score={score}
+                            comment={comment}
+                            onScoreChange={setScore}
+                            onCommentChange={setComment}
+                            onSave={() => { if (score !== null) void save(score) }}
+                            saving={saving}
+                            error={saveError}
+                        />
+                    </aside>
+                </div>
+            )}
         </>
     )
 }

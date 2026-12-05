@@ -90,7 +90,7 @@ export function AdminExamsList()
 
   const totalPages = Math.max(1, meta.pageCount)
     return (
-    <main className="w-full max-w-[1440px] flex-1 px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
+    <div className="w-full max-w-[1440px] flex-1 px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
       <PageHeader
         eyebrow="Operations"
         title="Exams"
@@ -300,6 +300,6 @@ export function AdminExamsList()
           </div>
         </nav>
       </Panel>
-    </main>
+    </div>
   )
 }

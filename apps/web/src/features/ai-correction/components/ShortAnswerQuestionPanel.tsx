@@ -1,22 +1,23 @@
 import { Panel } from '@evalune/ui'
-import type { ShortAnswerReview } from '../grading-types'
+import type { ShortAnswerGradingResponse } from '../grading-types'
 
 interface ShortAnswerQuestionPanelProps {
-    answer: ShortAnswerReview
+    question: ShortAnswerGradingResponse['question']
 }
 
-export function ShortAnswerQuestionPanel({answer}: ShortAnswerQuestionPanelProps) {
+export function ShortAnswerQuestionPanel({ question }: ShortAnswerQuestionPanelProps) {
     return (
-        <Panel
-            title={`Q${answer.questionNumber} · Short answer · ${answer.maxPoints} points`}
-        >
-            <p className="short-answer-review__question">
-                {answer.questionText}
-            </p>
+        <Panel title={`Q${question.number} · Short answer · ${question.points} ${question.points === 1 ? 'point' : 'points'}`}>
+            <p className="short-answer-review__question">{question.text}</p>
 
-            <details className="short-answer-review__reference">
+            <details className="short-answer-review__reference" open>
                 <summary>Reference answer</summary>
-                <p>{answer.referenceAnswer}</p>
+                <p>{question.referenceAnswer ?? 'No reference answer: grade this question by hand.'}</p>
+                {question.gradingNotes && (
+                    <p className="short-answer-review__notes">
+                        <strong>Grading notes: </strong>{question.gradingNotes}
+                    </p>
+                )}
             </details>
         </Panel>
     )

@@ -225,9 +225,9 @@ export function AdminOrganizationDetail() {
 
   if (isLoading) {
     return (
-      <main className="w-full max-w-[1440px] px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
+      <div className="w-full max-w-[1440px] px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
         <div className="p-8 text-[14px] text-[var(--muted)]">Loading organization...</div>
-      </main>
+      </div>
     )
   }
 
@@ -327,7 +327,7 @@ export function AdminOrganizationDetail() {
 }
 
   return (
-    <main className="w-full max-w-[1440px] px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
+    <div className="w-full max-w-[1440px] px-4 py-6 font-[var(--font-sans)] lg:px-8 lg:py-7">
       {/* ── Toast Notification Announcement (Figma design specs) ────── */}
       <div
         aria-live="polite"
@@ -748,6 +748,6 @@ export function AdminOrganizationDetail() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   )
 }

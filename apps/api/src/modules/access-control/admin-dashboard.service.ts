@@ -36,6 +36,7 @@ export class AdminDashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getStats(query: QueryAdminDashboardDto): Promise<AdminDashboardResponse> {
+
     const range = query.range ?? '30d'
     const chart = CHART_CONFIG[range] ?? CHART_CONFIG['30d']
 
@@ -44,7 +45,8 @@ export class AdminDashboardService {
     startOfToday.setUTCHours(0, 0, 0, 0)
 
     const days = range === '7d' ? 7 : range === '6m' ? 180 : 30
-    const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+    
+    const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000) // days to ms
 
     // 2. Run ALL real database counts in a single parallel batch:
     const [
@@ -124,10 +126,10 @@ export class AdminDashboardService {
       alertsToday: alertsToday.toLocaleString(),
       alertsEscalatedLabel: `${escalatedCases} escalated`,
       completionRate,
-      autosaveLatency: '142 ms',
+      autosaveLatency: null,
       suspendedAccounts: suspendedAccounts.toLocaleString(),
       suspendedDelta: `+${newSuspendedSince}`,
-      uptimePct: '99.98',
+      uptimePct: null,
       growth: chart.growth,
       alertsByType: alertsByType.length > 0 ? alertsByType : [
         { k: 'fullscreen exit', v: 0, tone: 'warn' },

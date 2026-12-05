@@ -1,21 +1,29 @@
 import { Button, Field, Input, Panel, Textarea } from '@evalune/ui'
 
 interface ScoreOverridePanelProps {
+    /** "Override" next to a suggestion, "Score" when grading by hand. */
+    title: string
     maxPoints: number
     score: number | null
     comment: string
     onScoreChange: (score: number | null) => void
     onCommentChange: (comment: string) => void
     onSave: () => void
+    saving: boolean
+    /** A refusal from the server (409, 422…), shown under the button. */
+    error: string | null
 }
 
 export function ScoreOverridePanel({
+    title,
     maxPoints,
     score,
     comment,
     onScoreChange,
     onCommentChange,
     onSave,
+    saving,
+    error,
 }: ScoreOverridePanelProps) {
     const scoreIsInRange =
         score !== null &&
@@ -37,7 +45,7 @@ export function ScoreOverridePanel({
     }
 
     return (
-        <Panel title="Override">
+        <Panel title={title}>
             <Field
                 label="Score"
                 error={scoreError}
@@ -82,12 +90,19 @@ export function ScoreOverridePanel({
                 type="button"
                 className="score-override__save"
                 disabled={!scoreIsValid}
+                loading={saving}
                 onClick={onSave}
             >
                 {score === null
                     ? `Save —/${maxPoints}`
                     : `Save ${score}/${maxPoints}`}
             </Button>
+
+            {error && (
+                <p className="score-override__error" role="alert">
+                    {error}
+                </p>
+            )}
         </Panel>
     )
 }

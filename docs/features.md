@@ -11,15 +11,30 @@ Stories: US-12 to US-15. Owner: Member 3.
 Teachers can upload a file instead of typing every question. The platform reads it, shows a preview,
 and saves nothing until the teacher confirms.
 
-1. The teacher uploads a .docx or .csv file (max 10 MB). The platform offers a template for each format.
-2. The backend sends the file to the Python service, which reads it.
+1. On the exam wizard's "Add questions" step, the teacher picks "Import DOCX" or "Import CSV" and uploads a
+   .docx or .csv file (max 10 MB, at most 200 questions). Both templates download from the same page.
+2. The browser reads the file with the rules below (decision IM1); nothing is sent to the server yet.
    - CSV: read row by row with the columns below.
    - DOCX that follows the template: read with simple rules (numbered question, lettered options, answer line).
-   - DOCX in another layout: the AI extracts the questions, options and answers.
-3. The teacher sees a preview table. Each question is marked OK, Check (something is missing, for example no correct answer) or Error (could not be read).
-4. The teacher edits, deletes or adds questions, then saves them into the exam.
+   - DOCX in another layout: not read. When no numbered question is found, the file is refused with a link to
+     the template (decision IM5). There is no AI reading of files.
+3. The teacher sees the preview. Each question is marked (decision IM2):
+   - **OK**: ready to save.
+   - **Check**: it can be saved, but the reader filled something in or found something odd: no points in a
+     DOCX question (counted as 1), two options with the same text, the same question twice, a numbering jump,
+     a reference answer on a choice question (left out).
+   - **Error**: it cannot be saved yet: a line or value that could not be read, no correct answer, an answer
+     letter that is not an option, a short answer without a reference answer, and every other rule of manual
+     creation. Each row says why.
+4. The teacher edits (same form as the question editor), deletes or adds questions. The preview stays in the
+   browser tab until it is saved, so leaving the step loses nothing.
+5. Save is possible when no row is an Error. It creates the questions in the teacher's question bank and adds
+   them after the exam's last question, all at once or not at all (`POST /exams/{examId}/import-questions`).
 
 ### CSV columns
+
+The first line names the columns, in any order and in any letter case. Only `type` and `question` are
+required; an unknown column refuses the file.
 
 | Column | Required | Example |
 | --- | --- | --- |
@@ -30,7 +45,10 @@ and saves nothing until the teacher confirms.
 | `reference_answer` | For short | The key idea the answer must contain |
 | `points` | No (default 1) | 2 |
 | `tags` | No | geography;capitals |
-| `difficulty` | No | easy, medium, hard |
+| `difficulty` | No (default medium) | easy, medium, hard |
+
+A multiple-choice question may have one correct answer, as in the question editor. Partial credit and grading
+notes are set in the preview.
 
 ### DOCX template
 
@@ -45,6 +63,13 @@ Answer: B
 Type: short
 Reference: Sunlight is scattered by air molecules; blue light is scattered the most.
 ```
+
+Type the question numbers yourself: Word's automatic list numbering is not read. A line under a question that
+is not an option or a field continues the question text (or the reference answer); after the options it is an
+Error for that question only. Lines before question 1 (a title, instructions) are skipped. Optional lines
+(decision IM3): `Type:` (without it, options make a choice question and several answer letters make it
+multiple choice), `Difficulty:` and `Tags:` (separated by `;`). `Answer: A;C` marks several answers. Shift+Enter
+line breaks count as new lines.
 
 ## Question types
 
@@ -115,8 +140,8 @@ exam. The teacher picks one or more methods. We recommend map area plus room cod
 | Method | How the teacher sets it | How it is checked | Limits |
 | --- | --- | --- | --- |
 | Map area | Pins the exam hall on a map (or clicks "use my location") and sets a radius (50 to 500 m) | The student's browser shares its location (with permission). The server checks the distance and the accuracy. | Location on laptops can be approximate; location can be faked by a technical student |
-| School network | Enters the school's public IP address or range | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
-| Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby | The code could be shared by phone for up to 60 seconds |
+| School network | Enters the school's IPv4 or IPv6 CIDR ranges with explicit prefixes | The server checks the student's IP address (the connection IP seen by the server, never an IP sent by the browser) | Does not work if students use mobile data |
+| Room code | Shows a 6-digit code on the projector from the live monitor; it changes every 60 seconds | The student types the current code in the lobby; the previous code still works for the first 15 seconds after a change (S14) | The code could be shared by phone for up to 75 seconds |
 
 Rules:
 
@@ -124,6 +149,25 @@ Rules:
 - During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
 - The teacher can always let a student in manually from the live monitor, and this is logged.
 - We store only the result of the check and the distance, never the student's exact position.
+
+The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
+on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
+attempt and produces an integrity alert. The start gate (`recordGateResult`), scheduled five-minute
+rechecks, live-monitor updates, and manual admit are pending.
+
+## Student dashboard
+
+Story: US-21. Owner: Member 2.
+
+- `/student` greets the student, shows the next exam (an open one first) with its lobby or details, then three
+  tabs: Upcoming, Awaiting results and Past (E17). Each row shows the organization, remote or on-site, the
+  window and the duration.
+- An exam I asked to join shows "Waiting for approval" while it can still be taken; a cancelled exam shows its
+  reason.
+- `/student/exams/{id}` shows the rules, the window, the duration, the number of questions, and "Go to lobby"
+  when the exam is open (or published, for on-site exams).
+- Not built yet: the "In progress" tab and "Resume" (they need attempts, US-24), and scores on past exams
+  (results, US-39).
 
 ## Live exam
 
@@ -151,7 +195,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | Tab or window switch | Detected with the time away; alert `TAB_HIDDEN` or `WINDOW_BLUR` |
 | Copy, paste, cut, right-click, text selection, print | Blocked on the exam page; attempts logged (`COPY_ATTEMPT`, `PASTE_ATTEMPT`, ...) |
 | Common shortcuts (Ctrl+C, Ctrl+V, Ctrl+P, F12, ...) | Blocked when the browser allows it; logged `SHORTCUT_BLOCKED` |
-| Second screen | Checked in the lobby (cannot start) and during the exam; alert `SECOND_SCREEN` |
+| Second screen | Checked in the lobby and during the exam: blocks the start at Strict and Maximum; logged at Standard; alert `SECOND_SCREEN` |
 | Very small window (split screen) | Alert `WINDOW_TOO_SMALL` |
 | Second tab or device | Refused; alert `SECOND_SESSION` |
 | Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
@@ -164,9 +208,48 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 
 | Level | Fullscreen | One screen | Default rule |
 | --- | --- | --- | --- |
-| Standard | Asked | Checked | Warn only |
+| Standard | Asked | Logged (not required) | Warn only |
 | Strict | Required | Required | Lock after 3 violations |
 | Maximum | Required | Required | Lock at the first violation |
+
+### Lobby (system check before the exam)
+
+- Opens 15 minutes before the exam window starts and stays open until the window ends, for an exam
+  that is Published or Open. Before that the student sees when it opens (in UTC); after it, that the
+  time to join has passed. An exam without a window cannot be joined yet.
+- Checks by level: the **browser** at every level (desktop Google Chrome, checked by the server from
+  the request headers, S15); **fullscreen** and **one screen** only at Strict and Maximum. At Standard
+  only the browser is required.
+- The student must also be online and tick "I understand the exam rules" before **Continue**.
+- An attempt keeps at most 50 saved checks (S13). A suspended organization's lobby refuses checks (S16).
+- On an on-site exam the next step is the location check (**Continue to location check**); the room
+  code accepts the previous code for 15 seconds after it changes (S14).
+- Fixing a problem in the lobby never uses a warning: violations count only during the exam (S17).
+
+### Which events count as a violation (issue #74, S17)
+
+Count: recorded, explained to the student, and one violation added. Log: recorded only.
+
+| Event | Standard | Strict | Maximum |
+| --- | --- | --- | --- |
+| `TAB_HIDDEN`, `PRINT_ATTEMPT` | Count | Count | Count |
+| `FULLSCREEN_EXIT`, `COPY_ATTEMPT`, `PASTE_ATTEMPT`, `CUT_ATTEMPT`, `SECOND_SCREEN` | Log | Count | Count |
+| `WINDOW_BLUR` | Log | Count when focus stays away more than 10 s and the tab stays visible; otherwise log | Same as Strict |
+| `CONTEXT_MENU`, `SELECT_ATTEMPT`, `SHORTCUT_BLOCKED`, `WINDOW_TOO_SMALL`, `DISCONNECTED`, `RECONNECTED` | Log | Log | Log |
+| `SECOND_SESSION` | Refuse and log | Refuse and log | Refuse and log |
+| `OUT_OF_AREA` | Lock when confirmed | Lock when confirmed | Lock when confirmed |
+| `SIMILAR_ANSWERS` | Flag for review | Flag for review | Flag for review |
+
+- The browser may send only the 12 browser events; `SECOND_SESSION`, `DISCONNECTED`, `RECONNECTED`,
+  `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
+- On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
+  long press on Esc and one accidental key press does not lock the attempt.
+- An `OUT_OF_AREA` recheck is confirmed when the map check has a position and its distance from the
+  centre is more than the radius plus the reported accuracy, counted for at most 50 m (a missing
+  accuracy counts as 50 m), the same margin as the map check. A recheck without a position fails
+  but does not lock.
+- Event limits per attempt (S18): at most 200 log-only events are saved (later ones are accepted,
+  not saved); counted violations are always saved, up to 200 (then `429`). A limit never locks.
 
 ### Violation rule (chosen per exam)
 
@@ -192,7 +275,8 @@ notifications already sent and in the audit log (A34). The Privacy Policy lists 
 
 Stories: US-34 to US-36. Owner: Member 3.
 
-AI runs on our own server (Python service). No exam content is sent to an outside AI company.
+AI runs in our Python service, which calls OpenAI's models through their API (decision G7). Only the
+question, the reference answer, the grading notes and the answer text are sent: never a name or an email.
 
 ### QCM
 

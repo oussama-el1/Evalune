@@ -10,7 +10,7 @@ export interface ExamTab {
 }
 
 export const EXAM_TABS: ExamTab[] = [
-  { id: 'overview', label: 'Overview', path: '', built: false },
+  { id: 'overview', label: 'Overview', path: '', built: true },
   { id: 'invitations', label: 'Invitations', path: '/invitations', built: true },
   { id: 'monitor', label: 'Live monitor', path: '/monitor', built: false },
   { id: 'grading', label: 'Grading', path: '/grading', built: true },
@@ -20,12 +20,21 @@ export const EXAM_TABS: ExamTab[] = [
 
 const BEFORE_RESULTS: ExamStatus[] = ['draft', 'published', 'open']
 
+export function examOverviewPath(examId: string): string {
+  return `/teacher/exams/${encodeURIComponent(examId)}`
+}
+
+export function examPublicationSuccessPath(examId: string): string {
+  return `${examOverviewPath(examId)}/published`
+}
+
 export function examTabPath(examId: string, tab: ExamTab): string {
-  return `/teacher/exams/${examId}${tab.path}`
+  return `${examOverviewPath(examId)}${tab.path}`
 }
 
 export function tabUnavailableReason(tab: ExamTab, status: ExamStatus): string | null {
   if (!tab.built) return 'Not built yet'
+  if (tab.id === 'overview' && status === 'draft') return 'Available after publication'
   if (tab.id === 'monitor' && status !== 'published' && status !== 'open') return 'Only for a published or open exam'
   if (tab.id === 'results' && BEFORE_RESULTS.includes(status)) return 'Available once the exam is closed'
   return null

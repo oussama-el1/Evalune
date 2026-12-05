@@ -1,8 +1,8 @@
-import { Button, Panel } from '@evalune/ui'
-import type { ShortAnswerReview } from '../grading-types'
+import { Button, Chip, Panel } from '@evalune/ui'
+import type { ShortAnswerGradingResponse } from '../grading-types'
 
 interface StudentAnswerPanelProps {
-    answer: ShortAnswerReview
+    grading: ShortAnswerGradingResponse
     answerNumber: number
     totalAnswers: number
     reviewedAnswers: number
@@ -13,7 +13,7 @@ interface StudentAnswerPanelProps {
 }
 
 export function StudentAnswerPanel({
-    answer,
+    grading,
     answerNumber,
     totalAnswers,
     reviewedAnswers,
@@ -22,42 +22,34 @@ export function StudentAnswerPanel({
     onPrevious,
     onNext,
 }: StudentAnswerPanelProps) {
+    const isBlank = grading.answerText.trim() === ''
+
     return (
         <Panel
-            title={answer.studentName}
+            title={grading.student.name}
             sub={`Answer ${answerNumber} of ${totalAnswers} · ${reviewedAnswers} reviewed`}
             actions={(
                 <div className="short-answer-review__navigation">
-                    <Button
-                        type="button"
-                        size="sm"
-                        icon="chevronL"
-                        disabled={isFirstAnswer}
-                        onClick={onPrevious}
-                    >
+                    <Button type="button" size="sm" icon="chevronL" disabled={isFirstAnswer} onClick={onPrevious}>
                         Previous
                     </Button>
-
-                    <Button
-                        type="button"
-                        size="sm"
-                        iconRight="chevronR"
-                        disabled={isLastAnswer}
-                        onClick={onNext}
-                    >
+                    <Button type="button" size="sm" iconRight="chevronR" disabled={isLastAnswer} onClick={onNext}>
                         Next
                     </Button>
                 </div>
             )}
         >
             <p className="short-answer-review__student-answer">
-                {answer.studentAnswer}
+                {isBlank ? <em>No answer was given.</em> : grading.answerText}
             </p>
 
-            {answer.reviewed && (
-                <p className="short-answer-review__reviewed">
-                    Graded
-                </p>
+            {grading.confirmedAt && grading.finalScore !== null && (
+                <div className="short-answer-review__reviewed">
+                    <Chip tone="success" icon="check">
+                        Graded {grading.finalScore}/{grading.question.points}
+                        {grading.confirmedBy ? ` by ${grading.confirmedBy.name}` : ''}
+                    </Chip>
+                </div>
             )}
         </Panel>
     )

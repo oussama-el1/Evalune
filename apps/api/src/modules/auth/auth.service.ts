@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import type { Request, Response } from 'express'
-import type { AuthSession, CurrentUser } from '@evalune/contracts'
+import type { AuthSessionState, CurrentUser } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
@@ -8,6 +8,7 @@ import type { LoginDto } from './dto/login.dto'
 import type { OnboardingDto } from './dto/onboarding.dto'
 import { LoginThrottleService } from './login-throttle.service'
 import { PasswordService } from './password/password.service'
+import { checkSession } from './session/check-session'
 import { SessionService } from './session/session.service'
 
 const invalidCredentials = () =>
@@ -69,14 +70,18 @@ export class AuthService {
     await this.sessions.end(req, res)
   }
 
-  async getSession(userId: string, req: Request): Promise<AuthSession> {
+  async getSessionState(req: Request, res: Response): Promise<AuthSessionState> {
+    const check = await checkSession(req, res, this.sessions, this.users)
+    if ('signedOut' in check) return { user: null, reason: check.signedOut }
+
+    const userId = check.auth.userId
     const [user, organizations] = await Promise.all([
-      this.requireCurrentUser(userId),
+      this.users.getCurrentUser(userId),
       this.organizations.listForUser(userId),
     ])
-    const idleEnd = Date.now() + (req.session.cookie.originalMaxAge ?? 0)
-    const expiresAt = Math.min(idleEnd, req.session.absoluteExpiresAt ?? idleEnd)
-    return { user, organizations, expiresAt: new Date(expiresAt).toISOString() }
+    if (!user) return { user: null, reason: 'revoked' }
+
+    return { user, organizations, expiresAt: sessionEnd(req) }
   }
 
   private async requireCurrentUser(userId: string): Promise<CurrentUser> {
@@ -84,4 +89,11 @@ export class AuthService {
     if (!user) throw new AppError(HttpStatus.UNAUTHORIZED, 'SESSION_REVOKED', 'You have been signed out.')
     return user
   }
+}
+
+/** The earlier of the idle end and the absolute end of the session (A19). */
+function sessionEnd(req: Request): string {
+  const idleEnd = Date.now() + (req.session.cookie.originalMaxAge ?? 0)
+  const end = Math.min(idleEnd, req.session.absoluteExpiresAt ?? idleEnd)
+  return new Date(end).toISOString()
 }

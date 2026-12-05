@@ -148,8 +148,8 @@ function Actions({ summary, user, actions, joining, onJoin }: {
   const signUp = signUpPath(here, summary.invitedEmail)
 
   async function switchAccount() {
-    await signOut()
-    navigate(signIn, { replace: true })
+    const result = await signOut()
+    if (result.status === 'signed-out' && result.isCurrent()) navigate(signIn, { replace: true })
   }
 
   return (

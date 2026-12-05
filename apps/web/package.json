@@ -14,9 +14,12 @@
   "dependencies": {
     "@evalune/contracts": "workspace:*",
     "@evalune/ui": "workspace:*",
+    "docx": "^9.16.0",
+    "mammoth": "^1.13.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^7.6.0",
+    "recharts": "^3.11.1",
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {

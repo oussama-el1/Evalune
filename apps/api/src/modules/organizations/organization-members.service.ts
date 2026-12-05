@@ -83,10 +83,15 @@ export class OrganizationMembersService {
     if (!membership) throw membershipNotFound()
     if (membership.role === 'owner') throw ownerCannotBeRemoved()
 
-    const activeExams = await this.exams.countActive({ organizationId, ownerId: membership.userId })
-    if (activeExams > 0) throw memberHasActiveExams()
-
     const sendNotifications = await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM memberships
+        WHERE id = ${membershipId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE
+      `
+      if (!locked) throw membershipNotFound()
+      if (await this.exams.countActive({ organizationId, ownerId: membership.userId }, tx)) {
+        throw memberHasActiveExams()
+      }
       const { count } = await tx.membership.deleteMany({
         where: { id: membershipId, organizationId, role: 'member' },
       })
