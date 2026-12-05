@@ -76,8 +76,11 @@ export function ExamManualQuestionsPage(props: ManualProps & {
   canReadDetails: boolean
   reorderStatus: string
   move: (id: string, anchor: string, edge: 'before' | 'after') => void
+  removeFromSelection?: (id: string) => boolean
 }) {
   const sidebarTitle = useId()
+  const sidebarHeader = useRef<HTMLDivElement>(null)
+  const focusAfterRemoval = useRef(false)
   const reorderHint = useId()
   const [target, setTarget] = useState<QuestionTarget & { revision: number }>({ revision: 0 })
   const [work, setWork] = useState<QuestionWork | null>(null)
@@ -97,6 +100,12 @@ export function ExamManualQuestionsPage(props: ManualProps & {
   const activeIndex = props.ids.findIndex((id) => id.toLowerCase() === activeId)
   const heading = activeIndex === -1 ? 'New question' : `Question ${activeIndex + 1}`
 
+  useLayoutEffect(() => {
+    if (!focusAfterRemoval.current) return
+    focusAfterRemoval.current = false
+    sidebarHeader.current?.querySelector('button')?.focus()
+  }, [target])
+
   function switchQuestion(next: QuestionTarget) {
     if (controlsDisabled || work?.pending.current || props.leaving.current) return
     setSwitchTo(null)
@@ -111,11 +120,16 @@ export function ExamManualQuestionsPage(props: ManualProps & {
   }
 
   const allowed = props.allowed && (!target.id || props.ids.includes(target.id))
+  const removeSelected = activeIndex !== -1 && props.removeFromSelection && !sidebarDisabled ? () => {
+    if (work?.pending.current || props.leaving.current || !props.removeFromSelection?.(props.ids[activeIndex])) return
+    focusAfterRemoval.current = true
+    switchQuestion({})
+  } : undefined
   return (
     <div className="@container min-w-0">
       <div className="grid min-w-0 gap-5 @min-[48rem]:min-h-[32rem] @min-[48rem]:grid-cols-[clamp(16.25rem,34cqi,20rem)_minmax(0,1fr)] @min-[48rem]:items-stretch">
         <section aria-labelledby={sidebarTitle} className="min-w-0 rounded-[10px] border border-line bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+          <div ref={sidebarHeader} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
             <h2 id={sidebarTitle} className="shrink-0 text-card font-semibold whitespace-nowrap text-ink">Questions</h2>
             <Button size="sm" variant="secondary" icon="plus" className="shrink-0"
               disabled={sidebarDisabled} onClick={() => requestSwitch({})}>New question</Button>
@@ -173,7 +187,7 @@ export function ExamManualQuestionsPage(props: ManualProps & {
             Return to saved Question
           </Button>}
           <ManualQuestion key={target.revision} {...props} questionId={target.id} heading={heading}
-            allowed={allowed} reportWork={reportWork}
+            allowed={allowed} reportWork={reportWork} onRemove={removeSelected}
             initialQuestion={(target.revision === 0 || target.resume) && allowed ? props.association?.question : undefined} />
         </div>
       </div>
@@ -188,7 +202,9 @@ export function ExamManualQuestionsPage(props: ManualProps & {
 
 function ManualQuestion({ questionId, heading, organizationId, ownerId, allowed, lockReason, waiting, ids, stageQuestion, rememberQuestion, reportWork,
   finishWrite, leaving, onSuspended, creating, association, savedIds, canAssociate, selectionDirty, beginAssociation,
-  associate, initialQuestion }: ManualProps & { questionId?: string; heading: string; initialQuestion?: QuestionResponse }) {
+  associate, initialQuestion, onRemove }: ManualProps & {
+  questionId?: string; heading: string; initialQuestion?: QuestionResponse; onRemove?: () => void
+}) {
   const validateResponse = useCallback((question: QuestionResponse, expectedId?: string) =>
     validateExamQuestion(question, organizationId, ownerId, expectedId), [organizationId, ownerId])
   const editor = useQuestionEditor({
@@ -199,6 +215,7 @@ function ManualQuestion({ questionId, heading, organizationId, ownerId, allowed,
   })
   const { images, draft, question, saving } = editor
   const [confirmReload, setConfirmReload] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmCreate, setConfirmCreate] = useState<'bank' | 'combined' | null>(null)
   const [confirmSelection, setConfirmSelection] = useState<'create' | 'add' | null>(null)
   const associateLatest = useRef(associate)
@@ -318,6 +335,12 @@ function ManualQuestion({ questionId, heading, organizationId, ownerId, allowed,
         <Panel title={heading} className="grow"
           actions={<IconButton icon="eye" label="Preview as student" onClick={editor.openPreview} />}>
           <QuestionForm key={questionId} draft={draft} errors={editor.errors} readOnly={editor.readOnly} saving={saving}
+            startAction={selected && onRemove && (
+              <Button variant="danger" aria-haspopup="dialog" disabled={images.upload.uploading}
+                onClick={() => { if (!pending.current && !images.upload.isPending()) setConfirmRemove(true) }}>
+                Remove from exam
+              </Button>
+            )}
             saveDisabled={editor.saveDisabled || adding || creating} primaryDisabled={!question && !canAssociate}
             submitLabel={question || questionId ? 'Save question' : 'Save & add to Exam'}
             alternateSave={!question && !questionId ? { label: 'Save to bank only', onSave: () => requestSave('bank') } : undefined}
@@ -328,6 +351,15 @@ function ManualQuestion({ questionId, heading, organizationId, ownerId, allowed,
         </Panel>
       )}
       <QuestionPreviewDialog question={editor.preview} onClose={editor.closePreview} onImageError={editor.onPreviewImageError} />
+      <ConfirmDialog open={confirmRemove && Boolean(selected && onRemove)} title="Remove from exam?"
+        body={<>
+          <p>The question will stay in the Question Bank. Save the Exam draft to apply the selection change.</p>
+          {protect && <p className="mt-2">Unsaved edits to this question will be discarded.</p>}
+        </>}
+        confirmLabel={protect ? 'Discard edits and remove' : 'Remove from exam'} cancelLabel="Keep editing" danger
+        onClose={() => setConfirmRemove(false)} onConfirm={() => {
+          if (!pending.current && !images.upload.isPending() && selected) onRemove?.()
+        }} />
       <ConfirmDialog open={confirmCreate !== null} title="Try creating another Question?"
         body="The previous request may already have created the Question. Continuing could create a duplicate."
         confirmLabel="Create anyway" onClose={() => setConfirmCreate(null)} onConfirm={() => {
