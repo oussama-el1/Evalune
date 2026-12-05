@@ -274,6 +274,13 @@ it('returns owned summaries and reports and persists an integrity decision in Po
   assert.deepEqual(summaries.find(({ id }: { id: string }) => id === similarityExam), {
     id: similarityExam, title: 'Similarity case only', status: 'closed', type: 'remote', alertCount: 0, affectedAttemptCount: 1,
   })
+  for (const [page, id] of [[1, examId], [2, similarityExam]] as const) {
+    const response = await get(`${indexPath}?page=${page}&pageSize=1`)
+    assert.equal(response.status, 200)
+    const summary = await response.json()
+    assert.deepEqual(summary.items.map((item: { id: string }) => item.id), [id])
+    assert.deepEqual(summary.meta, { page, pageSize: 1, total: 2, pageCount: 2 })
+  }
 
   const attemptResponse = await get(examPath(examId))
   assert.equal(attemptResponse.status, 200)
@@ -297,12 +304,23 @@ it('returns owned summaries and reports and persists an integrity decision in Po
   const paged = await page.json()
   assert.deepEqual(paged.items, items.slice(2, 4))
   assert.deepEqual(paged.meta, { page: 2, pageSize: 2, total: 5, pageCount: 3 })
+  const lastPage = await get(`${examPath(examId)}?page=3&pageSize=2`)
+  assert.equal(lastPage.status, 200)
+  const last = await lastPage.json()
+  assert.deepEqual(last.items, items.slice(4))
+  assert.deepEqual(last.meta, { page: 3, pageSize: 2, total: 5, pageCount: 3 })
+  const beyondLastPage = await get(`${examPath(examId)}?page=4&pageSize=2`)
+  assert.equal(beyondLastPage.status, 200)
+  const beyond = await beyondLastPage.json()
+  assert.deepEqual(beyond.items, [])
+  assert.deepEqual(beyond.meta, { page: 4, pageSize: 2, total: 5, pageCount: 3 })
 
   const empty = await get(examPath(emptyExam))
   assert.equal(empty.status, 200)
   const emptyPage = await empty.json()
   assert.deepEqual(emptyPage.items, [])
   assert.equal(emptyPage.meta.total, 0)
+  assert.equal(emptyPage.meta.pageCount, 1)
   const emptyIndex = await get(`${indexPath}?page=3&pageSize=1`)
   assert.equal(emptyIndex.status, 200)
   const emptySummary = await emptyIndex.json()

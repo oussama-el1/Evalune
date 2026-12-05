@@ -262,8 +262,9 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
 The **Integrity** sidebar link and **Integrity review** on the Exams page both open
 `/teacher/exams/integrity`. The teacher chooses an exam and opens an affected student's report.
 The overview shows the total alert count and the number of distinct affected
-attempts for each exam. Both lists are paginated and show exams owned by the signed-in teacher
-in organizations where they still have membership.
+attempts for each exam. PostgreSQL sorts and paginates both lists before the API loads the details
+for the requested page. The lists show exams owned by the signed-in teacher in organizations
+where they still have membership.
 
 An attempt appears when it has a counted violation, a `SECOND_SESSION` or `OUT_OF_AREA` alert,
 or a similarity case referred for integrity review. Alert totals include qualifying events only.

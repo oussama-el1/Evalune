@@ -3,11 +3,12 @@ import { AppError } from "../../../common/errors/app-error"
 import { HttpStatus } from "@nestjs/common/enums/http-status.enum"
 import type { Prisma } from "../../../generated/prisma/client"
 
+export const ALERT_WITHOUT_VIOLATION_TYPES = [IntegrityEventType.SECOND_SESSION, IntegrityEventType.OUT_OF_AREA] as const
+
 export const ALERT_EVENT_FILTER: Prisma.IntegrityEventWhereInput = {
   OR: [
     { countsAsViolation: true },
-    { type: 'SECOND_SESSION' },
-    { type: 'OUT_OF_AREA' },
+    { type: { in: [...ALERT_WITHOUT_VIOLATION_TYPES] } },
   ],
 }
 
@@ -218,6 +219,3 @@ export type SessionIntegrityEventType =
     SIMILAR_ANSWERS:
       'Similar answers were detected and require your review.'
   }
-
-
-  

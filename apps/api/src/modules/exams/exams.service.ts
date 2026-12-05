@@ -4,7 +4,7 @@ import { AppError } from '../../common/errors/app-error'
 import { escapeLike } from '../../common/search/escape-like'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
-import type { Prisma } from '../../generated/prisma/client'
+import { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
 import { AuditService } from '../access-control/audit.service'
 import type { DraftSettings } from './draft-exam-settings'
@@ -88,6 +88,16 @@ export function ownedIntegrityExamWhere(teacherId: string): Prisma.ExamWhereInpu
     ownerId: teacherId,
     organization: { deletedAt: null, memberships: { some: { userId: teacherId } } },
   }
+}
+
+/** SQL scope for integrity summaries ordered by a derived alert count. */
+export function ownedIntegrityExamIdsSql(teacherId: string) {
+  return Prisma.sql`
+    SELECT exam.id FROM exams exam
+    JOIN organizations org ON org.id = exam.organization_id
+    JOIN memberships member ON member.organization_id = org.id AND member.user_id = ${teacherId}::uuid
+    WHERE exam.owner_id = ${teacherId}::uuid AND org.deleted_at IS NULL
+  `
 }
 
 /** A published exam as a student's dashboard shows it (US-21). */

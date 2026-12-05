@@ -5,6 +5,7 @@ import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
 import { ModuleRef } from '@nestjs/core'
 import { ExamsService } from '../exams/exams.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 
 // Baseline curves for the SVG chart component:
 const CHART_CONFIG = {
@@ -90,10 +91,11 @@ private examSessions(): ExamSessionsService
       this.examSessions().adminAttemptStats(startOfToday),
 
       // Security alerts
-      this.prisma.integrityEvent.count({ where: { receivedAt: { gte: startOfToday } } }),
+      this.prisma.integrityEvent.count({ where: { ...ALERT_EVENT_FILTER , receivedAt: { gte: startOfToday } } }),
       this.prisma.integrityCase.count({ where: { escalatedToAdminAt: { not: null }, status: 'open' } }),
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
+        where : {...ALERT_EVENT_FILTER},
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 4,
