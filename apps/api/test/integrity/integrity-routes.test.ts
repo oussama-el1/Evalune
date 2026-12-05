@@ -234,8 +234,9 @@ async function startApi(
       AttemptTransitionsService,
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
-      { provide: OrganizationsService, useValue: {} },
+      { provide: OrganizationsService, useValue: { lockForAttempt: OrganizationsService.prototype.lockForAttempt } },
       { provide: InvitationsService, useValue: {
+        lockForAttempt: InvitationsService.prototype.lockForAttempt,
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
       } },
       { provide: SessionService, useValue: {

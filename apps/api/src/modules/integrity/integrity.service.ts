@@ -9,7 +9,6 @@ import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.d
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
-import { lockAttemptParents } from "../exam-sessions/attempt-locks";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityWarning, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
@@ -347,7 +346,7 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
 	}).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
    
 	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
-		await lockAttemptParents(tx, attemptId)
+		await this.attemptTransitions.lockParents(tx, attemptId)
 		const [lockedAttempt] = await tx.$queryRaw<{ status: AttemptStatus , ends_at: Date | null }[]>`SELECT status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
 		
 		if (!lockedAttempt)
