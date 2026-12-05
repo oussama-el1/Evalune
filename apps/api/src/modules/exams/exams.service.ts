@@ -108,12 +108,21 @@ const sessionExamSelect = {
  */
 @Injectable()
 export class ExamsService {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
   /** Resolve the organization of a parent Exam within the caller's transaction. */
   async sessionOrganizationId(tx: Prisma.TransactionClient, examId: string): Promise<string | null> {
     const row = await tx.exam.findUnique({ where: { id: examId }, select: { organizationId: true } })
     return row?.organizationId ?? null
   }
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** Lock the Exam row in the caller's transaction; returns its organization, or null when it is missing. */
+  async lockForAttempt(tx: Prisma.TransactionClient, examId: string): Promise<string | null> {
+    const [exam] = await tx.$queryRaw<{ organization_id: string }[]>`
+      SELECT organization_id FROM exams WHERE id = ${examId}::uuid FOR UPDATE
+    `
+    return exam?.organization_id ?? null
+  }
 
   /** Parent Exam lock precedes invitation and Attempt locks in the session protocol. */
   async lockForSession(tx: Prisma.TransactionClient, examId: string): Promise<SessionExamInfo | null> {
