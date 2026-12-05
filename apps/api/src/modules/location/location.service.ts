@@ -3,7 +3,6 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import { INTEGRITY_ALERT } from "../../common/events";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
-import { lockAttemptParents } from "../exam-sessions/attempt-locks";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditService } from "../access-control/audit.service";
 import { AttemptStatus, ExamInvitationStatus, ExamStatus, GetLocationRuleResponse, LocationCheckResponse, LocationRuleResponse, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse, UpdateLocationRule,} from "@evalune/contracts";
@@ -284,9 +283,7 @@ export class LocationService {
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
             // Match ExamSessions' Exam -> Attempt lock order before the LocationCheck FK read.
-            const [exam_locked] = await tx.$queryRaw<{ id: string }[]>`
-                SELECT id FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
-            `
+            const exam_locked = await this.exams.lockForAttempt(tx, attempt.examId)
             if (!exam_locked)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
             const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
@@ -352,7 +349,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
 
        const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
         {
-             await lockAttemptParents(tx, attemptId)
+             await this.attemptTransitions.lockParents(tx, attemptId)
              const [attempt_locked] = await tx.$queryRaw<{ id: string; status: AttemptStatus, ends_at : Date | null }[]
                                         >`SELECT id , status , ends_at FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
                     if (!attempt_locked)

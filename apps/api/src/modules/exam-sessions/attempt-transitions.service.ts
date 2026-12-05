@@ -4,6 +4,8 @@ import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
 import { ExamsService } from '../exams/exams.service'
+import { InvitationsService } from '../invitations/invitations.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 
 export interface AttemptSubmittedEvent {
   attemptId: string
@@ -31,7 +33,22 @@ export interface AttemptSubmission {
  */
 @Injectable()
 export class AttemptTransitionsService {
-  constructor(private readonly exams: ExamsService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly exams: ExamsService,
+    private readonly organizations: OrganizationsService,
+    private readonly invitations: InvitationsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Lock the stable parent rows before an Attempt mutation in the caller's transaction. */
+  async lockParents(tx: Prisma.TransactionClient, attemptId: string): Promise<void> {
+    const locator = await tx.attempt.findUnique({ where: { id: attemptId }, select: { examId: true, studentId: true } })
+    if (!locator) throw attemptNotFound()
+    const organizationId = await this.exams.lockForAttempt(tx, locator.examId)
+    if (!organizationId) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    await this.organizations.lockForAttempt(tx, organizationId)
+    await this.invitations.lockForAttempt(tx, locator.examId, locator.studentId)
+  }
 
   async lock(tx: Prisma.TransactionClient, attemptId: string, reason: string, actorId: string | null): Promise<'locked'> {
     const allowed: AttemptStatus[] = actorId === null ? ['in_progress'] : ['in_progress', 'disconnected']
