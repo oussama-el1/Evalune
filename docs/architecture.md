@@ -325,6 +325,8 @@ create audit rows (S8).
 | `listAnswers(examId, questionIds[], tx?)` | `{ id, attemptId, questionId, selectedOptionIds, text }[]` of submitted attempts only | grading (scoring, regrade, statistics, review queue), analytics | Final answers |
 | `getSubmittedAnswer(answerId)` | the answer with `examId` and `studentId`, or `null` when unknown or not submitted | grading | US-35 answer review |
 | `getStudentIds(attemptIds[])` | `Map<attemptId, studentId>` | grading | Student names in the review queue and the integrity panel |
+| `getSubmittedAttempts(attemptIds[])` | `Map<attemptId, { studentId, submittedAt }>` | grading | US-36 similar answers: who and when |
+| `listAnswerIds(attemptId)` | answer ids | grading | US-36 similar answers of one attempt (integrity report) |
 | `countReceivedQuestions(examId, questionIds[])` | `Map<questionId, number>` of submitted attempts that received it | grading | With `drawCount`, rates count only students who got the question |
 
 Emits: `attempt.started`, `attempt.submitted`.

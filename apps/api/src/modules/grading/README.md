@@ -364,8 +364,8 @@ Member names and GitHub accounts are in the root `README.md` and `docs/ownership
 3. `ExamsService.markInReview(tx, examId)` (L2). There is a `TODO(Member 2, L2)` in
    `ShortAnswerGradingService.setFinalGrade`. When it exists, call it once the exam is Closed and every
    submitted answer has a score (QCM automatic + short answers confirmed).
-4. (Nice to have, C7) `ExamSessionsService.getAnswer(answerId)`, `listAnswers(examId, questionIds)` and
-   attempt → student id. Grading still reads `answers` and `attempts` with Prisma (marked `TODO(Member 2, C7)`).
+4. (C7, done) Grading reads answers and attempts only through `ExamSessionsService`: `listAnswers`,
+   `getSubmittedAnswer`, `getStudentIds`, `getSubmittedAttempts`, `listAnswerIds`, `countReceivedQuestions`.
 
 **Member 4, Tech Lead.** Ask them to:
 1. **Review the contracts changes** (`grading.ts`, `errors.ts`: `AI_UNAVAILABLE`, `NOT_IMPLEMENTED`).
@@ -519,8 +519,8 @@ the app closes an exam yet (Member 2), so set its status in the database. Then:
 1. **Emit `exam.closed`** (`{ examId }`, after the commit) when an exam's window ends, and add an
    `EXAM_CLOSED` constant to `apps/api/src/common/events.ts`. Our listener already listens for the string
    `'exam.closed'` (`EXAM_CLOSED_EVENT` in `grading.listener.ts`); switch to their constant when it exists.
-2. (C7, same as before) `ExamSessionsService.listAnswers` / attempt → student. `SimilarAnswersService` reads
-   `answers` and `attempts` directly, marked `TODO(Member 2, C7)`.
+2. (C7, done) `ExamSessionsService.getSubmittedAttempts(attemptIds)` (student and submit time) and
+   `listAnswerIds(attemptId)` were added in the PR #102 review; please check them.
 
 ---
 

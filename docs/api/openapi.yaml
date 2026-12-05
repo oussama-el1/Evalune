@@ -9733,7 +9733,7 @@ components:
         answerId: { type: string, format: uuid }
         attemptId: { type: string, format: uuid }
         student: { $ref: '#/components/schemas/GradingStudent' }
-        submittedAt: { type: string, format: date-time, nullable: true }
+        submittedAt: { type: [string, 'null'], format: date-time }
         text: { type: string }
     SimilarityPair:
       type: object
@@ -9748,7 +9748,7 @@ components:
         questionText: { type: string }
         score: { type: number, minimum: 0, maximum: 1, description: '0.7 × meaning + 0.3 × wording, 3 decimals.' }
         status: { $ref: '#/components/schemas/SimilarityStatus' }
-        decidedAt: { type: string, format: date-time, nullable: true }
+        decidedAt: { type: [string, 'null'], format: date-time }
         answers:
           type: array
           minItems: 2
@@ -9763,10 +9763,10 @@ components:
           type: string
           enum: [not_checked, running, done, failed]
           description: '`not_checked` when never run or its record expired; `failed` when the AI stayed unavailable.'
-        requestedAt: { type: string, format: date-time, nullable: true }
-        finishedAt: { type: string, format: date-time, nullable: true }
-        reason: { type: string, nullable: true, description: Why the last check failed. }
-        pairCount: { type: integer, minimum: 0, nullable: true, description: Pairs found by the last finished check. }
+        requestedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], description: Why the last check failed. }
+        pairCount: { type: [integer, 'null'], minimum: 0, description: Pairs found by the last finished check. }
     SimilarAnswersResponse:
       type: object
       additionalProperties: false
@@ -9792,7 +9792,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        reason: { type: string, nullable: true, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
+        reason: { type: [string, 'null'], minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
     ExportJob:
       type: object
       required:

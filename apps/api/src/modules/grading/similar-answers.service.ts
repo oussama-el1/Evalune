@@ -263,10 +263,7 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
     // When IntegrityService.openCase(tx, { attemptId, source, similarityPairId }) exists (docs/architecture.md):
     //   1. add IntegrityModule to grading.module.ts imports and `private readonly integrity: IntegrityService` here;
     //   2. replace the throw below with:
-    //   const answers = await this.prisma.answer.findMany({
-    //     where: { id: { in: [pair.answerAId, pair.answerBId] } },
-    //     select: { attemptId: true },
-    //   })
+    //   const answers = await Promise.all([pair.answerAId, pair.answerBId].map((id) => this.sessions.getSubmittedAnswer(id)))
     //   await this.prisma.$transaction(async (tx) => {
     //     const { count } = await tx.similarityPair.updateMany({
     //       where: { id: pair.id, status: { in: ['open', 'dismissed'] } },
@@ -275,7 +272,7 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
     //     if (count === 0) throw conflict('This pair was decided meanwhile.')
     //     // A pair involves two students but IntegrityCase.similarityPairId is unique: see README §10 "Member 4".
     //     // With one case per student (unique dropped), call openCase once per attempt:
-    //     for (const { attemptId } of answers) {
+    //     for (const attemptId of answers.flatMap((answer) => (answer ? [answer.attemptId] : []))) {
     //       await this.integrity.openCase(tx, { attemptId, source: 'similarity', similarityPairId: pair.id })
     //     }
     //     await this.audit.record(tx, {
@@ -301,10 +298,7 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
    * its side, highest score first. Exposed through GradingService.listSimilarityForAttempt.
    */
   async listForAttempt(attemptId: string): Promise<AttemptSimilarityItem[]> {
-    // TODO(Member 2, C7): no ExamSessionsService method gives an attempt's answer ids yet (e.g. listAnswerIds(attemptId)).
-    // Until it exists this one read of Member 2's table stays here.
-    const own = await this.prisma.answer.findMany({ where: { attemptId }, select: { id: true } })
-    const ownIds = own.map((answer) => answer.id)
+    const ownIds = await this.sessions.listAnswerIds(attemptId)
     if (ownIds.length === 0) return []
     const rows = await this.prisma.similarityPair.findMany({
       where: { OR: [{ answerAId: { in: ownIds } }, { answerBId: { in: ownIds } }] },
@@ -459,18 +453,12 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
 
   private async studentsOf(attemptIds: string[]): Promise<Map<string, { student: GradingStudent; submittedAt: Date | null }>> {
     if (attemptIds.length === 0) return new Map()
-    // TODO(Member 2, C7): getStudentIds gives the student but not the submit time the page shows. When
-    // ExamSessionsService gives both (e.g. getSubmittedAttempts(attemptIds) → { studentId, submittedAt }), use it.
-    // Until then this one read of Member 2's table stays here.
-    const attempts = await this.prisma.attempt.findMany({
-      where: { id: { in: [...new Set(attemptIds)] } },
-      select: { id: true, studentId: true, submittedAt: true },
-    })
-    const names = new Map((await this.users.getSummaries([...new Set(attempts.map((attempt) => attempt.studentId))]))
-      .map((user) => [user.id, user.name]))
-    return new Map(attempts.map((attempt) => [attempt.id, {
+    const attempts = await this.sessions.getSubmittedAttempts(attemptIds)
+    const studentIds = [...new Set([...attempts.values()].map((attempt) => attempt.studentId))]
+    const names = new Map((await this.users.getSummaries(studentIds)).map((user) => [user.id, user.name]))
+    return new Map([...attempts].map(([attemptId, attempt]) => [attemptId, {
       student: { id: attempt.studentId, name: names.get(attempt.studentId) ?? 'Deleted student' },
-      submittedAt: attempt.submittedAt ?? null,
+      submittedAt: attempt.submittedAt,
     }]))
   }
 

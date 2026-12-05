@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { Button, Notice, Panel, Segmented, type SegmentedOption } from '@evalune/ui'
 import type { SimilarAnswersStatusFilter } from '@evalune/contracts'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { SimilarAnswerCaseCard } from '../components/SimilarAnswerCaseCard'
 import {
@@ -38,6 +39,7 @@ export function SimilarAnswersPage() {
     const [loadFailed, setLoadFailed] = useState(false)
     const [busy, setBusy] = useState(false)
     const [actionError, setActionError] = useState<string | null>(null)
+    const toast = useToast()
 
     const load = useCallback(async (signal?: AbortSignal) => {
         if (!examId) return
@@ -63,11 +65,12 @@ export function SimilarAnswersPage() {
         return () => window.clearTimeout(timer)
     }, [running, data, load])
 
-    async function act(run: () => Promise<unknown>) {
+    async function act(run: () => Promise<unknown>, doneTitle?: string) {
         setBusy(true)
         setActionError(null)
         try {
             await run()
+            if (doneTitle) toast.show({ tone: 'success', title: doneTitle })
             await load()
         } catch (error) {
             setActionError(errorText(error))
@@ -148,8 +151,8 @@ export function SimilarAnswersPage() {
                                 pair={pair}
                                 canDecide={canCheck}
                                 busy={busy}
-                                onDismiss={(pairId) => act(() => dismissSimilarityPair(pairId))}
-                                onEscalate={(pairId) => act(() => escalateSimilarityPair(pairId))}
+                                onDismiss={(pairId) => act(() => dismissSimilarityPair(pairId), 'Similarity dismissed')}
+                                onEscalate={(pairId) => act(() => escalateSimilarityPair(pairId), 'Sent to integrity review')}
                             />
                         ))}
                     </div>

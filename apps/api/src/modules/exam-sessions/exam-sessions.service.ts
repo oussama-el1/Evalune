@@ -424,6 +424,22 @@ export class ExamSessionsService {
     return new Map(attempts.map((attempt) => [attempt.id, attempt.studentId]))
   }
 
+  /** Grading (US-36): attempt id → student id and submit time. */
+  async getSubmittedAttempts(attemptIds: readonly string[]): Promise<Map<string, AttemptSubmission>> {
+    if (attemptIds.length === 0) return new Map()
+    const attempts = await this.prisma.attempt.findMany({
+      where: { id: { in: [...new Set(attemptIds)] } },
+      select: { id: true, studentId: true, submittedAt: true },
+    })
+    return new Map(attempts.map((attempt) => [attempt.id, { studentId: attempt.studentId, submittedAt: attempt.submittedAt }]))
+  }
+
+  /** Grading (US-36, integrity report): the ids of one attempt's answers. */
+  async listAnswerIds(attemptId: string): Promise<string[]> {
+    const answers = await this.prisma.answer.findMany({ where: { attemptId }, select: { id: true } })
+    return answers.map((answer) => answer.id)
+  }
+
   /** Grading: per question, how many submitted attempts received it (with drawCount, not every student does). */
   async countReceivedQuestions(examId: string, questionIds: readonly string[]): Promise<Map<string, number>> {
     if (questionIds.length === 0) return new Map()
@@ -448,6 +464,11 @@ export interface SubmittedAnswer {
 export interface SubmittedAnswerDetail extends SubmittedAnswer {
   examId: string
   studentId: string
+}
+
+export interface AttemptSubmission {
+  studentId: string
+  submittedAt: Date | null
 }
 
 async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
