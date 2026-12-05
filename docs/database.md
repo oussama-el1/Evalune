@@ -714,13 +714,13 @@ sequenceDiagram
     ES->>INV: markStarted in the start transaction (I14 interim interface)
     ES-->>S: assignment IDs, option order, serverTime, endsAt
     loop during the exam
-        S->>ES: answer:save
+        S->>ES: PUT /attempts/{id}/answers/{questionId}
         ES-->>S: saved (questionId, version, savedAt)
         S->>INT: integrity:event, heartbeat
         INT->>ES: lock(attemptId) when the rule says so
         ES-->>T: monitor:update
     end
-    S->>ES: attempt:submit (or the timer job at endsAt)
+    S->>ES: POST /attempts/{id}/submit (or API timeout sweep)
     ES-)GR: event attempt.submitted (examId, attemptId, answers)
     GR->>GR: score QCM from the frozen key
     GR->>AI: queue short-answer suggestions

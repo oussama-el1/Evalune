@@ -4,10 +4,11 @@ import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { attemptApi } from './attempt-api'
 import { AnswerAutosave } from './answer-autosave'
 
-export function useAnswerAutosave({ attemptId, observation, eligible, localDeadline, recover, getCredential }: {
+export function useAnswerAutosave({ attemptId, observation, eligible, terminal, localDeadline, recover, getCredential }: {
   attemptId: string
   observation: { value: RecoverAttemptResponse; receivedAt: number } | null
   eligible: boolean
+  terminal: boolean
   localDeadline: number | null
   getCredential: () => string | undefined
   recover: () => Promise<RecoverAttemptResponse | null>
@@ -22,7 +23,7 @@ export function useAnswerAutosave({ attemptId, observation, eligible, localDeadl
     send: (questionId, payload, signal) => {
       const token = latest.current.getCredential()
       if (!token) throw new ApiError(403, 'EXAM_CONNECTION_REQUIRED', 'Reconnect to your exam to continue.')
-      return attemptApi.saveAnswer(attemptId, questionId, payload, signal, token)
+      return attemptApi.saveAnswer(attemptId, questionId, payload, AbortSignal.any([signal, AbortSignal.timeout(8000)]), token)
     },
     recover: async () => {
       const value = await latest.current.recover()
@@ -34,7 +35,11 @@ export function useAnswerAutosave({ attemptId, observation, eligible, localDeadl
   }))
 
   useSyncExternalStore(owner.subscribe, owner.getRevision, owner.getRevision)
-  useLayoutEffect(() => { owner.activate(); return () => owner.retire() }, [owner])
+  useLayoutEffect(() => {
+    if (terminal) return
+    owner.activate()
+    return () => owner.retire()
+  }, [owner, terminal])
   useLayoutEffect(() => {
     if (observation) owner.observe(observation.value, observation.receivedAt)
   }, [owner, observation?.value, observation?.receivedAt])

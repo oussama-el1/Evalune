@@ -3557,7 +3557,13 @@ paths:
       - ExamSessions
       operationId: postAttemptsByAttemptIdSubmit
       summary: Final or time-up submission
-      description: 'Screens: StudentSecureExam.'
+      description: >-
+        Bodyless command for the authenticated student. An eligible active Attempt requires a
+        current X-Exam-Connection credential. The database clock under the Attempt locks decides
+        student before endsAt or time_up at or after endsAt. Saved Answers become final.
+        An already-finalized, accessible Attempt returns its current terminal status and original
+        timestamp and reason without a lease or another write. Idempotency is scoped to the Attempt,
+        independent of any optional Idempotency-Key. Recover terminal metadata with GET after a lost reply.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3569,10 +3575,19 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: false
+        description: Required for mutation. Already-finalized status can be read without it.
+        schema: { type: string, format: uuid }
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted submission receipt or current terminal observation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -9258,6 +9273,17 @@ components:
         questionId: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         savedAt: { type: string, format: date-time }
+    SubmitAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, submittedAt, submitReason, serverTime]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { type: string, enum: [submitted, flagged, graded] }
+        submittedAt: { type: string, format: date-time }
+        submitReason: { $ref: '#/components/schemas/SubmitReason' }
+        serverTime: { type: string, format: date-time }
     RecoverAttemptResponse:
       type: object
       additionalProperties: false

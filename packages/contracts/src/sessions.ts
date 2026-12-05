@@ -92,6 +92,15 @@ export interface SaveAttemptAnswerResponse {
   savedAt: string
 }
 
+export interface SubmitAttemptResponse {
+  attemptId: string
+  examId: string
+  status: 'submitted' | 'flagged' | 'graded'
+  submittedAt: string
+  submitReason: SubmitReason
+  serverTime: string
+}
+
 export interface RecoverAttemptResponse {
   attemptId: string
   examId: string
