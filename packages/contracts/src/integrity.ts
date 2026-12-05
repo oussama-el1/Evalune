@@ -1,6 +1,6 @@
 // Integrity (Secure Exam Mode) (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
-import type { ExamType } from './exams'
+import type { ExamStatus, ExamType } from './exams'
 import type { AttemptStatus } from './sessions'
 
 export const SecurityLevel = {
@@ -52,6 +52,46 @@ export const IntegrityDecisionType = {
   cancel: 'cancel',
 } as const
 export type IntegrityDecisionType = (typeof IntegrityDecisionType)[keyof typeof IntegrityDecisionType]
+
+export interface RecordIntegrityDecisionRequest {
+  decision: IntegrityDecisionType
+  penaltyPoints?: number
+  comment?: string
+}
+
+export interface RecordedIntegrityDecision {
+  decision: IntegrityDecisionType
+  penaltyPoints: number | null
+  comment: string
+}
+
+export interface TeacherIntegrityReport {
+  exam: {
+    id: string
+    title: string
+    organizationId: string
+    status: ExamStatus
+    type: ExamType
+    code: string | null
+    windowStartsAt: string | null
+    windowEndsAt: string | null
+  }
+  student: { id: string; name: string }
+  status: AttemptStatus
+  violationCount: number
+  timeline: {
+    id: string
+    occurredAt: string
+    type: string
+    severity: IntegritySeverity | null
+    durationMs: number | null
+    detail: string
+  }[]
+  score: { total: number; max: number } | null
+  policy: IntegrityPolicyDefaultsResponse
+  decision: RecordedIntegrityDecision | null
+  canRecordDecision: boolean
+}
 
 export const IntegrityCaseSource = {
   similarity: 'similarity',

@@ -16,6 +16,7 @@ import { AuditService } from '../../src/modules/access-control/audit.service'
 import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
 import { AttemptTransitionsService } from '../../src/modules/exam-sessions/attempt-transitions.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
@@ -256,6 +257,11 @@ async function startApi(
       LocationService,
       ExamsService,
       AttemptTransitionsService,
+      { provide: ExamSessionsService, useValue: {
+        getAttemptAccess: async (id: string) => id === attemptId
+          ? { id, examId, studentId, status: state.attempt.status }
+          : null,
+      } satisfies Pick<ExamSessionsService, 'getAttemptAccess'> },
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {

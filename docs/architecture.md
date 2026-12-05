@@ -152,6 +152,7 @@ password-reset tokens.
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
 | `getSummaries(userIds[], tx?)` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit; `tx` joins the caller's transaction (exams index) |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
+| `findIdsByName(search)` | `string[]` of matching user IDs | access-control (`GET /admin/exams`) | Find exam owners by case-insensitive name search |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
 | `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
 | `anonymize(tx, userId, actorId)` | nothing | access-control | A7 |
@@ -164,7 +165,7 @@ password-reset tokens.
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`) | Session payload |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
-| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
+| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`), access-control (`GET /admin/sessions`) | Display organization names in the student exam list and admin active sessions |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |

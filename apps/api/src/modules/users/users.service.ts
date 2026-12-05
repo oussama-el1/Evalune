@@ -246,4 +246,26 @@ async delete(userId: string): Promise<AdminDeleteUserResponse>
     return { id : userId , deletedAt : now.toISOString() }
   }
 
+  // added by delyassss 
+  async findIdsByName(search: string): Promise<string[]>
+{
+    const value = search.trim()
+
+    if (!value)
+        return []
+
+    const escaped = value.replace(/[\\%_]/g, character => '\\' + character) // character is one of \, %, _
+
+    const users = await this.prisma.user.findMany({
+        where: {
+            name: {
+                contains: escaped,
+                mode: 'insensitive'
+            }
+        },
+        select: {id: true}
+    })
+
+    return users.map((user) => user.id)
+}
 }

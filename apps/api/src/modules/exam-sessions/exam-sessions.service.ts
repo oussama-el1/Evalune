@@ -384,9 +384,9 @@ export class ExamSessionsService {
   }
 
   /** Minimal owner and state projection for access-control, Integrity and Location callers. */
-  getAttemptAccess(attemptId: string): Promise<{ examId: string; studentId: string; status: AttemptStatus } | null> {
+  getAttemptAccess(attemptId: string): Promise<{ id: string; examId: string; studentId: string; status: AttemptStatus } | null> {
     return this.prisma.attempt.findUnique({
-      where: { id: attemptId }, select: { examId: true, studentId: true, status: true },
+      where: { id: attemptId }, select: { id : true , examId: true, studentId: true, status: true },
     })
   }
 

@@ -1,18 +1,24 @@
 import type { IncomingHttpHeaders } from 'node:http'
 
-const NOT_DESKTOP_CHROME = /Mobile|Android|Edg\/|OPR\/|SamsungBrowser\/|YaBrowser\//
+const MOBILE_BROWSER = /Mobile|Android|iPhone|iPad|iPod/i // the i flag makes the regex case-insensitive
 
 /** Same rule as the lobby page: desktop Google Chrome, read from the request headers. */
-export function isDesktopChrome(headers: IncomingHttpHeaders): boolean
+export function isDesktopChromium(headers: IncomingHttpHeaders): boolean
 {
-  const brands = headerText(headers['sec-ch-ua']) // Example: '"Google Chrome";v="120", "Not)A;Brand";v="24", "Chromium";v="120"'
-  if (brands)
-    return brands.includes('"Google Chrome"') && headerText(headers['sec-ch-ua-mobile']) !== '?1' // sec-ch-ua-mobile is "?1" for mobile devices, "?0" for desktop
+    const brands = headerText(headers['sec-ch-ua'])
+    const mobile = headerText(headers['sec-ch-ua-mobile'])
+    const userAgent = headerText(headers['user-agent'])
 
-  const userAgent = headerText(headers['user-agent']) // Example: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/
-  return /Chrome\/\d+/.test(userAgent) && !NOT_DESKTOP_CHROME.test(userAgent)
+    if (mobile === '?1' || MOBILE_BROWSER.test(userAgent)) // sec-ch-ua-mobile is set to ?1 for mobile browsers, and the user-agent string contains Mobile or Android for mobile browsers
+        return false
+
+    if (brands)
+        return /(?:^|,)\s*"Chromium"\s*;/.test(brands) // sec-ch-ua contains "Chromium" for desktop Chromium browsers, but not for mobile browsers
+
+    return /(?:Chrome|Chromium)\/\d+/.test(userAgent)
 }
 
-function headerText(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? value.join(',') : value ?? ''
+function headerText(value: string | string[] | undefined): string
+{
+    return Array.isArray(value) ? value.join(',') : value ?? ''
 }

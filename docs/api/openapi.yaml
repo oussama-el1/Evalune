@@ -5469,7 +5469,7 @@ paths:
       - Integrity
       operationId: getAttemptsByAttemptIdIntegrityReport
       summary: Timeline, evidence and current decision
-      description: 'Screens: TeacherIntegrityReport.'
+      description: The exam owner can read the saved timeline, location checks, similarity summaries and decision. The pre-decision score is null until grade data is available.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5483,20 +5483,26 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Teacher integrity report for this attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherIntegrityReport'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/integrity-decision:
     post:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityDecision
       summary: Accept, penalize or cancel with required comment
-      description: 'Screens: TeacherIntegrityReport.'
+      description: The exam owner records a decision for a submitted attempt in a closed exam or an exam in review. An identical retry returns the saved decision. Decisions resolve open cases for the attempt and are audited. Results publication applies the decision to the score.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -5508,9 +5514,33 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  $ref: '#/components/schemas/IntegrityDecisionType'
+                penaltyPoints:
+                  type: number
+                  minimum: 0.01
+                  maximum: 9999.99
+                  multipleOf: 0.01
+                  description: Required only for a penalty.
+                comment:
+                  type: string
+                  maxLength: 2000
+                  description: A nonblank comment is required for penalties and cancellation.
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The recorded decision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordedIntegrityDecision'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -9461,6 +9491,71 @@ components:
               properties:
                 fix: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
+    RecordedIntegrityDecision:
+      type: object
+      required: [decision, penaltyPoints, comment]
+      properties:
+        decision:
+          $ref: '#/components/schemas/IntegrityDecisionType'
+        penaltyPoints:
+          type: [number, 'null']
+        comment:
+          type: string
+    TeacherIntegrityReport:
+      type: object
+      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision]
+      properties:
+        exam:
+          type: object
+          required: [id, title, organizationId, status, type, code, windowStartsAt, windowEndsAt]
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string }
+            organizationId: { type: string, format: uuid }
+            status:
+              $ref: '#/components/schemas/ExamStatus'
+            type:
+              $ref: '#/components/schemas/ExamType'
+            code: { type: [string, 'null'] }
+            windowStartsAt: { type: [string, 'null'], format: date-time }
+            windowEndsAt: { type: [string, 'null'], format: date-time }
+        student:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        violationCount: { type: integer, minimum: 0 }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [id, occurredAt, type, severity, durationMs, detail]
+            properties:
+              id: { type: string, format: uuid }
+              occurredAt: { type: string, format: date-time }
+              type: { type: string }
+              severity:
+                anyOf:
+                - $ref: '#/components/schemas/IntegritySeverity'
+                - type: 'null'
+              durationMs: { type: [integer, 'null'], minimum: 0 }
+              detail: { type: string }
+        score:
+          type: [object, 'null']
+          required: [total, max]
+          properties:
+            total: { type: number }
+            max: { type: number }
+        policy:
+          $ref: '#/components/schemas/IntegrityPolicyDefaults'
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/RecordedIntegrityDecision'
+          - type: 'null'
+        canRecordDecision: { type: boolean }
     IntegrityPolicyDefaults:
       type: object
       not:

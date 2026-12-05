@@ -52,6 +52,7 @@ import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList
 import { RequireRole } from './RequireRole'
 import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
 import { StudentLobby } from '@/features/integrity/StudentLobby'
+import { TeacherIntegrityReportPage } from '@/features/integrity-reports/TeacherIntegrityReportPage'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
@@ -189,6 +190,7 @@ export const routes: RouteObject[] = [
                   { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: 'teacher/exams/:examId/integrity/:attemptId', element: <TeacherIntegrityReportPage /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
                   { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },

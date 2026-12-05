@@ -9,11 +9,13 @@ import { IntegrityAttemptsController } from './integrity-attempts.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AttemptTransitionsModule } from '../exam-sessions/attempt-transitions.module';
 import { InvitationsModule } from '../invitations/invitations.module';
+import { IntegrityReportController } from './integrity-report.controller'
+import { IntegrityReportService } from './integrity-report.service'
 
 @Module({
   imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule],
-  controllers: [IntegrityController, IntegrityAttemptsController],
-  providers: [IntegrityService],
+  controllers: [IntegrityController, IntegrityAttemptsController, IntegrityReportController],
+  providers: [IntegrityService, IntegrityReportService],
   exports: [IntegrityService],
 })
 export class IntegrityModule {}

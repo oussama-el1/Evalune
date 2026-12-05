@@ -50,7 +50,7 @@ export class ExamInvitationGuard implements CanActivate {
       )
     }
 
-    const attempt = request?.attempt ?? await this.prisma.attempt.findUnique({
+    const attempt = await this.prisma.attempt.findUnique({
       where: { id: attemptId, studentId: auth.userId },
       select: { examId: true , status: true , exam: { select: { status: true } } },
     })

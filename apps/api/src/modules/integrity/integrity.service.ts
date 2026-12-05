@@ -11,7 +11,7 @@ import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityWarning, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
-import { isDesktopChrome } from "./utils/desktop-chrome.util";
+import { isDesktopChromium } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
@@ -21,7 +21,7 @@ import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessi
 import { InvitationsService } from "../invitations/invitations.service";
 
 const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
-const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
+const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 500
 
 const examPath = (examId: string) => `/teacher/exams/${examId}`
 
@@ -234,7 +234,7 @@ export class IntegrityService
 		// The browser claim must match the request headers; the other checks only the browser can see.
 		const observations = dto.results.map(res => ({
 			check: res.check,
-			passed: res.check === 'browser' ? res.passed && isDesktopChrome(req.headers) : res.passed,
+			passed: res.check === 'browser' ? isDesktopChromium(req.headers) : res.passed,
 		}))
 
 		//  overall result

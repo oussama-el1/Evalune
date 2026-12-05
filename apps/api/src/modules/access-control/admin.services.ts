@@ -7,7 +7,10 @@ import { AdminActiveSessionsResponse, AdminExamsPageResponse, AdminIntegrityCase
 import { Prisma } from "../../generated/prisma/client";
 import { QueryAdminIntegrityCasesDto } from "./dto/query-admin-integrity-cases.dto";
 import { AdminUsersService } from "../users/admin-users.services";
-
+import { ModuleRef } from '@nestjs/core'
+import { ExamsService } from '../exams/exams.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 
 function formatAuditTime(iso: string): string {
     const d = new Date(iso)
@@ -22,8 +25,20 @@ function formatAuditTime(iso: string): string {
 
 @Injectable()
 export class AdminService {
-    constructor(private readonly prisma: PrismaService, private auditservice: AuditService, private usersservice: UsersService, private adminUsersService: AdminUsersService) { }
+    constructor(
+    private readonly prisma: PrismaService,
+    private auditservice: AuditService,
+    private usersservice: UsersService,
+    private adminUsersService: AdminUsersService,
+    private readonly exams: ExamsService,
+    private readonly organizations: OrganizationsService,
+    private readonly moduleRef: ModuleRef
+) {}
 
+private examSessions(): ExamSessionsService
+{
+    return this.moduleRef.get(ExamSessionsService, {strict : false}) // with strict: false, it will return the instance even if it's not in the current module's providers
+}
     async getUserById(userId: string) {
         const user = await this.adminUsersService.adminGet(userId)
         const audit = await this.auditservice.list({ targetId: userId, page: 1, pageSize: 5 })
@@ -35,7 +50,8 @@ export class AdminService {
     }
 
 
-    async listAdminExams(query: QueryAdminExamsDto): Promise<AdminExamsPageResponse> {
+    async listAdminExams(query: QueryAdminExamsDto): Promise<AdminExamsPageResponse>
+    {
         const where: Prisma.ExamWhereInput = {}
 
         if (query.status)
@@ -45,123 +61,76 @@ export class AdminService {
             where.type = query.type
 
         const search = query.q?.trim()
-        if (search)
-            where.OR = [
-                { title: { contains: search, mode: 'insensitive' } },
-                { owner: { name: { contains: search, mode: 'insensitive' } } },]
+        const matchingOwnerIds = search ? await this.usersservice.findIdsByName(search) : undefined // find user IDs whose name matches the search query
 
-        const skip = (query.page - 1) * query.pageSize;
-        const [exams, total] = await Promise.all([
-            this.prisma.exam.findMany({
-                where,
-                skip,
-                take: query.pageSize,
-                orderBy: { createdAt: 'desc' },
-                select: {
-                    id: true, title: true, type: true, status: true, createdAt: true, owner: { select: { name: true } },
-                    _count: {
-                        select: { attempts: true },
-                    }
-                }
-            }),
-            this.prisma.exam.count({ where })
-        ])
-        return {
-            items: exams.map((exam) => ({
-                id: exam.id,
-                title: exam.title,
-                owner: exam.owner.name,
-                type: exam.type,
-                students: exam._count.attempts,
-                status: exam.status,
-                createdAt: exam.createdAt.toISOString(),
-            })),
-            meta: {
-                page: query.page,
-                pageSize: query.pageSize,
-                total,
-                pageCount: Math.max(1, Math.ceil(total / query.pageSize)),
-            },
+        const {items, meta} = await this.exams.listAdminExams({...query, matchingOwnerIds}) // fetch exams with pagination and filtering
+        const examIds = items.map((exam) => exam.id)
+
+        const ownerIds = [...new Set(items.map((exam) => exam.ownerId))] // skip duplicates by using a Set, then convert back to an array
+        
+        const [attemptCounts, owners] = await Promise.all([this.examSessions().adminAttemptCounts(examIds), this.usersservice.getSummaries(ownerIds)])
+
+        const ownerNames = new Map(owners.map((owner) => [owner.id, owner.name])) 
+         return {
+                items: items.map((exam) => ({
+                    id: exam.id,
+                    title: exam.title,
+                    owner: ownerNames.get(exam.ownerId) ?? 'Unknown',
+                    type: exam.type,
+                    students: attemptCounts.get(exam.id) ?? 0,
+                    status: exam.status,
+                    createdAt: exam.createdAt,
+                })),
+        meta,
         }
     }
 
 
 
-    async getAdminActiveSessions(): Promise<AdminActiveSessionsResponse> {
+async getAdminActiveSessions(): Promise<AdminActiveSessionsResponse>
+{
+    const { liveAttempts, disconnected, locked, byExam: examCounts } = await this.examSessions().adminLiveAttemptStats()
 
-        const LIVE_ATTEMPT_STATUSES: AttemptStatus[] = [
-            'in_progress',
-            'disconnected',
-            'locked',]
-        const grouped = await this.prisma.attempt.groupBy(
-            {
-                by: ['examId', 'status'],
-                where: { status: { in: LIVE_ATTEMPT_STATUSES } },
-                _count: { id: true } // COUNT(id)
+    const examIds = Array.from(examCounts.keys())
+
+    const examOrganizations = await this.exams.organizationIdsForExams(examIds)
+
+    const organizationIds = [...new Set(examOrganizations.values())]
+
+    const organizationNames = await this.organizations.getNames(organizationIds)
+
+    const orgMap = new Map<string, AdminOrgActiveSessions>()
+
+    for (const [examId, organizationId] of examOrganizations)
+    {
+        const orgExist = orgMap.get(organizationId)
+
+        const examcount = examCounts.get(examId) ?? 0
+
+        if (orgExist)
+            orgExist.liveCount += examcount
+        else
+        {
+            orgMap.set(organizationId, {
+                organizationId,
+                organizationName: organizationNames.get(organizationId) ?? 'Unknown',
+                liveCount: examcount,
             })
-        let liveAttempts = 0
-        let disconnected = 0
-        let locked = 0
-
-        const examCounts = new Map<string, number>()
-        for (const row of grouped) {
-            const count = row._count.id;
-            liveAttempts += count;
-
-            if (row.status === 'disconnected') disconnected += count
-            if (row.status === 'locked') locked += count
-            examCounts.set(row.examId, (examCounts.get(row.examId) ?? 0) + count)
-        }
-        const examIds = Array.from(examCounts.keys())
-        if (examIds.length === 0) {
-            return {
-                liveAttempts: 0,
-                disconnected: 0,
-                locked: 0,
-                heartbeatP95Ms: null,
-                byOrganization: [],
-            }
-        }
-        // Query 2: map each active examId to its organization
-        const exams = await this.prisma.exam.findMany({
-            where: { id: { in: examIds } },
-            select: {
-                id: true,
-                organization: {
-                    select: { id: true, name: true },
-                },
-            },
-        })
-
-        const orgMap = new Map<string, AdminOrgActiveSessions>()
-
-        for (const exam of exams) {
-            const orgExist = orgMap.get(exam.organization.id);
-            const examcount = examCounts.get(exam.id) ?? 0
-
-            if (orgExist)
-                orgExist.liveCount += examcount
-            else {
-                orgMap.set(exam.organization.id, {
-                    organizationId: exam.organization.id,
-                    organizationName: exam.organization.name,
-                    liveCount: examcount,
-                })
-            }
-        }
-
-        const byOrganization = Array.from(orgMap.values()).sort(
-            (a, b) => b.liveCount - a.liveCount,
-        )
-
-        return {
-            liveAttempts,
-            disconnected,
-            locked,
-            heartbeatP95Ms: null,
-            byOrganization,
         }
     }
+
+    const byOrganization = Array.from(orgMap.values()).sort(
+        (a, b) => b.liveCount - a.liveCount,
+    )
+
+    return {
+        liveAttempts,
+        disconnected,
+        locked,
+        heartbeatP95Ms: null,
+        byOrganization,
+    }
+}
 
 
     async listAdminIntegrity(query: QueryAdminIntegrityCasesDto): Promise<AdminIntegrityCasesPageResponse> {
