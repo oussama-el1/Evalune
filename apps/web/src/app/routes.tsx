@@ -23,6 +23,9 @@ import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
 import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
 import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
+import { StudentWaitingRoom } from '@/features/live-exam/StudentWaitingRoom'
+import { StudentExamSession } from '@/features/live-exam/StudentExamSession'
+import { StudentSecureExam } from '@/features/live-exam/StudentSecureExam'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
@@ -104,7 +107,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results', '/student/results']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results', '/student/results']
 
 export const routes: RouteObject[] = [
   {
@@ -152,6 +155,18 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       {
+        element: <RequireRole role="student" />,
+        children: [{
+          path: 'student/exams/:examId',
+          element: <StudentExamSession />,
+          children: [
+            { index: true, element: <AppLayout><StudentExamDetailsPage /></AppLayout> },
+            { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
+            { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+          ],
+        }],
+      },
+      {
         element: <AppLayout />,
         children: [
           {
@@ -173,9 +188,8 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
                   { path: 'student', element: <StudentDashboardPage /> },
-                  { path: 'student/exams/:examId', element: <StudentExamDetailsPage /> },
+                  { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
-                  { path: 'student/exams/:examId/waiting', element: <ComingSoonPage title="Waiting room" owner="Member 2" /> },
                   // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
                   { path: 'student/results', element: <StudentResultsPage /> },
                   { path: 'student/results/:examId', element: <StudentResultPage /> },

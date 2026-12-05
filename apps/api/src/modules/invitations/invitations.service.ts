@@ -2,6 +2,8 @@
 import { Injectable } from '@nestjs/common'
 import type { CanStartResult, ExamInvitationStatus, StudentExamAccess } from '@evalune/contracts'
 import type { Prisma } from '../../generated/prisma/client'
+import { AppError } from '../../common/errors/app-error'
+import { HttpStatus } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
 import { InvitationDeliveryService } from './invitation-delivery.service'
 
@@ -51,11 +53,31 @@ export class InvitationsService {
     return this.delivery.sendPending(examId)
   }
 
-  async markStarted(examId: string, studentId: string, startedAt: Date): Promise<void> {
-    await this.prisma.examInvitation.updateMany({
-      where: { examId, userId: studentId, startedAt: null },
+  /** Called after the parent Exam lock, before the Attempt lock. Revocation also updates this row. */
+  async assertEligibleAndLock(tx: Prisma.TransactionClient, examId: string, studentId: string): Promise<void> {
+    const rows = await tx.$queryRaw<{ status: ExamInvitationStatus }[]>`
+      SELECT status FROM exam_invitations
+      WHERE exam_id = ${examId}::uuid AND user_id = ${studentId}::uuid FOR UPDATE
+    `
+    if (!rows.some((row) => row.status === 'joined')) {
+      throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam invitation not found.')
+    }
+  }
+
+  /** Lock the student's invitation rows for this Exam in the caller's transaction. */
+  async lockForAttempt(tx: Prisma.TransactionClient, examId: string, studentId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM exam_invitations WHERE exam_id = ${examId}::uuid
+        AND user_id = ${studentId}::uuid ORDER BY id FOR UPDATE
+    `
+  }
+
+  async markStarted(examId: string, studentId: string, startedAt: Date, tx?: Prisma.TransactionClient): Promise<void> {
+    const { count } = await (tx ?? this.prisma).examInvitation.updateMany({
+      where: { examId, userId: studentId, status: 'joined', startedAt: null },
       data: { startedAt },
     })
+    if (count === 0) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Invitation state changed. Reload and try again.')
   }
 
   async listParticipants(examId: string): Promise<ExamParticipant[]> {

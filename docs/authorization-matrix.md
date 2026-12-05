@@ -117,6 +117,7 @@ at once, and every link stops working when the exam window closes.
 | --- | --- | --- | --- | --- |
 | See upcoming exams on their dashboard | Yes | n/a | n/a | n/a |
 | Prepare the attempt, run the system and location checks | Yes | No | No | No |
+| Acknowledge the Exam rules for the own Attempt | Yes, before start | No | No | No |
 | Start, only after every check passes and inside the time window | Yes | No | No | No |
 | Save answers, submit, send heartbeats and integrity events | Yes, while the attempt is In progress | No | No | No |
 | Open a second live connection on the same attempt | No (refused, raises `SECOND_SESSION`) | No | n/a | n/a |

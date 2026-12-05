@@ -1,5 +1,6 @@
 // Questions and exams (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 import type { PageMeta } from './admin'
+import type { AttemptStatus } from './sessions'
 
 export const QuestionType = {
   qcm_single: 'qcm_single',
@@ -316,6 +317,14 @@ export interface PublishedExamOverviewResponse extends Omit<PatchDraftExamRespon
 /** My place in an exam shown on my dashboard: joined, or still waiting for the teacher's approval. */
 export type StudentExamAccess = 'joined' | 'pending_approval'
 
+export interface StudentExamAttempt {
+  id: string
+  status: AttemptStatus
+  endsAt: string | null
+  /** Whether the personal deadline had passed when the server read the listing. */
+  deadlineReached: boolean
+}
+
 /** One exam on the student's dashboard (US-21). */
 export interface StudentExam {
   id: string
@@ -330,6 +339,7 @@ export interface StudentExam {
   /** The questions each student gets: the pool size when the exam draws from a pool. */
   questionCount: number
   myStatus: StudentExamAccess
+  myAttempt: StudentExamAttempt | null
   cancelReason: string | null
 }
 
