@@ -312,6 +312,8 @@ question, the reference answer, the grading notes and the answer text are sent: 
 3. Low-confidence suggestions are highlighted so the teacher checks them first.
 4. The teacher accepts or changes every score. Nothing is published before the teacher confirms. The teacher makes the final decision.
 5. The AI reason is streamed to the teacher word by word (required by the LLM module).
+6. On the review page, accepting a suggestion or saving a score opens the next answer that has no score yet.
+   Keyboard: A accepts, the number keys pick a score, Enter saves it, ← and → move between answers.
 
 ## Results and statistics
 
