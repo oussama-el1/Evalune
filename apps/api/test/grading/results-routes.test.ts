@@ -342,6 +342,9 @@ it('lists every blocker, and keeps open similar answers as a warning only', asyn
       ['similar-answers-reviewed', false],
     ],
   )
+  // The teacher can't move a Closed exam to In review (Member 2's markInReview), so: plain label, no "Fix" link.
+  assert.equal(checkOf(body, 'exam-in-review').label, 'Exam in review (moving a closed exam to review is not available yet)')
+  assert.equal(checkOf(body, 'exam-in-review').targetUrl, null)
   assert.equal(checkOf(body, 'short-answers-confirmed').label, 'Short answers reviewed (2/4)')
   assert.equal(checkOf(body, 'similar-answers-reviewed').label, 'Similar answers reviewed (2 pairs still open)')
 
