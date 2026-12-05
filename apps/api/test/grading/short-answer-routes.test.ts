@@ -644,6 +644,19 @@ it('streams a new suggestion and saves it when done', async (test) => {
   assert.equal(api.redis.values.has(`ai:stream:${answerId}`), false, 'the stream lock is released')
 })
 
+it('streams over a suggestion still in the queue, and the queue then leaves it alone', async (test) => {
+  const api = await startApi(test)
+  await api.submitAll()
+  const answerId = api.answerOf(shortId, 0).id
+  assert.equal(api.gradeOf(answerId).aiStatus, 'pending')
+
+  const events = parseEvents(await (await api.suggestStream(answerId)).text())
+  assert.equal(events.at(-1)!.event, 'done')
+  assert.equal(api.gradeOf(answerId).aiStatus, 'ready')
+  await api.runWorker()
+  assert.equal(api.gradeOf(answerId).aiReason, 'Mentions light and sugar.', 'the streamed reason is kept')
+})
+
 // ---- failure ----
 
 it('answers 503 AI_UNAVAILABLE before streaming when the AI is down, and changes nothing', async (test) => {
@@ -676,7 +689,7 @@ it('limits AI requests per teacher (429)', async (test) => {
   const api = await startApi(test)
   await api.submitAll()
   const answerId = api.answerOf(shortId, 1).id // blank: ready, never pending in this test
-  api.redis.values.set(`ai:rate:suggestion:${teacherId}`, '10')
+  api.redis.values.set(`ai:rate:suggestion:${teacherId}`, '30')
   const response = await api.suggestStream(answerId)
   await assertError(response, 429, 'TOO_MANY_REQUESTS')
   assert.equal(response.headers.get('retry-after'), '42')

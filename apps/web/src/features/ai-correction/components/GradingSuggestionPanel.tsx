@@ -6,11 +6,19 @@ interface GradingSuggestionPanelProps {
     suggestion: AiSuggestion
     aiAvailable: boolean
     maxPoints: number
-    /** The reason as it arrives, while "Try again" streams; null otherwise. */
+    /** The reason as it arrives while a suggestion streams; null otherwise. */
     streamingText: string | null
+    /** Set only when asking the AI failed during this visit (the AI service has a problem, or refused). */
+    failure: SuggestionFailure | null
     busy: boolean
     onAccept: () => void
     onRetry: () => void
+}
+
+export interface SuggestionFailure {
+    message: string
+    /** False when asking again cannot help (e.g. the question has no reference answer). */
+    canRetry: boolean
 }
 
 function confidenceTone(confidence: number): ChipTone {
@@ -20,14 +28,16 @@ function confidenceTone(confidence: number): ChipTone {
 }
 
 /**
- * The AI suggestion (US-35). States: streaming, pending, ready, and unavailable
- * (TeacherShortAnswerReviewAiDown: the suggestion failed, or the AI is down and nothing is ready yet).
+ * The AI suggestion (US-35). The page streams a suggestion automatically for every answer without a ready one,
+ * so the states are: streaming, ready, preparing (about to stream or waiting), and unavailable, which shows only
+ * when the AI service has a problem (TeacherShortAnswerReviewAiDown).
  */
 export function GradingSuggestionPanel({
     suggestion,
     aiAvailable,
     maxPoints,
     streamingText,
+    failure,
     busy,
     onAccept,
     onRetry,
@@ -41,7 +51,9 @@ export function GradingSuggestionPanel({
         )
     }
 
-    if (!aiAvailable && suggestion.status !== 'ready') {
+    const ready = suggestion.status === 'ready' && suggestion.score !== null
+
+    if (!ready && !aiAvailable) {
         return (
             <Panel title="Suggestion">
                 <Notice tone="warning" title="Suggestions unavailable">
@@ -52,25 +64,25 @@ export function GradingSuggestionPanel({
         )
     }
 
-    if (suggestion.status === 'failed') {
+    if (!ready && failure) {
         return (
             <Panel title="Suggestion">
                 <Notice
                     tone="warning"
                     title="Suggestion unavailable"
-                    action={(
+                    action={failure.canRetry ? (
                         <Button type="button" size="sm" disabled={busy} onClick={onRetry}>
                             Try again
                         </Button>
-                    )}
+                    ) : undefined}
                 >
-                    {suggestion.reason ? `${suggestion.reason} ` : ''}Grade manually: nothing is lost.
+                    {failure.message}
                 </Notice>
             </Panel>
         )
     }
 
-    if (suggestion.status === 'pending' || suggestion.score === null) {
+    if (!ready) {
         return (
             <Panel title="Suggestion">
                 <p className="grading-suggestion__status" role="status">
