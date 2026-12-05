@@ -8808,7 +8808,7 @@ components:
         windowEndsAt: { type: string, format: date-time, nullable: true }
         scheduledDate: { type: string, description: 'Display date such as "Thu, 1 Oct 2026", or "Not scheduled".' }
         submittedCount: { type: integer, minimum: 0 }
-        studentCount: { type: integer, minimum: 0, description: Invited, opened or joined invitations. }
+        studentCount: { type: integer, minimum: 0, description: 'Eligible invitations: invited, opened, pending_approval or joined (denied and revoked excluded), the same count as eligibleInvitationCount.' }
         pendingReviewCount: { type: integer, minimum: 0, description: Short answers with an AI status and no confirmed score. }
     GradingExamHeader:
       type: object
