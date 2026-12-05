@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { Notice } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { LinkButton } from '@/components/LinkButton'
 import { ApiError } from '@/lib/api'
-import { GradingSuggestionPanel } from '../components/GradingSuggestionPanel'
+import { GradingSuggestionPanel, type SuggestionFailure } from '../components/GradingSuggestionPanel'
 import { ScoreOverridePanel, scoreButtonsFor } from '../components/ScoreOverridePanel'
 import { ShortAnswerQuestionPanel } from '../components/ShortAnswerQuestionPanel'
 import { StudentAnswerPanel } from '../components/StudentAnswerPanel'
@@ -12,8 +12,10 @@ import { getAnswerGrading, getShortAnswerQueue, setFinalGrade, streamSuggestion 
 import type { ShortAnswerGradingResponse, ShortAnswerQueueItem, ShortAnswerQueueResponse } from '../grading-types'
 import '../styles/grading.css'
 
-/** How often a pending suggestion is checked again. */
+/** How often a suggestion is checked again while it can't be streamed (in the queue, or the AI is down). */
 const POLL_MS = 5000
+/** Wait before checking again when another stream already writes this answer's suggestion (409). */
+const BUSY_RETRY_MS = 3000
 const PAGE_SIZE = 100
 
 /** Loads the whole queue (an exam has at most a few hundred short answers), in the server's order. */
@@ -40,8 +42,11 @@ function errorText(error: unknown): string {
 
 /**
  * TeacherShortAnswerReview and TeacherShortAnswerReviewAiDown (US-35): one answer at a time, with the reference,
- * the AI suggestion (score, reason, confidence) and the teacher's final score. The AI-down state comes from the
- * data (a failed suggestion, or the AI unavailable), not from a separate page.
+ * the AI suggestion (score, reason, confidence) and the teacher's final score.
+ *
+ * Opening an answer without a ready suggestion streams one at once (no click needed): the reason appears word by
+ * word. Moving to another answer stops that stream. "Suggestion unavailable" shows only when the AI service fails
+ * or is down; the AI-down state is not a separate page.
  */
 export function ShortAnswerReviewPage() {
     const { examId } = useParams<{ examId: string }>()
@@ -57,7 +62,13 @@ export function ShortAnswerReviewPage() {
     const [streamingText, setStreamingText] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [aiMessage, setAiMessage] = useState<string | null>(null)
+    const [failure, setFailure] = useState<SuggestionFailure | null>(null)
+    /** The stream in progress, stopped when the teacher moves to another answer. */
+    const streamRef = useRef<AbortController | null>(null)
+    /** A retry planned after a rate limit (429) or a busy answer (409). */
+    const retryTimerRef = useRef<number | null>(null)
+    /** The answer this visit already asked the AI for automatically (once per visit, never in a loop). */
+    const autoStartedRef = useRef<string | null>(null)
 
     const items = queue?.items ?? []
     const current: ShortAnswerQueueItem | undefined = items[index]
@@ -87,13 +98,26 @@ export function ShortAnswerReviewPage() {
         })
     }, [])
 
+    const stopStream = useCallback(() => {
+        streamRef.current?.abort()
+        streamRef.current = null
+        if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
+        setStreamingText(null)
+    }, [])
+
+    // Stop any stream or planned retry when the page closes.
+    useEffect(() => stopStream, [stopStream])
+
     // Load the current answer; reset the form to what is saved.
     useEffect(() => {
         if (!currentId) return
         const controller = new AbortController()
+        stopStream()
+        autoStartedRef.current = null
         setGrading(null)
         setSaveError(null)
-        setAiMessage(null)
+        setFailure(null)
         getAnswerGrading(currentId, controller.signal)
             .then((data) => {
                 showGrading(data)
@@ -104,17 +128,68 @@ export function ShortAnswerReviewPage() {
                 if (!controller.signal.aborted) setLoadError(errorText(error))
             })
         return () => controller.abort()
-    }, [currentId, showGrading])
+    }, [currentId, showGrading, stopStream])
 
-    // A pending suggestion is checked again until the queue worker finishes it.
-    const isPending = grading?.suggestion.status === 'pending' && streamingText === null
+    /**
+     * Streams a new suggestion for one answer. Only an AI problem shows "unavailable": a stream stopped by
+     * navigation is silent, a rate limit (429) or a busy answer (409) waits and tries again by itself.
+     */
+    const startStream = useCallback(async (answerId: string) => {
+        stopStream()
+        const controller = new AbortController()
+        streamRef.current = controller
+        const isCurrent = () => streamRef.current === controller && !controller.signal.aborted
+        const retryLater = (ms: number, run: () => void) => {
+            retryTimerRef.current = window.setTimeout(() => { retryTimerRef.current = null; run() }, ms)
+        }
+        setFailure(null)
+        setStreamingText('')
+        try {
+            const saved = await streamSuggestion(answerId, {
+                signal: controller.signal,
+                onDelta: (text) => { if (isCurrent()) setStreamingText((previous) => (previous ?? '') + text) },
+            })
+            if (isCurrent()) showGrading(saved)
+        } catch (error) {
+            if (!isCurrent()) return // The teacher moved on: that answer keeps its previous suggestion.
+            if (error instanceof ApiError && error.code === 'TOO_MANY_REQUESTS') {
+                retryLater((error.retryAfterSeconds ?? 20) * 1000, () => void startStream(answerId))
+            } else if (error instanceof ApiError && error.status === 409 && error.code === 'CONFLICT') {
+                retryLater(BUSY_RETRY_MS, () => { getAnswerGrading(answerId).then(showGrading).catch(() => undefined) })
+            } else if (error instanceof ApiError && error.status === 422) {
+                setFailure({ message: `${error.message} Grade manually: nothing is lost.`, canRetry: false })
+            } else {
+                setFailure({ message: `${errorText(error)}`, canRetry: true })
+                // The server saved the suggestion as failed (or left it as it was): show what it has.
+                getAnswerGrading(answerId).then((data) => { if (!controller.signal.aborted) showGrading(data) }).catch(() => undefined)
+            }
+        } finally {
+            if (streamRef.current === controller) {
+                streamRef.current = null
+                setStreamingText(null)
+            }
+        }
+    }, [showGrading, stopStream])
+
+    // Every answer without a ready suggestion gets one streamed as soon as it opens (once per visit).
     useEffect(() => {
-        if (!isPending || !currentId) return
+        if (!grading || grading.answerId !== currentId) return
+        if (grading.suggestion.status === 'ready' || !grading.aiAvailable) return
+        if (autoStartedRef.current === grading.answerId) return
+        autoStartedRef.current = grading.answerId
+        void startStream(grading.answerId)
+    }, [grading, currentId, startStream])
+
+    // While the AI is down (or a suggestion sits in the queue), check again: suggestions return automatically.
+    const waiting = !!grading && grading.suggestion.status !== 'ready' && streamingText === null &&
+        (!grading.aiAvailable || grading.suggestion.status === 'pending') && failure === null
+    useEffect(() => {
+        if (!waiting || !currentId) return
         const timer = window.setTimeout(() => {
             getAnswerGrading(currentId).then(showGrading).catch(() => undefined)
         }, POLL_MS)
         return () => window.clearTimeout(timer)
-    }, [isPending, currentId, grading, showGrading])
+    }, [waiting, currentId, grading, showGrading])
 
     async function save(value: number) {
         if (!grading) return
@@ -137,23 +212,8 @@ export function ShortAnswerReviewPage() {
         void save(grading.suggestion.score)
     }
 
-    async function retry() {
-        if (!grading) return
-        const answerId = grading.answerId
-        setAiMessage(null)
-        setStreamingText('')
-        try {
-            const saved = await streamSuggestion(answerId, {
-                onDelta: (text) => setStreamingText((previous) => (previous ?? '') + text),
-            })
-            showGrading(saved)
-        } catch (error) {
-            setAiMessage(errorText(error))
-            // The server saved the suggestion as failed (or left it as it was): show what it has.
-            getAnswerGrading(answerId).then(showGrading).catch(() => undefined)
-        } finally {
-            setStreamingText(null)
-        }
+    function retry() {
+        if (grading) void startStream(grading.answerId)
     }
 
     // Keyboard shortcuts of the design: a = accept, 0–9 = score (whole-point buttons), ← / → = previous / next.
@@ -219,13 +279,11 @@ export function ShortAnswerReviewPage() {
                             aiAvailable={grading.aiAvailable}
                             maxPoints={grading.question.points}
                             streamingText={streamingText}
+                            failure={failure}
                             busy={saving || streamingText !== null}
                             onAccept={accept}
-                            onRetry={() => void retry()}
+                            onRetry={retry}
                         />
-                        {aiMessage && (
-                            <p className="grading-suggestion__error" role="alert">{aiMessage}</p>
-                        )}
 
                         <ScoreOverridePanel
                             title={hasSuggestion ? 'Override' : 'Score'}
