@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import type { SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from '@evalune/contracts'
 import { Button, Icon, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
-import { ApiError } from '@/lib/api'
+import { ApiError, getAuthenticationGeneration } from '@/lib/api'
+import { useSession } from '@/lib/session'
+import { LinkButton } from '@/components/LinkButton'
+import { attemptApi } from '../live-exam/attempt-api'
+import { attemptEntry } from '../live-exam/student-exam-view'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
-import { useNavigate } from 'react-router'
 import { getStudentLocationRule } from '../location/api'
 
 
@@ -50,7 +53,10 @@ async function enterFullscreen()
 export function StudentLobby()
 {
   const { examId } = useParams()
-  return examId ? <Lobby key={examId} examId={examId} /> : null
+  const { state } = useSession()
+  const auth = getAuthenticationGeneration()
+  if (!examId || state.status !== 'signed-in' || auth.ended) return null
+  return <Lobby key={JSON.stringify([examId, state.session.user.id, auth.id])} examId={examId} />
 }
 
 function Lobby({ examId }: { examId: string }) // get system check policy and display the lobby
@@ -60,17 +66,42 @@ function Lobby({ examId }: { examId: string }) // get system check policy and di
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
+    const auth = getAuthenticationGeneration()
+    const current = () => !controller.signal.aborted && !auth.ended && auth === getAuthenticationGeneration()
     setLoadError('')
+    setPolicy(undefined)
 
-    getSystemCheckLobby(examId).then(
-      (data) => { if (active) setPolicy(data) },
-      (error) => {
-        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load the system-check policy.')
-      },
-    )
-    return () => { active = false }
+    queueMicrotask(async () => {
+      if (!current()) return
+      try {
+        const data = await getSystemCheckLobby(examId, controller.signal)
+        if (!current()) return
+        if (data.examId !== examId) throw new Error('The lobby did not match this exam.')
+        if (data.attempt) {
+          setPolicy(data)
+          return
+        }
+        const prepared = await attemptApi.prepare(examId, controller.signal)
+        if (!current()) return
+        if (prepared.examId !== examId) throw new Error('The attempt did not match this exam.')
+        setPolicy({ ...data, attempt: { id: prepared.attemptId, status: prepared.status } })
+      } catch (error) {
+        if (current()) setLoadError(error instanceof Error ? error.message : 'Could not open the lobby.')
+      }
+    })
+    return () => controller.abort()
   }, [examId, reload])
+
+  const recovery = policy && attemptEntry(examId, policy.attempt)
+  if (policy && recovery) return (
+    <div className="mx-auto max-w-[720px]">
+      <PageHeader title={policy.examTitle} description={recovery.statusLabel} />
+      <LinkButton variant="primary" to={recovery.to} state={{ examTitle: policy.examTitle }}>
+        {recovery.label}
+      </LinkButton>
+    </div>
+  )
 
   return (
     <div className="mx-auto max-w-[720px]">

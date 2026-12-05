@@ -19,6 +19,11 @@ export class OrganizationsService {
   ) {}
 
   /** List organizations for a user */
+  /** Lock the organization row in the caller's transaction (Exam, Organization, Invitation, Attempt order). */
+  async lockForAttempt(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`
+  }
+
   async listForUser(userId: string): Promise<UserOrganization[]> {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, organization: { deletedAt: null } },
@@ -148,6 +153,15 @@ export class OrganizationsService {
     const organization = await this.requireExisting(organizationId, tx)
     if (organization.status === 'suspended') throw organizationSuspended()
     return { id: organization.id, name: organization.name }
+  }
+
+  /** Hold the organization row against suspension/deletion for the caller's Attempt transaction. */
+  async assertActiveForAttempt(tx: Prisma.TransactionClient, organizationId: string): Promise<void> {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR SHARE
+    `
+    if (!locked) throw organizationNotFound()
+    await this.requireWritable(organizationId, tx)
   }
 
   /** The organization, suspended or not; `404` when it doesn't exist or was deleted. */

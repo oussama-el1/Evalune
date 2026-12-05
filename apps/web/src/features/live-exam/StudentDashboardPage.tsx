@@ -14,16 +14,17 @@ import {
   examsInTab,
   formatToday,
   greeting,
-  lobbyPath,
+  studentExamAction,
   nextExam,
   STUDENT_EXAM_TABS,
   tabFrom,
   typeLabel,
   type StudentExamTab,
+  type StudentExamGroup,
 } from './student-exam-view'
 
 /** The student's home (US-21): the next exam, then every exam by tab. */
-export function StudentDashboardPage() {
+export function StudentDashboardPage({ inProgress = false }: { inProgress?: boolean }) {
   const { state } = useSession()
   const { load, retry } = useStudentExams()
   if (load.kind === 'idle') return null
@@ -32,15 +33,17 @@ export function StudentDashboardPage() {
 
   return (
     <>
-      <title>Dashboard · Evalune</title>
+      <title>{inProgress ? 'In progress' : 'Dashboard'} · Evalune</title>
       <PageHeader
-        eyebrow={formatToday(now)}
-        title={greeting(name, now)}
-        description={load.kind === 'ready' ? dashboardSummary(load.exams) : undefined}
+        eyebrow={inProgress ? undefined : formatToday(now)}
+        title={inProgress ? 'In progress' : greeting(name, now)}
+        description={inProgress ? 'The exam timer keeps running when you leave.' : load.kind === 'ready' ? dashboardSummary(load.exams) : undefined}
       />
       {load.kind === 'loading' && <Loading />}
       {load.kind === 'error' && <LoadError onRetry={retry} />}
-      {load.kind === 'ready' && <Dashboard exams={load.exams} />}
+      {load.kind === 'ready' && (inProgress ? (
+        <Panel padded={false}><ExamList exams={load.exams} tab="in-progress" /></Panel>
+      ) : <Dashboard exams={load.exams} />)}
     </>
   )
 }
@@ -73,14 +76,16 @@ function Dashboard({ exams }: { exams: StudentExam[] }) {
 }
 
 function NextExamBanner({ exam }: { exam: StudentExam }) {
-  const isOpen = exam.status === 'open'
-  const when = isOpen ? `Closes ${formatMoment(exam.windowEndsAt)}` : `Opens ${formatMoment(exam.windowStartsAt)}`
+  const entry = studentExamAction(exam)
+  const when = entry.kind === 'recovery'
+    ? exam.myAttempt?.endsAt && `Time limit ${formatMoment(exam.myAttempt.endsAt)}`
+    : exam.status === 'open' ? `Closes ${formatMoment(exam.windowEndsAt)}` : `Opens ${formatMoment(exam.windowStartsAt)}`
 
   return (
     <section aria-label="Next exam" className="mb-8 grid overflow-hidden rounded-xl border border-ever/30 bg-surface md:grid-cols-[1fr_auto]">
       <div className="p-6">
         <div className="flex items-center gap-2">
-          <ExamStatusChip status={exam.status} />
+          {entry.kind === 'recovery' ? <Chip tone="info">{entry.statusLabel}</Chip> : <ExamStatusChip status={exam.status} />}
           <span className="text-meta text-muted">{when}</span>
         </div>
         <h2 className="mt-3 text-section font-semibold">{exam.title}</h2>
@@ -89,8 +94,8 @@ function NextExamBanner({ exam }: { exam: StudentExam }) {
         </p>
       </div>
       <div className="flex flex-col justify-center gap-2 border-t border-line bg-ever-50 p-6 md:border-l md:border-t-0">
-        {isOpen ? (
-          <LinkButton variant="primary" icon="play" to={lobbyPath(exam)}>Go to lobby</LinkButton>
+        {entry.kind !== 'disabled' ? (
+          <LinkButton variant="primary" icon="play" to={entry.to} state={{ examTitle: exam.title }}>{entry.label}</LinkButton>
         ) : (
           <LinkButton to={detailsPath(exam)}>Details</LinkButton>
         )}
@@ -99,10 +104,10 @@ function NextExamBanner({ exam }: { exam: StudentExam }) {
   )
 }
 
-function ExamList({ exams, tab }: { exams: StudentExam[]; tab: StudentExamTab }) {
-  if (exams.length === 0) return <NoExams />
-
+function ExamList({ exams, tab }: { exams: StudentExam[]; tab: StudentExamGroup }) {
   const shown = examsInTab(exams, tab)
+  if (tab === 'in-progress' && shown.length === 0) return <p className="p-10 text-center text-[14px] text-muted">No attempts in progress.</p>
+  if (exams.length === 0) return <NoExams />
   if (shown.length === 0) return <p className="p-10 text-center text-[14px] text-muted">Nothing here for now.</p>
 
   return (
@@ -143,12 +148,20 @@ function ExamRow({ exam, action }: { exam: StudentExam; action: ReactNode }) {
   )
 }
 
-function rowAction(exam: StudentExam, tab: StudentExamTab): ReactNode {
+function rowAction(exam: StudentExam, tab: StudentExamGroup): ReactNode {
+  const entry = studentExamAction(exam)
+  if (entry.kind === 'recovery') return (
+    <>
+      <Chip tone="info">{entry.statusLabel}</Chip>
+      <LinkButton size="sm" variant={entry.completed ? 'secondary' : 'primary'} to={entry.to}
+        state={{ examTitle: exam.title }}>{entry.label}</LinkButton>
+    </>
+  )
   if (tab === 'awaiting') return <Chip tone="info" icon="clock">Awaiting results</Chip>
   if (tab === 'past') return <ExamStatusChip status={exam.status} />
   if (exam.myStatus === 'pending_approval') return <Chip tone="warning" icon="clock">Waiting for approval</Chip>
   if (exam.status === 'cancelled') return <ExamStatusChip status="cancelled" />
-  if (exam.status === 'open') return <LinkButton size="sm" variant="primary" to={lobbyPath(exam)}>Start</LinkButton>
+  if (entry.kind === 'lobby') return <LinkButton size="sm" variant="primary" to={entry.to}>{entry.label}</LinkButton>
   return <LinkButton size="sm" to={detailsPath(exam)}>Details</LinkButton>
 }
 

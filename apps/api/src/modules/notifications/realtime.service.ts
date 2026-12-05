@@ -5,6 +5,8 @@ import type { NotificationItem, PresenceUpdate, ServerToClientEvents } from '@ev
 export interface SocketData {
   userId: string
   sessionId: string
+  /** Set only by the authenticated Attempt connection owner. */
+  examAttemptId?: string
 }
 
 export type RealtimeServer = Server<Record<string, never>, ServerToClientEvents, Record<string, never>, SocketData>

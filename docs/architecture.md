@@ -282,13 +282,42 @@ For Import Save, `bulkCreate(tx: Prisma.TransactionClient, organizationId: strin
 
 **`exam-sessions`**: `ExamSessionsService`
 
+The server's `ExamLifecycleService` scans due Published Exams and conditionally records
+`exam.opened` once. Preparation creates one `invited` Attempt per student and Exam. The authenticated
+student acknowledges the Exam rules through `POST /attempts/{id}/rules/accept`; the server
+records `Attempt.rulesAcceptedAt` once. Preparation, acceptance and start re-evaluate persisted
+Integrity and, for on-site Exams, Location evidence together with that timestamp. Start locks the
+Exam, organization, invitation and Attempt in that order, assigns frozen ExamQuestions once,
+sets a database-time deadline, updates the invitation's `startedAt`, and audits in one transaction.
+It returns the personally assigned frozen question text, type, options in the saved option order,
+points, signed image links and timing, but never frozen answer keys or grading metadata. Attempt
+`GET /attempts/{id}` recovers persisted Attempt status, timing and saved Answer versions without
+creating or changing an Attempt. It reuses the frozen student projection while the Attempt is
+active and before its own deadline; locked, expired and submitted Attempts receive no renderable
+questions. Submission, automatic timeout, live monitoring and teacher actions remain later work.
+
+`PUT /attempts/{attemptId}/answers/{questionId}` saves only a personally assigned Question.
+The student sends version 1 for the first answer and exactly the next integer for each change;
+an exact retry returns the original receipt even after the deadline or submission, without a
+write, while stale or conflicting content returns 409.
+An empty choice selection or null Short Answer text clears the answer. Non-null Short Answer
+text must contain a nonwhitespace character, contain no NUL, and fit within 10,000 Unicode
+code points. Accepted text is preserved as supplied. The service checks the frozen type and
+option IDs, current invitation and organization eligibility, and Attempt state. It locks Exam,
+Organization, Invitation, then Attempt in one transaction, so compliant lifecycle writers
+cannot submit or lock the Attempt between validation and the Answer write. A new version
+samples `clock_timestamp()` after the validation reads and version check, immediately before
+issuing the write. The sample must be strictly earlier than the personal deadline and supplies
+`savedAt`. The write and commit can complete after that sampled decision. Autosaves do not
+create audit rows (S8).
+
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index) | US-20 Submitted column |
-| `recordGateResult(attemptId, 'system' \| 'location', passed)` | new attempt status | integrity, location | `invited` → `ready` |
-| `lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
-| `submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
+| `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
+| `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
+| `AttemptTransitionsService.submit(tx, attemptId, reason)` | new status and `afterCommit` callback | integrity (auto-submit rule) | `SubmitReason` `violation_rule` |
 | `markFlagged(tx, attemptId, reason)` | new status | integrity | Alerts or similar answers |
 | `markConnection(attemptId, 'disconnected' \| 'reconnected')` | new status | integrity (heartbeats) | Disconnected state |
 | `markGraded(tx, attemptId)` | new status | grading | Every score confirmed |
@@ -299,6 +328,7 @@ Emits: `attempt.started`, `attempt.submitted`.
 Pass the caller's transaction to `lock` and `submit`. For locks, `actor` is the teacher's user ID or
 `null` for a system action. Run the `submit` callback only after the transaction commits to publish
 `attempt.submitted` with the saved answers.
+
 `exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
 calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`
 already imports `exams`, and its "In progress" tab will need this module's attempts.
@@ -550,6 +580,10 @@ docker compose down     # stop; add -v only if you want to DELETE the database
 
 The API container applies committed migrations on start (`prisma migrate deploy`).
 
+Each container receives only the `.env` variables listed under its `environment:` in `docker-compose.yml`
+(the API does not get the OpenAI key or the database password, only `DATABASE_URL`). A new API setting
+must be added to `.env.example` and to that list, or the container will not see it.
+
 In this mode the database has no port on your machine, so Prisma Studio (`pnpm --filter @evalune/api exec
 prisma studio`) cannot reach it. `pnpm db:tunnel` starts a small container from the API image
 (`infra/docker/db-tunnel.js`) that forwards `127.0.0.1:5432` to the `db` service; `apps/api/.env` then works
@@ -557,3 +591,45 @@ as in development.
 
 Before opening a pull request, run from the repository root: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 and `pnpm build`.
+
+### Student examination connection supervision (US-27)
+
+AttemptConnectionsGateway shares the existing root Socket.IO authentication
+middleware and session revocation. It additionally rechecks Redis session
+identity and active student role on each exam message. Generic notification
+presence does not own examination connections. Per-Attempt serialization prevents
+overlapping joins and retired sweeps from replacing a newer owner. A socket
+supervises one Attempt. Ownership is process-local and bounded by grace expiry.
+
+Start assigns the Questions once and returns lifecycle metadata. An authenticated
+Resume or direct secure route can discover Attempt status and timing through
+credential-free HTTP Recovery. In the secure route, StudentExamSession joins the
+Attempt socket and then requests protected Recovery. The same opaque credential
+identifies the socket generation on reconnect and authorizes protected Recovery
+and Answer PUT. The Recovery response identifies its access mode as metadata or
+protected. Discovery updates lifecycle and timing without overwriting admitted
+content for the same lifecycle state. Only a fresh protected read can reopen
+answering. A new lease can replace an outstanding protected read from a retired
+connection. Each protected request has an eight-second timeout. The credential
+is scoped to the Attempt, student and authenticated browser session, and rotates
+on replacement. Clients keep it in memory and send it in
+X-Exam-Connection on HTTP requests. Recovery responses prohibit caching.
+
+HTTP checks the live, unexpired socket generation after taking the canonical
+Exam, Organization, Invitation and Attempt locks and before reading protected
+content or entering the Answer protocol. That check admits the request. A socket
+retiring afterward cannot cancel an admitted transaction. The database locks
+serialize subsequent operations, and the deadline is still checked before a new
+write. A reconnect's current credential can reconcile the original version and
+payload. An exact retry returns the original saved receipt without a new version.
+A competing or retired credential cannot reconcile receipts or mutate Answers.
+
+The frontend gates interaction and new autosave writes on successful ownership,
+protected Recovery and fullscreen. Existing writes can settle while the socket is
+interrupted. Outstanding immutable operations and newer drafts survive same-route
+reconnect together with flags, Question position and the authoritative countdown.
+A full reload restores acknowledged Answers and versions after joining, with
+explicit fullscreen re-entry. Dashboard Resume in the same document can use a
+short-lived in-memory handoff while a prior socket close is still in flight.
+Unsent edits, flags and Question position are in-memory only. A refresh overlapping a still-healthy previous transport can
+receive SECOND_SESSION and can Resume again once that lease retires.
