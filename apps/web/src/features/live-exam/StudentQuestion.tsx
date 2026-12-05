@@ -32,6 +32,8 @@ export function StudentQuestion({ question, number, total, value, onChange, flag
   imageRevision?: number
 }) {
   const kind = question.type === 'qcm_single' ? 'Single choice' : question.type === 'qcm_multiple' ? 'Multiple choice' : 'Short answer'
+  // Nothing was ever saved for this question: no status to show yet.
+  const neverSaved = saveStatus.state === 'saved' && !saveStatus.savedAt
   return (
     <section aria-labelledby="student-question-title" className="max-w-[720px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,6 +92,7 @@ export function StudentQuestion({ question, number, total, value, onChange, flag
         </Button>
       )}
       <p role="status" aria-live="polite" className={cx('mt-5 flex items-center gap-2 text-meta',
+        neverSaved && 'invisible',
         saveStatus.state === 'saved' ? 'text-leaf' :
           ['unable', 'reconcile', 'invalid'].includes(saveStatus.state) ? 'text-oxide' : 'text-muted')}>
         {saveStatus.state === 'saving' ? <Spinner /> : <Icon name={saveStatus.state === 'saved' ? 'check' :
