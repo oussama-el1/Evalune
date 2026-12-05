@@ -5,7 +5,7 @@ import { ExamHeader } from '@/components/exam/ExamHeader'
 import { LinkButton } from '@/components/LinkButton'
 import { ApiError } from '@/lib/api'
 import { GradingSuggestionPanel } from '../components/GradingSuggestionPanel'
-import { ScoreOverridePanel } from '../components/ScoreOverridePanel'
+import { ScoreOverridePanel, scoreButtonsFor } from '../components/ScoreOverridePanel'
 import { ShortAnswerQuestionPanel } from '../components/ShortAnswerQuestionPanel'
 import { StudentAnswerPanel } from '../components/StudentAnswerPanel'
 import { getAnswerGrading, getShortAnswerQueue, setFinalGrade, streamSuggestion } from '../grading-api'
@@ -156,7 +156,8 @@ export function ShortAnswerReviewPage() {
         }
     }
 
-    // Keyboard shortcuts of the design: a = accept, ← / → = previous / next answer.
+    // Keyboard shortcuts of the design: a = accept, 0–9 = score (whole-point buttons), ← / → = previous / next.
+    const scoreKeys = grading ? scoreButtonsFor(grading.question.points) : null
     useEffect(() => {
         function onKey(event: KeyboardEvent) {
             const target = event.target as HTMLElement
@@ -164,6 +165,7 @@ export function ShortAnswerReviewPage() {
             if (event.key === 'ArrowRight') setIndex((value) => Math.min(items.length - 1, value + 1))
             else if (event.key === 'ArrowLeft') setIndex((value) => Math.max(0, value - 1))
             else if (event.key === 'a' && !saving && streamingText === null) accept()
+            else if (/^[0-9]$/.test(event.key) && scoreKeys?.includes(Number(event.key))) setScore(Number(event.key))
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
@@ -192,15 +194,6 @@ export function ShortAnswerReviewPage() {
     return (
         <>
             <ExamHeader exam={queue.exam} active="grading" />
-
-            {!queue.aiAvailable && (
-                <div className="mb-4">
-                    <Notice tone="warning" title="AI suggestions are unavailable">
-                        The scoring assistant is not responding. Grade manually; nothing is lost. Suggestions will
-                        return automatically.
-                    </Notice>
-                </div>
-            )}
 
             {!grading ? (
                 <p>Loading answer...</p>
@@ -245,6 +238,10 @@ export function ShortAnswerReviewPage() {
                             saving={saving}
                             error={saveError}
                         />
+
+                        <p className="short-answer-review__shortcuts">
+                            Shortcuts: A accept{scoreKeys ? ` · 0–${scoreKeys.at(-1)} score` : ''} · ← → navigate
+                        </p>
                     </aside>
                 </div>
             )}

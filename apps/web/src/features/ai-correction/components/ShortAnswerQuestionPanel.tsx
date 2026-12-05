@@ -10,7 +10,7 @@ export function ShortAnswerQuestionPanel({ question }: ShortAnswerQuestionPanelP
         <Panel title={`Q${question.number} · Short answer · ${question.points} ${question.points === 1 ? 'point' : 'points'}`}>
             <p className="short-answer-review__question">{question.text}</p>
 
-            <details className="short-answer-review__reference" open>
+            <details className="short-answer-review__reference">
                 <summary>Reference answer</summary>
                 <p>{question.referenceAnswer ?? 'No reference answer: grade this question by hand.'}</p>
                 {question.gradingNotes && (

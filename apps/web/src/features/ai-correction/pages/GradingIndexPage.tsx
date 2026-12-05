@@ -31,8 +31,12 @@ export function GradingIndexPage() {
     const pendingReviewCount = exams.reduce((total, exam) => {
         return total + exam.pendingReviewCount
     }, 0)
-    let reviewDescription = `${pendingReviewCount} answers need review.`
-    if (pendingReviewCount === 1) reviewDescription = '1 answer needs review.'
+    // "2 answers need review in Genetics Quiz 3." when they are all in one exam, as in the design.
+    const examsToReview = exams.filter((exam) => exam.pendingReviewCount > 0)
+    const where = examsToReview.length === 1 ? ` in ${examsToReview[0]!.title}` : ''
+    let reviewDescription = `${pendingReviewCount} answers need review${where}.`
+    if (pendingReviewCount === 1) reviewDescription = `1 answer needs review${where}.`
+    if (pendingReviewCount === 0) reviewDescription = 'No answers need review.'
     if (loading) reviewDescription = 'Loading exams...'
     if (error) reviewDescription = 'Could not load exams.'
 

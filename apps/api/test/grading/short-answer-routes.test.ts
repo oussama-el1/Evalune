@@ -213,6 +213,8 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
         }
       },
     },
+    // Member 4's table, read by the overview's Integrity panel: no case in these tests.
+    integrityCase: { findMany: async () => [] },
     attempt: {
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
         attemptIds.filter((id) => where.id.in.includes(id)).map((id) => ({ id, studentId: studentIds[attemptIds.indexOf(id)]! })),
