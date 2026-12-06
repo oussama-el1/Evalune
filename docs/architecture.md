@@ -642,7 +642,19 @@ opening, and the current entry availability. Remote and on-site preparation
 use the interval from 15 minutes before the start window through its exclusive
 end. Start opens at the inclusive start boundary, even if the Exam opening
 worker has yet to update Published to Open. On-site late join is already
-reflected in the stored end of the entry window. Start establishes the personal
-deadline under E10. Dashboard, Details and Waiting Room refresh at schedule
+reflected in the stored end of the entry window. Under E10, Start uses the
+database clock for actual `startedAt` and sets `endsAt` once. New remote Attempts
+receive duration from actual Start. New on-site Attempts receive duration from
+scheduled opening. Both include explicit extra seconds. A Start at or beyond
+the personal deadline is rejected before Question assignment. Manual admission
+can satisfy the on-site Location gate within the ordinary entry window.
+Recovery, Answer writes, and timeout use the persisted deadline, including for
+Attempts started before this change. A future Add time action must extend that
+deadline directly. Entry closure, nominal on-site ending and active Attempt
+deadlines are separate inputs to future Exam closure and monitoring. US-30
+must preserve active Attempts and their supervision until their personal
+deadlines, including Attempts with extra time.
+
+Dashboard, Details and Waiting Room refresh at schedule
 boundaries and on return to the page. The listing grants no permission to
 prepare, check in, or start.

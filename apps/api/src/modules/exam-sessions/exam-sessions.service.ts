@@ -168,8 +168,6 @@ export class ExamSessionsService {
       }
       if (attempt.status !== 'invited' && attempt.status !== 'ready') throw stateConflict('Attempt is not ready to start.')
       assertStartWindow(exam, now)
-      if (exam.status === 'published') await this.lifecycle.openDue(tx, exam.id, now)
-      await this.promoteReady(tx, exam, attemptId, attempt.status, gates, studentId)
       const selection = await this.exams.frozenSelection(tx, exam.id)
       if (selection.length === 0 || !Number.isInteger(exam.durationMinutes) || exam.durationMinutes === null
         || exam.durationMinutes < 1 || !Number.isInteger(attempt.extraSeconds) || attempt.extraSeconds < 0) {
@@ -178,11 +176,17 @@ export class ExamSessionsService {
       const chosen = chooseQuestions(selection, exam)
       const startedAt = await databaseNow(tx)
       assertStartWindow(exam, startedAt)
+      const deadlineBase = exam.type === 'on_site' ? exam.windowStartsAt! : startedAt
+      const endsAt = new Date(deadlineBase.getTime() + exam.durationMinutes * MINUTE_MS + attempt.extraSeconds * 1000)
+      if (!Number.isFinite(endsAt.getTime()) || endsAt <= startedAt) {
+        throw stateConflict('No authorized answering time remains for this Attempt.')
+      }
+      if (exam.status === 'published') await this.lifecycle.openDue(tx, exam.id, startedAt)
+      await this.promoteReady(tx, exam, attemptId, attempt.status, gates, studentId)
       await tx.attemptQuestion.createMany({ data: chosen.map((question, position) => ({
         attemptId, examQuestionId: question.id, position,
         optionOrder: optionIds(question.frozen, exam.shuffleOptions),
       })) })
-      const endsAt = new Date(startedAt.getTime() + exam.durationMinutes * MINUTE_MS + attempt.extraSeconds * 1000)
       const { count } = await tx.attempt.updateMany({
         where: { id: attemptId, studentId, examId: exam.id, status: 'ready', startedAt: null, endsAt: null },
         data: { status: 'in_progress', startedAt, endsAt },

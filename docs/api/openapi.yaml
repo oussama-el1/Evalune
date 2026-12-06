@@ -2895,7 +2895,8 @@ paths:
         lateJoinMinutes.
 
         For on-site exams the server derives the end from the fixed start plus the effective
-        late-join allowance. A null allowance uses 15 minutes, and no start means a null
+        late-join allowance. It must be a positive whole number no greater than the duration.
+        A null allowance uses 15 minutes, and no start means a null
         derived end. The request must omit windowEndsAt, including when switching to on-site.
         Switching to on-site derives a fresh end. An on-site draft recomputes its end when
         the start or allowance changes. Switching to remote clears the on-site override and
@@ -3455,7 +3456,12 @@ paths:
       description: >-
         Bodyless, student-only start. Requires the joined invitation, persisted system check,
         applicable location verification or recorded manual admission, persisted rules acceptance
-        and an open entry window. Assigns frozen Questions and option order once. An eligible
+        and an open entry window (inclusive opening, exclusive closing). Manual admission
+        satisfies the applicable Location gate and grants no time or entry-window exception.
+        The database clock supplies actual startedAt. New remote Attempts receive duration
+        from actual Start. New on-site Attempts receive duration from scheduled opening.
+        Both include explicit extra seconds. Start at or after the applicable deadline
+        is refused before Question assignment. Assigns frozen Questions and option order once. An eligible
         retry returns the same Attempt identity and timing. Start returns lifecycle metadata only.
         After Start, join the Attempt socket and use Recovery for protected Questions and Answers.
       x-owner: Member 2

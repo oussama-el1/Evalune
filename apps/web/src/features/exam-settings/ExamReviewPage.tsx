@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Notice, Panel, Spinner } from '@evalune/ui'
+import { nominalExamEnding } from '@/components/exam/exam-dates'
 import { LinkButton } from '@/components/LinkButton'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
@@ -145,7 +146,8 @@ function ReviewSummary({ snapshot: { exam, questionIds } }: { snapshot: ExamDraf
           <ReviewSection title="Schedule" edit={{ examId, step: 'schedule' }}>
             <p>Start window opens: {reviewDate(exam.windowStartsAt)}</p>
             <p>Start window closes: {reviewDate(exam.windowEndsAt)}</p>
-            <p>Attempt duration: {exam.durationMinutes === null ? 'Not set' : `${exam.durationMinutes} minutes`}</p>
+            <p>{onSite ? 'Scheduled duration' : 'Duration from Start'}: {exam.durationMinutes === null ? 'Not set' : `${exam.durationMinutes} minutes`}</p>
+            {onSite && <p>Scheduled ending: {reviewDate(nominalExamEnding(exam.windowStartsAt, exam.durationMinutes))}</p>}
             {onSite && <p>Late joining: {exam.lateJoinMinutes ?? 15} minutes{exam.lateJoinMinutes === null && ' (server default)'}</p>}
           </ReviewSection>
           <ReviewSection title="Question delivery" edit={{ examId, step: 'delivery' }}>
