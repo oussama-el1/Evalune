@@ -237,9 +237,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
 | `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6: writes the bytes under `export/…`, then the `File` row in the caller's transaction; `.csv` or `.pdf` names only |
-| `delete(userId, fileId)` | nothing | users (avatar), analytics (24 h export cleanup) | F2, G6 |
-| `getInfo(userId, fileId)` | `FileInfo` (name, size, signed `url`), 404 if not the owner's | files controller, analytics (a ready export's name, size and link) | F5, G13 |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
 
 ### Member 2 modules
 
@@ -395,15 +393,11 @@ Emits: `results.published`.
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `platformStatistics({ from?, to? })` | `AnalyticsPlatformStatistics`: exam counts by status, submitted attempts, published results and their average % (no names) | access-control | `GET /admin/statistics` (built, waiting for Member 4's route) |
-
-Analytics also runs the export jobs (G6, G13): queue `export` on `AiJobQueue`, the file saved with
-`FilesService.createGenerated`, and a 15-minute timer that
-deletes expired export files with `FilesService.delete`.
+| `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`** (used by grading, and by analytics for its export queue; decision G9):
+**`ai-client`** (used by grading only; decision G9):
 - `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
   `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
@@ -436,7 +430,7 @@ The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsS
 | `listOpenCases(examId, tx?)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel. Both reads use the caller's transaction when supplied |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
-Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`
+Emits: `integrity.alert` (exam-sessions uses it to invalidate the teacher monitor snapshot). Integrity itself calls `notify(...)`
 to alert the exam owner.
 
 **`location`**: `LocationService`
@@ -692,8 +686,7 @@ scheduled opening. Both include explicit extra seconds. A Start at or beyond
 the personal deadline is rejected before Question assignment. Manual admission
 can satisfy the on-site Location gate within the ordinary entry window.
 Recovery, Answer writes, and timeout use the persisted deadline, including for
-Attempts started before this change. A future Add time action must extend that
-deadline directly. Entry closure, nominal on-site ending and active Attempt
+Attempts started before this change. Add time extends that persisted deadline directly. Entry closure, nominal on-site ending and active Attempt
 deadlines are separate inputs to future Exam closure and monitoring. US-30
 must preserve active Attempts and their supervision until their personal
 deadlines, including Attempts with extra time.
@@ -754,3 +747,45 @@ pauses delivery, and an observed lock discards observations waiting behind the
 batch that triggered it. A 429 discards the rejected batch. After a confirmed state check, resuming reporting keeps unsent observations
 and skips the rejected batch. Policy verification failure
 pauses editing instead of selecting a local security policy.
+
+
+### Teacher live monitor
+
+ExamSessions serves owner- and organization-scoped snapshots of Attempt status, persisted nonempty
+Answers and the latest Integrity alert. A snapshot uses one read transaction, returns up to 50
+Attempts and exposes neither Answer content nor exam connection credentials. The authenticated
+realtime gateway scopes each subscription to one Exam and emits `monitor:update` to invalidate the snapshot.
+
+The existing Exam lifecycle job opens due Exams and closes them once the start window has elapsed
+and no started Attempt needs finalization. The teacher's explicit End operation holds the Exam,
+organization and invitation locks before using the shared submission transition. It commits the
+closure and affected submissions together, then dispatches submission events and notifications.
+Expired Attempts retain the timeout reason. The existing invitation policy rejects revocation after
+Start and pre-start revocation prevents entry. The monitor excludes revoked, unstarted Attempts.
+Active revocation still needs a cross-member decision on Attempt status, grading and student receipts
+under [issue #86](https://github.com/oussama-el1/Evalune/issues/86).
+
+
+### Teacher interventions
+
+Individual action routes derive the Exam from the Attempt. They lock the Exam, verify owner and
+writable organization membership, and lock the eligible invitation and Attempt before deciding
+against database time. A UUID v4 idempotency key identifies the normalized command within the
+teacher and target scope. The same transaction records the command and receipt in the append-only
+audit log and persists notifications. Audit details store the action and a command fingerprint.
+Private message text is saved only in recipient notifications. A replay rechecks current teacher
+authorization and, for an individual target, the joined invitation. An identical retry returns
+the saved receipt and a different payload using the same key returns a conflict. Exam broadcasts
+lock the final joined invitation rows before persisting notifications.
+
+Lock, unlock and force-submit call the shared transitions. Unlock restores a running state only if
+the original student has a live lease. Otherwise the Attempt remains disconnected until the next
+authorized join. Force-submit uses the timeout reason when the personal deadline has elapsed.
+The after-commit event reaches the grading listener and the exam-scoped teacher monitor.
+The current Student lease receives a data-free invalidation and reloads authoritative Recovery.
+
+On-site admission records `admittedAt` for an unstarted eligible student during the ordinary entry
+window and writes a successful manual LocationCheck with no measured values (S7). The existing
+readiness check uses the admission for Location while still requiring system verification and
+rules acceptance. Active invitation revocation remains prohibited by I5. Pre-start revocation
+denies preparation and admission, and US-30 closure ends the remaining active access.

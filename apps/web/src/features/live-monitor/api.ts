@@ -1,4 +1,4 @@
-import { ExamStatus, type LiveSessionResponse } from '@evalune/contracts'
+import { ExamStatus, type AttemptStatus, type LiveMonitorPage, type LiveSessionResponse } from '@evalune/contracts'
 import { api } from '@/lib/api'
 
 const statuses = new Set<unknown>(Object.values(ExamStatus))
@@ -40,9 +40,20 @@ export function isMonitorableStatus(status: LiveSessionResponse['status']) {
   return status === 'published' || status === 'open'
 }
 
-export async function readLiveSession(examId: string, signal: AbortSignal) {
-  const summary = validateLiveSession(await api<unknown>(sessionPath(examId), { signal }), examId)
-  return { summary, receivedAt: performance.now() }
+export async function readLiveAttempts(examId: string, query: {
+  page: number; status?: AttemptStatus; alerts?: boolean; search: string
+}, signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(query.page) })
+  if (query.search.trim()) params.set('search', query.search.trim())
+  if (query.status) params.set('status', query.status)
+  if (query.alerts) params.set('alerts', 'true')
+  const data = await api<LiveMonitorPage>(`${sessionPath(examId)}/attempts?${params}`, { signal })
+  return { ...data, session: validateLiveSession(data?.session, examId), receivedAt: performance.now() }
+}
+
+export async function endLiveSession(examId: string, signal: AbortSignal) {
+  const result = await api<unknown>(`${sessionPath(examId)}/end`, { method: 'POST', body: { confirm: true }, signal })
+  return validateLiveSession(result, examId)
 }
 
 export async function initializeLiveSession(examId: string, signal: AbortSignal) {

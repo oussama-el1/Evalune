@@ -26,6 +26,10 @@ export function examOverviewPath(examId: string): string {
   return `/teacher/exams/${encodeURIComponent(examId)}`
 }
 
+export function examMonitorPath(examId: string): string {
+  return `${examOverviewPath(examId)}/monitor`
+}
+
 export function examPublicationSuccessPath(examId: string): string {
   return `${examOverviewPath(examId)}/published`
 }
@@ -41,7 +45,7 @@ export function examTabPath(examId: string, tab: ExamTab): string {
 export function tabUnavailableReason(tab: ExamTab, status: ExamStatus): string | null {
   if (!tab.built) return 'Not built yet'
   if (tab.id === 'overview' && status === 'draft') return 'Available after publication'
-  if (tab.id === 'monitor' && status !== 'published' && status !== 'open') return 'Only for a published or open exam'
+  if (tab.id === 'monitor' && status === 'draft') return 'Available after publication'
   if (tab.id === 'results' && BEFORE_RESULTS.includes(status)) return 'Available once the exam is closed'
   return null
 }

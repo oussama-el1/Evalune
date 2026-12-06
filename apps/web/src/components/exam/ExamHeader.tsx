@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import type { ExamStatus, ExamType } from '@evalune/contracts'
 import { cx, Icon, IconButton, Menu, PageHeader, type MenuItem } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
 import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { formatWindow } from './exam-dates'
 import { ExamStatusChip } from './ExamStatusChip'
-import { EXAM_TABS, examMonitorPath, examTabPath, isTabBuilt, tabUnavailableReason, type ExamTabId } from './exam-tabs'
+import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
+import { EXAM_TABS, examTabPath, isTabBuilt, tabUnavailableReason, type ExamTabId } from './exam-tabs'
 
 export interface ExamHeaderExam {
   id: string
@@ -57,8 +57,8 @@ export function ExamHeader({ exam, active, actions, breadcrumb, menuItems = [] }
         description={<ExamFacts exam={exam} />}
         actions={
           <>
-            {!actions && active !== 'monitor' && exam.status === 'open' && isTabBuilt('monitor') && (
-              <LinkButton variant="primary" icon="live" to={examMonitorPath(exam.id)}>Open live monitor</LinkButton>
+            {active !== 'monitor' && exam.organizationId && (exam.status === 'published' || exam.status === 'open') && isTabBuilt('monitor') && (
+              <OpenMonitorButton examId={exam.id} organizationId={exam.organizationId} />
             )}
             {actions}
             {items.length > 0 && (

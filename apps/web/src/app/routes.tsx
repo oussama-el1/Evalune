@@ -243,6 +243,7 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
                   { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
+                  { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [

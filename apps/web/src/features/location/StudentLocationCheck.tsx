@@ -9,6 +9,9 @@ import type {
   
 } from '@evalune/contracts'
 import { getCurrentLocation, getStudentLocationRule, verifyLocationCheck } from './api'
+import { attemptApi } from '@/features/live-exam/attempt-api'
+import { useOptionalNotifications } from '@/features/notifications/NotificationsProvider'
+import { getAuthenticationGeneration } from '@/lib/api'
 import { MapRadius, type StudentPosition } from './MapRadius'
 
 export type LocationCheckState =
@@ -36,7 +39,7 @@ export function StudentLocationCheck()
       )
     }
 
-  return <LocationForm key={examId + attemptId} examId={examId} attemptId={attemptId} />
+  return <LocationForm key={JSON.stringify([getAuthenticationGeneration().id, examId, attemptId])} examId={examId} attemptId={attemptId} />
 }
 
 function LocationForm({ examId, attemptId }: { examId: string; attemptId: string }) {
@@ -49,6 +52,8 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
   const [locationState, setLocationState] = useState<LocationCheckState>('ready')
   const [distanceM, setDistanceM] = useState<number | null>(null)
   const busy = locationState === 'checking'
+  const [admitted, setAdmitted] = useState(false)
+  const subscribe = useOptionalNotifications()?.subscribe
   const allPassed = locationState === 'passed'
   const examTitle = rule?.examTitle ?? 'Exam'
   const navigate = useNavigate()
@@ -80,6 +85,33 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
       active = false
     }
   }, [examId, reload])
+
+  useEffect(() => {
+    const auth = getAuthenticationGeneration()
+    const controller = new AbortController()
+    const current = () => !controller.signal.aborted && auth === getAuthenticationGeneration()
+    let reading = false
+    let pending = false
+    const refresh = async () => {
+      if (reading) { pending = true; return }
+      if (!current()) return
+      reading = true
+      try {
+        const attempt = await attemptApi.discover(attemptId, controller.signal)
+        if (current() && attempt.examId === examId && attempt.admittedAt) setAdmitted(true)
+      } catch {
+        // Location entry still works via the existing checks.
+      } finally {
+        reading = false
+        if (pending && current()) { pending = false; void refresh() }
+      }
+    }
+    void refresh()
+    const unsubscribe = subscribe?.(event => {
+      if (event.type === 'reconnected' || (event.type === 'new' && event.item.type === 'exam.teacher-admit')) void refresh()
+    })
+    return () => { controller.abort(); unsubscribe?.() }
+  }, [attemptId, examId, subscribe])
 
   async function handleAllowAndCheck() {
     if (!rule || busy || allPassed) return
@@ -202,7 +234,13 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
       </header>
 
       {/* ── Error / Loading Fallbacks ────────────────────────────────────── */}
-      {loadError ? (
+      {admitted ? (
+        <div role="status" className="mt-6 space-y-3 rounded-lg border border-line bg-surface p-4">
+          <p className="font-medium">Admitted by your teacher</p>
+          <p>The Location requirement has been waived. Continue to the waiting room to finish exam entry.</p>
+          <LinkButton variant="primary" to={`/student/exams/${examId}/waiting`}>Continue to waiting room</LinkButton>
+        </div>
+      ) : loadError ? (
         <div role="alert" className="mt-6 space-y-3 rounded-lg border border-[var(--oxide)]/30 bg-[var(--oxide-100)]/60 p-4">
           <p className="text-[14px] text-[var(--oxide)]">{loadError}</p>
           <Button variant="secondary" onClick={() => setReload((n) => n + 1)}>

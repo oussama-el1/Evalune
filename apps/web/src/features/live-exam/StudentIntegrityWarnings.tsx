@@ -1,8 +1,9 @@
 import type { IntegrityEventResponse, IntegrityWarning, AttemptStatus } from '@evalune/contracts'
 import { Icon } from '@evalune/ui'
 
-export function StudentIntegrityWarnings({ receipt, warnings, status }: {
+export function StudentIntegrityWarnings({ receipt, warnings, status, lockReason }: {
   status?: AttemptStatus
+  lockReason?: string | null
   receipt?: IntegrityEventResponse
   warnings: IntegrityWarning[]
 }) {
@@ -18,7 +19,7 @@ export function StudentIntegrityWarnings({ receipt, warnings, status }: {
       <ul className="mt-1 max-h-28 overflow-auto pl-6">
         {warnings.map(warning => <li key={warning.eventId}>{warning.message}</li>)}
       </ul>
-      {status === 'locked' && <p className="pl-6">The server locked your attempt. Ask your teacher for help.</p>}
+      {status === 'locked' && lockReason === 'violation_rule' && <p className="pl-6">The server locked your attempt. Ask your teacher for help.</p>}
       {status === 'flagged' && <p className="pl-6">The server submitted your attempt for review.</p>}
     </section>
   )

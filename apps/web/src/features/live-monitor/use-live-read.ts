@@ -28,9 +28,16 @@ export function useLiveRead<T>(load: (signal: AbortSignal) => Promise<T>, refres
   const [online, setOnline] = useState(() => navigator.onLine)
   const [revision, setRevision] = useState(0)
   const active = useRef<AbortController | null>(null)
+  const queued = useRef(false)
+  const accessLost = useRef(false)
   const refresh = useCallback(() => {
-    if (!active.current && navigator.onLine) setRevision((value) => value + 1)
+    if (!navigator.onLine) return
+    if (active.current) queued.current = true
+    else setRevision((value) => value + 1)
   }, [])
+  const invalidate = useCallback(() => {
+    if (!accessLost.current) refresh()
+  }, [refresh])
 
   useEffect(() => {
     function restored() {
@@ -41,10 +48,11 @@ export function useLiveRead<T>(load: (signal: AbortSignal) => Promise<T>, refres
       setOnline(false)
       active.current?.abort()
       active.current = null
+      queued.current = false
       setState((previous) => ({ ...previous, refreshing: false, error: networkError() }))
     }
     function whenVisible() {
-      if (document.visibilityState === 'visible' && refreshEvery) refresh()
+      if (document.visibilityState === 'visible' && refreshEvery && !active.current) invalidate()
     }
     window.addEventListener('online', restored)
     window.addEventListener('offline', lost)
@@ -58,7 +66,7 @@ export function useLiveRead<T>(load: (signal: AbortSignal) => Promise<T>, refres
       document.removeEventListener('visibilitychange', whenVisible)
       window.clearInterval(timer)
     }
-  }, [refresh, refreshEvery])
+  }, [invalidate, refresh, refreshEvery])
 
   useLayoutEffect(() => {
     if (!navigator.onLine) return
@@ -68,10 +76,17 @@ export function useLiveRead<T>(load: (signal: AbortSignal) => Promise<T>, refres
     const current = () => active.current === controller && !controller.signal.aborted &&
       authentication === getAuthenticationGeneration()
     setState((previous) => ({ ...previous, refreshing: true }))
+    const release = () => {
+      if (active.current !== controller) return
+      active.current = null
+      const followUp = queued.current
+      queued.current = false
+      if (followUp && authentication === getAuthenticationGeneration()) invalidate()
+    }
     const timeout = window.setTimeout(() => {
       if (!current()) return
       controller.abort()
-      active.current = null
+      release()
       setState((previous) => ({ ...previous, refreshing: false, error: new ApiError(0, 'NETWORK_ERROR', 'The request timed out.') }))
     }, timeoutMs)
     controller.signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true })
@@ -79,20 +94,26 @@ export function useLiveRead<T>(load: (signal: AbortSignal) => Promise<T>, refres
     queueMicrotask(() => {
       if (!current()) return
       void load(controller.signal).then((data) => {
-        if (current()) setState({ data, refreshing: false, error: null })
+        if (!current()) return
+        accessLost.current = false
+        setState({ data, refreshing: false, error: null })
       }).catch((error: unknown) => {
         if (!current()) return
+        accessLost.current = error instanceof ApiError && [401, 403, 404].includes(error.status)
         setState((previous) => ({ data: temporaryFailure(error) ? previous.data : null, refreshing: false, error }))
       }).finally(() => {
         window.clearTimeout(timeout)
-        if (active.current === controller) active.current = null
+        release()
       })
     })
     return () => {
       controller.abort()
-      if (active.current === controller) active.current = null
+      if (active.current === controller) {
+        active.current = null
+        queued.current = false
+      }
     }
-  }, [load, revision])
+  }, [invalidate, load, revision])
 
-  return { ...state, online, refresh }
+  return { ...state, online, refresh, invalidate }
 }

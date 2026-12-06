@@ -99,8 +99,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
 }
 
+export function useOptionalNotifications() {
+  return useContext(NotificationsContext)
+}
+
 export function useNotifications(): NotificationsValue {
-  const value = useContext(NotificationsContext)
+  const value = useOptionalNotifications()
   if (!value) throw new Error('useNotifications() must be used inside <NotificationsProvider>.')
   return value
 }

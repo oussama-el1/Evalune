@@ -1,7 +1,7 @@
 // Owner: Member 1
 import { Injectable } from '@nestjs/common'
 import type { CanStartResult, ExamInvitationStatus, StudentExamAccess } from '@evalune/contracts'
-import type { Prisma } from '../../generated/prisma/client'
+import { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../common/errors/app-error'
 import { HttpStatus } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -70,6 +70,20 @@ export class InvitationsService {
       SELECT id FROM exam_invitations WHERE exam_id = ${examId}::uuid
         AND user_id = ${studentId}::uuid ORDER BY id FOR UPDATE
     `
+  }
+
+  /** Lock the joined recipient rows against pre-start revocation before creating broadcast notifications. */
+  async lockJoinedRecipients(tx: Prisma.TransactionClient, examId: string, studentIds: string[]): Promise<Set<string>> {
+    if (!studentIds.length) return new Set()
+    const ids = Prisma.join(studentIds.map(id => Prisma.sql`${id}::uuid`))
+    const rows = await tx.$queryRaw<{ user_id: string }[]>`
+      SELECT i.user_id FROM exam_invitations i
+      JOIN users u ON u.id = i.user_id
+      WHERE i.exam_id = ${examId}::uuid AND i.user_id IN (${ids})
+        AND i.status = 'joined' AND u.status = 'active' AND u.deleted_at IS NULL
+      ORDER BY i.id FOR SHARE OF i
+    `
+    return new Set(rows.map(row => row.user_id))
   }
 
   async markStarted(examId: string, studentId: string, startedAt: Date, tx?: Prisma.TransactionClient): Promise<void> {

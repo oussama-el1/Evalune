@@ -21,11 +21,19 @@ import { StudentExamsService } from './student-exams.service'
 import { LocationGateReadModule } from '../location/location-gate-read.module'
 import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 
+import { NotificationsModule } from '../notifications/notifications.module'
+import { TeacherLiveSessionController } from './teacher-live-session.controller'
+import { TeacherLiveSessionService } from './teacher-live-session.service'
+import { TeacherMonitorGateway } from './teacher-monitor.gateway'
+
+import { TeacherInterventionsController } from './teacher-interventions.controller'
+import { TeacherInterventionsService } from './teacher-interventions.service'
+
 @Module({
   imports: [AttemptTransitionsModule, IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
-    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
-  controllers: [StudentExamsController, ExamSessionsController],
-  providers: [AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway,
+    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule, NotificationsModule],
+  controllers: [StudentExamsController, ExamSessionsController, TeacherLiveSessionController, TeacherInterventionsController],
+  providers: [TeacherInterventionsService, TeacherLiveSessionService, TeacherMonitorGateway, AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway,
     { provide: EXAM_CONNECTION_OWNERSHIP, useExisting: AttemptConnectionsGateway }, ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })

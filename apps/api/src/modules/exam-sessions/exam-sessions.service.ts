@@ -239,7 +239,7 @@ export class ExamSessionsService {
       const attempt = await tx.attempt.findFirst({
         where: { id: attemptId, examId: exam.id, studentId },
         select: { status: true, startedAt: true, endsAt: true, submittedAt: true,
-          submitReason: true, lockReason: true },
+          submitReason: true, lockReason: true, admittedAt: true },
       })
       if (!attempt) throw attemptNotFound()
       const now = await databaseNow(tx)
@@ -276,6 +276,7 @@ export class ExamSessionsService {
         submittedAt: attempt.submittedAt?.toISOString() ?? null,
         submitReason: attempt.submitReason, lockReason: attempt.lockReason,
         contentAccess: proof ? 'protected' : 'metadata', questions, answers,
+        ...(attempt.admittedAt ? { admittedAt: attempt.admittedAt.toISOString() } : {}),
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
   }

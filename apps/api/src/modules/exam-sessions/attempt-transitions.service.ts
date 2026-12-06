@@ -74,10 +74,10 @@ export class AttemptTransitionsService {
     return 'locked'
   }
 
-  async unlock(tx: Prisma.TransactionClient, attemptId: string, actorId: string): Promise<'in_progress'> {
+  async unlock(tx: Prisma.TransactionClient, attemptId: string, actorId: string, status: 'in_progress' | 'disconnected' = 'in_progress') {
     const [changed] = await tx.attempt.updateManyAndReturn({
       where: { id: attemptId, status: 'locked', submittedAt: null },
-      data: { status: 'in_progress', lockedAt: null, lockReason: null },
+      data: { status, lockedAt: null, lockReason: null },
       select: { examId: true , student : { select : { name : true } } },
     })
     if (!changed) {
@@ -85,14 +85,14 @@ export class AttemptTransitionsService {
         where: { id: attemptId }, select: { status: true, submittedAt: true },
       })
       if (!current) throw attemptNotFound()
-      if (current.status === 'in_progress' && current.submittedAt === null) return 'in_progress'
+      if (current.status === status && current.submittedAt === null) return status
       throw transitionConflict()
     }
     const organizationId = await this.exams.sessionOrganizationId(tx, changed.examId)
     await this.audit.record(tx, {
       action: 'attempt.unlocked', actorId, targetType: 'attempt', targetId: attemptId, organizationId, details: { targetName : changed?.student?.name ?? null },
     })
-    return 'in_progress'
+    return status
   }
 
   async submit(

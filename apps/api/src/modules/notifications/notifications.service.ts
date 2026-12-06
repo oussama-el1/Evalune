@@ -38,7 +38,10 @@ export class NotificationsService {
       })),
       select: notificationSelect,
     })
-    const deliveries = rows.map((row) => ({ userId: row.userId, item: toNotificationItem(row) }))
+    const deliveries = rows.map((row) => {
+      const item = toNotificationItem(row)
+      return { userId: row.userId, item: input.realtimeBody === undefined ? item : { ...item, body: input.realtimeBody } }
+    })
     const send = (): void => this.realtime.push(deliveries)
     if (!tx) send()
     return tx ? send : () => {}

@@ -147,7 +147,7 @@ Rules:
 
 - If the check fails, the student sees why ("You are 1.2 km from the exam hall") and cannot start.
 - During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
-- The teacher can always let a student in manually from the live monitor, and this is logged.
+- The teacher can manually waive Location from the live monitor for an eligible on-site student during the entry window. The action is logged.
 - We store only the result of the check and the distance, never the student's exact position.
 
 The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
@@ -202,8 +202,14 @@ Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
 Event names are in [api/socket-events.md](api/socket-events.md).
 
 Built so far: **Live sessions** (`/teacher/live`, decision E19), the teacher's exams open now or starting
-today, with Open monitor, Projector code (on-site) or Invitations (remote). Open monitor leads to a
-coming-soon page until the live monitor exists.
+today, with Open monitor, Projector code (on-site) or Invitations (remote). The **Live monitor** shows persisted progress, Attempt status, personal time left, violation counts and
+the latest alerts. Teachers can search and filter Attempts. During a connection interruption the monitor
+retains its last verified snapshot and reconciles on reconnect. It polls every three seconds while
+visible. Socket bursts are coalesced, with one follow-up read for changes that arrive during a refresh. **End exam** submits saved answers from
+running, disconnected and locked Attempts before closing the Exam. The monitor also supports individual or Exam-wide messaging and per-student Add time, Lock, Unlock,
+Force-submit, and Let in. Controls follow the server-reported state. Secure Exam reconciles changes
+through Recovery and presents unread teacher messages for acknowledgement. Messages are also
+available through the student’s notification inbox.
 
 ## Anti-cheating (Secure Exam Mode)
 
