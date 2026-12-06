@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common'
 import { AttemptTransitionsModule } from './attempt-transitions.module'
 import { AttemptSubmissionService } from './attempt-submission.service'
 import { IntegrityModule } from '../integrity/integrity.module'
+import { EXAM_CONNECTION_OWNERSHIP } from './attempt-connection-proof'
 import { AttemptConnectionsGateway } from './attempt-connections.gateway'
 import { AttemptConnectionStateService } from './attempt-connection-state.service'
 import { ExamsModule } from '../exams/exams.module'
@@ -24,7 +25,8 @@ import { SystemGateReadModule } from '../integrity/system-gate-read.module'
   imports: [AttemptTransitionsModule, IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
     InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
   controllers: [StudentExamsController, ExamSessionsController],
-  providers: [AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway, ExamSessionsService, StudentExamsService],
+  providers: [AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway,
+    { provide: EXAM_CONNECTION_OWNERSHIP, useExisting: AttemptConnectionsGateway }, ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })
 export class ExamSessionsModule {}

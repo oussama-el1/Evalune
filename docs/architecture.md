@@ -690,3 +690,15 @@ that delay. Answer writes stop at the deadline even while finalization is pendin
 The worker rereads the deadline and status under the same locks, so committed
 extensions and concurrent finalizations are respected. Parent Exam closure is a
 separate lifecycle operation and remains part of US-30.
+
+
+### Browser Integrity ingestion
+
+The API verifies the current exam lease and revalidates Exam, organization,
+invitation and Attempt eligibility under the same lock order as Answer
+writes. It samples the database clock before accepting new events. While
+ownership and parent eligibility still hold, an inactive Attempt can only
+replay saved IDs with matching content. A discarded log-only event has no
+receipt to replay. Receipts supply warning IDs, counts and the committed
+Attempt status. When a lease has ended, Recovery remains the source for
+terminal status.

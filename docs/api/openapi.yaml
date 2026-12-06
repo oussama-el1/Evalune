@@ -5673,17 +5673,23 @@ paths:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityEvents
-      summary: HTTP fallback/batch ingestion for client events
+      summary: Ingest a batch of browser integrity events
       description: |
-        The student must own the attempt and have an eligible invitation. Submit 1 to 100 browser
-        events while the exam is open and scheduled and the attempt is in progress with time
-        remaining. The server returns the attempt-wide violation count and messages for counted
+        The signed-in student must own the Attempt and present the current exam connection
+        credential. The server revalidates the unarchived open Exam, active organization, joined invitation,
+        and Attempt under the canonical locks. Submit 1 to 100 browser events while the Attempt is
+        in progress and the database clock is before endsAt. The response reports the committed Attempt
+        status, the attempt-wide violation count, and messages for counted
         events in this request. Display each message once per eventId and show warningsRemaining
         when it is a number, including zero.
 
-        While the attempt is active, retry with the same payload and clientEventId to recover the
-        same warning eventId. Retries do not add violations or consume the browser event limit.
-        The count and remaining warnings reflect the current totals when the retry is processed.
+        Retry using the same event payload and clientEventId. Reusing a saved ID with different
+        content rejects the entire batch with 409. While the lease and parent eligibility
+        still hold, a batch containing only saved IDs may recover its warning eventIds after a lock,
+        timeout, or submission. Any unseen ID in an inactive batch gets 409. A log-only event accepted
+        after the log cap has no saved ID. Retries do not add violations or consume the limit.
+        Counts and status reflect the transaction processing the reply. If the lease is gone,
+        use Attempt Recovery for authoritative state.
 
         After commit, each new counted violation emits an internal integrity alert. At or above a
         configured threshold, a new counted violation locks the attempt or submits it as flagged,
@@ -5700,6 +5706,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -5716,11 +5727,15 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Forbidden, or EXAM_CONNECTION_REQUIRED when the current lease is missing, stale or mismatched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is closed or unscheduled, the attempt is inactive or expired, or the invitation is pending, denied or revoked.
+          description: The exam is closed or unscheduled, the organization is suspended, the batch contains a new event on an inactive or expired attempt, or the invitation guard denied access.
           content:
             application/json:
               schema:
@@ -6533,11 +6548,13 @@ components:
                 description: True if the exam tab stayed visible throughout the focus-loss episode.
     IntegrityEventResponse:
       type: object
-      required: [attemptId, violationCount, warningsRemaining, warnings]
+      required: [attemptId, attemptStatus, violationCount, warningsRemaining, warnings]
       properties:
         attemptId:
           type: string
           format: uuid
+        attemptStatus:
+          $ref: '#/components/schemas/AttemptStatus'
         violationCount:
           type: integer
           minimum: 0
