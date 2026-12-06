@@ -1,5 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext, HttpStatus } from "@nestjs/common";
-import { PrismaService } from "../../../prisma/prisma.service";
+import { ModuleRef } from "@nestjs/core";
+import { ExamSessionsService } from "../../exam-sessions/exam-sessions.service";
+import { ExamsService } from "../../exams/exams.service";
 
 import { AppError } from "../../../common/errors/app-error";
 import { isUUID } from "class-validator";
@@ -12,7 +14,15 @@ import { isUUID } from "class-validator";
 @Injectable()
 export class AttemptOwnerGuard implements CanActivate
 {
-    constructor(private readonly prisma: PrismaService ) {}
+    constructor(
+        private readonly moduleRef: ModuleRef,
+        private readonly exams: ExamsService,
+    ) {}
+
+    private examSessions(): ExamSessionsService
+    {
+        return this.moduleRef.get(ExamSessionsService, { strict: false })
+    }
     async canActivate(context : ExecutionContext) : Promise<boolean>
     {
         const req = context.switchToHttp().getRequest();
@@ -27,11 +37,16 @@ export class AttemptOwnerGuard implements CanActivate
         const attemptId = req.params.attemptId;
         if (typeof attemptId !== 'string' || !isUUID(attemptId))
             throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
-        
-        const attempt = await this.prisma.attempt.findUnique({ where: { id: attemptId  , studentId: auth.userId } , select: { id: true, examId: true, studentId: true , status: true , exam: { select: { status: true } } } });
+
+        const attempt = await this.examSessions().getAttemptAccess(attemptId, auth.userId)
         if (!attempt || attempt.studentId !== auth.userId)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-        req.attempt = { id: attempt.id, examId: attempt.examId , status : attempt.status , exam: attempt.exam };
+
+        const exam = await this.exams.getAccessInfo(attempt.examId)
+        if (!exam)
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+
+        req.attempt = { id: attempt.id, examId: attempt.examId , status : attempt.status , exam : { status : exam.status } };
         return true;
     }
 }

@@ -253,6 +253,10 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
+| `countAdminOpen()` | Number of open Exams | `AdminDashboardService` | Dashboard overview |
+| `organizationIdsForExams(examIds)` | Distinct organization IDs keyed by Exam | `AdminDashboardService` | Live dashboard organization totals |
+| `listAdminExams(query)` | Filtered Exam page and total | `AdminService` | Administrative Exam listing |
+| `adminExamLabels(examIds)` | Title and organization ID keyed by Exam | `AdminService` | Administrative Integrity case display |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
@@ -313,7 +317,10 @@ create audit rows (S8).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | Access Control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
+| `adminAttemptStats(startOfToday)` | Total, created today, in-progress and submitted counts | `AdminDashboardService` | Dashboard overview |
+| `adminLiveAttemptStats()` | Live, disconnected and locked counts with live counts by Exam | `AdminDashboardService` | Live dashboard |
+| `adminAttemptCounts(examIds)` | All Attempt counts by Exam | `AdminService` | Exam listing student totals |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index), grading | US-20 Submitted column, US-34 |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
 | `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
@@ -379,7 +386,11 @@ The AI service contract is in [api/ai-service.md](api/ai-service.md).
 
 The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsService.getMembership`,
 `ExamsService.getAccessInfo`, `ExamSessionsService.getAttemptAccess` and
-`QuestionsService.getOwnership`.
+`QuestionsService.getOwnership`. The administrative Exam search uses
+`UsersService.findIdsByName(query)` and resolves owner names with `UsersService.getSummaries`.
+Access Control resolves Exam Sessions at request time through Nest’s `ModuleRef` because
+Exam Sessions imports Access Control. The guard caches the owner-scoped Attempt and Exam
+status on the request for downstream guards.
 
 **`integrity`**: `IntegrityService`
 

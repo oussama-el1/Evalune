@@ -186,6 +186,16 @@ export class UsersService {
     return rows.map((row) => this.toSummary(row))
   }
 
+  /** Owner-name matches for administrative Exam search. Includes historical owners. */
+  async findIdsByName(search: string): Promise<string[]> {
+    const name = search.trim()
+    if (!name) return []
+    const users = await this.prisma.user.findMany({
+      where: { name: { contains: name, mode: 'insensitive' } }, select: { id: true },
+    })
+    return users.map(user => user.id)
+  }
+
   /** The account that uses this email */
   async findByEmail(email: string): Promise<UserSummaryWithEmail | null> {
     const row = await this.prisma.user.findFirst({

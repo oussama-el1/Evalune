@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
+import { ExamsService } from '../exams/exams.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import type { AdminDashboardResponse } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
@@ -33,7 +36,11 @@ const CHART_CONFIG = {
 
 @Injectable()
 export class AdminDashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exams: ExamsService,
+    private readonly moduleRef: ModuleRef,
+  ) {}
 
   async getStats(query: QueryAdminDashboardDto): Promise<AdminDashboardResponse> {
 
@@ -57,10 +64,7 @@ export class AdminDashboardService {
       organizationsCount,
       suspendedAccounts,
       openExamsCount,
-      totalAttempts,
-      attemptsToday,
-      liveAttempts,
-      submittedAttempts,
+      { totalAttempts, attemptsToday, liveAttempts, submittedAttempts },
       alertsToday,
       escalatedCases,
       alertGroups,
@@ -76,13 +80,8 @@ export class AdminDashboardService {
       this.prisma.user.count({ where: { role: 'student', deletedAt: null } }),
       this.prisma.organization.count({ where: { deletedAt: null } }),
       this.prisma.user.count({ where: { status: 'suspended', deletedAt: null } }),
-      this.prisma.exam.count({ where: { status: 'open' } }),
-
-      // Exam attempts
-      this.prisma.attempt.count(),
-      this.prisma.attempt.count({ where: { createdAt: { gte: startOfToday } } }),
-      this.prisma.attempt.count({ where: { status: 'in_progress' } }),
-      this.prisma.attempt.count({ where: { status: 'submitted' } }),
+      this.exams.countAdminOpen(),
+      this.moduleRef.get(ExamSessionsService, { strict: false }).adminAttemptStats(startOfToday),
 
       // Security alerts
       this.prisma.integrityEvent.count({ where: { receivedAt: { gte: startOfToday } } }),
