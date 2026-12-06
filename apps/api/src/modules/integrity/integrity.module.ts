@@ -1,7 +1,7 @@
 // Owner: Member 4
 import { Module } from '@nestjs/common'
 import { IntegrityService } from './integrity.service';
-import { ExamsService } from '../exams/exams.service';
+import { InvitationsModule } from '../invitations/invitations.module'
 import { IntegrityController } from './integrity.controller';
 import { ExamsModule } from '../exams/exams.module';
 import { AccessControlModule } from '../access-control/access-control.module';
@@ -10,7 +10,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { AttemptTransitionsModule } from '../exam-sessions/attempt-transitions.module';
 
 @Module({
-  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule],
+  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule],
   controllers: [IntegrityController, IntegrityAttemptsController],
   providers: [IntegrityService],
   exports: [IntegrityService],
