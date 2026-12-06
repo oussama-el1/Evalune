@@ -109,7 +109,7 @@ export class ExportsService implements OnApplicationBootstrap {
     await this.prisma.exportJob.updateMany({ where: { id: jobId, status: { in: [...ACTIVE] } }, data: { status: 'processing' } })
 
     const data = await this.analytics.exportData(job.examId, parseFilters(job.filters))
-    const bytes = job.format === 'csv' ? renderGradeSheetCsv(data) : await renderAnalyticsReport(data)
+    const bytes = job.format === 'csv' ? renderGradeSheetCsv(data) : await renderAnalyticsReport(data, await this.analytics.reportContext(job.examId))
     const name = exportFileName(data.analytics.exam.title, job.format)
 
     await this.prisma.$transaction(async (tx) => {

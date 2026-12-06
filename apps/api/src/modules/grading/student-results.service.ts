@@ -13,8 +13,10 @@ import type {
 } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import { GradingDataService, notFound } from './grading-data'
+import type { ResultReportContext } from './result-report'
 import { studentResultState, toStudentQuestion, unpublishedState } from './student-results-view'
 
 const examSelect = {
@@ -79,6 +81,7 @@ export class StudentResultsService {
     private readonly data: GradingDataService,
     private readonly sessions: ExamSessionsService,
     private readonly users: UsersService,
+    private readonly organizations: OrganizationsService,
   ) {}
 
   /** GET /students/me/results: every exam this student submitted, newest first; a score only once published. */
@@ -131,6 +134,28 @@ export class StudentResultsService {
     const detail = await this.detail(studentId, examId)
     if (detail.state !== 'published') throw notFound('Result not found.')
     return detail
+  }
+
+  /** The PDF route: the published detail, plus the student, organization and group for the report header. */
+  async report(studentId: string, examId: string): Promise<{ detail: StudentResultPublished; context: ResultReportContext }> {
+    const detail = await this.publishedDetail(studentId, examId)
+    const attempt = await this.prisma.attempt.findUnique({
+      where: { examId_studentId: { examId, studentId } },
+      select: { exam: { select: { organizationId: true, group: true } } },
+    })
+    const organizationId = attempt?.exam.organizationId
+    const [[student], organizationNames] = await Promise.all([
+      this.users.getSummaries([studentId]),
+      this.organizations.getNames(organizationId ? [organizationId] : []),
+    ])
+    const context: ResultReportContext = {
+      studentName: student?.name ?? 'Student',
+      studentEmail: student?.email ?? '',
+      organizationName: (organizationId && organizationNames.get(organizationId)) || 'Evalune',
+      group: attempt?.exam.group ?? null,
+      generatedAt: new Date(),
+    }
+    return { detail, context }
   }
 
   /**

@@ -676,7 +676,10 @@ Branch: **`feat/m3-results`** (same branch and PR as US-38, on purpose). Decisio
    published detail as the page, so it can never show more than the page. No job and no `File`: saving one would
    need a new `FilesService` method (Member 1). `renderResultReport()` is a pure function, so **US-40's export job
    can reuse it** and save the bytes as a `File` (G6). Limit: pdfkit's built-in fonts only cover Latin text; for
-   Arabic titles or answers, embed a TTF font later.
+   Arabic titles or answers, embed a TTF font later. Layout (shared with the US-40 export, `common/pdf/report-layout.ts`):
+   Evalune brand bar, a header with student, email, organization, teacher, group, exam type and window, submitted
+   and published times; a score panel; every option with the student's choice (and, with corrections, the right
+   ones); "Page n of N" footers.
 6. **Not built, though in the design:** "Passed" (there is no pass mark in the data model), "Class average"
    (other students' data) and an overall "Teacher comment" (no such field; comments are per question).
 7. **No notification, no audit:** reading your own result changes nothing for anyone.

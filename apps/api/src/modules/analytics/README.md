@@ -22,7 +22,7 @@ Branch: **`feat/m3-analytics`**, merged with `main` (US-34 to US-39 are on `main
 | Filters | Also my default: **group + dates** on the index and on the trend; **attempts** (`all` = cancelled left out, `exclude_flagged`, `include_cancelled`) on the exam page. Exports use the filters on screen. No question-type filter |
 | Formats | **PDF + CSV** only. `json`/`xml` answer 422 "not available yet" (bonus module) |
 | CSV | One row per student: name, email, status, submitted at, time spent, Q1…Qn, total, max, penalty, final, %, passed, alerts. UTF-8 with BOM; formula-like cells (`= + - @`, tab, CR) get a leading `'` |
-| PDF | Class summary: headline numbers, distribution bars, 5 hardest questions, each student's final score. pdfkit, like US-39 |
+| PDF | Class summary: header (organization, teacher, group, type and code, window, status, attempts counted, pass mark), six headline tiles, distribution chart with the pass mark, 5 hardest questions, each student's name, email, final score, %, alerts and result. pdfkit, same layout as US-39 (`common/pdf/report-layout.ts`) |
 | Notification | **None stored.** An export only concerns the teacher who asked (N9), so the page shows a toast when it is ready |
 | 24-hour cleanup | **Ours.** The expiry is on our table, and `FilesService.delete` already exists. A 15-minute timer does it |
 

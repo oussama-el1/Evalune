@@ -33,6 +33,7 @@ export const TREND_MAX_POINTS = 12
 const examSelect = {
   id: true,
   ownerId: true,
+  organizationId: true,
   title: true,
   group: true,
   status: true,
@@ -57,6 +58,11 @@ export interface ExportData {
   analytics: ExamAnalyticsResponse
   students: ExportStudentRow[]
   generatedAt: Date
+}
+
+export interface AnalyticsReportContext {
+  organizationName: string
+  teacherName: string
 }
 
 @Injectable()
@@ -160,6 +166,19 @@ export class AnalyticsService {
       trend,
     }
     return { analytics, counted }
+  }
+
+  /** The organization and teacher names printed at the top of the PDF export. */
+  async reportContext(examId: string): Promise<AnalyticsReportContext> {
+    const exam = await this.loadExam(examId)
+    const [organizationNames, [owner]] = await Promise.all([
+      this.organizations.getNames([exam.organizationId]),
+      this.users.getSummaries([exam.ownerId]),
+    ])
+    return {
+      organizationName: organizationNames.get(exam.organizationId) ?? 'Evalune',
+      teacherName: owner?.name ?? 'Teacher',
+    }
   }
 
   /** The data an export job renders, with the filters stored on the job (G13). */
