@@ -46,6 +46,7 @@ export interface ExamAccessInfo {
 
 export interface ExamSummary {
   id: string
+  organizationId: string
   title: string
   status: ExamStatus
   type: ExamType
@@ -53,6 +54,17 @@ export interface ExamSummary {
   windowStartsAt: Date | null
   windowEndsAt: Date | null
 }
+
+const EXAM_SUMMARY_SELECT = {
+  id: true,
+  organizationId: true,
+  title: true,
+  status: true,
+  type: true,
+  code: true,
+  windowStartsAt: true,
+  windowEndsAt: true,
+} as const
 
 /** Admin query inputs are validated by AccessControl's HTTP DTO before reaching this service. */
 export interface AdminExamListQuery {
@@ -410,17 +422,20 @@ export class ExamsService {
   }
 
   async getSummary(examId: string): Promise<ExamSummary | null> {
-    return this.prisma.exam.findUnique({
-      where: { id: examId },
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        type: true,
-        code: true,
-        windowStartsAt: true,
-        windowEndsAt: true,
-      },
+    return this.prisma.exam.findUnique({ where: { id: examId }, select: EXAM_SUMMARY_SELECT })
+  }
+
+  /** The owner's unarchived exams in these statuses and organizations, latest window first (grading index). */
+  async listOwnedSummaries(
+    ownerId: string,
+    organizationIds: readonly string[],
+    statuses: readonly ExamStatus[],
+  ): Promise<ExamSummary[]> {
+    if (organizationIds.length === 0 || statuses.length === 0) return []
+    return this.prisma.exam.findMany({
+      where: { ownerId, archivedAt: null, organizationId: { in: [...organizationIds] }, status: { in: [...statuses] } },
+      orderBy: [{ windowStartsAt: 'desc' }, { createdAt: 'desc' }],
+      select: EXAM_SUMMARY_SELECT,
     })
   }
 

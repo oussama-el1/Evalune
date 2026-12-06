@@ -254,7 +254,8 @@ describe('Recording an integrity decision from the report', () => {
     expect(await screen.findByText('Decisions are available when the exam is closed or in review.')).toBeInTheDocument()
     expect(screen.getByText('The exam tab became hidden.')).toBeInTheDocument()
     const sections = within(screen.getByRole('navigation', { name: 'Exam sections' }))
-    expect(sections.queryByRole('link', { name: 'Grading' })).not.toBeInTheDocument()
+    expect(sections.getByRole('link', { name: 'Grading' })).toHaveAttribute('href', `/teacher/exams/${examId}/grading`)
+    expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument()
     stored = reviewable
     fireEvent.click(screen.getByRole('button', { name: 'Refresh report' }))
     expect(await screen.findByRole('button', { name: 'Record decision' })).toBeEnabled()

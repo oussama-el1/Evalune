@@ -3850,7 +3850,13 @@ paths:
       - US-34
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's open, closed and in-review exams, newest window first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GradingExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3861,7 +3867,10 @@ paths:
       - Grading
       operationId: getExamsByExamIdGrading
       summary: Counts, progress and blockers
-      description: 'Screens: TeacherGradingOverview.'
+      description: 'Screens: TeacherGradingOverview. Exam owner only (other teachers get 404). QCM answers are
+        scored when the attempt is submitted (`attempt.submitted`), from the key frozen at publish (E1). Short
+        answers (US-35): how many were submitted and confirmed, how many AI suggestions are pending or failed,
+        and `aiAvailable` from the AI service health check (cached 15 s).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3876,7 +3885,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Submission counts, how many questions were scored automatically, the first likely wrong QCM key, and the short-answer review progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradingOverviewResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3889,7 +3902,8 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingQcm
       summary: QCM summary and answer distribution
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. `suggestedOptionId` is set when at least 3 students
+        submitted and one option outside the key was picked by half of them or more (a likely wrong key).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3903,7 +3917,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every QCM question in exam order, with its correct rate, mean score and answer distribution over submitted attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcmSummaryResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3916,7 +3934,11 @@ paths:
       - Grading
       operationId: patchQuestionsByQuestionIdAnswerKey
       summary: Correct key with explicit reason
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Owner of the exam in the body only. 404 for an unknown exam,
+        another teacher''s exam, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
+        review (published results never change, G2); 409 `ORGANIZATION_SUSPENDED` in a suspended organization. 422
+        when an option id is not one of the question''s, a single-answer question gets more than one, the question
+        is a short answer, or the key is unchanged. The reason is kept in the audit log (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3928,9 +3950,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectAnswerKeyRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The key was corrected in the bank and in the exam's frozen copy, and every submitted answer to this question was regraded in the same transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3941,13 +3973,25 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: the key is stored in Member 2''s tables and Grading may not write it (G4), so
+            a valid request answers `NOT_IMPLEMENTED` until `QuestionsService.updateAnswerKey` and
+            `ExamsService.updateFrozenAnswerKey` exist. All checks above still run first.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /exams/{examId}/grading/qcm/regrade:
     post:
       tags:
       - Grading
       operationId: postExamsByExamIdGradingQcmRegrade
       summary: Regrade affected answers atomically
-      description: 'Screens: TeacherQcmSummary.'
+      description: 'Screens: TeacherQcmSummary. Exam owner only. Recomputes every submitted QCM answer from the
+        frozen key and writes any missing grade. A score a teacher confirmed keeps its final score; only its
+        automatic score changes. 409 `CONFLICT` unless the exam is Open, Closed or In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as `grading.qcm_regraded`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3961,7 +4005,11 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Every submitted QCM answer of the exam was scored again from the frozen key in one transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegradeQcmResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3978,7 +4026,11 @@ paths:
       - Grading
       operationId: getExamsByExamIdGradingShortAnswers
       summary: Filtered/paginated short-answer queue
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview. Exam owner only (other teachers get 404). Every submitted
+        short answer with its AI suggestion and final score. Order: not yet confirmed first, then the lowest
+        confidence (failed suggestions before ready ones, pending last; features.md: low confidence is checked
+        first), then exam order. A submitted answer without a grade (submitted before US-35) gets one here, as
+        `pending`, and is queued for the AI. 404 when `questionId` is not a short-answer question of the exam.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -3990,22 +4042,61 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: questionId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        description: '`to_review` (not confirmed), `reviewed` (confirmed) or `all`.'
+        schema:
+          type: string
+          enum: [to_review, reviewed, all]
+          default: all
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: One page of the review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerQueueResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/grading:
     get:
       tags:
       - Grading
       operationId: getAnswersByAnswerIdGrading
       summary: Answer, reference, suggestion, reason, confidence and history
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Owner of the answer''s exam
+        only: 404 for an unknown or unsubmitted answer, another teacher''s exam, or an answer to a QCM question.
+        History: the last confirmation (`confirmedBy`, `confirmedAt`); every change is in the audit log as
+        `grading.short_answer_confirmed` (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4019,20 +4110,38 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The answer with its question, reference answer, AI suggestion and final score.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /answers/{answerId}/suggestion:
     post:
       tags:
       - Grading
       operationId: postAnswersByAnswerIdSuggestion
       summary: Queue/retry AI suggestion
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. Asks the AI again (G9).
+        Owner only (404 otherwise). 409 `CONFLICT` unless the exam is Open, Closed or In review, or when a
+        suggestion for this answer is already pending or streaming; 409 `ORGANIZATION_SUSPENDED` in a suspended
+        organization. At most 30 requests per teacher per minute (429). The stream may take over a suggestion still in the queue (the review page streams one automatically for every answer without a ready suggestion). Never changes the final score.
+
+
+        With `Accept: application/json` (default): the suggestion becomes `pending` and is queued; poll
+        `GET /answers/{answerId}/grading`. With `Accept: text/event-stream`: the reason is streamed (events
+        `delta` `{text}`, then `done` with the saved `ShortAnswerGradingResponse`, or `error` `{code, message}`
+        after which the suggestion is `failed`; `code` is `AI_REFUSED` when the AI refused the answer as possible
+        prompt injection, otherwise `AI_UNAVAILABLE`). 503 `AI_UNAVAILABLE` before the stream starts when the AI
+        service is down; 422 when the question has no reference answer, and 422 `AI_REFUSED` when the answer
+        must be graded by hand (refused before): it is never sent to the AI again.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4046,7 +4155,15 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: JSON, the answer with `suggestion.status = pending`; or the event stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Server-sent events: `delta`, then `done` or `error`. Data is JSON.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4057,13 +4174,27 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`AI_UNAVAILABLE`: the AI service is down or not configured (streaming only). Grade by hand.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /answers/{answerId}/final-grade:
     put:
       tags:
       - Grading
       operationId: putAnswersByAnswerIdFinalGrade
       summary: Accept suggestion or save overridden score and comment
-      description: 'Screens: TeacherShortAnswerReview.'
+      description: 'Screens: TeacherShortAnswerReview, TeacherShortAnswerReviewAiDown. The teacher confirms the
+        final score: accepting sends the suggested score. Allowed with no suggestion (pending or failed: grading by
+        hand). Owner only (404 otherwise). 422 when the score is negative, above the question''s points or has more
+        than 2 decimals. 409 `CONFLICT` unless the exam is Open, Closed or In review (G2); 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization. Recorded in the audit log as
+        `grading.short_answer_confirmed` with the previous and new score (G3). No notification: students see
+        scores only when results are published (US-38, decision G9).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4075,9 +4206,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetFinalGradeRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The confirmed score, with who confirmed it and when.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShortAnswerGradingResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4094,7 +4235,51 @@ paths:
       - Grading
       operationId: getExamsByExamIdSimilarAnswers
       summary: Side-by-side candidate pairs
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only (other teachers get 404). Pairs of short answers
+        to the same question whose similarity is at least 0.8 (G10), highest first, with both students and texts,
+        the last check and the counts per status. Poll it every 5 s while `check.status` is `running`.'
+      x-owner: Member 3
+      x-module: grading
+      x-user-stories:
+      - US-36
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [open, dismissed, escalated, all]
+          default: open
+      responses:
+        '200':
+          description: The pairs and the state of the last check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarAnswersResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/similar-answers/check:
+    post:
+      tags:
+      - Grading
+      operationId: postExamsByExamIdSimilarAnswersCheck
+      summary: Compare the short answers again
+      description: 'Screens: TeacherSimilarAnswers. Queues a check of every short question (G10); pressing it again
+        while one runs changes nothing. Only while the exam is Closed or In review. Recorded in the audit log
+        (`grading.similarity_checked`). The same check is queued when the exam closes (`exam.closed`).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4107,21 +4292,31 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '202':
+          description: Queued; `check.status` is `running`. The open pairs found so far are included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarAnswersResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /similarity-pairs/{pairId}/dismiss:
     post:
       tags:
       - Grading
       operationId: postSimilarityPairsByPairIdDismiss
       summary: Mark false positive
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only (other teachers and unknown pairs get 404).
+        `open` → `dismissed`; anything else is 409. Only while the exam is Closed or In review (409). A dismissed
+        pair can still be escalated. Recorded in the audit log with the optional reason (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4133,9 +4328,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The pair, now dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarityPair'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4152,7 +4357,9 @@ paths:
       - Grading
       operationId: postSimilarityPairsByPairIdEscalate
       summary: Create Member 4 integrity review item
-      description: 'Screens: TeacherSimilarAnswers.'
+      description: 'Screens: TeacherSimilarAnswers. Exam owner only. `open` or `dismissed` → `escalated`, final;
+        an escalated pair is 409. Only while the exam is Closed or In review (409). Opens an `IntegrityCase` through
+        `IntegrityService.openCase` (S5) and is recorded in the audit log. No notification from Grading (G10).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4165,9 +4372,19 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The pair, now escalated, with its integrity case opened in the same transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarityPair'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4178,6 +4395,14 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '501':
+          description: 'Temporary: integrity cases are Member 4''s tables (S5), so a valid request answers
+            `NOT_IMPLEMENTED` until `IntegrityService.openCase` exists. All checks above still run first, and the
+            pair is not changed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /results/exams:
     get:
       tags:
@@ -8845,6 +9070,227 @@ components:
           items:
             type: string
             format: uuid
+    GradingExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, scheduledDate, submittedCount, studentCount, pendingReviewCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        scheduledDate: { type: string, description: 'Display date such as "Thu, 1 Oct 2026", or "Not scheduled".' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0, description: 'Eligible invitations: invited, opened, pending_approval or joined (denied and revoked excluded), the same count as eligibleInvitationCount.' }
+        pendingReviewCount: { type: integer, minimum: 0, description: Short answers with an AI status and no confirmed score. }
+    GradingExamHeader:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+    GradingChoiceQuestionIssue:
+      type: object
+      additionalProperties: false
+      required: [questionId, questionNumber, message]
+      properties:
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        message: { type: string }
+    GradingOverviewResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, submittedCount, studentCount, autoGradedQuestionCount, totalQuestionCount, choiceQuestionIssue,
+        shortAnswerQuestionCount, shortAnswerCount, reviewedShortAnswerCount, pendingSuggestionCount, failedSuggestionCount,
+        aiAvailable, similarAnswerCount, shortAnswerQuestionNumbers, integrityCaseCount, integrityCases]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        autoGradedQuestionCount: { type: integer, minimum: 0, description: 'QCM questions, scored automatically on submit.' }
+        totalQuestionCount: { type: integer, minimum: 0 }
+        choiceQuestionIssue:
+          anyOf:
+          - $ref: '#/components/schemas/GradingChoiceQuestionIssue'
+          - type: 'null'
+        shortAnswerQuestionCount: { type: integer, minimum: 0 }
+        shortAnswerCount: { type: integer, minimum: 0, description: Submitted short answers. }
+        reviewedShortAnswerCount: { type: integer, minimum: 0, description: Short answers whose score a teacher confirmed. }
+        pendingSuggestionCount: { type: integer, minimum: 0, description: AI suggestions still in the queue. }
+        failedSuggestionCount: { type: integer, minimum: 0, description: AI suggestions that failed; graded by hand. }
+        aiAvailable: { type: boolean, description: False when the AI service is down or not configured. }
+        similarAnswerCount: { type: integer, minimum: 0, description: Similar-answer pairs still open (US-36). }
+        shortAnswerQuestionNumbers:
+          type: array
+          items: { type: integer, minimum: 1 }
+          description: Exam question numbers of the short questions ("Q3 and Q8").
+        integrityCaseCount: { type: integer, minimum: 0, description: Open integrity cases (decisions needed before publishing). }
+        integrityCases:
+          type: array
+          items: { $ref: '#/components/schemas/GradingIntegrityCasePreview' }
+    GradingIntegrityCasePreview:
+      type: object
+      additionalProperties: false
+      required: [id, attemptId, studentName, label]
+      properties:
+        id: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        studentName: { type: string }
+        label:
+          type: [string, 'null']
+          description: SIMILAR_ANSWERS for a case opened from a similarity pair, otherwise the student's latest counted violation code (FULLSCREEN_EXIT, …), or null.
+    QcmAnswerDistribution:
+      type: object
+      additionalProperties: false
+      required: [optionId, optionText, chosenPercentage, isAnswerKey]
+      properties:
+        optionId: { type: string }
+        optionText: { type: string }
+        chosenPercentage: { type: integer, minimum: 0, maximum: 100, description: Share of submitted attempts that picked it. }
+        isAnswerKey: { type: boolean }
+    QcmQuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [id, examId, questionNumber, questionText, type, points, partialCredit, submittedCount, correctRate, averageScore, suggestedOptionId, answerDistribution]
+      properties:
+        id: { type: string, format: uuid, description: The bank question id (the answer-key route target). }
+        examId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        questionText: { type: string }
+        type: { type: string, enum: [qcm_single, qcm_multiple] }
+        points: { type: number }
+        partialCredit: { type: boolean }
+        submittedCount: { type: integer, minimum: 0, description: 'Submitted attempts that received this question; with drawCount, not every student does.' }
+        correctRate: { type: integer, minimum: 0, maximum: 100, description: Share of those attempts with full points. }
+        averageScore: { type: number, description: 'Mean final score over those attempts; a missing answer counts as 0.' }
+        suggestedOptionId: { type: [string, 'null'] }
+        answerDistribution:
+          type: array
+          items: { $ref: '#/components/schemas/QcmAnswerDistribution' }
+    QcmSummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, questions]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/QcmQuestionSummary' }
+    CorrectAnswerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [examId, correctOptionIds, reason]
+      properties:
+        examId: { type: string, format: uuid }
+        correctOptionIds:
+          type: array
+          minItems: 1
+          maxItems: 26
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
+          description: Option ids of the question; exactly one for qcm_single.
+        reason: { type: string, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log. }
+    RegradeQcmResponse:
+      type: object
+      additionalProperties: false
+      required: [regradedCount]
+      properties:
+        regradedCount: { type: integer, minimum: 0 }
+    GradingStudent:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    AiSuggestion:
+      type: object
+      additionalProperties: false
+      required: [status, score, reason, confidence]
+      description: A suggestion only; the teacher confirms every score (G9).
+      properties:
+        status: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        score: { type: [number, 'null'], minimum: 0, description: Set when `ready`. }
+        reason: { type: [string, 'null'], description: The one-line reason when `ready`; why it failed when `failed`. }
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1, description: The model's own estimate. Set when `ready`. }
+    ShortAnswerQueueItem:
+      type: object
+      additionalProperties: false
+      required: [answerId, questionId, questionNumber, student, maxScore, aiStatus, aiScore, aiConfidence, lowConfidence, finalScore, confirmedAt]
+      properties:
+        answerId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        maxScore: { type: number, minimum: 0 }
+        aiStatus: { $ref: '#/components/schemas/AiSuggestionStatus' }
+        aiScore: { type: [number, 'null'] }
+        aiConfidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        lowConfidence: { type: boolean, description: A ready suggestion with confidence below 0.6. }
+        finalScore: { type: [number, 'null'] }
+        confirmedAt: { type: [string, 'null'], format: date-time }
+    ShortAnswerQueueResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, aiAvailable, total, shortAnswerCount, reviewedCount, items]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        aiAvailable: { type: boolean }
+        total: { type: integer, minimum: 0, description: 'Items matching the filter, before paging.' }
+        shortAnswerCount: { type: integer, minimum: 0, description: Every short answer of the exam. }
+        reviewedCount: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ShortAnswerQueueItem' }
+    ShortAnswerGradingResponse:
+      type: object
+      additionalProperties: false
+      required: [answerId, exam, question, student, answerText, suggestion, finalScore, comment, confirmedBy, confirmedAt, aiAvailable]
+      properties:
+        answerId: { type: string, format: uuid }
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        question:
+          type: object
+          additionalProperties: false
+          required: [id, number, text, referenceAnswer, gradingNotes, points]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer, minimum: 1 }
+            text: { type: string }
+            referenceAnswer: { type: [string, 'null'] }
+            gradingNotes: { type: [string, 'null'] }
+            points: { type: number, minimum: 0 }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        answerText: { type: string }
+        suggestion: { $ref: '#/components/schemas/AiSuggestion' }
+        finalScore: { type: [number, 'null'] }
+        comment: { type: [string, 'null'] }
+        confirmedBy:
+          anyOf:
+          - $ref: '#/components/schemas/GradingStudent'
+          - type: 'null'
+        confirmedAt: { type: [string, 'null'], format: date-time }
+        aiAvailable: { type: boolean }
+    SetFinalGradeRequest:
+      type: object
+      additionalProperties: false
+      required: [score]
+      properties:
+        score: { type: number, minimum: 0, multipleOf: 0.01, description: At most the question's points (checked by the server). }
+        comment:
+          type: [string, 'null']
+          maxLength: 2000
+          description: For the student, shown with the result. Trimmed; empty clears it.
     AttemptGateState:
       type: object
       additionalProperties: false
@@ -9406,59 +9852,72 @@ components:
           format: date-time
     SimilarAnswer:
       type: object
-      required:
-      - answerId
-      - attemptId
-      - student
-      - text
+      additionalProperties: false
+      required: [answerId, attemptId, student, submittedAt, text]
       properties:
-        answerId:
-          type: string
-          format: uuid
-        attemptId:
-          type: string
-          format: uuid
-        student:
-          $ref: '#/components/schemas/UserSummary'
-        text:
-          type: string
+        answerId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        student: { $ref: '#/components/schemas/GradingStudent' }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        text: { type: string }
     SimilarityPair:
       type: object
-      required:
-      - id
-      - examId
-      - questionId
-      - score
-      - status
-      - answers
-      - decidedAt
+      additionalProperties: false
+      required: [id, examId, questionId, questionNumber, questionText, score, status, decidedAt, answers]
+      description: Two short answers to the same question, stored once with answerAId < answerBId (G5).
       properties:
-        id:
-          type: string
-          format: uuid
-        examId:
-          type: string
-          format: uuid
-        questionId:
-          type: string
-          format: uuid
-        score:
-          type: number
-          minimum: 0
-          maximum: 1
-        status:
-          $ref: '#/components/schemas/SimilarityStatus'
+        id: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        questionNumber: { type: integer, minimum: 1 }
+        questionText: { type: string }
+        score: { type: number, minimum: 0, maximum: 1, description: '0.7 × meaning + 0.3 × wording, 3 decimals.' }
+        status: { $ref: '#/components/schemas/SimilarityStatus' }
+        decidedAt: { type: [string, 'null'], format: date-time }
         answers:
           type: array
           minItems: 2
           maxItems: 2
-          items:
-            $ref: '#/components/schemas/SimilarAnswer'
-        decidedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
+          items: { $ref: '#/components/schemas/SimilarAnswer' }
+    SimilarityCheckState:
+      type: object
+      additionalProperties: false
+      required: [status, requestedAt, finishedAt, reason, pairCount]
+      properties:
+        status:
+          type: string
+          enum: [not_checked, running, done, failed]
+          description: '`not_checked` when never run or its record expired; `failed` when the AI stayed unavailable.'
+        requestedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], description: Why the last check failed. }
+        pairCount: { type: [integer, 'null'], minimum: 0, description: Pairs found by the last finished check. }
+    SimilarAnswersResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, aiAvailable, canCheck, check, shortAnswerQuestionCount, counts, pairs]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        aiAvailable: { type: boolean }
+        canCheck: { type: boolean, description: True while the exam is Closed or In review (checks and decisions allowed). }
+        check: { $ref: '#/components/schemas/SimilarityCheckState' }
+        shortAnswerQuestionCount: { type: integer, minimum: 0 }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [open, dismissed, escalated]
+          properties:
+            open: { type: integer, minimum: 0 }
+            dismissed: { type: integer, minimum: 0 }
+            escalated: { type: integer, minimum: 0 }
+        pairs:
+          type: array
+          items: { $ref: '#/components/schemas/SimilarityPair' }
+    SimilarityDecisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: [string, 'null'], minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
     ExportJob:
       type: object
       required:

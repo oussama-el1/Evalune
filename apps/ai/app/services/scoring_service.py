@@ -1,6 +1,9 @@
 """OpenAI Structured Outputs: stream a reason, then return the validated grade."""
 
+import asyncio
 import json
+import os
+import re
 from contextlib import aclosing
 
 from app.utils import ModelOutputError, check_student_answer, generation_model, get_openai_client, provider_options
@@ -21,6 +24,31 @@ rubrics. Confidence is your self-assessment, not a calibrated probability.
 """
 
 
+# The model writes a one-line reason in well under a second, so the teacher would see it appear at once.
+# The streamed reason is paced word by word so it reads as it is written (features.md: "streamed word by
+# word"). AI_STREAM_WORD_DELAY_MS sets the pause; 0 turns pacing off. 500 characters take about 3 seconds.
+DEFAULT_WORD_DELAY_MS = 35
+WORD_PIECE = re.compile(r"\S+\s*|\s+")
+
+
+def word_delay_seconds() -> float:
+    try:
+        delay = float(os.getenv("AI_STREAM_WORD_DELAY_MS", str(DEFAULT_WORD_DELAY_MS)))
+    except ValueError:
+        delay = DEFAULT_WORD_DELAY_MS
+    return min(max(delay, 0), 200) / 1000
+
+
+async def paced(text: str, delay: float):
+    """Splits a delta into words (each with its trailing space) and waits between them."""
+    if delay <= 0:
+        yield text
+        return
+    for piece in WORD_PIECE.findall(text):
+        yield piece
+        await asyncio.sleep(delay)
+
+
 def build_prompt(request: ScoreShortRequest) -> str:
     return json.dumps(request.model_dump(), ensure_ascii=False)
 
@@ -31,10 +59,15 @@ def validate_grade(grade: ScoreShortResponse | None, max_score: float) -> ScoreS
     return grade
 
 
-async def grade_events(request: ScoreShortRequest):
+async def grade_events(request: ScoreShortRequest, pace: bool = True):
+    """Streams `delta` pieces of the reason, then `done`. `pace=False` for callers that only want the result."""
     check_student_answer(request.student_answer)
+    delay = word_delay_seconds() if pace else 0
     if not request.student_answer:
-        yield "done", ScoreShortResponse(reason="The student did not provide an answer.", suggested_score=0, confidence=1).model_dump()
+        reason = "The student did not provide an answer."
+        async for piece in paced(reason, delay):
+            yield "delta", {"text": piece}
+        yield "done", ScoreShortResponse(reason=reason, suggested_score=0, confidence=1).model_dump()
         return
     async with get_openai_client().chat.completions.stream(
         model=generation_model(),
@@ -50,7 +83,8 @@ async def grade_events(request: ScoreShortRequest):
                 if isinstance(reason, str) and len(reason) > len(emitted):
                     if len(reason) > 500:
                         raise ModelOutputError("The grading reason exceeded its limit.")
-                    yield "delta", {"text": reason[len(emitted):]}
+                    async for piece in paced(reason[len(emitted):], delay):
+                        yield "delta", {"text": piece}
                     emitted = reason
         completion = await stream.get_final_completion()
         if not completion.choices or completion.choices[0].finish_reason != "stop":
@@ -60,7 +94,7 @@ async def grade_events(request: ScoreShortRequest):
 
 
 async def score_short_answer(request: ScoreShortRequest) -> ScoreShortResponse:
-    async with aclosing(grade_events(request)) as events:
+    async with aclosing(grade_events(request, pace=False)) as events:
         async for event, payload in events:
             if event == "done":
                 return ScoreShortResponse.model_validate(payload)

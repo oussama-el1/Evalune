@@ -1,0 +1,82 @@
+import type {
+    ExamStatus,
+    ExamType,
+    IntegrityEventType,
+    QcmQuestionSummary,
+} from '@evalune/contracts'
+
+export type {
+    AiSuggestion,
+    GradingExamHeader,
+    GradingIntegrityCasePreview,
+    GradingOverviewResponse,
+    QcmQuestionSummary,
+    QcmSummaryResponse,
+    ShortAnswerGradingResponse,
+    ShortAnswerQueueItem,
+    ShortAnswerQueueResponse,
+    SimilarAnswer,
+    SimilarAnswerPair,
+    SimilarAnswersResponse,
+} from '@evalune/contracts'
+
+/** One QCM question as GET /exams/{examId}/grading/qcm returns it; also a ChoiceQuestionAnalysis. */
+export type LiveChoiceQuestionAnalysis = QcmQuestionSummary
+
+export interface GradingExamSummary {
+    id: string
+    title: string
+    status: ExamStatus
+    type: ExamType
+    code: string | null
+    windowStartsAt: string | null
+    windowEndsAt: string | null
+    scheduledDate: string
+    submittedCount: number
+    studentCount: number
+    pendingReviewCount: number
+}
+
+export interface ChoiceQuestionIssue {
+    questionId: string
+    questionNumber: number
+    message: string
+}
+
+/** Mock data only (grading-mock-data.ts); the real panel uses GradingIntegrityCasePreview from contracts. */
+export interface MockGradingIntegrityCase {
+    id: string
+    studentName: string
+    eventType: IntegrityEventType
+}
+
+export interface GradingOverviewSummary {
+    examId: string
+    autoGradedQuestionCount: number
+    totalQuestionCount: number
+    totalShortAnswerCount: number
+    reviewedShortAnswerCount: number
+    shortAnswerQuestionNumbers: number[]
+    similarAnswerCount: number
+    aiSuggestionsAvailable: boolean
+    integrityCaseCount: number
+    integrityCases: MockGradingIntegrityCase[]
+    choiceQuestionIssue: ChoiceQuestionIssue | null
+}
+
+export interface ChoiceAnswerDistribution {
+    optionId: string
+    optionText: string
+    chosenPercentage: number
+    isAnswerKey: boolean
+}
+
+export interface ChoiceQuestionAnalysis {
+    id: string
+    examId: string
+    questionNumber: number
+    questionText: string
+    correctRate: number
+    suggestedOptionId: string | null
+    answerDistribution: ChoiceAnswerDistribution[]
+}

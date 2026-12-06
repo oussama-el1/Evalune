@@ -166,8 +166,25 @@ Story: US-21. Owner: Member 2.
   reason.
 - `/student/exams/{id}` shows the rules, the window, the duration, the number of questions, and "Go to lobby"
   when the exam is open (or published, for on-site exams).
-- Not built yet: the "In progress" tab and "Resume" (they need attempts, US-24), and scores on past exams
-  (results, US-39).
+- The "In progress" tab includes started Attempts needing attention, and joined exam rows include the
+  student's Attempt summary. Scores on past exams still depend on results publication (US-39).
+
+## Teacher dashboard
+
+Story: US-21 (screen `TeacherDashboard`). Owner: Member 2 (decision E18).
+
+- `/teacher` greets the teacher, says how many exams are open or when the next one opens, and links to the
+  question bank and to a new exam.
+- Counters: Open and upcoming, Drafts, Awaiting review and Live alerts; the first two open the Exams list.
+  Every Open and Published exam (filter All / Open / Published; Monitor for an open exam, Invitations
+  otherwise), Live alerts, the newest drafts with Continue, and Recent activity (the teacher's 20 newest
+  notifications, each opening its page). A teacher without exams sees "Create your first exam".
+- On a wide screen (1280 px or more) the page fits the window and each panel scrolls inside it, with no
+  visible scrollbar and a fade at an edge that has more; on a smaller screen the page scrolls and each
+  panel has a maximum height.
+- Awaiting review and Live alerts show **sample data** with a "Sample data" chip until grading (US-35) and
+  live integrity alerts (US-31) exist. Sample alerts appear only while an exam is open (3 per open exam). Monitor opens a coming-soon page until the live monitor (US-30) exists.
+- Not shown: the analytics summary of the design (dropped; analytics has its own page).
 
 ## Live exam
 
@@ -181,6 +198,10 @@ Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
 - Teacher actions: message one student or all, add time, lock or unlock a student, force-submit, let a student in manually (on-site), end the exam for everyone.
 
 Event names are in [api/socket-events.md](api/socket-events.md).
+
+Built so far: **Live sessions** (`/teacher/live`, decision E19), the teacher's exams open now or starting
+today, with Open monitor, Projector code (on-site) or Invitations (remote). Open monitor leads to a
+coming-soon page until the live monitor exists.
 
 ## Anti-cheating (Secure Exam Mode)
 
@@ -310,6 +331,8 @@ question, the reference answer, the grading notes and the answer text are sent: 
 3. Low-confidence suggestions are highlighted so the teacher checks them first.
 4. The teacher accepts or changes every score. Nothing is published before the teacher confirms. The teacher makes the final decision.
 5. The AI reason is streamed to the teacher word by word (required by the LLM module).
+6. On the review page, accepting a suggestion or saving a score opens the next answer that has no score yet.
+   Keyboard: A accepts, the number keys pick a score, Enter saves it, ← and → move between answers.
 
 ## Results and statistics
 

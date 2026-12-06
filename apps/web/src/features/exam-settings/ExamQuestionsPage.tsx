@@ -229,9 +229,14 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   }, [archived, editor, examId, hydration, metadata, navigation, recovery, step, submittedForRecovery, toast])
 
   function editSelection(update: (ids: readonly string[]) => readonly string[]) {
-    if (editDisabled || (check.current && !associationPending.current) || navigation.acceptedLeave.current) return
+    if (editDisabled || (check.current && !associationPending.current) || navigation.acceptedLeave.current) return false
     setEditor((current) => current && { ...current, draft: update(current.draft) })
     setSaveError('')
+    return true
+  }
+
+  function removeFromSelection(id: string) {
+    return editSelection((ids) => ids.filter((selected) => selected !== id))
   }
 
   function move(id: string, anchor: string, edge: 'before' | 'after') {
@@ -488,6 +493,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
             <ExamManualQuestionsPage key={`${organizationId}:${teacher.id}`} organizationId={organizationId} ownerId={teacher.id} allowed={canAuthor}
               waiting={navigation.waiting} lockReason={locked} ids={proposedIds} questionDetails={metadata.details}
               canReadDetails={canReadDetails} reorderStatus={reorderStatus} move={move} stageQuestion={stageQuestion}
+              removeFromSelection={editDisabled || combinedPending ? undefined : removeFromSelection}
               rememberQuestion={rememberQuestion} reportWork={reportQuestionWork} finishWrite={navigation.finishWrite}
               leaving={navigation.acceptedLeave} onSuspended={setLocked} creating={creating}
               association={association} canAssociate={canAssociate} selectionDirty={dirty} beginAssociation={beginAssociation}
@@ -585,7 +591,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
                           </div>
                           <IconButton icon="trash" tone="danger" size="sm" label={`Remove ${label} from Exam`} disabled={editDisabled}
                             className="focus-visible:outline-2 focus-visible:outline-ever"
-                            onClick={() => editSelection((ids) => ids.filter((selected) => selected !== id))} />
+                            onClick={() => removeFromSelection(id)} />
                         </li>
                       )
                     })}
@@ -605,7 +611,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
         scopeFeedback={<ExamHydrationFeedback state={hydration.state} retry={() => startCheck('initial')} hasSaved={Boolean(editor)} />} />
       <ConfirmDialog open={confirmClear} title="Clear the question selection?" confirmLabel="Clear selection"
         body="This removes every question from the proposed Exam selection. Save the draft to apply it."
-        onClose={() => setConfirmClear(false)} onConfirm={() => editSelection(() => [])} danger />
+        onClose={() => setConfirmClear(false)} onConfirm={() => { editSelection(() => []) }} danger />
       <ExamEditorLeaveDialog step="source" title="Leave question selection?" navigation={navigation} uncertain={saving || uncertain}
         body={navigation.blockedPath && staysInWorkflow(navigation.blockedPath)
           ? 'Your selection proposal will be kept. The current selection save must finish before opening the Question editor.'
