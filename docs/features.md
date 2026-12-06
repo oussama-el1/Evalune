@@ -202,8 +202,12 @@ Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
 Event names are in [api/socket-events.md](api/socket-events.md).
 
 Built so far: **Live sessions** (`/teacher/live`, decision E19), the teacher's exams open now or starting
-today, with Open monitor, Projector code (on-site) or Invitations (remote). Open monitor leads to a
-coming-soon page until the live monitor exists.
+today, with Open monitor, Projector code (on-site) or Invitations (remote). The **Live monitor** shows persisted progress, Attempt status, personal time left, violation counts and
+the latest alerts. Teachers can search and filter Attempts. During a connection interruption the monitor
+retains its last verified snapshot and reconciles on reconnect. It polls every three seconds while
+visible. Socket bursts are coalesced, with one follow-up read for changes that arrive during a refresh. **End exam** submits saved answers from
+running, disconnected and locked Attempts before closing the Exam. Per-student interventions belong to
+US-33.
 
 ## Anti-cheating (Secure Exam Mode)
 

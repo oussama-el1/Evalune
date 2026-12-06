@@ -58,6 +58,7 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { TeacherLiveMonitor } from '@/features/live-monitor/TeacherLiveMonitor'
 import { TeacherLiveSessions } from '@/features/live-monitor/TeacherLiveSessions'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
 import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
@@ -230,7 +231,7 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
                   { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
-                  { path: 'teacher/exams/:examId/monitor', element: <ComingSoonPage title="Live monitor" owner="Member 2" /> },
+                  { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [
