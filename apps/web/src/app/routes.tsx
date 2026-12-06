@@ -76,6 +76,8 @@ import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
 import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
 import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
+import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
+import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -109,7 +111,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
 
 export const routes: RouteObject[] = [
   {
@@ -215,6 +217,8 @@ export const routes: RouteObject[] = [
                   { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
                   { path: 'teacher/results', element: <ResultsIndexPage /> },
+                  { path: 'teacher/analytics', element: <AnalyticsIndexPage /> },
+                  { path: 'teacher/exams/:examId/analytics', element: <ExamAnalyticsPage /> },
                   { path: 'teacher/exams/:examId/results', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/results/blocked', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},

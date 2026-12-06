@@ -6,7 +6,7 @@ import { createReadStream, type ReadStream } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import type { UploadPurpose } from '@evalune/contracts'
-import type { AllowedExtension } from './file-rules'
+import type { AllowedExtension, GeneratedExtension, GeneratedPurpose } from './file-rules'
 
 /** File name format: `<purpose>/<yyyy>/<mm>/<uuid>.<ext>` */
 const STORAGE_KEY = /^[a-z_]+\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.[a-z0-9]+$/
@@ -24,7 +24,11 @@ export class FileStorage implements OnModuleInit {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
   }
 
-  newKey(purpose: UploadPurpose, extension: AllowedExtension | 'webp', now = new Date()): string {
+  newKey(
+    purpose: UploadPurpose | GeneratedPurpose,
+    extension: AllowedExtension | GeneratedExtension | 'webp',
+    now = new Date(),
+  ): string {
     const month = String(now.getUTCMonth() + 1).padStart(2, '0')
     return `${purpose}/${now.getUTCFullYear()}/${month}/${randomUUID()}.${extension}`
   }

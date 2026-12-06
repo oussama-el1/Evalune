@@ -15,7 +15,7 @@ export const EXAM_TABS: ExamTab[] = [
   { id: 'monitor', label: 'Live monitor', path: '/monitor', built: true },
   { id: 'grading', label: 'Grading', path: '/grading', built: true },
   { id: 'results', label: 'Results', path: '/results', built: true },
-  { id: 'analytics', label: 'Analytics', path: '/analytics', built: false },
+  { id: 'analytics', label: 'Analytics', path: '/analytics', built: true },
 ]
 
 const BEFORE_RESULTS: ExamStatus[] = ['draft', 'published', 'open']

@@ -237,7 +237,7 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
             ) : value.status === 'locked' && !localCutoffReached ? (
               <ExamStateCard tone="error" icon="lock" title="Your attempt is locked"
                 actions={<Button loading={checking} onClick={refresh}>Check status</Button>}>
-                <p>{'lockReason' in value && value.lockReason ? value.lockReason : 'Ask your teacher for help.'}</p>
+                <p>{lockReasonText('lockReason' in value ? value.lockReason : null)}</p>
               </ExamStateCard>
             ) : localCutoffReached ? (
               <ExamStateCard tone="warning" icon="timer" title={serverConfirmedExpiry ? 'Time is up' : 'Answering is paused'}
@@ -401,6 +401,17 @@ function validateQuestions(questions: AssignedQuestionResponse[]) {
     positions.add(question.position)
   }
   return [...questions].sort((a, b) => a.position - b.position)
+}
+
+const lockReasonLabels: Record<string, string> = {
+  violation_rule: 'You reached the integrity limit for this exam. Ask your teacher for help.',
+  OUT_OF_AREA: 'Your location is outside the exam area. Ask your teacher for help.',
+}
+
+/** Known codes in plain words; any other reason (a teacher's own message) is shown as written. */
+function lockReasonText(reason: string | null): string {
+  if (!reason) return 'Ask your teacher for help.'
+  return lockReasonLabels[reason] ?? reason
 }
 
 const submissionReasonLabels = {

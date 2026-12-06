@@ -50,11 +50,14 @@ export function observeIntegrityBrowser({
     hidden = next
   }
 
-  function focusLost() {
+  // Capture listeners on window also receive every element's focus and blur: only the window's own count.
+  function focusLost(event: FocusEvent) {
+    if (event.target !== window) return
     if (armed() && !blur) blur = { started: performance.now(), occurredAt: new Date().toISOString(), visible: !document.hidden }
   }
 
-  function focusReturned() {
+  function focusReturned(event: FocusEvent) {
+    if (event.target !== window) return
     const episode = blur
     blur = undefined
     if (!episode || !armed()) return

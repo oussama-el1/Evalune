@@ -4810,26 +4810,45 @@ paths:
       tags:
       - Analytics
       operationId: getAnalyticsExams
-      summary: Cross-exam teacher summaries
-      description: 'Screens: TeacherAnalyticsIndex.'
+      summary: The teacher's exams with statistics
+      description: 'Screens: TeacherAnalyticsIndex. Teachers only; lists **my own** Closed, In review and Results
+        published exams, newest first (G13). Averages and pass rates count every submitted attempt except cancelled
+        ones. `provisional: true` until results are published: the numbers then come from the live grades (G2).
+        Unknown query parameters answer `422`.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
       - US-40
+      parameters:
+      - $ref: '#/components/parameters/AnalyticsGroup'
+      - $ref: '#/components/parameters/AnalyticsFrom'
+      - $ref: '#/components/parameters/AnalyticsTo'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The exams, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnalyticsExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/analytics:
     get:
       tags:
       - Analytics
       operationId: getExamsByExamIdAnalytics
       summary: Charts and metrics with filters
-      description: 'Screens: TeacherExamAnalytics.'
+      description: 'Screens: TeacherExamAnalytics. Exam owner only (`404` for anyone else''s exam). Published
+        `AttemptResult` rows when they exist, else the live grades with `provisional: true` (G2, G13). Passed =
+        final score at least 50% of that attempt''s maximum (`passRatio`). `from`/`to` limit the trend (the
+        owner''s exams in the same group; this exam is always in it); `attempts` changes every number. `409`
+        before the exam is Closed. Read-only: no audit, no notification.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4841,22 +4860,40 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/AnalyticsAttempts'
+      - $ref: '#/components/parameters/AnalyticsFrom'
+      - $ref: '#/components/parameters/AnalyticsTo'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamAnalyticsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/exports:
     post:
       tags:
       - Analytics
       operationId: postExamsByExamIdExports
-      summary: Create async export job with `format` and filters
-      description: 'Screens: TeacherExamAnalytics.'
+      summary: Start an export job (PDF or CSV) with the page's filters
+      description: 'Screens: TeacherExamAnalytics (Export panel). Exam owner only. Queues a job (G6) and answers
+        `202`; poll `GET /exports/{exportId}`. The same export (format and filters) still queued or processing for
+        this teacher is returned instead of a second job, so `Idempotency-Key` is accepted (1 to 128 characters)
+        but not needed. `json` and `xml` answer `422` ("not available yet", G13). `pdf` = class summary report;
+        `csv` = grade sheet, one row per student (name, email, per-question scores, final score), UTF-8 with BOM,
+        formula-like cells neutralised. Audit `analytics.export_requested`. No notification: only the requester
+        is concerned (N9), the page shows a toast. `409` before the exam is Closed, and in a suspended organization
+        (`ORGANIZATION_SUSPENDED`).'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4869,9 +4906,19 @@ paths:
           type: string
           format: uuid
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExportRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '202':
+          description: The job, `queued` (or the same job already waiting).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4887,8 +4934,11 @@ paths:
       tags:
       - Analytics
       operationId: getExportsByExportId
-      summary: Export progress, failure or download URL
-      description: 'Screens: Export states.'
+      summary: Export progress, failure or download link
+      description: 'Screens: the Export panel states. Only the teacher who asked (`404` for anyone else). While
+        `ready` and not expired, `downloadUrl` is a fresh signed link valid 10 to 20 minutes (F5): ask again for a
+        new one. `failed` carries `errorMessage` in plain words. 24 hours after `ready` the file is deleted and
+        `expired` is true.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4902,13 +4952,19 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/dashboard:
     get:
       tags:
@@ -6287,6 +6343,36 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    AnalyticsGroup:
+      name: group
+      in: query
+      required: false
+      description: The exam's free-text group (E14), any case.
+      schema:
+        type: string
+        maxLength: 120
+    AnalyticsFrom:
+      name: from
+      in: query
+      required: false
+      description: 'First day, `YYYY-MM-DD`, inclusive, on the exam''s start (UTC).'
+      schema:
+        type: string
+        format: date
+    AnalyticsTo:
+      name: to
+      in: query
+      required: false
+      description: 'Last day, `YYYY-MM-DD`, inclusive; on or after `from`.'
+      schema:
+        type: string
+        format: date
+    AnalyticsAttempts:
+      name: attempts
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/AnalyticsAttemptScope'
     FileId:
       name: fileId
       in: path
@@ -10368,16 +10454,7 @@ components:
         reason: { type: [string, 'null'], minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
     ExportJob:
       type: object
-      required:
-      - id
-      - examId
-      - format
-      - status
-      - filters
-      - downloadUrl
-      - errorMessage
-      - expiresAt
-      - createdAt
+      required: [id, examId, format, status, filters, downloadUrl, fileName, sizeBytes, errorMessage, expiresAt, expired, createdAt]
       properties:
         id:
           type: string
@@ -10390,25 +10467,216 @@ components:
         status:
           $ref: '#/components/schemas/ExportStatus'
         filters:
-          type: object
-          additionalProperties: true
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
         downloadUrl:
-          type:
-          - string
-          - 'null'
-          format: uri
+          type: ['string', 'null']
+          description: Only while `ready` and not expired. Signed link `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min.
+        fileName:
+          type: ['string', 'null']
+          examples: ['results-genetics-quiz-2.csv']
+        sizeBytes:
+          type: ['integer', 'null']
         errorMessage:
-          type:
-          - string
-          - 'null'
+          type: ['string', 'null']
+          description: Only when `failed`; written for the teacher, never an internal error.
         expiresAt:
-          type:
-          - string
-          - 'null'
+          type: ['string', 'null']
           format: date-time
+          description: When the file is deleted (24 h after `ready`, G6).
+        expired:
+          type: boolean
         createdAt:
           type: string
           format: date-time
+    CreateExportRequest:
+      type: object
+      additionalProperties: false
+      required: [format]
+      properties:
+        format:
+          type: string
+          enum: [pdf, csv]
+          description: '`json` and `xml` exist in `ExportFormat` for the bonus module but answer `422` (G13).'
+        filters:
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
+    ExamAnalyticsFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        group:
+          type: string
+          maxLength: 120
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+          description: On or after `from`.
+        attempts:
+          $ref: '#/components/schemas/AnalyticsAttemptScope'
+    AnalyticsAttemptScope:
+      type: string
+      enum: [all, exclude_flagged, include_cancelled]
+      default: all
+      description: '`all` = every submitted attempt except cancelled ones; `exclude_flagged` also leaves out attempts
+        flagged by integrity; `include_cancelled` also counts cancelled attempts (final 0).'
+    AnalyticsExamHeader:
+      type: object
+      required: [id, title, group, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        group:
+          type: ['string', 'null']
+        status:
+          type: string
+          enum: [closed, in_review, results_published]
+        type:
+          $ref: '#/components/schemas/ExamType'
+        code:
+          type: ['string', 'null']
+        windowStartsAt:
+          type: ['string', 'null']
+          format: date-time
+        windowEndsAt:
+          type: ['string', 'null']
+          format: date-time
+    AnalyticsExamSummary:
+      allOf:
+      - $ref: '#/components/schemas/AnalyticsExamHeader'
+      - type: object
+        required: [studentCount, submittedCount, averagePercent, passRate, provisional]
+        properties:
+          studentCount:
+            type: integer
+          submittedCount:
+            type: integer
+          averagePercent:
+            type: ['number', 'null']
+            description: 0 to 100, 1 decimal; null when nobody counts.
+          passRate:
+            type: ['number', 'null']
+          provisional:
+            type: boolean
+    ExamAnalyticsResponse:
+      type: object
+      required: [exam, filters, provisional, passRatio, kpis, distribution, questions, trend]
+      properties:
+        exam:
+          $ref: '#/components/schemas/AnalyticsExamHeader'
+        filters:
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
+        provisional:
+          type: boolean
+          description: True until results are published (live grades, G2).
+        passRatio:
+          type: number
+          examples: [0.5]
+        kpis:
+          type: object
+          required: [includedCount, submittedCount, studentCount, averageScore, averageMaxScore, averagePercent, medianPercent,
+            lowestPercent, highestPercent, passRate, passRateDelta, averageTimeMinutes, alertCount, attemptsWithAlerts]
+          properties:
+            includedCount:
+              type: integer
+              description: Attempts counted after the `attempts` filter.
+            submittedCount:
+              type: integer
+            studentCount:
+              type: integer
+            averageScore:
+              type: ['number', 'null']
+            averageMaxScore:
+              type: ['number', 'null']
+            averagePercent:
+              type: ['number', 'null']
+            medianPercent:
+              type: ['number', 'null']
+            lowestPercent:
+              type: ['number', 'null']
+            highestPercent:
+              type: ['number', 'null']
+            passRate:
+              type: ['number', 'null']
+            passRateDelta:
+              type: ['number', 'null']
+              description: Minus the previous exam of the trend, in points.
+            averageTimeMinutes:
+              type: ['number', 'null']
+            alertCount:
+              type: integer
+            attemptsWithAlerts:
+              type: integer
+        distribution:
+          type: array
+          description: Ten bands of 10% of the maximum (the last is 90–100%).
+          items:
+            type: object
+            required: [label, fromPercent, toPercent, count]
+            properties:
+              label:
+                type: string
+              fromPercent:
+                type: integer
+              toPercent:
+                type: integer
+              count:
+                type: integer
+        questions:
+          type: array
+          description: In exam order.
+          items:
+            type: object
+            required: [questionId, number, text, type, points, givenCount, answeredCount, averageScore, correctRate, discrimination]
+            properties:
+              questionId:
+                type: string
+                format: uuid
+              number:
+                type: integer
+              text:
+                type: string
+              type:
+                type: string
+                enum: [qcm_single, qcm_multiple, short]
+              points:
+                type: number
+              givenCount:
+                type: integer
+              answeredCount:
+                type: integer
+              averageScore:
+                type: ['number', 'null']
+              correctRate:
+                type: ['number', 'null']
+                description: '% of counted attempts given the question that got full points.'
+              discrimination:
+                type: ['number', 'null']
+                description: Correct rate of the best 27% minus the worst 27%, -1 to 1; null under 5 attempts.
+        trend:
+          type: array
+          items:
+            type: object
+            required: [examId, title, date, averagePercent, runningAveragePercent, current]
+            properties:
+              examId:
+                type: string
+                format: uuid
+              title:
+                type: string
+              date:
+                type: ['string', 'null']
+                format: date-time
+              averagePercent:
+                type: ['number', 'null']
+              runningAveragePercent:
+                type: ['number', 'null']
+              current:
+                type: boolean
     IntegrityPolicy:
       type: object
       required:
