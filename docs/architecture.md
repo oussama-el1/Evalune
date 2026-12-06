@@ -248,7 +248,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
 | `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
 | `validateImportDraft(input)` | canonical `QuestionInput` or `QuestionFieldErrors` | import (preview and commit) | Same DTO and question rules as manual creation; no writes |
-| `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
+| `updateAnswerKey(tx, questionId, { correctOptionIds?, referenceAnswer? }, reason, actorId)` | nothing | grading | G4. Validates against the current owned bank question, including archived rows, checks organization access, and audits the change in the caller transaction. |
 
 **`exams`**: `ExamsService`
 
@@ -266,7 +266,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | analytics | What every student got |
 | `frozenSelection(tx, examId)` | `{ id, questionId, position, frozen, frozenAt, imageFileId }[]` in exam order | exam-sessions (start), grading (outside a transaction it gets the Prisma client) | E1: scoring and review use the copy frozen at publish |
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
-| `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
+| `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4. Under the caller’s parent Exam lock, validates against the target frozen copy and writes only its key. |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
@@ -281,6 +281,13 @@ It must supply the complete set of matching owner IDs before Exam filtering and 
 or explicitly signal that the results are incomplete so the caller can avoid serving a partial page.
 The Exams service requires those IDs when `q` is present. AccessControl combines the Exam page
 with `UsersService.getSummaries` and `ExamSessionsService.adminAttemptCounts` for the existing fields.
+
+G4 corrections acquire the Exam lock before locking organization and membership access. Grading
+updates the bank, updates the target frozen copy, and regrades the affected submitted answers in
+one transaction. Each owner validates against its own state. A key that no longer fits either
+copy fails the entire correction. Corrections only run while the Exam is Open, Closed or In review.
+The public Grading endpoint accepts choice keys. The owner methods also support reference answers
+for an internal caller that coordinates any necessary short-answer regrading.
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
 
@@ -401,8 +408,8 @@ Emits: `results.published`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`** (used by grading only; decision G9):
-- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
+**`ai-client`** (used by grading and analytics; decision G9; it also owns the teacher help assistant route `POST /assistant/ask`, G14):
+- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `streamAsk(question, signal?)`, `health()`, and
   `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
   a small Redis queue on the shared client. Grading queues answer ids on `short-score` and exam ids on `similarity`, and saves the results itself.

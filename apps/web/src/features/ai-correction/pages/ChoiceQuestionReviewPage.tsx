@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Button, Dialog, Field, Notice, Textarea } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
@@ -25,11 +25,13 @@ export function ChoiceQuestionReviewPage() {
     const [loadError, setLoadError] = useState(false)
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
+    const [refreshRequired, setRefreshRequired] = useState(false)
     const [keyChange, setKeyChange] = useState<{ question: LiveChoiceQuestionAnalysis; optionId: string } | null>(null)
 
     const load = useCallback(async (id: string) => {
         const result = await getQcmSummary(id)
         setData(result)
+        setRefreshRequired(false)
         // Keep the shown question; otherwise the possible key error, otherwise the first question.
         setSelectedId((current) => current && result.questions.some((question) => question.id === current)
             ? current
@@ -70,7 +72,13 @@ export function ChoiceQuestionReviewPage() {
             <div className="choice-question-review-page">
                 {error && <Notice tone="error" title="Action failed">{error}</Notice>}
                 {success && <Notice tone="success" title="Grading updated">{success}</Notice>}
-                {flagged && (
+                {refreshRequired && examId && (
+                    <Button onClick={() => {
+                        setError('')
+                        void load(examId).catch(() => setError('Could not refresh grading. Try refreshing again.'))
+                    }}>Refresh grading</Button>
+                )}
+                {flagged && !refreshRequired && (
                     <KeyErrorBanner
                         question={flagged}
                         onChangeKey={(optionId) => setKeyChange({ question: flagged, optionId })}
@@ -94,9 +102,22 @@ export function ChoiceQuestionReviewPage() {
                     onClose={() => setKeyChange(null)}
                     onSave={async (reason) => {
                         setError('')
-                        await correctAnswerKey(keyChange.question.id, examId, [keyChange.optionId], reason)
-                        await load(examId)
-                        setSuccess(`Q${keyChange.question.questionNumber}: the key was changed and submitted answers regraded.`)
+                        setSuccess('')
+                        try {
+                            await correctAnswerKey(keyChange.question.id, examId, [keyChange.optionId], reason)
+                        } catch (cause) {
+                            if (cause instanceof ApiError && cause.status > 0 && cause.status < 500 && cause.status !== 408) throw cause
+                            setRefreshRequired(true)
+                            setError('The correction may have been saved. Refresh grading before trying again.')
+                            return
+                        }
+                        setSuccess(`Q${keyChange.question.questionNumber}: the key was changed and automatic scores were recalculated. Confirmed final scores were kept.`)
+                        try {
+                            await load(examId)
+                        } catch {
+                            setRefreshRequired(true)
+                            setError('The correction was saved, but grading could not be refreshed.')
+                        }
                     }}
                 />
             )}
@@ -141,12 +162,15 @@ function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
 }) {
     const [reason, setReason] = useState('')
     const [busy, setBusy] = useState(false)
+    const saving = useRef(false)
     const [error, setError] = useState('')
     const index = question.answerDistribution.findIndex((option) => option.optionId === optionId)
     const letter = optionLetter(index)
     const trimmed = reason.trim()
 
     async function save() {
+        if (saving.current || trimmed.length < REASON_MIN) return
+        saving.current = true
         setBusy(true)
         setError('')
         try {
@@ -155,6 +179,7 @@ function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
         } catch (cause) {
             setError(answerKeyErrorMessage(cause))
         } finally {
+            saving.current = false
             setBusy(false)
         }
     }
@@ -164,7 +189,7 @@ function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
             open
             onClose={busy ? () => {} : onClose}
             title={`Change the key of Q${question.questionNumber} to ${letter}?`}
-            description="Every submitted answer to this question will be regraded. Students see results only after publication."
+            description="Automatic scores for this question will be recalculated. Teacher-confirmed final scores will stay as saved."
             size="sm"
             footer={(
                 <>
@@ -184,7 +209,6 @@ function ChangeKeyDialog({ question, optionId, onClose, onSave }: {
 
 function answerKeyErrorMessage(cause: unknown): string {
     if (!(cause instanceof ApiError)) return 'Could not change the answer key. Try again.'
-    if (cause.status === 501) return 'Answer-key correction is not available yet. Scores keep the key the exam was published with.'
     const fieldMessage = Object.values(cause.fieldErrors).flat()[0]
     if (cause.status === 422 && fieldMessage) return fieldMessage
     if (cause.status === 409) return cause.message

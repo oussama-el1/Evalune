@@ -31,6 +31,7 @@ import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import { SimilarAnswersService } from '../../src/modules/grading/similar-answers.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
+import { QuestionsService } from '../../src/modules/questions/questions.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -107,8 +108,17 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
     lateJoinMinutes: 0,
   }
   const examQuestions = [singleId, partialId, shortId].map((questionId, position) => ({
-    id: randomUUID(), examId, questionId, position, frozen: frozen[questionId],
+    id: randomUUID(), examId, questionId, position, frozenAt: new Date(),
+    frozen: { referenceAnswer: null as string | null, gradingNotes: null, ...frozen[questionId],
+      ...(questionId === shortId && { referenceAnswer: 'Plants turn light into sugar.' }) },
   }))
+  const bank = examQuestions.map(({ questionId, frozen }) => ({
+    id: questionId, organizationId, ownerId: teacherId, archivedAt: null,
+    updatedAt: new Date(), imageFileId: null, tags: [], difficulty: 'medium',
+    ...structuredClone(frozen), points: decimal(frozen.points),
+  }))
+  const matchAssociation = ({ examId: parent, questionId }: { examId: string; questionId: string }) =>
+    examQuestions.find((row) => row.examId === parent && row.questionId === questionId)
   const inIds = (filter: { in: string[] } | undefined, value: string) => !filter || filter.in.includes(value)
 
   // Member 4's tables, read-only (the overview's Integrity panel): one case per source.
@@ -158,12 +168,26 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
           .filter((row) => where.examQuestion.questionId.in.includes(row.questionId) && received(row.questionId, attemptId))
           .map((row) => ({ examQuestion: { questionId: row.questionId } }))),
     },
+    question: {
+      findFirst: async ({ where }: { where: { id: string; ownerId: string } }) =>
+        bank.find((row) => row.id === where.id && row.ownerId === where.ownerId) ?? null,
+      updateMany: async ({ where, data }: {
+        where: { id: string; ownerId: string; updatedAt: Date }; data: Partial<(typeof bank)[number]>
+      }) => {
+        const row = bank.find((q) => q.id === where.id && q.ownerId === where.ownerId &&
+          q.updatedAt.getTime() === where.updatedAt.getTime())
+        if (row) Object.assign(row, data)
+        return { count: Number(Boolean(row)) }
+      },
+    },
     examQuestion: {
       findMany: async ({ where }: { where: { examId: string } }) =>
         examQuestions.filter((row) => row.examId === where.examId),
       findUnique: async ({ where }: { where: { examId_questionId: { examId: string; questionId: string } } }) =>
-        examQuestions.find((row) =>
-          row.examId === where.examId_questionId.examId && row.questionId === where.examId_questionId.questionId) ?? null,
+        matchAssociation(where.examId_questionId) ?? null,
+      update: async ({ where, data }: {
+        where: { examId_questionId: { examId: string; questionId: string } }; data: { frozen: (typeof examQuestions)[number]['frozen'] }
+      }) => Object.assign(matchAssociation(where.examId_questionId)!, data),
     },
     answer: {
       // Every fixture attempt is submitted and belongs to the exam.
@@ -212,11 +236,15 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
       state.examLocked = false
       const grades = structuredClone(state.grades)
       const audits = [...state.audits]
+      const priorBank = bank.map((row) => ({ ...row }))
+      const priorFrozen = examQuestions.map((row) => row.frozen)
       try {
         return await run(prisma)
       } catch (error) {
         state.grades = grades
         state.audits = audits
+        bank.splice(0, bank.length, ...priorBank)
+        examQuestions.forEach((row, index) => { row.frozen = priorFrozen[index]! })
         throw error
       } finally {
         state.examLocked = false
@@ -227,6 +255,23 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
   /** The real owner services grading calls; their read methods use only `this.prisma`, here the fake. */
   const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
     Object.assign(Object.create(service.prototype) as T, { prisma })
+
+  const organizations = {
+    getMembership: async (orgId: string, userId: string) =>
+      orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
+    requireWritable: async () => {
+      if (options.suspended) {
+        throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')
+      }
+      return { id: organizationId, name: 'Lycée' }
+    },
+    async assertPublicationAccess(tx: unknown, orgId: string, userId: string) {
+      assert.equal(tx, prisma)
+      assert.ok(state.examLocked)
+      assert.ok(await this.getMembership(orgId, userId))
+      await this.requireWritable()
+    },
+  }
 
   @Global()
   @Module({
@@ -255,16 +300,10 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
       ExamOwnerGuard,
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
-      { provide: OrganizationsService, useValue: {
-        getMembership: async (orgId: string, userId: string) =>
-          orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
-        requireWritable: async () => {
-          if (options.suspended) {
-            throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')
-          }
-          return { id: organizationId, name: 'Lycée' }
-        },
-      } },
+      { provide: OrganizationsService, useValue: organizations },
+      { provide: QuestionsService, useFactory: (audit: AuditService) => Object.assign(
+        onFakePrisma(QuestionsService), { organizations, audit },
+      ), inject: [AuditService] },
       { provide: InvitationsService, useValue: Object.assign(onFakePrisma(InvitationsService), {
         findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
       }) },
@@ -508,16 +547,18 @@ it('validates the answer-key correction', async (test) => {
   }
 })
 
-it('answers 501 for a valid answer-key correction until Member 2 ships the key update (G4)', async (test) => {
+it('corrects and regrades only the affected question (G4)', async (test) => {
   const api = await startApi(test)
   await api.submitAll()
-  const before = structuredClone(api.state.grades)
-  await assertError(
-    await api.correctKey({ examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' }),
-    501,
-    'NOT_IMPLEMENTED',
-  )
-  assert.deepEqual(api.state.grades, before)
+  const confirmed = api.state.grades.find((grade) => grade.questionId === singleId)!
+  Object.assign(confirmed, { finalScore: 0.5, confirmedAt: new Date() })
+  const otherGrades = structuredClone(api.state.grades.filter((grade) => grade.questionId !== singleId))
+  const response = await api.correctKey({ examId, correctOptionIds: ['b'], reason: 'Option B is the right answer.' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { regradedCount: 4 })
+  assert.deepEqual(scoresOf(api.state.grades, singleId), [0.5, 1, 1, 1])
+  assert.equal(confirmed.autoScore, 0)
+  assert.deepEqual(api.state.grades.filter((grade) => grade.questionId !== singleId), otherGrades)
 })
 
 for (const status of ['results_published', 'cancelled', 'published'] as const) {
