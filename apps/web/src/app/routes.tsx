@@ -75,6 +75,12 @@ function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
 }
 
+import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
+import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
+import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
+import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
+import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
+import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -108,7 +114,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', integrityReviewPath, '/teacher/grading']
+const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', integrityReviewPath, '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
 
 export const routes: RouteObject[] = [
   {
@@ -193,8 +199,9 @@ export const routes: RouteObject[] = [
                   { path: 'student', element: <StudentDashboardPage /> },
                   { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
-                  { path: 'student/exams/:examId/waiting', element: <StudentWaitingRoom /> },
-                  { path: 'student/exams/:examId/secure', element: <StudentSecureExam /> },
+                  // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
+                  { path: 'student/results', element: <StudentResultsPage /> },
+                  { path: 'student/results/:examId', element: <StudentResultPage /> },
                 ],
               },
 
@@ -212,6 +219,11 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
+                  { path: 'teacher/results', element: <ResultsIndexPage /> },
+                  { path: 'teacher/analytics', element: <AnalyticsIndexPage /> },
+                  { path: 'teacher/exams/:examId/analytics', element: <ExamAnalyticsPage /> },
+                  { path: 'teacher/exams/:examId/results', element: <ResultsPublicationPage /> },
+                  { path: 'teacher/exams/:examId/results/blocked', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
                   { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},

@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { PatchDraftExamResponse } from '@evalune/contracts'
 import { Button, Field, Input, Notice, Panel } from '@evalune/ui'
+import { formatMoment, nominalExamEnding } from '@/components/exam/exam-dates'
 import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
@@ -9,7 +10,7 @@ import { classifyDraftSaveFailure, updateDraftSchedule, type DraftSaveFailure } 
 import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 import {
-  browserOffset, browserTimeZone, currentScheduleErrors, DEFAULT_LATE_JOIN_MINUTES, discardedScheduleField, localTimeFromInstant, MAX_MINUTES, prepareSchedule, rebaseSchedule, scheduleFields, scheduleFromExam,
+  browserOffset, browserTimeZone, currentScheduleErrors, DEFAULT_LATE_JOIN_MINUTES, discardedScheduleField, MAX_MINUTES, prepareSchedule, rebaseSchedule, scheduleFields, scheduleFromExam,
   type LocalTime, type MinuteInput, type ScheduleDraft, type ScheduleErrors,
 } from './schedule-draft'
 
@@ -149,8 +150,7 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
   onChange: (changes: Partial<ScheduleDraft>) => void
 }) {
   const remote = saved.type === 'remote'
-  const derived = !remote && saved.windowEndsAt ? localTimeFromInstant(saved.windowEndsAt, timeZone) : null
-  const derivedText = derived?.preferred ? `${derived.value.replace('T', ' ')} ${derived.utc ? 'UTC' : browserOffset(derived.preferred, timeZone)}` : 'Not set'
+  const nominalEnd = nominalExamEnding(saved.windowStartsAt, saved.durationMinutes)
   return (
     <fieldset disabled={readOnly} className="min-w-0">
       <Panel title={remote ? 'Remote window' : 'On-site fixed start'} sub={`Browser time zone: ${timeZone}`}>
@@ -165,10 +165,13 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
             errors={errors.durationMinutes} onChange={(durationMinutes) => onChange({ durationMinutes })} />
           {!remote && (
             <>
-              <MinutesField label="Late join (minutes)" hint={`Leave blank to use the server default of ${DEFAULT_LATE_JOIN_MINUTES} minutes.`} field={draft.lateJoinMinutes}
+              <MinutesField label="Late join (minutes)" hint={`Leave blank to use the server default of ${DEFAULT_LATE_JOIN_MINUTES} minutes. Enter at least 1 minute and no more than the duration.`} field={draft.lateJoinMinutes}
                 errors={errors.lateJoinMinutes} onChange={(lateJoinMinutes) => onChange({ lateJoinMinutes })} />
-              <Field label="Saved window closes" hint="The server calculates this from the saved start and late-join allowance.">
-                <Input readOnly className="font-mono" value={derivedText} />
+              <Field label="Saved entry closes" hint="The server calculates this from the saved start and late-join allowance.">
+                <Input readOnly className="font-mono" value={saved.windowEndsAt ? formatMoment(saved.windowEndsAt) : 'Not set'} />
+              </Field>
+              <Field label="Saved scheduled ending" hint="Scheduled opening plus duration.">
+                <Input readOnly className="font-mono" value={nominalEnd ? formatMoment(nominalEnd) : 'Not set'} />
               </Field>
             </>
           )}
@@ -177,7 +180,7 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
           <Notice tone="info" title="The server keeps time">
             {remote
               ? 'The window controls when students may start. Each attempt can continue past the window close for its allowed duration.'
-              : 'Students have a fixed start and may start late within the allowance. The server sets the window close from those values.'}
+              : 'Answering time begins at the scheduled opening. Students may enter before entry closes, with less time if they arrive late. Teacher-granted extra time can extend an individual deadline.'}
           </Notice>
         </div>
       </Panel>

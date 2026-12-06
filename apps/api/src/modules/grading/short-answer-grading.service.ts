@@ -30,7 +30,6 @@ import {
   isShortRow,
   GradingDataService,
   notFound,
-  type Db,
   type ExamQuestionRow,
 } from './grading-data'
 import { roundScore, type FrozenQuestion } from './qcm-scoring'
@@ -142,7 +141,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     const rows = event.answers
       .filter((answer) => shortIds.has(answer.questionId))
       .map((answer) => ({ answerId: answer.answerId, attemptId: event.attemptId, questionId: answer.questionId, text: answer.text }))
-    await this.createGrades(this.prisma, event.examId, rows)
+    await this.createGrades(event.examId, rows)
     return rows.length
   }
 
@@ -369,7 +368,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     let grade = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
     if (!grade) {
       // Submitted before US-35 shipped, or the submit event was lost.
-      await this.createGrades(this.prisma, exam.id, [{ answerId, attemptId: answer.attemptId, questionId: answer.questionId, text: answer.text }])
+      await this.createGrades(exam.id, [{ answerId, attemptId: answer.attemptId, questionId: answer.questionId, text: answer.text }])
       grade = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
       if (!grade) throw notFound('Answer not found.')
     }
@@ -391,7 +390,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     const graded = new Set(grades.map((grade) => grade.answerId))
     const missing = answers.filter((answer) => !graded.has(answer.id))
     if (missing.length > 0) {
-      await this.createGrades(this.prisma, examId, missing.map((answer) => ({
+      await this.createGrades(examId, missing.map((answer) => ({
         answerId: answer.id, attemptId: answer.attemptId, questionId: answer.questionId, text: answer.text,
       })))
       grades = await this.prisma.answerGrade.findMany({ where, select: gradeSelect })
@@ -401,19 +400,23 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     return grades
   }
 
-  private async createGrades(db: Db, examId: string, rows: NewShortGrade[]): Promise<void> {
+  private async createGrades(examId: string, rows: NewShortGrade[]): Promise<void> {
     if (rows.length === 0) return
-    await db.answerGrade.createMany({
-      data: rows.map((row) => ({
-        answerId: row.answerId,
-        attemptId: row.attemptId,
-        examId,
-        questionId: row.questionId,
-        ...(isBlank(row.text)
-          ? { aiStatus: 'ready' as const, aiScore: 0, aiReason: REASON_BLANK, aiConfidence: 1 }
-          : { aiStatus: 'pending' as const }),
-      })),
-      skipDuplicates: true,
+    await this.prisma.$transaction(async (tx) => {
+      // Exam row first, like every attempt write, so grading never deadlocks with a save or a submit.
+      await this.exams.lockForSession(tx, examId)
+      await tx.answerGrade.createMany({
+        data: rows.map((row) => ({
+          answerId: row.answerId,
+          attemptId: row.attemptId,
+          examId,
+          questionId: row.questionId,
+          ...(isBlank(row.text)
+            ? { aiStatus: 'ready' as const, aiScore: 0, aiReason: REASON_BLANK, aiConfidence: 1 }
+            : { aiStatus: 'pending' as const }),
+        })),
+        skipDuplicates: true,
+      })
     })
     await this.enqueue(rows.filter((row) => !isBlank(row.text)).map((row) => row.answerId))
   }

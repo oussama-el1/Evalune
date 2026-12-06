@@ -2895,7 +2895,8 @@ paths:
         lateJoinMinutes.
 
         For on-site exams the server derives the end from the fixed start plus the effective
-        late-join allowance. A null allowance uses 15 minutes, and no start means a null
+        late-join allowance. It must be a positive whole number no greater than the duration.
+        A null allowance uses 15 minutes, and no start means a null
         derived end. The request must omit windowEndsAt, including when switching to on-site.
         Switching to on-site derives a fresh end. An on-site draft recomputes its end when
         the start or allowance changes. Switching to remote clears the on-site override and
@@ -3471,7 +3472,12 @@ paths:
       description: >-
         Bodyless, student-only start. Requires the joined invitation, persisted system check,
         applicable location verification or recorded manual admission, persisted rules acceptance
-        and an open entry window. Assigns frozen Questions and option order once. An eligible
+        and an open entry window (inclusive opening, exclusive closing). Manual admission
+        satisfies the applicable Location gate and grants no time or entry-window exception.
+        The database clock supplies actual startedAt. New remote Attempts receive duration
+        from actual Start. New on-site Attempts receive duration from scheduled opening.
+        Both include explicit extra seconds. Start at or after the applicable deadline
+        is refused before Question assignment. Assigns frozen Questions and option order once. An eligible
         retry returns the same Attempt identity and timing. Start returns lifecycle metadata only.
         After Start, join the Attempt socket and use Recovery for protected Questions and Answers.
       x-owner: Member 2
@@ -3573,7 +3579,13 @@ paths:
       - ExamSessions
       operationId: postAttemptsByAttemptIdSubmit
       summary: Final or time-up submission
-      description: 'Screens: StudentSecureExam.'
+      description: >-
+        Bodyless command for the authenticated student. An eligible active Attempt requires a
+        current X-Exam-Connection credential. The database clock under the Attempt locks decides
+        student before endsAt or time_up at or after endsAt. Saved Answers become final.
+        An already-finalized, accessible Attempt returns its current terminal status and original
+        timestamp and reason without a lease or another write. Idempotency is scoped to the Attempt,
+        independent of any optional Idempotency-Key. Recover terminal metadata with GET after a lost reply.
       x-owner: Member 2
       x-module: exam-sessions
       x-user-stories:
@@ -3585,10 +3597,19 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: false
+        description: Required for mutation. Already-finalized status can be read without it.
+        schema: { type: string, format: uuid }
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Persisted submission receipt or current terminal observation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitAttemptResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4409,14 +4430,21 @@ paths:
       - Results
       operationId: getResultsExams
       summary: Teacher results publication queue
-      description: 'Screens: TeacherResultsIndex.'
+      description: 'Screens: TeacherResultsIndex. Teachers only. The caller''s own exams that are Closed, In
+        review or Results published, in an organization they still belong to, latest window first.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-38
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The teacher's exams that can be, or were, published.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResultsExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4427,7 +4455,11 @@ paths:
       - Results
       operationId: getExamsByExamIdResultsPublication
       summary: Checklist, blockers and notification preview
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication, TeacherResultsPublicationBlocked (the blocked look comes
+        from the checklist). Exam owner only (404 otherwise). Writes nothing. Blocking checks (decision G11):
+        the exam is In review, at least one submission, every submitted answer has a grade, every short answer
+        is confirmed, no open integrity case. Open similar-answer pairs are a warning only. Before publication
+        the score bands are computed live from the current grades; after, from the frozen `AttemptResult` rows.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4441,20 +4473,34 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The publication page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsPublicationResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/results/publish:
     post:
       tags:
       - Results
       operationId: postExamsByExamIdResultsPublish
       summary: Freeze/publish results and notify students
-      description: 'Screens: TeacherResultsPublication.'
+      description: 'Screens: TeacherResultsPublication. Exam owner only (404 otherwise). One transaction (G2,
+        G11): the exam row is locked, every check of the publication page runs again, the exam becomes Results
+        published (through Exams, L2), one `AttemptResult` is written per submitted attempt (total, maximum,
+        penalty, final score, cancelled), the audit log records `grading.results_published`, and every student
+        with a result gets a `result` notification (`results.published`) linking to `/student/results/{examId}`.
+        The socket push happens after the commit (N3). Publishing again changes nothing and returns the first
+        publication with `alreadyPublished: true`, so `Idempotency-Key` is optional (1–128 characters, else 422).
+        409 `CONFLICT` while a blocking check fails (the message lists them) or the exam is not In review; 409
+        `ORGANIZATION_SUSPENDED` in a suspended organization.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4470,7 +4516,11 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Published now, or already published before (`alreadyPublished`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResultsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4486,15 +4536,24 @@ paths:
       tags:
       - Results
       operationId: getStudentsMeResults
-      summary: Only results current student may see
-      description: 'Screens: StudentResultsList.'
+      summary: The signed-in student's results
+      description: 'Screens: StudentResultsList. Students only (decision G12). Every exam the caller submitted,
+        latest submission first. `score` is present only once results are published (the frozen AttemptResult,
+        G2); before that the row carries a state only (`pending`, or `not_published` for a cancelled exam).
+        Exams never submitted are not listed. Read-only: no notification, no audit.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
       - US-39
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The caller's submitted exams with their result state.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentResultSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4505,7 +4564,12 @@ paths:
       - Results
       operationId: getStudentsMeResultsByExamId
       summary: Published score and per-question correction; otherwise state only
-      description: 'Screens: Student result states.'
+      description: 'Screens: StudentResultPending, StudentResultNotPublished, StudentResultDetail. Students only
+        (G12). Before publication: `{ state, exam, submittedAt }` and nothing else (E12). After: the frozen score
+        and, unless the attempt was cancelled, one entry per question the attempt got (question pools, E6), in
+        its order, from the frozen copy (E1). With `score_only` the questions have no `correctOptionIds`,
+        `referenceAnswer` or `comment`; with `score_and_corrections` they do. AI suggestions and automatic scores
+        are never sent. Another student''s exam, or one the caller never submitted, answers `404`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4519,20 +4583,29 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The result state, or the published result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResultDetail'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /students/me/results/{examId}/report.pdf:
     get:
       tags:
       - Results
       operationId: getStudentsMeResultsByExamIdReportPdf
-      summary: Authorized student PDF report
-      description: 'Screens: StudentResultDetail.'
+      summary: The student's own result as a PDF
+      description: 'Screens: StudentResultDetail ("Download PDF"). Students only (G12). Generated on request
+        from the same published detail as `GET /students/me/results/{examId}`, so it never shows more than the
+        page (no key, reference answer or comment with `score_only`). `404` until results are published, and
+        for another student''s exam. `Cache-Control: private, no-store`.'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4547,38 +4620,64 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'The PDF report, as an attachment named `result-<exam-title>.pdf`.'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /analytics/exams:
     get:
       tags:
       - Analytics
       operationId: getAnalyticsExams
-      summary: Cross-exam teacher summaries
-      description: 'Screens: TeacherAnalyticsIndex.'
+      summary: The teacher's exams with statistics
+      description: 'Screens: TeacherAnalyticsIndex. Teachers only; lists **my own** Closed, In review and Results
+        published exams, newest first (G13). Averages and pass rates count every submitted attempt except cancelled
+        ones. `provisional: true` until results are published: the numbers then come from the live grades (G2).
+        Unknown query parameters answer `422`.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
       - US-40
+      parameters:
+      - $ref: '#/components/parameters/AnalyticsGroup'
+      - $ref: '#/components/parameters/AnalyticsFrom'
+      - $ref: '#/components/parameters/AnalyticsTo'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The exams, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnalyticsExamSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/analytics:
     get:
       tags:
       - Analytics
       operationId: getExamsByExamIdAnalytics
       summary: Charts and metrics with filters
-      description: 'Screens: TeacherExamAnalytics.'
+      description: 'Screens: TeacherExamAnalytics. Exam owner only (`404` for anyone else''s exam). Published
+        `AttemptResult` rows when they exist, else the live grades with `provisional: true` (G2, G13). Passed =
+        final score at least 50% of that attempt''s maximum (`passRatio`). `from`/`to` limit the trend (the
+        owner''s exams in the same group; this exam is always in it); `attempts` changes every number. `409`
+        before the exam is Closed. Read-only: no audit, no notification.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4590,22 +4689,40 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/AnalyticsAttempts'
+      - $ref: '#/components/parameters/AnalyticsFrom'
+      - $ref: '#/components/parameters/AnalyticsTo'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamAnalyticsResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/exports:
     post:
       tags:
       - Analytics
       operationId: postExamsByExamIdExports
-      summary: Create async export job with `format` and filters
-      description: 'Screens: TeacherExamAnalytics.'
+      summary: Start an export job (PDF or CSV) with the page's filters
+      description: 'Screens: TeacherExamAnalytics (Export panel). Exam owner only. Queues a job (G6) and answers
+        `202`; poll `GET /exports/{exportId}`. The same export (format and filters) still queued or processing for
+        this teacher is returned instead of a second job, so `Idempotency-Key` is accepted (1 to 128 characters)
+        but not needed. `json` and `xml` answer `422` ("not available yet", G13). `pdf` = class summary report;
+        `csv` = grade sheet, one row per student (name, email, per-question scores, final score), UTF-8 with BOM,
+        formula-like cells neutralised. Audit `analytics.export_requested`. No notification: only the requester
+        is concerned (N9), the page shows a toast. `409` before the exam is Closed, and in a suspended organization
+        (`ORGANIZATION_SUSPENDED`).'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4618,9 +4735,19 @@ paths:
           type: string
           format: uuid
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExportRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
+        '202':
+          description: The job, `queued` (or the same job already waiting).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -4636,8 +4763,11 @@ paths:
       tags:
       - Analytics
       operationId: getExportsByExportId
-      summary: Export progress, failure or download URL
-      description: 'Screens: Export states.'
+      summary: Export progress, failure or download link
+      description: 'Screens: the Export panel states. Only the teacher who asked (`404` for anyone else). While
+        `ready` and not expired, `downloadUrl` is a fresh signed link valid 10 to 20 minutes (F5): ask again for a
+        new one. `failed` carries `errorMessage` in plain words. 24 hours after `ready` the file is deleted and
+        `expired` is true.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:
@@ -4651,13 +4781,19 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/dashboard:
     get:
       tags:
@@ -5609,17 +5745,23 @@ paths:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityEvents
-      summary: HTTP fallback/batch ingestion for client events
+      summary: Ingest a batch of browser integrity events
       description: |
-        The student must own the attempt and have an eligible invitation. Submit 1 to 100 browser
-        events while the exam is open and scheduled and the attempt is in progress with time
-        remaining. The server returns the attempt-wide violation count and messages for counted
+        The signed-in student must own the Attempt and present the current exam connection
+        credential. The server revalidates the unarchived open Exam, active organization, joined invitation,
+        and Attempt under the canonical locks. Submit 1 to 100 browser events while the Attempt is
+        in progress and the database clock is before endsAt. The response reports the committed Attempt
+        status, the attempt-wide violation count, and messages for counted
         events in this request. Display each message once per eventId and show warningsRemaining
         when it is a number, including zero.
 
-        While the attempt is active, retry with the same payload and clientEventId to recover the
-        same warning eventId. Retries do not add violations or consume the browser event limit.
-        The count and remaining warnings reflect the current totals when the retry is processed.
+        Retry using the same event payload and clientEventId. Reusing a saved ID with different
+        content rejects the entire batch with 409. While the lease and parent eligibility
+        still hold, a batch containing only saved IDs may recover its warning eventIds after a lock,
+        timeout, or submission. Any unseen ID in an inactive batch gets 409. A log-only event accepted
+        after the log cap has no saved ID. Retries do not add violations or consume the limit.
+        Counts and status reflect the transaction processing the reply. If the lease is gone,
+        use Attempt Recovery for authoritative state.
 
         After commit, each new counted violation emits an internal integrity alert. At or above a
         configured threshold, a new counted violation locks the attempt or submits it as flagged,
@@ -5636,6 +5778,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -5652,11 +5799,15 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Forbidden, or EXAM_CONNECTION_REQUIRED when the current lease is missing, stale or mismatched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The exam is closed or unscheduled, the attempt is inactive or expired, or the invitation is pending, denied or revoked.
+          description: The exam is closed or unscheduled, the organization is suspended, the batch contains a new event on an inactive or expired attempt, or the invitation guard denied access.
           content:
             application/json:
               schema:
@@ -6101,6 +6252,36 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    AnalyticsGroup:
+      name: group
+      in: query
+      required: false
+      description: The exam's free-text group (E14), any case.
+      schema:
+        type: string
+        maxLength: 120
+    AnalyticsFrom:
+      name: from
+      in: query
+      required: false
+      description: 'First day, `YYYY-MM-DD`, inclusive, on the exam''s start (UTC).'
+      schema:
+        type: string
+        format: date
+    AnalyticsTo:
+      name: to
+      in: query
+      required: false
+      description: 'Last day, `YYYY-MM-DD`, inclusive; on or after `from`.'
+      schema:
+        type: string
+        format: date
+    AnalyticsAttempts:
+      name: attempts
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/AnalyticsAttemptScope'
     FileId:
       name: fileId
       in: path
@@ -6565,11 +6746,13 @@ components:
                 description: True if the exam tab stayed visible throughout the focus-loss episode.
     IntegrityEventResponse:
       type: object
-      required: [attemptId, violationCount, warningsRemaining, warnings]
+      required: [attemptId, attemptStatus, violationCount, warningsRemaining, warnings]
       properties:
         attemptId:
           type: string
           format: uuid
+        attemptStatus:
+          $ref: '#/components/schemas/AttemptStatus'
         violationCount:
           type: integer
           minimum: 0
@@ -8234,6 +8417,8 @@ components:
       - teacherName
       - type
       - status
+      - lobbyOpensAt
+      - entryAvailability
       - windowStartsAt
       - windowEndsAt
       - durationMinutes
@@ -8258,6 +8443,14 @@ components:
           description: Never `draft`.
           allOf:
           - $ref: '#/components/schemas/ExamStatus'
+        lobbyOpensAt:
+          type: string
+          format: date-time
+          description: Scheduled preparation opening, 15 minutes before the exam start window.
+        entryAvailability:
+          type: string
+          enum: [before_lobby, lobby, start, closed, unavailable]
+          description: Entry window and listing eligibility at serverTime. Lobby checks, readiness and Start are authorized separately.
         windowStartsAt:
           type: string
           format: date-time
@@ -8302,7 +8495,12 @@ components:
       type: object
       required:
       - exams
+      - serverTime
       properties:
+        serverTime:
+          type: string
+          format: date-time
+          description: Shared database clock observation for entry availability and Attempt deadlines.
         exams:
           type: array
           items:
@@ -9200,6 +9398,182 @@ components:
           items: { type: string, maxLength: 64 }
           description: Option ids of the question; exactly one for qcm_single.
         reason: { type: string, minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log. }
+    ResultsExamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, type, code, windowStartsAt, windowEndsAt, submittedCount, studentCount, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ExamStatus' }
+        type: { $ref: '#/components/schemas/ExamType' }
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+        submittedCount: { type: integer, minimum: 0 }
+        studentCount: { type: integer, minimum: 0 }
+        publishedAt: { type: [string, 'null'], format: date-time }
+    PublicationCheck:
+      type: object
+      additionalProperties: false
+      required: [id, label, complete, blocking, targetUrl]
+      properties:
+        id:
+          type: string
+          enum: [exam-in-review, has-submissions, grades-complete, short-answers-confirmed, integrity-cases-closed, similar-answers-reviewed]
+        label: { type: string }
+        complete: { type: boolean }
+        blocking:
+          type: boolean
+          description: An incomplete blocking check stops publishing; a non-blocking one is a warning.
+        targetUrl: { type: [string, 'null'], description: App path of the page that fixes it. }
+    ResultsScoreBand:
+      type: object
+      additionalProperties: false
+      required: [label, studentCount]
+      properties:
+        label: { type: string, example: 40–59% }
+        studentCount: { type: integer, minimum: 0 }
+    ResultsNotificationPreview:
+      type: object
+      additionalProperties: false
+      required: [recipientCount, title, body, targetUrl]
+      properties:
+        recipientCount: { type: integer, minimum: 0 }
+        title: { type: string, example: 'Results published: Biology midterm' }
+        body: { type: string }
+        targetUrl: { type: string, example: /student/results/0191f7c0-0000-7000-8000-000000000000 }
+    ResultsPublicationResponse:
+      type: object
+      additionalProperties: false
+      required: [exam, visibility, published, publishedAt, canPublish, checks, scoreDistribution, notification]
+      properties:
+        exam: { $ref: '#/components/schemas/GradingExamHeader' }
+        visibility:
+          allOf: [{ $ref: '#/components/schemas/ResultsVisibility' }]
+          description: The exam's setting (E12); shown here, not changed here.
+        published: { type: boolean }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        canPublish: { type: boolean, description: Not published and no blocking check incomplete. }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/PublicationCheck' }
+        scoreDistribution:
+          type: array
+          description: Five bands of final score as a % of the maximum; cancelled attempts left out.
+          items: { $ref: '#/components/schemas/ResultsScoreBand' }
+        notification: { $ref: '#/components/schemas/ResultsNotificationPreview' }
+    PublishResultsResponse:
+      type: object
+      additionalProperties: false
+      required: [publishedAt, resultCount, notifiedCount, alreadyPublished]
+      properties:
+        publishedAt: { type: string, format: date-time }
+        resultCount: { type: integer, minimum: 0 }
+        notifiedCount: { type: integer, minimum: 0, description: 0 when already published. }
+        alreadyPublished: { type: boolean }
+    StudentResultState:
+      type: string
+      enum: [pending, not_published, published]
+      description: '`pending`: submitted, results not published yet. `not_published`: submitted, but the exam
+        was cancelled, so results will never be published. `published`: the frozen AttemptResult exists (G12).'
+    StudentResultExam:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/ExamType' }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+    StudentResultScore:
+      type: object
+      additionalProperties: false
+      description: The frozen AttemptResult (G2). Scores are numbers with at most 2 decimals (C6).
+      required: [totalScore, maxScore, penaltyPoints, finalScore, cancelled, publishedAt]
+      properties:
+        totalScore: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        penaltyPoints: { type: number, minimum: 0 }
+        finalScore: { type: number, minimum: 0 }
+        cancelled: { type: boolean, description: An integrity decision cancelled the attempt; final score 0. }
+        publishedAt: { type: string, format: date-time }
+    StudentResultSummary:
+      type: object
+      additionalProperties: false
+      required: [exam, state, submittedAt, score]
+      properties:
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        state: { $ref: '#/components/schemas/StudentResultState' }
+        submittedAt: { type: string, format: date-time }
+        score:
+          oneOf:
+          - $ref: '#/components/schemas/StudentResultScore'
+          - type: 'null'
+          description: Null unless `state` is `published`.
+    StudentResultQuestion:
+      type: object
+      additionalProperties: false
+      required: [number, questionId, type, text, points, score, options, selectedOptionIds, answerText]
+      properties:
+        number: { type: integer, minimum: 1, description: Position in the order this student got the questions. }
+        questionId: { type: string, format: uuid }
+        type: { type: string, enum: [qcm_single, qcm_multiple, short] }
+        text: { type: string }
+        points: { type: number, minimum: 0 }
+        score: { type: number, minimum: 0, description: The final score; an unanswered question counts 0. }
+        options:
+          type: array
+          description: In the order this student saw them; empty for short answers.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: { type: string }
+              text: { type: string }
+        selectedOptionIds: { type: array, items: { type: string }, description: The student's own choice. }
+        answerText: { type: [string, 'null'], description: The student's own short answer. }
+        correctOptionIds:
+          type: array
+          items: { type: string }
+          description: Only with `score_and_corrections`.
+        referenceAnswer: { type: [string, 'null'], description: Only with `score_and_corrections` (short answers). }
+        comment: { type: [string, 'null'], description: The teacher's comment. Only with `score_and_corrections`. }
+    StudentResultUnpublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt]
+      properties:
+        state: { type: string, enum: [pending, not_published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+    StudentResultPublished:
+      type: object
+      additionalProperties: false
+      required: [state, exam, submittedAt, visibility, teacherName, score, questions]
+      properties:
+        state: { type: string, enum: [published] }
+        exam: { $ref: '#/components/schemas/StudentResultExam' }
+        submittedAt: { type: string, format: date-time }
+        visibility: { $ref: '#/components/schemas/ResultsVisibility' }
+        teacherName: { type: string }
+        score: { $ref: '#/components/schemas/StudentResultScore' }
+        questions:
+          type: array
+          description: Empty when the attempt was cancelled.
+          items: { $ref: '#/components/schemas/StudentResultQuestion' }
+    StudentResultDetail:
+      oneOf:
+      - $ref: '#/components/schemas/StudentResultUnpublished'
+      - $ref: '#/components/schemas/StudentResultPublished'
+      discriminator:
+        propertyName: state
+        mapping:
+          pending: '#/components/schemas/StudentResultUnpublished'
+          not_published: '#/components/schemas/StudentResultUnpublished'
+          published: '#/components/schemas/StudentResultPublished'
     RegradeQcmResponse:
       type: object
       additionalProperties: false
@@ -9383,6 +9757,17 @@ components:
         questionId: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         savedAt: { type: string, format: date-time }
+    SubmitAttemptResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, examId, status, submittedAt, submitReason, serverTime]
+      properties:
+        attemptId: { type: string, format: uuid }
+        examId: { type: string, format: uuid }
+        status: { type: string, enum: [submitted, flagged, graded] }
+        submittedAt: { type: string, format: date-time }
+        submitReason: { $ref: '#/components/schemas/SubmitReason' }
+        serverTime: { type: string, format: date-time }
     RecoverAttemptResponse:
       type: object
       additionalProperties: false
@@ -9920,16 +10305,7 @@ components:
         reason: { type: [string, 'null'], minLength: 3, maxLength: 1000, description: Trimmed; kept in the audit log only. }
     ExportJob:
       type: object
-      required:
-      - id
-      - examId
-      - format
-      - status
-      - filters
-      - downloadUrl
-      - errorMessage
-      - expiresAt
-      - createdAt
+      required: [id, examId, format, status, filters, downloadUrl, fileName, sizeBytes, errorMessage, expiresAt, expired, createdAt]
       properties:
         id:
           type: string
@@ -9942,25 +10318,216 @@ components:
         status:
           $ref: '#/components/schemas/ExportStatus'
         filters:
-          type: object
-          additionalProperties: true
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
         downloadUrl:
-          type:
-          - string
-          - 'null'
-          format: uri
+          type: ['string', 'null']
+          description: Only while `ready` and not expired. Signed link `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min.
+        fileName:
+          type: ['string', 'null']
+          examples: ['results-genetics-quiz-2.csv']
+        sizeBytes:
+          type: ['integer', 'null']
         errorMessage:
-          type:
-          - string
-          - 'null'
+          type: ['string', 'null']
+          description: Only when `failed`; written for the teacher, never an internal error.
         expiresAt:
-          type:
-          - string
-          - 'null'
+          type: ['string', 'null']
           format: date-time
+          description: When the file is deleted (24 h after `ready`, G6).
+        expired:
+          type: boolean
         createdAt:
           type: string
           format: date-time
+    CreateExportRequest:
+      type: object
+      additionalProperties: false
+      required: [format]
+      properties:
+        format:
+          type: string
+          enum: [pdf, csv]
+          description: '`json` and `xml` exist in `ExportFormat` for the bonus module but answer `422` (G13).'
+        filters:
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
+    ExamAnalyticsFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        group:
+          type: string
+          maxLength: 120
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+          description: On or after `from`.
+        attempts:
+          $ref: '#/components/schemas/AnalyticsAttemptScope'
+    AnalyticsAttemptScope:
+      type: string
+      enum: [all, exclude_flagged, include_cancelled]
+      default: all
+      description: '`all` = every submitted attempt except cancelled ones; `exclude_flagged` also leaves out attempts
+        flagged by integrity; `include_cancelled` also counts cancelled attempts (final 0).'
+    AnalyticsExamHeader:
+      type: object
+      required: [id, title, group, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        group:
+          type: ['string', 'null']
+        status:
+          type: string
+          enum: [closed, in_review, results_published]
+        type:
+          $ref: '#/components/schemas/ExamType'
+        code:
+          type: ['string', 'null']
+        windowStartsAt:
+          type: ['string', 'null']
+          format: date-time
+        windowEndsAt:
+          type: ['string', 'null']
+          format: date-time
+    AnalyticsExamSummary:
+      allOf:
+      - $ref: '#/components/schemas/AnalyticsExamHeader'
+      - type: object
+        required: [studentCount, submittedCount, averagePercent, passRate, provisional]
+        properties:
+          studentCount:
+            type: integer
+          submittedCount:
+            type: integer
+          averagePercent:
+            type: ['number', 'null']
+            description: 0 to 100, 1 decimal; null when nobody counts.
+          passRate:
+            type: ['number', 'null']
+          provisional:
+            type: boolean
+    ExamAnalyticsResponse:
+      type: object
+      required: [exam, filters, provisional, passRatio, kpis, distribution, questions, trend]
+      properties:
+        exam:
+          $ref: '#/components/schemas/AnalyticsExamHeader'
+        filters:
+          $ref: '#/components/schemas/ExamAnalyticsFilters'
+        provisional:
+          type: boolean
+          description: True until results are published (live grades, G2).
+        passRatio:
+          type: number
+          examples: [0.5]
+        kpis:
+          type: object
+          required: [includedCount, submittedCount, studentCount, averageScore, averageMaxScore, averagePercent, medianPercent,
+            lowestPercent, highestPercent, passRate, passRateDelta, averageTimeMinutes, alertCount, attemptsWithAlerts]
+          properties:
+            includedCount:
+              type: integer
+              description: Attempts counted after the `attempts` filter.
+            submittedCount:
+              type: integer
+            studentCount:
+              type: integer
+            averageScore:
+              type: ['number', 'null']
+            averageMaxScore:
+              type: ['number', 'null']
+            averagePercent:
+              type: ['number', 'null']
+            medianPercent:
+              type: ['number', 'null']
+            lowestPercent:
+              type: ['number', 'null']
+            highestPercent:
+              type: ['number', 'null']
+            passRate:
+              type: ['number', 'null']
+            passRateDelta:
+              type: ['number', 'null']
+              description: Minus the previous exam of the trend, in points.
+            averageTimeMinutes:
+              type: ['number', 'null']
+            alertCount:
+              type: integer
+            attemptsWithAlerts:
+              type: integer
+        distribution:
+          type: array
+          description: Ten bands of 10% of the maximum (the last is 90–100%).
+          items:
+            type: object
+            required: [label, fromPercent, toPercent, count]
+            properties:
+              label:
+                type: string
+              fromPercent:
+                type: integer
+              toPercent:
+                type: integer
+              count:
+                type: integer
+        questions:
+          type: array
+          description: In exam order.
+          items:
+            type: object
+            required: [questionId, number, text, type, points, givenCount, answeredCount, averageScore, correctRate, discrimination]
+            properties:
+              questionId:
+                type: string
+                format: uuid
+              number:
+                type: integer
+              text:
+                type: string
+              type:
+                type: string
+                enum: [qcm_single, qcm_multiple, short]
+              points:
+                type: number
+              givenCount:
+                type: integer
+              answeredCount:
+                type: integer
+              averageScore:
+                type: ['number', 'null']
+              correctRate:
+                type: ['number', 'null']
+                description: '% of counted attempts given the question that got full points.'
+              discrimination:
+                type: ['number', 'null']
+                description: Correct rate of the best 27% minus the worst 27%, -1 to 1; null under 5 attempts.
+        trend:
+          type: array
+          items:
+            type: object
+            required: [examId, title, date, averagePercent, runningAveragePercent, current]
+            properties:
+              examId:
+                type: string
+                format: uuid
+              title:
+                type: string
+              date:
+                type: ['string', 'null']
+                format: date-time
+              averagePercent:
+                type: ['number', 'null']
+              runningAveragePercent:
+                type: ['number', 'null']
+              current:
+                type: boolean
     IntegrityPolicy:
       type: object
       required:

@@ -32,6 +32,7 @@ import { RealtimeService } from '../../src/modules/notifications/realtime.servic
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
+import { EXAM_CONNECTION_OWNERSHIP } from '../../src/modules/exam-sessions/attempt-connection-proof'
 
 const studentId = randomUUID()
 const teacherId = randomUUID()
@@ -226,6 +227,7 @@ async function startApi(
             return [{ ...attempt, ...nextAttempt }]
           },
         },
+        integrityPolicy: { findUnique: async () => exam.integrityPolicy },
         exam: {
           findUnique: prisma.exam.findUnique,
           findUniqueOrThrow: async () => exam,
@@ -351,9 +353,14 @@ async function startApi(
       } satisfies Pick<ExamSessionsService, 'getAttemptAccess'> },
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
-      OrganizationsService,
+      { provide: EXAM_CONNECTION_OWNERSHIP, useValue: { assertOwnership: () => {} } },
+      { provide: OrganizationsService, useValue: {
+        lockForAttempt: OrganizationsService.prototype.lockForAttempt,
+        assertActiveForAttempt: async () => {},
+      } },
       { provide: InvitationsService, useValue: {
         lockForAttempt: InvitationsService.prototype.lockForAttempt,
+        assertEligibleAndLock: async () => {},
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
         assertEligibleAndLock: async (tx: unknown, actualExamId: string, actualStudentId: string) => {
           assert.equal(state.inTransaction, true)
@@ -631,7 +638,7 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
   }
 
   const loggedOnly = await post(event(IntegrityEventType.CONTEXT_MENU))
-  assert.deepEqual(loggedOnly, { attemptId, violationCount: 0, warningsRemaining: 3, warnings: [] })
+  assert.deepEqual(loggedOnly, { attemptId, attemptStatus: 'in_progress', violationCount: 0, warningsRemaining: 3, warnings: [] })
   const firstWarning = await post(first)
   const secondWarning = await post(second)
   assert.deepEqual(await post(second), secondWarning)
@@ -663,7 +670,7 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
 
   // Simulate a teacher unlock to verify the integrity handler's retry and re-lock behavior.
   api.state.attempt.status = 'in_progress'
-  assert.deepEqual(await post(third), thirdWarning)
+  assert.deepEqual(await post(third), { ...thirdWarning, attemptStatus: 'in_progress' })
   assert.equal(api.state.attempt.status, 'in_progress')
   assert.deepEqual(api.notificationRecipients, [teacherId])
   const fourthWarning = await post(event())
@@ -683,7 +690,9 @@ it('auto-submits as flagged and publishes the saved answers after commit', async
   const body = { events: [event()] }
   const response = await api.post(body)
   assert.equal(response.status, 200)
-  assert.equal((await response.json()).warningsRemaining, 0)
+  const receipt = await response.json()
+  assert.equal(receipt.warningsRemaining, 0)
+  assert.equal(receipt.attemptStatus, 'flagged')
   assert.equal(api.state.attempt.status, 'flagged')
   assert.equal(api.state.attempt.submitReason, 'violation_rule')
   assert.ok(api.state.attempt.submittedAt)
@@ -693,7 +702,10 @@ it('auto-submits as flagged and publishes the saved answers after commit', async
     reason: 'violation_rule',
     answers: [{ answerId: id, ...answer }],
   }])
-  await assertError(await api.post(body), 409, 'CONFLICT')
+  const replay = await api.post(body)
+  assert.equal(replay.status, 200)
+  assert.deepEqual(await replay.json(), receipt)
+  await assertError(await api.post({ events: [...body.events, event()] }), 409, 'CONFLICT')
   assert.equal(api.submissions.length, 1)
 })
 

@@ -1,17 +1,17 @@
 # Grading module: handoff notes
 
-Owner: Member 3 (oafidi). Last updated: 2026-12-05.
+Owner: Member 3 (oafidi). Last updated: 2026-12-05 (US-39).
 
 **Which branch holds which story** (team rule: one story = one branch = one PR):
 
 | Story | Branch | State |
 | --- | --- | --- |
 | US-34 QCM grading + US-35 short answers | `feat/m3-grading` | Committed locally, not pushed, no PR yet |
-| US-36 similar answers | `feat/m3-similar-answers` (made from `feat/m3-grading`) | Committed locally (see `git log`), not pushed, no PR yet |
+| US-36 similar answers | `feat/m3-similar-answers` | Merged into `main` (#102) |
+| US-38 publish results + US-39 student results | `feat/m3-results` (merged with `main`) | Merged into `main` (#105). US-38 + US-39 in one PR is the team's deliberate exception |
+| US-40 statistics and exports | `feat/m3-analytics` (merged with `main`) | Pushed, PR open. Handoff: [`../analytics/README.md`](../analytics/README.md) |
 
-`feat/m3-similar-answers` needs the US-34/US-35 code (AI client, grading module), so until the `feat/m3-grading`
-PR is merged, the US-36 PR also shows the grading commits. That's expected. Never commit US-36 work to
-`feat/m3-grading`.
+`feat/m3-results` contains US-34/35/36 through `main`. Never commit US-38 or US-39 work to another branch.
 
 This file is for the next person (or the next Claude session) who works on grading. It explains what the
 code does in plain words, what is finished, what is waiting on other people, and what to do next.
@@ -21,6 +21,9 @@ code does in plain words, what is finished, what is waiting on other people, and
 - Section 8: **US-35**, short answers reviewed with AI suggestions (also the `ai-client` module).
 - Section 9: **who we are waiting for, for US-34 and US-35**, in one list.
 - Section 10: **US-36**, similar answers between students, and who we are waiting for.
+- Section 11: **US-38**, publish results, and who we are waiting for.
+- Section 12: **US-39**, a student's own score and corrections, and who we are waiting for.
+- **US-40** (statistics and exports) has its own handoff: [`apps/api/src/modules/analytics/README.md`](../analytics/README.md).
 
 ---
 
@@ -76,6 +79,9 @@ Screens: `TeacherGradingIndex` → `GradingIndexPage`, `TeacherGradingOverview` 
 3. `gradeSubmission()` loads the exam's questions **from the frozen copy** (see below), scores each QCM answer
    with `scoreChoice()`, and saves one row per answer in the `answer_grades` table (`AnswerGrade`):
    `autoScore` = the computed score, `finalScore` = the same, `aiStatus` = null.
+   Before writing, it locks the exam row (`ExamsService.lockForSession`), the same order as every save
+   and submit (exam first, then attempt). Without it, grades written while students submit or save
+   deadlock in Postgres, and the QCM scores are lost. Short-answer grades are written the same way.
 4. If anything fails, the listener only **logs** the error. It never breaks the student's submit. The teacher
    can always fix missing scores with "Regrade all QCM".
 
@@ -524,6 +530,238 @@ the app closes an exam yet (Member 2), so set its status in the database. Then:
 
 ---
 
+## 11. US-38: "Publish results"
+
+> As a Teacher, I want to publish results.
+> **Done when:** students are notified, and nothing is visible to them before.
+
+Branch: **`feat/m3-results`**. Decision **G11** (Proposed) in `docs/decisions.md`.
+
+### What was decided (with oafidi, 2026-12-05)
+1. **When:** only while the exam is **In review** (strict `database.md`). ⚠️ Today no exam ever gets there,
+   because Member 2's `markInReview` doesn't exist yet (see "Waiting for" below).
+2. **What blocks publishing** (409, also shown as the page's checklist):
+   - no submitted attempt;
+   - a submitted answer with no grade at all (fix: "Regrade all QCM", or open the short-answer review);
+   - a short answer whose grade is not confirmed (blank answers too, same as the US-35 "reviewed" count);
+   - an open integrity case.
+   Open similar-answer pairs (US-36) are only a **warning**: an escalated pair already becomes an integrity case.
+   oafidi wasn't sure about this list, so it's my default. Change it in one place: `checks` in
+   `loadSnapshot()` (the `blocking` flag).
+3. **Who gets a result:** only **submitted** attempts (flagged ones too, since they are submitted). A student who
+   never submitted gets no result and no notification.
+4. **How the score is computed** (`results-scoring.ts`): total = sum of the final scores (an unanswered
+   question = 0); max = frozen points of the questions **that attempt got** (question pools, E6);
+   final = total − penalty, never below 0; a cancelled attempt is kept with final 0 and `cancelled = true`.
+5. **Notification:** one per student with a result, category `result`, type `results.published`.
+   Title "Results published: {exam}". Body "{Teacher} published the results for {exam}. Your score (and
+   corrections) are available." Link `/student/results/{examId}`. That's the US-39 page: it isn't built yet,
+   but the link will work as soon as it is.
+6. **Visibility** (`score_only` / `score_and_corrections`) is **shown, not changed**, on this page: it's an exam
+   setting owned by Member 2. The mock's "notify students" switch was removed, since the story requires notifying.
+
+### Routes (all in `docs/api/openapi.yaml`, search `US-38`)
+| Route | What it does |
+| --- | --- |
+| `GET /results/exams` | The teacher's Closed / In review / Results published exams |
+| `GET /exams/{examId}/results/publication` | Checklist, score bands, visibility, notification preview. Writes nothing |
+| `POST /exams/{examId}/results/publish` | Publishes (status change through `ExamsService.markResultsPublished`) |
+
+Screens: `TeacherResultsIndex` → `ResultsIndexPage`; `TeacherResultsPublication` and
+`TeacherResultsPublicationBlocked` → `ResultsPublicationPage` (the blocked look comes from the checklist). The
+student side (`StudentNotifications`) is Member 1's notification center; we only send the notification.
+
+### How publishing works, in plain words
+`ResultsPublicationService.publish()` does everything in **one database transaction**:
+1. lock the exam row (`SELECT … FOR UPDATE`, read only), so two clicks wait for each other;
+2. read everything again (`loadSnapshot`): grades, attempts, integrity, similarity pairs, existing results;
+3. if results already exist → return the first publication (`alreadyPublished: true`), with no new rows,
+   audit or notification. `attempt_results.attempt_id` is unique as a last guard;
+4. if a blocking check fails → 409 listing them;
+5. ask Exams to set the status (`RESULTS_EXAM_STATUS.markResultsPublished`, see below);
+6. write the `AttemptResult` rows, the audit entry `grading.results_published`, and the notifications
+   (`notify(tx, …)`).
+After the commit, `send()` pushes the notifications on the socket (N3). If anything fails, everything rolls
+back and nobody is notified.
+
+**Nothing is visible to students before:** students only ever see `AttemptResult` rows (US-39), and those are
+written only by this publish. Grading screens are owner-only.
+
+**The seam for Member 2.** The status change goes through an injected provider, `RESULTS_EXAM_STATUS`. In
+production it's `ExamsService` (`markResultsPublished`: In review → Results published, 409 otherwise). The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
+second publication) is really tested.
+
+### Files added or changed for US-38
+| File | What it does |
+| --- | --- |
+| `grading/results-scoring.ts` | Pure rules: `computeAttemptResult`, `scoreBands` |
+| `grading/results-publication.service.ts` | List, publication page, publish; `RESULTS_EXAM_STATUS` + the 501 stub; temporary integrity reads |
+| `grading/results.controller.ts` | The 3 routes (`RolesGuard` teacher; `ExamOwnerGuard` on the exam routes) |
+| `grading/grading.module.ts` | Imports `NotificationsModule`; registers the above |
+| `packages/contracts/src/grading.ts` | `ResultsExamSummary`, `ResultsPublicationResponse`, `PublicationCheck`, `PublishResultsResponse`, … |
+| `apps/web/src/features/results/` | `results-api.ts`; both pages on the real API; read-only visibility panel; `results-mock-data.ts` deleted |
+| `apps/web/src/app/routes.tsx` | Merge only: `/teacher/results` added to the built pages |
+| Tests | `test/grading/results-routes.test.ts` (13 tests), `test/grading/results-scoring.test.ts` (7) |
+| Docs | `openapi.yaml` (3 routes + schemas + 501), `database.md` (how AttemptResult is computed, lifecycle row, sequence), `decisions.md` (G11) |
+
+### Definition of done
+- [x] Students are notified (in the publish transaction, pushed after the commit); nothing is visible before.
+- [x] Success, 422 (bad id, bad `Idempotency-Key`), 401/403/404, 409 (not in review, each blocker, suspended
+  organization), 501 and failure (rollback, no notification) tests.
+- [x] Shared guards (`RolesGuard`, `ExamOwnerGuard`); `AppError`; audit log (G3).
+- [x] Docs: `openapi.yaml`, `database.md`, `decisions.md` (G11).
+- [ ] Really publishes in production: `markResultsPublished` added in the PR #105 review; still blocked on Member 2's
+  `markInReview` (and closing exams, L1) to reach In review.
+- [ ] G11 confirmed by the team; PR reviewed.
+
+### Who we are waiting for (US-38)
+Checked on 2026-12-05 with `git fetch` and
+`git grep -nE "markResultsPublished|markInReview|getDecisions|hasOpenCases" $(git branch -r) -- apps/api/src`: none exists anywhere.
+
+**Member 2, yslami (GitHub `yaasinslami`).** Ask for:
+1. (Done in the PR #105 review) `ExamsService.markResultsPublished(tx, examId)`: In review → Results published,
+   `resultsPublishedAt` set, 409 otherwise. Please check it.
+2. **`ExamsService.markInReview(tx, examId)`** (L2). Without it no exam reaches In review, so publishing is never
+   allowed. Same TODO as in US-35 (`ShortAnswerGradingService.setFinalGrade`).
+3. (Nice to have, C7) read methods for exams/attempts/answers. We read them with Prisma (`TODO(Member 2, C7)`).
+
+**Member 4, Tech Lead (ildaboun).** Ask for:
+1. **`IntegrityService.getDecisions(examId)`** and **`hasOpenCases(examId)`** (`docs/architecture.md`). Until
+   then, `loadIntegrity()` reads `integrity_cases` and `integrity_decisions` **read-only** (`TODO(Member 4, C7)`,
+   the swap code is in the comment). We never write them.
+2. **Review the contracts change** (`grading.ts`: the results types) and **confirm G11**.
+
+**Member 1.** Review: `grading.module.ts` now imports `NotificationsModule`; we call only `notify()`.
+
+### How to check
+```bash
+pnpm --filter @evalune/contracts build
+cd apps/api && rm -rf dist/test-build && pnpm test     # 95 tests, all passing on 2026-12-05
+pnpm --filter web build && pnpm typecheck
+```
+By hand, the page works today (checklist, bands, preview). The Publish button will answer the 501 notice
+until Member 2's method exists, and it's only enabled for an In review exam.
+
+### Next steps
+1. oafidi: confirm the blocker list (point 2 above), then push `feat/m3-results` and open the PR.
+2. US-39 (student results) goes on the same branch: `GET /students/me/results[/{examId}]` must read only
+   `AttemptResult` rows, so nothing is visible before publication.
+
+---
+
+## 12. US-39: "See my score and corrections"
+
+> As a Student, I want to see my score and corrections.
+> **Done when:** score per question after publication.
+
+Branch: **`feat/m3-results`** (same branch and PR as US-38, on purpose). Decision **G12** (Proposed) in
+`docs/decisions.md`.
+
+### What was decided (with oafidi, 2026-12-05)
+1. **The rule:** a student sees a score or a correction **only when their `AttemptResult` exists**. Those rows are
+   written only by the US-38 publish, so "nothing visible before publication" is true by construction. Before
+   that, the API sends a state and **reads nothing else** (no grade, no question, no key). A test checks it.
+2. **States** (`studentResultState()` in `student-results-view.ts`):
+   - `pending`: I submitted, the exam isn't Results published yet → "Awaiting results";
+   - `not_published`: I submitted, but the exam was **cancelled**, so results will never come;
+   - `published`: my result. A **cancelled attempt** (integrity) shows final 0/max, a notice, and no question list;
+   - another student's exam, an exam I never submitted, an unknown exam → **404** (never 403).
+3. **`score_only` vs `score_and_corrections`** (E12, the exam's setting): both show, per question, the question
+   text, the options, **my own answer** and my score. Only `score_and_corrections` adds the correct options, the
+   reference answer and the teacher's comment. With `score_only` those fields are **absent** from the JSON.
+   Never sent, whatever the setting: `aiScore`, `aiReason`, `aiConfidence`, `aiStatus`, `autoScore`, grading notes,
+   other students' ids.
+4. **The list** shows every exam I submitted: published ones with my final score, the others as a state only.
+5. **PDF:** made **on request** with `pdfkit` (new dependency in `apps/api`, pinned `0.17.2`), from the same
+   published detail as the page, so it can never show more than the page. No job and no `File`: saving one would
+   need a new `FilesService` method (Member 1). `renderResultReport()` is a pure function, so **US-40's export job
+   can reuse it** and save the bytes as a `File` (G6). Limit: pdfkit's built-in fonts only cover Latin text; for
+   Arabic titles or answers, embed a TTF font later.
+6. **Not built, though in the design:** "Passed" (there is no pass mark in the data model), "Class average"
+   (other students' data) and an overall "Teacher comment" (no such field; comments are per question).
+7. **No notification, no audit:** reading your own result changes nothing for anyone.
+
+### Routes (all in `docs/api/openapi.yaml`, search `US-39`)
+| Route | What it does |
+| --- | --- |
+| `GET /students/me/results` | My submitted exams, with a score once published |
+| `GET /students/me/results/{examId}` | `{ state, exam, submittedAt }` before publication; score + questions after |
+| `GET /students/me/results/{examId}/report.pdf` | The PDF of the published detail; 404 before publication |
+
+All three: `RolesGuard` with `@Roles('student')`, `ParseUuidPipe` on `examId` (422).
+
+### How it works, in plain words
+`StudentResultsService.detail()` finds **my** attempt with `examId + studentId` (the only way in, so another
+student's attempt can't be reached). Not found or not submitted → 404. Then:
+- no `AttemptResult` → return the state, stop;
+- cancelled → the score, no questions;
+- otherwise → the questions that attempt got (`attempt_questions`, in its order, options in the order I saw
+  them; all exam questions if none were recorded, the same rule as `maxScore`), from the frozen copy
+  (`loadExamQuestions`), with my answers and only `finalScore` + `comment` of each grade. `toStudentQuestion()`
+  adds the key/reference/comment only for `score_and_corrections`.
+
+### Files added or changed for US-39
+| File | What it does |
+| --- | --- |
+| `grading/student-results-view.ts` | Pure rules: `studentResultState`, `toStudentQuestion` (the visibility filter) |
+| `grading/student-results.service.ts` | `list`, `detail`, `publishedDetail` (read-only; `TODO(Member 2, C7)` on exam/attempt/answer reads) |
+| `grading/student-results.controller.ts` | The 3 routes; `reportFileName()` (ASCII file name) |
+| `grading/result-report.ts` | `renderResultReport()` with pdfkit (reusable by US-40) |
+| `grading/grading.module.ts` | Registers the above |
+| `grading/results-publication.service.ts` | Small US-38 fix: `publishedAt()` now prefers the frozen rows' instant over `exam.resultsPublishedAt` (they could differ by a millisecond; this made a US-38 test flaky) |
+| `packages/contracts/src/grading.ts` | `StudentResultSummary`, `StudentResultDetail` (`Pending` / `Published`), `StudentResultQuestion`, … |
+| `apps/web/src/features/results/` | `StudentResultsPage`, `StudentResultPage` (all states), `StudentResultQuestionList`, `student-results-api.ts`, `student-results-format.ts` |
+| `apps/web/src/app/routes.tsx` | Two route lines (`student/results`, `student/results/:examId`) + `BUILT_PATHS`. Member 4's file: registration only |
+| `apps/api/package.json`, `pnpm-lock.yaml` | `pdfkit` 0.17.2, `@types/pdfkit` 0.17.7 (dev) |
+| Tests | `test/grading/student-results-routes.test.ts` (11), `test/grading/student-results-view.test.ts` (5) |
+| Docs | `openapi.yaml` (3 routes + schemas), `database.md` (student results paragraph), `decisions.md` (G12), `authorization-matrix.md` (404 rule) |
+
+### Definition of done
+- [x] Score per question after publication; state only before (tested: nothing but `attempt` is read before).
+- [x] Leak tests: before publication, another student (404), never submitted (404), `score_only` hides the key,
+  reference answer and comment, no AI/auto-score fields anywhere, grades selected with `finalScore`/`comment` only.
+- [x] Success, 422 (bad id), 401/403 (signed out, teacher, admin), failure (database down → plain 500) tests.
+- [x] Shared guards (`RolesGuard`), `AppError`, `ParseUuidPipe`. No request body, so no DTO to validate (only the path id).
+- [x] Notification: none needed (reading your own result changes nothing); written in G12.
+- [x] Docs: `openapi.yaml`, `database.md`, `decisions.md` (G12), `authorization-matrix.md`.
+- [ ] Seen working end to end: needs a published exam, so it waits on Member 2 (same as US-38).
+- [ ] G12 and the pdfkit dependency confirmed by the team; PR reviewed.
+
+### Who we are waiting for (US-39)
+Checked on 2026-12-05: `markResultsPublished` / `markInReview` exist on no branch.
+
+**Member 2, yslami (GitHub `yaasinslami`).** The same two methods as US-38 (`markInReview`, then
+`markResultsPublished`). Until then no exam is ever published, so students only ever see "Awaiting results".
+US-39 itself needs nothing new from them. Nice to have (C7): read methods for attempts, attempt questions and
+answers, to replace the Prisma reads marked `TODO(Member 2, C7)` in `student-results.service.ts`.
+
+**Member 4, Tech Lead (ildaboun).** Ask to:
+1. review and confirm **G12**;
+2. accept the new dependency **pdfkit** (and say whether US-40 should reuse it);
+3. review the contracts change (`grading.ts`) and the **two route lines in `apps/web/src/app/routes.tsx`** (their folder).
+
+**Member 1.** Nothing needed now. If the team prefers the G6 way (a job that saves the PDF as a `File`), ask
+for a `FilesService` method that saves server-made bytes (purpose `export`, owner, 24 h expiry).
+
+### How to check
+```bash
+pnpm install                                           # pdfkit is new
+pnpm --filter @evalune/contracts build
+cd apps/api && rm -rf dist/test-build && pnpm test     # 111 tests, all passing on 2026-12-05
+pnpm --filter web build && pnpm typecheck
+```
+By hand: sign in as a student who submitted an exam: `/student/results` lists it as "Awaiting results" and the
+detail page says so. A published result can't be seen by hand until Member 2's method exists (the US-38 publish
+answers 501). The pages were built and type-checked but **not yet looked at in a browser**.
+
+### Next steps
+1. oafidi: look at `/student/results` in the browser (US-39 is committed; fix anything found in a new commit).
+2. Push `feat/m3-results` and open one PR for US-38 + US-39; ask Member 4 (G11, G12, pdfkit, routes) and
+   Member 2 (the two methods) to review.
+3. ~~US-40 (statistics and exports)~~: built on `feat/m3-analytics`, see [`../analytics/README.md`](../analytics/README.md). It reuses `computeAttemptResult()` and `loadExamQuestions()` from this module (imported, nothing moved). The PDF export is a class summary in the same pdfkit style; `renderResultReport()` stays the student report.
+
+---
+
 ## 13. Pages brought back to the design (2026-12-05)
 
 The overview had drifted from the design (`TeacherGradingOverview`). An uncommitted rewrite, made before US-34,
@@ -548,8 +786,9 @@ kept it. Now on `feat/m3-grading`, matching the screenshots again:
 `integrityCases` (`[{ id, attemptId, studentName, label }]`). The label is `SIMILAR_ANSWERS` for a case opened from
 a similarity pair, else the latest counted violation (`FULLSCREEN_EXIT`, …). `grading/integrity-preview.ts` reads
 Member 4's `integrity_cases` / `integrity_events` **read-only** (the same rule as the US-38 blocker), marked
-`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. "Decide" opens
-`/teacher/integrity`, Member 4's page (US-37).
+`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. There is no
+"Decide" link: Member 4's per-student report (US-37) has no route yet, and there is no teacher integrity index
+(decision E20). The US-38 checklist's "Fix" for open cases opens this overview.
 
 Not seen in a browser yet: the running Docker stack is built from another branch.
 

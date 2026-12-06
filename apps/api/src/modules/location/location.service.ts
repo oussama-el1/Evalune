@@ -1,3 +1,4 @@
+import { examEntryAvailability, lobbyOpensAt } from '../../common/exam-entry-window'
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { INTEGRITY_ALERT } from "../../common/events";
@@ -21,7 +22,6 @@ import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.
 import { InvitationsService } from "../invitations/invitations.service";
 
 
-const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000 // we need the member 2 lobby lead time , (we re not using a fixed 15 min value)
 // At two rows every five minutes, this covers 12 hours of scheduled rechecks.
 const MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT = 200
 const STILL_INVITED: ExamInvitationStatus[] = ['invited', 'opened', 'joined']
@@ -281,27 +281,18 @@ export class LocationService {
 
         if (attempt.exam.status !== 'open' &&  attempt.exam.status !== 'published') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the exam is open or published.')
       
-        const startsAt = attempt.exam.windowStartsAt
-        const endsAt = attempt.exam.windowEndsAt
-        if (!startsAt || !endsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.')
+        // Read the authoritative time before the non-writing Remote compatibility response.
+        if (attempt.exam.type === 'remote') {
+            const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+            assertInitialLocationWindow(attempt.exam, now)
+            return { passed: true, checks: [] }
+        }
 
-        const lobbyOpensAt = startsAt.getTime() - LOBBY_LEAD_TIME_MS
-        if (Date.now() < lobbyOpensAt) {
-				const openingTime = new Intl.DateTimeFormat('en-GB', {
-					dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-				}).format(lobbyOpensAt)
-				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
-			}
-        // E10: windowEndsAt already includes the late-join minutes of an on-site exam.
-        if (Date.now() > endsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.');
-        
         const rule = attempt.exam.locationRule
         if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'The exam’s location verification is misconfigured.')
 
         if (rule && (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
             throw new AppError(HttpStatus.NOT_FOUND , 'NOT_FOUND' , 'The exam’s location verification is misconfigured.')
-        if (attempt.exam.type === 'remote')
-            return {passed : true , checks : []}
 
         const howManyChecks = (rule?.mapEnabled ? 1 : 0) + (rule?.networkEnabled ? 1 : 0) + (rule?.roomCodeEnabled ? 1 : 0)
         const checks : Prisma.LocationCheckUncheckedCreateInput[] = buildLocationChecks(attempt , dto , clientIp, 'initial' )
@@ -311,14 +302,16 @@ export class LocationService {
         const createdChecks = await this.prisma.$transaction(async (tx) =>
         {
             // Match ExamSessions' Exam -> Attempt lock order before the LocationCheck FK read.
-            const exam_locked = await this.exams.lockForAttempt(tx, attempt.examId)
-            if (!exam_locked)
+            const exam_locked = await this.exams.lockForSession(tx, attempt.examId)
+            if (!exam_locked || exam_locked.archivedAt !== null)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
             const [attempt_locked] = await  tx.$queryRaw<{ id: string; status: AttemptStatus }[]>`SELECT id , status FROM "attempts" WHERE id = ${attemptId}::uuid FOR UPDATE`
             if (!attempt_locked)
                 throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
             if (attempt_locked?.status !== 'invited')
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The initial location check is only available while the attempt is in the lobby.')
+            const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+            assertInitialLocationWindow(exam_locked, now)
              const savedChecks = await tx.locationCheck.count({ where: { attemptId, kind: 'initial' } })
             if (savedChecks + checks.length > MAX_LOCATION_INIT_CHECKS)
                 throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many initial location checks for this attempt.')
@@ -497,4 +490,17 @@ function toResponse(rule: LocationRuleRow): LocationRuleResponse {
 
 function examNotFound(): AppError {
   return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+}
+
+function assertInitialLocationWindow(exam: Parameters<typeof examEntryAvailability>[0], now: Date) {
+    const availability = examEntryAvailability(exam, now)
+    if (availability === 'before_lobby' && exam.windowStartsAt) {
+        const opens = new Intl.DateTimeFormat('en-GB', {
+            dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+        }).format(lobbyOpensAt(exam.windowStartsAt))
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${opens} UTC. Try again then.`)
+    }
+    if (availability !== 'lobby' && availability !== 'start') {
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.')
+    }
 }

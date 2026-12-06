@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ExamStatus, PublishedExamOverviewResponse } from '@evalune/contracts'
 import { cx, Icon, Panel, type IconName } from '@evalune/ui'
+import { formatMoment, nominalExamEnding } from '@/components/exam/exam-dates'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
@@ -135,10 +136,16 @@ function ProgressItem({ step }: { step: ProgressStep }) {
 
 function SettingsPanel({ exam }: { exam: Exam }) {
   const security = useSecuritySummary(exam.id)
+  const nominalEnd = exam.type === 'on_site' ? nominalExamEnding(exam.windowStartsAt, exam.durationMinutes) : null
   return (
     <Panel title="Settings">
       <dl className="space-y-2 text-[14px]">
-        <Setting label="Duration">{formatMinutes(exam.durationMinutes)}</Setting>
+        {exam.type === 'on_site' && <>
+          {exam.windowStartsAt && <Setting label="Scheduled opening">{formatMoment(exam.windowStartsAt)}</Setting>}
+          {exam.windowEndsAt && <Setting label="Entry closes">{formatMoment(exam.windowEndsAt)}</Setting>}
+          {nominalEnd && <Setting label="Scheduled ending">{formatMoment(nominalEnd)}</Setting>}
+        </>}
+        <Setting label={exam.type === 'remote' ? 'Duration from Start' : 'Scheduled duration'}>{formatMinutes(exam.durationMinutes)}</Setting>
         {exam.type === 'on_site' && <Setting label="Late joining">{formatLateJoin(exam.lateJoinMinutes)}</Setting>}
         <Setting label="Security">{security}</Setting>
         <Setting label="Question order">{exam.shuffleQuestions ? 'Shuffled' : 'Fixed'}</Setting>

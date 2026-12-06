@@ -1,5 +1,6 @@
 // Owner: Member 2
 import { Injectable } from '@nestjs/common'
+import { examEntryAvailability, lobbyOpensAt } from '../../common/exam-entry-window'
 import type { StudentExam, StudentExamList } from '@evalune/contracts'
 import { ExamsService, type StudentExamRow } from '../exams/exams.service'
 import { InvitationsService, type StudentInvitation } from '../invitations/invitations.service'
@@ -31,21 +32,26 @@ export class StudentExamsService {
     const rows = await this.exams.listForStudent([...myStatus.keys()])
     const visible = rows.filter((row) => isVisible(row, myStatus.get(row.id)))
 
-    const [organizationNames, teacherNames, attempts] = await Promise.all([
-      this.organizations.getNames(unique(visible.map((row) => row.organizationId))),
+    const organizationIds = unique(visible.map(row => row.organizationId))
+    const now = await this.sessions.studentEntryTime()
+    const [organizationNames, teacherNames, attempts, activeOrganizations] = await Promise.all([
+      this.organizations.getNames(organizationIds),
       this.teacherNames(unique(visible.map((row) => row.ownerId))),
-      this.sessions.listStudentAttempts(studentId, visible.filter((row) => myStatus.get(row.id) === 'joined').map((row) => row.id)),
+      this.sessions.listStudentAttempts(studentId, visible.filter((row) => myStatus.get(row.id) === 'joined').map((row) => row.id), now),
+      this.organizations.activeIds(organizationIds),
     ])
 
     const exams = visible.map((row) =>
       toStudentExam(row, {
+        entryAvailability: row.archivedAt !== null || !activeOrganizations.has(row.organizationId) || myStatus.get(row.id) !== 'joined'
+          ? 'unavailable' : examEntryAvailability(row, now),
         myStatus: myStatus.get(row.id)!,
         myAttempt: attempts.get(row.id) ?? null,
         organizationName: organizationNames.get(row.organizationId) ?? '',
         teacherName: teacherNames.get(row.ownerId) ?? '',
       }),
     )
-    return { exams }
+    return { exams, serverTime: now.toISOString() }
   }
 
   /** Names only: a student never sees a teacher's email. */
@@ -62,7 +68,7 @@ function isVisible(row: StudentExamRow, status: StudentInvitation['status'] | un
 
 function toStudentExam(
   row: StudentExamRow,
-  extra: Pick<StudentExam, 'myStatus' | 'myAttempt' | 'organizationName' | 'teacherName'>,
+  extra: Pick<StudentExam, 'myStatus' | 'myAttempt' | 'organizationName' | 'teacherName' | 'entryAvailability'>,
 ): StudentExam {
   return {
     id: row.id,
@@ -71,6 +77,8 @@ function toStudentExam(
     teacherName: extra.teacherName,
     type: row.type,
     status: row.status,
+    lobbyOpensAt: lobbyOpensAt(row.windowStartsAt).toISOString(),
+    entryAvailability: extra.entryAvailability,
     windowStartsAt: row.windowStartsAt.toISOString(),
     windowEndsAt: row.windowEndsAt.toISOString(),
     durationMinutes: row.durationMinutes,

@@ -23,3 +23,10 @@ export function formatWindow(startsAt: string, endsAt: string): string {
   if (startDay === endDay) return `${startDay}, ${timeFormat.format(start)}–${timeFormat.format(end)}`
   return `${startDay}, ${timeFormat.format(start)} – ${endDay}, ${timeFormat.format(end)}`
 }
+
+/** Scheduled on-site ending for display. A started Attempt uses its persisted deadline. */
+export function nominalExamEnding(startsAt: string | null, durationMinutes: number | null): string | null {
+  if (startsAt === null || durationMinutes === null) return null
+  const end = new Date(Date.parse(startsAt) + durationMinutes * 60_000)
+  return Number.isFinite(end.getTime()) ? end.toISOString() : null
+}

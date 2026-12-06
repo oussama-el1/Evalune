@@ -237,7 +237,9 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
 | `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6: writes the bytes under `export/…`, then the `File` row in the caller's transaction; `.csv` or `.pdf` names only |
+| `delete(userId, fileId)` | nothing | users (avatar), analytics (24 h export cleanup) | F2, G6 |
+| `getInfo(userId, fileId)` | `FileInfo` (name, size, signed `url`), 404 if not the owner's | files controller, analytics (a ready export's name, size and link) | F5, G13 |
 
 ### Member 2 modules
 
@@ -393,11 +395,15 @@ Emits: `results.published`.
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
+| `platformStatistics({ from?, to? })` | `AnalyticsPlatformStatistics`: exam counts by status, submitted attempts, published results and their average % (no names) | access-control | `GET /admin/statistics` (built, waiting for Member 4's route) |
+
+Analytics also runs the export jobs (G6, G13): queue `export` on `AiJobQueue`, the file saved with
+`FilesService.createGenerated`, and a 15-minute timer that
+deletes expired export files with `FilesService.delete`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`** (used by grading only; decision G9):
+**`ai-client`** (used by grading, and by analytics for its export queue; decision G9):
 - `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
   `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
@@ -673,3 +679,78 @@ explicit fullscreen re-entry. Dashboard Resume in the same document can use a
 short-lived in-memory handoff while a prior socket close is still in flight.
 Unsent edits, flags and Question position are in-memory only. A refresh overlapping a still-healthy previous transport can
 receive SECOND_SESSION and can Resume again once that lease retires.
+
+The student exam list reports a shared database clock, each scheduled Lobby
+opening, and the current entry availability. Remote and on-site preparation
+use the interval from 15 minutes before the start window through its exclusive
+end. Start opens at the inclusive start boundary, even if the Exam opening
+worker has yet to update Published to Open. On-site late join is already
+reflected in the stored end of the entry window. Under E10, Start uses the
+database clock for actual `startedAt` and sets `endsAt` once. New remote Attempts
+receive duration from actual Start. New on-site Attempts receive duration from
+scheduled opening. Both include explicit extra seconds. A Start at or beyond
+the personal deadline is rejected before Question assignment. Manual admission
+can satisfy the on-site Location gate within the ordinary entry window.
+Recovery, Answer writes, and timeout use the persisted deadline, including for
+Attempts started before this change. A future Add time action must extend that
+deadline directly. Entry closure, nominal on-site ending and active Attempt
+deadlines are separate inputs to future Exam closure and monitoring. US-30
+must preserve active Attempts and their supervision until their personal
+deadlines, including Attempts with extra time.
+
+Dashboard, Details and Waiting Room refresh at schedule
+boundaries and on return to the page. The listing grants no permission to
+prepare, check in, or start.
+
+### Student submission and timeout (US-29)
+
+Student submission is a bodyless HTTP command. Authentication, Exam and invitation
+eligibility, and the current exam connection credential authorize a new submission.
+The persisted Attempt is the idempotency boundary. An optional Idempotency-Key is
+accepted, but neither a changed key nor a retry creates another submission. An
+authenticated student with continued access can read the terminal receipt with
+or without their former credential. The receipt preserves the submission time and
+reason, and reports the current terminal status. It contains no Questions, Answers
+or grading data.
+
+After locking Exam, Organization, Invitation and Attempt, the API samples the
+database clock. An eligible in-progress Attempt submitted before its deadline uses
+student. At or after the deadline, a started in-progress, disconnected or locked
+Attempt uses time_up. That sample is the persisted submission timestamp.
+The canonical transition records the audit and reads final persisted Answers in
+the same transaction. Answer writes serialize with that transaction, and an
+exact-version Answer retry stays read-only. The existing grading listener receives
+attempt.submitted on the application event bus after commit. This in-process
+delivery has no durable retry guarantee. Submission sends no separate student
+notification. The separate results publication workflow owns those notifications.
+
+The API scans persisted deadlines at startup and every five seconds. A scan
+handles at most 25 candidates and never overlaps another local scan. Its rotating
+cursor lets later Attempts progress even when a particular Attempt fails. Under
+light load an overdue Attempt is normally detected within five seconds, plus
+queueing and transaction time. A backlog, lock contention or retries can extend
+that delay. Answer writes stop at the deadline even while finalization is pending.
+The worker rereads the deadline and status under the same locks, so committed
+extensions and concurrent finalizations are respected. Parent Exam closure is a
+separate lifecycle operation and remains part of US-30.
+
+
+### Student browser Integrity reporting
+
+The secure student route starts monitoring after policy verification and
+protected Recovery for an in-progress Attempt with a current lease. The
+fullscreen owner supplies actual exit edges. An ephemeral queue sends up to
+100 events at a time and retries ambiguous requests with the same UUIDs and
+payload. The API checks eligibility and lease ownership under the same lock
+order as Answer writes and samples the database clock before accepting new
+events. While ownership and parent eligibility still hold, an inactive
+Attempt can only replay saved IDs with matching content. A discarded log-only event has no
+receipt to replay. When a lease has ended, Recovery remains the source for
+terminal status. Receipts supply warning IDs, counts and the committed
+Attempt status. The UI reconciles status through the existing Recovery flow.
+
+Queued observations are scoped to the authenticated Attempt. Connection loss
+pauses delivery, and an observed lock discards observations waiting behind the
+batch that triggered it. A 429 discards the rejected batch. After a confirmed state check, resuming reporting keeps unsent observations
+and skips the rejected batch. Policy verification failure
+pauses editing instead of selecting a local security policy.

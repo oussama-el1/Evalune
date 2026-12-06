@@ -32,6 +32,11 @@ export function useExamFullscreen() {
   const [active, setActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lifetime = useRef<Lifetime | null>(null)
+  const exitListeners = useRef(new Set<() => void>())
+  const subscribeExit = useCallback((listener: () => void) => {
+    exitListeners.current.add(listener)
+    return () => { exitListeners.current.delete(listener) }
+  }, [])
 
   useLayoutEffect(() => {
     const owner = { retired: false }
@@ -41,7 +46,10 @@ export function useExamFullscreen() {
       const ownsTarget = request?.lifetime === owner && request.phase === 'entered'
       const showingTarget = ownsTarget && document.fullscreenElement === request.target
       setActive(showingTarget)
-      if (ownsTarget && !showingTarget) current = null
+      if (ownsTarget && !showingTarget) {
+        current = null
+        for (const listener of exitListeners.current) listener()
+      }
     }
     const failed = (event: Event) => {
       if (current?.lifetime === owner && current.phase === 'pending'
@@ -103,5 +111,16 @@ export function useExamFullscreen() {
     }
   }, [])
 
-  return { active, error, enter }
+  const ownsFullscreen = useCallback(() => {
+    const request = current
+    return Boolean(request && request.lifetime === lifetime.current
+      && request.phase === 'entered' && document.fullscreenElement === request.target)
+  }, [])
+
+  const exit = useCallback(() => {
+    const request = current
+    if (request?.lifetime === lifetime.current && request.phase === 'entered') void release(request)
+  }, [])
+
+  return { active, error, enter, exit, ownsFullscreen, subscribeExit }
 }

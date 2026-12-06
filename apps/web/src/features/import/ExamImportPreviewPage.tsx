@@ -30,7 +30,9 @@ export function ExamImportPreviewPage({ examId, hydration }: { examId: string; h
   const duplicates = useMemo(() => findDuplicateTexts(rows), [rows])
   const statuses = rows.map((row) => rowStatus(row, duplicates.get(row.id)))
   const counts = countStatuses(statuses)
-  const totalPoints = rows.reduce((sum, row) => sum + (Number(row.draft.pointsText) || 0), 0)
+  // Only rows that can be saved count: an Error row's points (blank, negative, text) would make the total wrong.
+  const totalPoints = rows.reduce(
+    (sum, row, index) => sum + (statuses[index] === 'Error' ? 0 : Number(row.draft.pointsText) || 0), 0)
   const exam = hydration.state.status === 'ready' ? hydration.state.snapshot.exam : null
   const canSave = Boolean(exam) && rows.length > 0 && counts.Error === 0 && !saving
 
@@ -126,7 +128,7 @@ export function ExamImportPreviewPage({ examId, hydration }: { examId: string; h
         <Segmented options={filters} value={filter} onChange={setFilter} label="Filter by status" />
         <span className="text-meta text-muted tnum">
           <span className="font-medium text-leaf">{counts.OK} OK</span> · <span className="font-medium text-signal-ink">{counts.Check} Check</span>
-          {' · '}<span className="font-medium text-oxide">{counts.Error} Error</span> · {rows.length} questions · {totalPoints} points
+          {' · '}<span className="font-medium text-oxide">{counts.Error} Error</span> · {rows.length} {rows.length === 1 ? 'question' : 'questions'} · {totalPoints} {totalPoints === 1 ? 'point' : 'points'}
         </span>
         <Button className="ml-auto" size="sm" icon="plus" disabled={saving}
           onClick={() => setEditing({ index: null, title: 'Add question', draft: newQuestionDraft() })}>Add question</Button>

@@ -1,6 +1,6 @@
 import { Panel } from '@evalune/ui'
-import { LinkButton } from '@/components/LinkButton'
 import type { GradingIntegrityCasePreview } from '../grading-types'
+import { LinkButton } from '@/components/LinkButton'
 
 interface IntegrityPanelProps {
     examId : string
@@ -9,7 +9,9 @@ interface IntegrityPanelProps {
 
 /**
  * Open integrity cases: decisions needed before publishing (US-38 blocks on them). Deciding happens in
- * Member 4's integrity report (US-37); "Decide" opens their integrity page.
+ * Member 4's integrity report (US-37), which does not exist yet, and there is no teacher integrity index
+ * (decision E20), so there is no link here.
+ * TODO(Member 4, US-37): add a "Decide" link to the student's integrity report once its route exists.
  */
 export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
     return (

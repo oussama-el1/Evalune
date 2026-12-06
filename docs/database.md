@@ -57,7 +57,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `Question` | Organization, owner, type, text, options (jsonb), correct option ids, partial credit, reference answer, grading notes, points, tags, difficulty, image, archived | `questions` | US-16, US-20 |
 | `Exam` | Organization, owner, title, group, type, status, link code, time window, duration, late join, shuffle, draw count, results visibility, status times, archived | `exams` | US-17, US-19, US-21 |
 | `ExamQuestion` | A question selected in an exam, its position, and its frozen copy taken at publish (E1) | `exams` | US-16, US-17, US-19 |
-| `Attempt` | One student's try: status, start, server end time, extra time, submit time and reason, lock reason, manual admission | `exam-sessions` | US-21–30, US-33 |
+| `Attempt` | One student's try: status, start, persisted personal deadline (E10), extra time, submit time and reason, lock reason, manual admission | `exam-sessions` | US-21–30, US-33 |
 | `AttemptQuestion` | The questions this student got, in their order, with their option order | `exam-sessions` | US-24 |
 | `Answer` | The student's answer (chosen options or text), version, last saved time | `exam-sessions` | US-25, US-27, US-29 |
 
@@ -453,6 +453,58 @@ stateDiagram-v2
     dismissed --> escalated: teacher changes their mind
 ```
 
+**Published results (US-38, G2, G11).** `POST /exams/{examId}/results/publish` writes one `AttemptResult` per
+**submitted** attempt; a student who never submitted gets none. For each one:
+
+| Column | Value |
+| --- | --- |
+| `totalScore` | Sum of the attempt's `AnswerGrade.finalScore`; an unanswered question counts 0 |
+| `maxScore` | Sum of the frozen `points` of the questions the attempt was given (`attempt_questions`, so a question pool counts only the drawn questions, E6); all exam questions when the attempt has no rows there |
+| `penaltyPoints` | The integrity decision's `penaltyPoints` when the decision is `penalty`, else 0 (S4) |
+| `cancelled` | The integrity decision is `cancel` |
+| `finalScore` | 0 when cancelled, else `max(0, totalScore − penaltyPoints)`; every value rounded to 2 decimals |
+| `publishedAt` | The same instant for every row of the exam |
+
+Publishing is refused (409) unless the exam is In review, at least one attempt is submitted, every submitted answer
+has a grade, every short-answer grade is confirmed, and no integrity case is open. Open similarity pairs only warn.
+The rows, the exam status change, the audit event `grading.results_published` and the students' notifications are
+one transaction, taken after the exam row is locked (`ExamsService.lockForAttempt`). The rows never change
+afterwards: a second publish finds them and returns the first publication (`attemptId` is unique as a last guard).
+Open cases come from `IntegrityService.listOpenCases`. Until Member 4 adds a method for an exam's decisions, Grading
+reads `integrity_decisions` itself, read-only (marked `TODO(Member 4, C7)`).
+
+**Student results (US-39, G12).** `GET /students/me/results[/{examId}]` reads the student's own `Attempt` (by
+`examId` + `studentId`, unique) and its `AttemptResult`. With no `AttemptResult` the answer is a state only
+(`pending`, or `not_published` for a cancelled exam) and nothing else is read. With one, the per-question list comes
+from `ExamQuestion.frozen` (E1), `AttemptQuestion` (which questions and options, in the student's order), the
+student's `Answer` rows and only `AnswerGrade.finalScore` and `comment`; the key, the reference answer and the
+comment are left out with `score_only`. Nothing is written.
+
+**Statistics (US-40, G13).** Analytics writes only `export_jobs`. Per exam it reads the submitted `Attempt` rows,
+`AnswerGrade.finalScore`, the frozen questions and, once results are published, the `AttemptResult` rows (else the
+total is computed live with the G11 rule and the response is `provisional`). Integrity decisions and alert counts
+are read from `integrity_decisions` and `integrity_events`, read-only, until Member 4's `getDecisions` and
+`countAlerts` are merged (`TODO(Member 4, C7)`). The index and the trend load all their exams in one query per table.
+
+**Export jobs (US-40, G6, G13).** `POST /exams/{examId}/exports` stores `format` (`pdf` or `csv`; `json` and `xml`
+are refused for now) and the page's `filters` (`group`, `from`, `to`, `attempts`), writes the audit event
+`analytics.export_requested` in the same transaction, then queues the job id on Redis (queue `export`, the shared
+`AiJobQueue`). The row is the truth: jobs still `queued` or `processing` are queued again at start, and a poll of a
+`queued` job queues it again if Redis lost it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: POST (or the same job still waiting is returned)
+    queued --> processing: worker takes it
+    processing --> ready: file saved (createGenerated), fileId + expiresAt = now + 24 h
+    processing --> failed: files method missing, or 2 tries failed (errorMessage)
+    ready --> ready: 24 h later the cleanup deletes the File (fileId becomes null, the row stays)
+```
+
+`ready` and the `File` row (purpose `export`, owner = `requestedById`) are written in one transaction. Every 15
+minutes Analytics deletes the files of jobs whose `expiresAt` has passed with `FilesService.delete`; `file_id` is
+`SetNull`, so the job stays as history and the API reports it `expired`.
+
 ### Integrity, location, audit and settings (Member 4)
 
 ```mermaid
@@ -592,7 +644,7 @@ stateDiagram-v2
 | `published` | `open` | Server job at `windowStartsAt` (L1) | Exams |
 | `open` | `closed` | After `windowEndsAt`, when no attempt is still running; or the teacher ends the live session, which force-submits everyone | ExamSessions → Exams |
 | `closed` | `in_review` | Every submitted attempt has its automatic scores (L2) | Grading → Exams |
-| `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while a score is unconfirmed or an integrity case is open | Grading → Exams |
+| `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while an answer has no grade, a short answer is unconfirmed or an integrity case is open (G11) | Grading → Exams |
 
 Publishing an already published (or subsequently Open, Closed, In review or Results published)
 exam returns its existing code and current status without another freeze or audit event. A
@@ -720,13 +772,13 @@ sequenceDiagram
     ES->>INV: markStarted in the start transaction (I14 interim interface)
     ES-->>S: assignment IDs, option order, serverTime, endsAt
     loop during the exam
-        S->>ES: answer:save
+        S->>ES: PUT /attempts/{id}/answers/{questionId}
         ES-->>S: saved (questionId, version, savedAt)
         S->>INT: integrity:event, heartbeat
         INT->>ES: lock(attemptId) when the rule says so
         ES-->>T: monitor:update
     end
-    S->>ES: attempt:submit (or the timer job at endsAt)
+    S->>ES: POST /attempts/{id}/submit (or API timeout sweep)
     ES-)GR: event attempt.submitted (examId, attemptId, answers)
     GR->>GR: score QCM from the frozen key
     GR->>AI: queue short-answer suggestions
@@ -734,10 +786,11 @@ sequenceDiagram
     T->>GR: PUT /answers/{id}/final-grade (confirm or change)
     T->>INT: POST /attempts/{id}/integrity-decision
     T->>GR: POST /exams/{id}/results/publish
-    GR->>INT: getDecisions(examId) for penalties
-    GR->>GR: write AttemptResult rows
-    GR->>EX: markResultsPublished(examId)
-    GR->>N: notify(each student, results published)
+    GR->>INT: hasOpenCases(examId), getDecisions(examId) for penalties
+    GR->>EX: markResultsPublished(tx, examId)
+    GR->>GR: write AttemptResult rows, audit grading.results_published
+    GR->>N: notify(tx, each student with a result, results published)
+    GR-->>T: published (after the commit)
     N-->>S: notification:new
 ```
 

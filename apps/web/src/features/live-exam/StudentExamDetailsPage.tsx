@@ -2,12 +2,12 @@ import { Link, useParams } from 'react-router'
 import type { StudentExam } from '@evalune/contracts'
 import { Button, Icon, Notice, PageHeader, Panel, Spinner, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
-import { formatWindow } from '@/components/exam/exam-dates'
+import { formatMoment, nominalExamEnding } from '@/components/exam/exam-dates'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { NotFoundPage } from '@/features/public/SystemPages'
 import { LoadError } from './StudentDashboardPage'
 import { useStudentExams } from './student-exams-api'
-import { countOf, studentExamAction } from './student-exam-view'
+import { countOf, studentExamAction, typeLabel } from './student-exam-view'
 
 const RULES: [IconName, string][] = [
   ['monitor', 'Check your teacher’s instructions for browser requirements and permitted materials.'],
@@ -90,7 +90,9 @@ function CancelledNotice({ exam }: { exam: StudentExam }) {
 
 function BeforeYouStart({ exam }: { exam: StudentExam }) {
   const rules: [IconName, string][] = [
-    ['clock', `Allow ${countOf(exam.durationMinutes, 'minute')} for the exam.`],
+    ['clock', exam.type === 'remote'
+      ? `You have ${countOf(exam.durationMinutes, 'minute')} from Start, plus any teacher-granted extra time.`
+      : 'Late entry reduces your answering time. Teacher-granted extra time can extend your personal deadline.'],
     ...RULES,
     ...(exam.type === 'on_site' ? [ON_SITE_RULE] : []),
   ]
@@ -111,11 +113,20 @@ function BeforeYouStart({ exam }: { exam: StudentExam }) {
 
 function When({ exam }: { exam: StudentExam }) {
   const action = studentExamAction(exam)
+  const nominalEnd = exam.type === 'on_site' ? nominalExamEnding(exam.windowStartsAt, exam.durationMinutes) : null
 
   return (
     <Panel title="When">
       <dl className="space-y-2 text-[14px]">
-        <Fact label="Window" value={formatWindow(exam.windowStartsAt, exam.windowEndsAt)} />
+        <Fact label="Opens" value={formatMoment(exam.windowStartsAt)} />
+        <Fact label="Entry closes" value={formatMoment(exam.windowEndsAt)} />
+        {nominalEnd && <Fact label="Scheduled exam ending" value={formatMoment(nominalEnd)} />}
+        {action.kind === 'recovery' && !action.completed && exam.myAttempt?.endsAt &&
+          <Fact label="Your attempt deadline" value={formatMoment(exam.myAttempt.endsAt)} />}
+        {exam.myStatus === 'joined' && exam.entryAvailability === 'before_lobby' &&
+          <Fact label="Lobby opens" value={formatMoment(exam.lobbyOpensAt)} />}
+        {action.kind === 'lobby' && <Fact label="Lobby" value="Available now" />}
+        <Fact label="Type" value={typeLabel(exam)} />
         <Fact label="Duration" value={`${exam.durationMinutes} min`} mono />
         <Fact label="Questions" value={String(exam.questionCount)} mono />
       </dl>

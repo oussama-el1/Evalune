@@ -43,8 +43,8 @@ export function examsInTab(exams: StudentExam[], group: StudentExamGroup): Stude
 export function nextExam(exams: StudentExam[]): StudentExam | null {
   const active = examsInTab(exams, 'in-progress')
   const upcoming = examsInTab(exams, 'upcoming').filter((exam) => exam.myStatus === 'joined'
-    && (exam.status === 'open' || exam.status === 'published'))
-  return active.find((exam) => !exam.myAttempt?.deadlineReached) ?? upcoming.find((exam) => exam.status === 'open')
+    && ['before_lobby', 'lobby', 'start'].includes(exam.entryAvailability))
+  return active.find((exam) => !exam.myAttempt?.deadlineReached) ?? upcoming.find((exam) => studentExamAction(exam).kind === 'lobby')
     ?? upcoming[0] ?? null
 }
 
@@ -84,13 +84,13 @@ export function attemptEntry(examId: string, attempt?: Pick<StudentExamAttempt, 
 
 export function studentExamAction(exam: StudentExam): StudentExamAction {
   if (exam.myStatus === 'pending_approval') return { kind: 'disabled', label: 'Waiting for approval' }
+  if (exam.status === 'cancelled' || exam.entryAvailability === 'unavailable') return { kind: 'disabled', label: 'Unavailable' }
   const recovery = attemptEntry(exam.id, exam.myAttempt)
   if (recovery) return recovery
-  if (exam.status === 'cancelled') return { kind: 'disabled', label: 'Unavailable' }
-  if (exam.status === 'open' || (exam.status === 'published' && exam.type === 'on_site')) {
+  if (exam.entryAvailability === 'lobby' || exam.entryAvailability === 'start') {
     return { kind: 'lobby', label: 'Go to lobby', to: `${detailsPath(exam)}/lobby` }
   }
-  if (exam.status === 'published') return { kind: 'disabled', label: `Opens ${formatMoment(exam.windowStartsAt)}` }
+  if (exam.entryAvailability === 'before_lobby') return { kind: 'disabled', label: `Lobby opens ${formatMoment(exam.lobbyOpensAt)}` }
   return { kind: 'disabled', label: 'This exam has ended' }
 }
 
@@ -112,12 +112,13 @@ export function formatToday(now: Date): string {
 export function dashboardSummary(exams: StudentExam[]): string {
   const activeCount = examsInTab(exams, 'in-progress').length
   if (activeCount) return activeCount === 1 ? 'You have one attempt in progress.' : `You have ${activeCount} attempts in progress.`
-  const openCount = examsInTab(exams, 'upcoming').filter((exam) => exam.status === 'open' && exam.myStatus === 'joined').length
+  const openCount = examsInTab(exams, 'upcoming').filter((exam) => exam.entryAvailability === 'start' && exam.myStatus === 'joined').length
   if (openCount === 1) return 'One exam is open now.'
   if (openCount > 1) return `${openCount} exams are open now.`
 
   const next = nextExam(exams)
-  if (next) return `Your next exam opens ${formatMoment(next.windowStartsAt)}.`
+  if (next?.entryAvailability === 'lobby') return 'You can enter the lobby for your next exam.'
+  if (next && next.entryAvailability === 'before_lobby') return `Your next exam opens ${formatMoment(next.windowStartsAt)}.`
   return 'No upcoming exams.'
 }
 

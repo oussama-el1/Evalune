@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Req, UseGuards } from '@nestjs/common'
+import { AppError } from '../../common/errors/app-error'
+import { AttemptSubmissionService } from './attempt-submission.service'
 import type { Request } from 'express'
 import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
-import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, StartAttemptResponse, SubmitAttemptResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
@@ -13,7 +15,7 @@ import { SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 @Controller()
 @UseGuards(RolesGuard)
 export class ExamSessionsController {
-  constructor(private readonly sessions: ExamSessionsService) {}
+  constructor(private readonly sessions: ExamSessionsService, private readonly submission: AttemptSubmissionService) {}
 
   @Get('exams/:examId/live-session')
   @Roles('teacher')
@@ -60,6 +62,29 @@ export class ExamSessionsController {
     const token = request.get(EXAM_CONNECTION_HEADER)
     return this.sessions.recover(attemptId, user.userId,
       token === undefined ? undefined : { token, sessionId: request.sessionID })
+  }
+
+  @Post('attempts/:attemptId/submit')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @Roles('student')
+  submit(
+    @CurrentUser() user: SessionUser,
+    @Param('attemptId', ParseUuidPipe) attemptId: string,
+    @Req() request: Request,
+  ): Promise<SubmitAttemptResponse> {
+    const body: unknown = request.body
+    if (body !== undefined && (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Submit does not accept a request body.')
+    }
+    const key = request.get('Idempotency-Key')
+    if (key !== undefined && (!key.trim() || key.length > 128)) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid Idempotency-Key.')
+    }
+    return this.submission.submit(attemptId, {
+      studentId: user.userId,
+      proof: { token: request.get(EXAM_CONNECTION_HEADER), sessionId: request.sessionID },
+    })
   }
 
   @Put('attempts/:attemptId/answers/:questionId')

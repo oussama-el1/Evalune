@@ -119,6 +119,7 @@ export interface StudentExamRow {
   ownerId: string
   title: string
   type: ExamType
+  archivedAt: Date | null
   status: Exclude<ExamStatus, 'draft'>
   windowStartsAt: Date
   windowEndsAt: Date
@@ -134,6 +135,7 @@ const studentExamSelect = {
   title: true,
   type: true,
   status: true,
+  archivedAt: true,
   windowStartsAt: true,
   windowEndsAt: true,
   durationMinutes: true,
@@ -213,6 +215,15 @@ export class ExamsService {
       SELECT organization_id FROM exams WHERE id = ${examId}::uuid FOR UPDATE
     `
     return exam?.organization_id ?? null
+  }
+
+  /** L2, US-38: In review → Results published, inside Grading's publishing transaction. */
+  async markResultsPublished(tx: Prisma.TransactionClient, examId: string): Promise<void> {
+    const { count } = await tx.exam.updateMany({
+      where: { id: examId, status: 'in_review' },
+      data: { status: 'results_published', resultsPublishedAt: new Date() },
+    })
+    if (count === 0) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an exam in review can publish its results.')
   }
 
   /** Parent Exam lock precedes invitation and Attempt locks in the session protocol. */
@@ -511,6 +522,7 @@ function toStudentExamRow(row: StudentExamSelected): StudentExamRow | null {
     title: row.title,
     type: row.type,
     status,
+    archivedAt: row.archivedAt,
     windowStartsAt,
     windowEndsAt,
     durationMinutes,

@@ -230,6 +230,7 @@ export interface IntegrityWarning {
 
 export interface IntegrityEventResponse {
   attemptId: string
+  attemptStatus: AttemptStatus
   violationCount: number
   warningsRemaining: number | null
   warnings: IntegrityWarning[]

@@ -214,6 +214,15 @@ export class OrganizationsService {
     return new Map(rows.map((row) => [row.id, row.name]))
   }
 
+  async activeIds(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set()
+    const rows = await this.prisma.organization.findMany({
+      where: { id: { in: ids }, status: 'active', ...notDeleted },
+      select: { id: true },
+    })
+    return new Set(rows.map(row => row.id))
+  }
+
   /** False when the organization is suspended or deleted */
   async isActive(organizationId: string): Promise<boolean> {
     const activeCount = await this.prisma.organization.count({

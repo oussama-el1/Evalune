@@ -8,10 +8,11 @@ import { SESSION_KEY_PREFIX } from '../auth/session/session.config'
 import { UsersService } from '../users/users.service'
 import { Public } from '../access-control/decorators/public.decorator'
 import { AppError } from '../../common/errors/app-error'
+import type { ExamConnectionProof } from './attempt-connection-proof'
 import { AttemptConnectionStateService } from './attempt-connection-state.service'
 
 type Owner = { studentId: string; socket: RealtimeSocket; lastHeartbeat: number; resumeToken: string; transportRetired: boolean }
-export type ExamConnectionProof = { token: string | undefined; sessionId: string }
+export type { ExamConnectionProof } from './attempt-connection-proof'
 export const EXAM_CONNECTION_GRACE_MS = 30_000
 
 /** Shares the root gateway's authenticated namespace, middleware and session revocation. */

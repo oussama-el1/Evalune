@@ -171,9 +171,12 @@ export function prepareSchedule(exam: Readonly<PatchDraftExamResponse>, draft: S
   if (starts.instant && ends?.instant && Date.parse(ends.instant) <= Date.parse(starts.instant)) {
     errors.windowEndsAt = ['The window must close after it opens.']
   }
-  if (exam.type === 'on_site' && starts.instant && !errors.lateJoinMinutes) {
+  if (exam.type === 'on_site' && !errors.lateJoinMinutes) {
     const allowance = minutesValue(draft.lateJoinMinutes.value) ?? DEFAULT_LATE_JOIN_MINUTES
-    if (!supportedInstant(new Date(Date.parse(starts.instant) + allowance * 60_000))) {
+    const duration = minutesValue(draft.durationMinutes.value)
+    if (!errors.durationMinutes && duration != null && allowance > duration) {
+      errors.lateJoinMinutes = ['Late joining cannot exceed the exam duration.']
+    } else if (starts.instant && !supportedInstant(new Date(Date.parse(starts.instant) + allowance * 60_000))) {
       errors.lateJoinMinutes = ['The start and late-join allowance place the window end outside the supported date range.']
     }
   }

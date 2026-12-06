@@ -1,3 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
+import { examEntryAvailability, lobbyOpensAt } from '../../common/exam-entry-window'
+import { ModuleRef } from '@nestjs/core'
+import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
+import { EXAM_CONNECTION_OWNERSHIP, type ExamConnectionOwnership } from '../exam-sessions/attempt-connection-proof'
+import { InvitationsService } from '../invitations/invitations.service'
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { AttemptStatus, ExamStatus, IntegrityEvent, IntegrityEventType, Prisma, SecurityLevel } from "../../generated/prisma/client";
@@ -8,7 +14,7 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityWarning, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
+import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityEventInput, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
 import { isDesktopChromium } from "./utils/desktop-chrome.util";
@@ -19,10 +25,8 @@ import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVEN
 import { NotificationsService } from '../notifications/notifications.service'
 import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
 import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
-import { InvitationsService } from "../invitations/invitations.service";
 
-const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
-const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 500
+const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
 const examPath = (examId: string) => `/teacher/exams/${examId}`
 
@@ -38,7 +42,8 @@ export class IntegrityService
 					private readonly notifications: NotificationsService,
 					private readonly events: EventEmitter2,
 					private readonly attemptTransitions: AttemptTransitionsService,
-					private readonly invitations: InvitationsService) {}
+					private readonly invitations: InvitationsService,
+					private readonly moduleRef: ModuleRef) {}
 					/** Published policy is immutable; the latest persisted lobby result is authoritative. */
 	async hasPassedSystemGate(tx: Prisma.TransactionClient, attemptId: string): Promise<boolean> {
 		const latest = await tx.systemCheck.findFirst({
@@ -203,8 +208,6 @@ export class IntegrityService
 			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
 			if (!attempt.exam?.windowStartsAt || !attempt.exam?.windowEndsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.');
-			if (Date.now() < attempt.exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is not open yet. Try again later.');
-			if (Date.now() > attempt.exam.windowEndsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.');
 			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
 			const requirements: Record<SystemCheckType, boolean> =
@@ -280,15 +283,15 @@ export class IntegrityService
 			if (!exam.windowStartsAt || !exam.windowEndsAt)
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.')
 
-			const now = Date.now()
-			const lobbyOpensAt = exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS
-			if (now < lobbyOpensAt) {
+			const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+			const entry = examEntryAvailability(exam, now)
+			if (entry === 'before_lobby') {
 				const openingTime = new Intl.DateTimeFormat('en-GB', {
 					dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-				}).format(lobbyOpensAt)
+				}).format(lobbyOpensAt(exam.windowStartsAt))
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
 			}
-			if (now > exam.windowEndsAt.getTime())
+			if (entry !== 'lobby' && entry !== 'start')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.')
 
 			const savedChecks = await tx.systemCheck.count({ where: { attemptId } })
@@ -326,159 +329,141 @@ export class IntegrityService
 		}
 	}
 
-async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, auth: AuthContext,  req : Request): Promise<IntegrityEventResponse>
-{
+async submitIntegrityEvents(
+    attemptId: string, dto: SubmitIntegrityEventsDto, auth: AuthContext, req: Request,
+  ): Promise<IntegrityEventResponse> {
+    const locator = await this.prisma.attempt.findUnique({
+      where: { id: attemptId, studentId: auth.userId }, select: { examId: true },
+    })
+    if (!locator) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    const events = new Map<string, IntegrityEventInput>()
+    for (const event of dto.events) {
+      validateEvents(event)
+      const id = event.clientEventId.toLowerCase()
+      const previous = events.get(id)
+      if (previous && !sameBrowserEvent(previous, event)) throw eventIdentityConflict()
+      if (!previous) events.set(id, { ...event, clientEventId: id })
+    }
+    // ExamSessions uses Integrity to record server events. Resolve its existing
+    // ownership verifier at request time without importing its module here.
+    const ownership = this.moduleRef.get<ExamConnectionOwnership>(EXAM_CONNECTION_OWNERSHIP, { strict: false })
+    const proof = { token: req.get(EXAM_CONNECTION_HEADER), sessionId: req.sessionID }
 
-  const attempt = await this.prisma.attempt.findUnique({
-    where: {
-      id: attemptId,
-      studentId: auth.userId,
-    },
-    select : {id : true , examId : true}
-  })
+    const { result, alerts, send, afterSubmit } = await this.prisma.$transaction(async tx => {
+      const exam = await this.examsService.lockForSession(tx, locator.examId)
+      if (!exam || exam.archivedAt !== null) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+      if (exam.status !== 'open') {
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam is no longer open.')
+      }
+      if (!exam.windowStartsAt || !exam.windowEndsAt) {
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no opening schedule.')
+      }
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId)
+      const [attempt] = await tx.$queryRaw<{
+        status: AttemptStatus; endsAt: Date | null; submittedAt: Date | null
+      }[]>`
+        SELECT status, ends_at AS "endsAt", submitted_at AS "submittedAt"
+        FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid
+          AND exam_id = ${exam.id}::uuid FOR UPDATE
+      `
+      if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+      ownership.assertOwnership(attemptId, auth.userId, proof)
+      const policy = await tx.integrityPolicy.findUnique({ where: { examId: exam.id } })
+        ?? { securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null } as const
+      const threshold = policy.violationRule === 'warn_only' ? null : policy.violationThreshold
+      const existing = await tx.integrityEvent.findMany({
+        where: { attemptId, clientEventId: { in: [...events.keys()], mode: 'insensitive' } },
+        select: { id: true, type: true, clientEventId: true, countsAsViolation: true,
+          occurredAt: true, durationMs: true, details: true },
+      })
+      const unseen = new Map(events)
+      for (const event of existing) {
+        if (!event.clientEventId) continue
+        const id = event.clientEventId.toLowerCase()
+        const requested = events.get(id)
+        if (!requested || !sameBrowserEvent(event, requested)) throw eventIdentityConflict()
+        unseen.delete(id)
+      }
+      const counted = await this.countViolations(tx, attemptId)
+      const logged = await tx.integrityEvent.count({
+        where: { attemptId, countsAsViolation: false, type: { in: [...CLIENT_EVENT_TYPES] } },
+      })
+      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+      ownership.assertOwnership(attemptId, auth.userId, proof)
+      const inProgress = attempt.status === 'in_progress' && attempt.submittedAt === null
+      const withinDeadline = attempt.endsAt !== null && now < attempt.endsAt
+      // An inactive Attempt can recover saved warnings with the same live
+      // credential. Unseen IDs cannot write events or trigger a transition.
+      if (unseen.size !== 0) {
+        if (!inProgress) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
+        if (!withinDeadline) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
+      }
+      const newCounted: IntegrityEventInput[] = []
+      const newLogged: IntegrityEventInput[] = []
+      for (const event of unseen.values()) {
+        if (countsAsViolation(event, policy.securityLevel)) newCounted.push(event)
+        else newLogged.push(event)
+      }
+      if (counted + newCounted.length > MAX_COUNTED_EVENTS_PER_ATTEMPT) {
+        throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt.')
+      }
+      const keptLogged = newLogged.slice(0, Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - logged))
+      const pending = [
+        ...newCounted.map(event => ({ event, counted: true })),
+        ...keptLogged.map(event => ({ event, counted: false })),
+      ]
+      const inserted = pending.length ? await tx.integrityEvent.createManyAndReturn({
+        data: pending.map(({ event, counted }) => ({
+          attemptId, examId: exam.id, clientEventId: event.clientEventId, type: event.type,
+          severity: EVENT_SEVERITY[event.type], occurredAt: new Date(event.occurredAt),
+          durationMs: event.durationMs ?? null, details: event.details as Prisma.InputJsonObject | undefined,
+          countsAsViolation: counted,
+        })),
+        skipDuplicates: true,
+      }) : []
+      const newViolations = inserted.filter(event => event.countsAsViolation)
+      const violationCount = counted + newViolations.length
+      const consequence = newViolations.length > 0 && threshold !== null && violationCount >= threshold
+      let status = attempt.status
+      let afterSubmit: AttemptSubmission['afterCommit'] | undefined
+      if (consequence && policy.violationRule === 'lock_after') {
+        status = await this.attemptTransitions.lock(tx, attemptId, 'violation_rule', null)
+      } else if (consequence && policy.violationRule === 'auto_submit_after') {
+        const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule', null, now)
+        status = submission.status
+        afterSubmit = submission.afterCommit
+      }
 
-  if (!attempt)
-    throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
-
-	dto.events.forEach((ev) => validateEvents(ev)) // validate each event in the request body , and validate the WINDOW_BLUR event details if it is present
-
-	const seen  = new Set<string>()
-
-	const {result, alerts, send, afterSubmit} = await this.prisma.$transaction(async (tx) => {
-
-        const exam = await this.examsService.lockForSession(tx, attempt.examId) // Lock the exam
-
-        if (!exam || exam.archivedAt !== null)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
-
-        if (exam.status !== 'open')
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam is no longer open.')
-
-        if (!exam.windowStartsAt || !exam.windowEndsAt)
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no opening schedule.')
-
-        await this.organizations.assertActiveForAttempt(tx, exam.organizationId) // Lock and validate the organization, (if the organization is suspended, the attempt cannot proceed.)
-
-        await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId) // Lock and validate the invitation
-
-        const [lockedAttempt] = await tx.$queryRaw<{
-            status: AttemptStatus
-            ends_at: Date | null
-        }[]>`SELECT status, ends_at FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid AND exam_id = ${exam.id}::uuid FOR UPDATE`
-
-        if (!lockedAttempt)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-
-        if (lockedAttempt.status !== 'in_progress')
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
-
-        const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
-        if (!lockedAttempt.ends_at || now.getTime() >= lockedAttempt.ends_at.getTime())
-            throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
-
-		const policy = await tx.integrityPolicy.findUnique({where: {examId: exam.id}}) ?? {securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null} as const
-
-		const eventsWithCounts = dto.events.filter((ev) => {
-    	if (seen.has(ev.clientEventId)) return false
-    	seen.add(ev.clientEventId)
-		return true
-	}).map((ev) => ({...ev, counted: countsAsViolation(ev, policy.securityLevel),})) // attach countsAsViolation to each event
-
-		// with eventThatAlreadyExists , we prevent (Prevent inserting duplicate events.) and we (Recover warnings when a request is retried.)
-		const eventThatalreadyexists = await tx.integrityEvent.findMany({ where: { attemptId , clientEventId : { in : eventsWithCounts.map((ev) => ev.clientEventId) }, } ,  select: {id : true, type: true, clientEventId: true , countsAsViolation: true }})
-		const existingIds = new Set(eventThatalreadyexists.map((ev) => ev.clientEventId))
-		const newEvents = eventsWithCounts.filter((ev) => !existingIds.has(ev.clientEventId))
-
-		// S18: counted violations are always saved (up to a hard limit); log-only events stop being saved after their cap.
-		const newCounted = newEvents.filter((ev) => ev.counted)
-		const savedCounted = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
-		if (savedCounted + newCounted.length > MAX_COUNTED_EVENTS_PER_ATTEMPT)
-			throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt.')
-
-		const savedLogged = await tx.integrityEvent.count({ where: { attemptId, countsAsViolation: false, type: { in: [...CLIENT_EVENT_TYPES] } } })
-		const logRoom = Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - savedLogged) // compute how many more log-only events can be saved for this attempt
-		const keptLogged = newEvents.filter((ev) => !ev.counted).slice(0, logRoom)
-
-		 const insertedEvents = await  tx.integrityEvent.createManyAndReturn({
-			data : [...newCounted, ...keptLogged].map((ev) => ({
-				attemptId,
-				examId: attempt.examId,
-				clientEventId: ev.clientEventId,
-				type: ev.type,
-				severity : EVENT_SEVERITY[ev.type] ?? 'low',
-				occurredAt: new Date(ev.occurredAt),
-				durationMs: ev.durationMs ?? null,
-				details: ev.details  as Prisma.InputJsonObject | undefined,
-				countsAsViolation: ev.counted,
-			})),
-			skipDuplicates : true
-		})
-
-		const countedEvents = [...eventThatalreadyexists , ...insertedEvents].filter((ev) => ev.countsAsViolation) // counted violations from the current request, including retries
-		const violationCount = await  tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } }) // count all events that count as violations for this attempt
-		const thresholdReached = policy.violationRule !== 'warn_only' && policy.violationThreshold !== null && violationCount >= policy.violationThreshold
-
-		const remainingWarnings = (policy.violationRule === 'warn_only' || policy.violationThreshold === null) ? null : Math.max(0, policy.violationThreshold - violationCount)
-		const warnings: IntegrityWarning[] = countedEvents.map(
-														(event) => ({
-															eventId: event.id,
-															type: event.type,
-															message: WARNING_MESSAGES[event.type] ?? 'An exam rule was violated.',
-														})
-														)
-			const newViolations = insertedEvents.filter((ev) => ev.countsAsViolation) // only the new violations from this request, not including any that were already recorded in previous requests , so that we can send alerts only for the new violations
-			let afterSubmit: AttemptSubmission['afterCommit'] | undefined
-			if (thresholdReached && newViolations.length > 0)
-			{
-				if (policy.violationRule === 'lock_after')
-				{
-					await this.attemptTransitions.lock(tx, attemptId, 'violation_rule', null)
-				}
-				else if (policy.violationRule === 'auto_submit_after')
-				{
-					const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule') // submit the attempt due to violation rule
-					afterSubmit = submission.afterCommit // We will call this after the transaction commits, to emit the 'attempt.submitted' event
-				}
-			}
-			const alerts: IntegrityAlert[] = newViolations.map((ev) => ({
-				attemptId: ev.attemptId,
-				examId: ev.examId,
-				type: ev.type,
-				severity: ev.severity,
-				occurredAt: ev.occurredAt,
-				violationCount,
-			}))
-			const send = newViolations.length > 0  && thresholdReached ? await this.notifications.notify(tx, {
-				userIds: [exam.ownerId],
-				category: 'alert',
-				type: INTEGRITY_ALERT,
-				title: policy.violationRule === 'lock_after' ? 'Exam session locked' : 'Exam automatically submitted',
-				body: policy.violationRule === 'lock_after' ? `A student's exam was locked after reaching ${violationCount} rule violations.` : `A student's exam was automatically submitted after reaching ${violationCount} rule violations.`,
-				payload: {
-					attemptId,
-					examId: attempt.examId,
-					eventIds: newViolations.map((ev) => ev.id),
-					violationCount,
-				},
-				targetUrl: examPath(attempt.examId),
-			}) : null
-			return {
-				result: {
-					attemptId: attempt.id,
-					violationCount,
-					warningsRemaining: remainingWarnings,
-					warnings,
-				},
-				alerts,
-				send,
-				afterSubmit,
-			}
-	})
-	afterSubmit?.((name , event) => { this.events.emit(name, event)})
-	send?.()
-	for (const alert of alerts) this.events.emit(INTEGRITY_ALERT, alert)
-	return result
-}
+      const alerts: IntegrityAlert[] = newViolations.map(event => ({
+        attemptId, examId: exam.id, type: event.type, severity: event.severity,
+        occurredAt: event.occurredAt, violationCount,
+      }))
+      const send = consequence ? await this.notifications.notify(tx, {
+        userIds: [exam.ownerId], category: 'alert', type: INTEGRITY_ALERT,
+        title: policy.violationRule === 'lock_after' ? 'Exam session locked' : 'Exam automatically submitted',
+        body: policy.violationRule === 'lock_after'
+          ? `A student's exam was locked after reaching ${violationCount} rule violations.`
+          : `A student's exam was automatically submitted after reaching ${violationCount} rule violations.`,
+        payload: { attemptId, examId: exam.id, eventIds: newViolations.map(event => event.id), violationCount },
+        targetUrl: examPath(exam.id),
+      }) : null
+      return {
+        result: {
+          attemptId, attemptStatus: status, violationCount,
+          warningsRemaining: threshold === null ? null : Math.max(0, threshold - violationCount),
+          warnings: [...existing, ...inserted].filter(event => event.countsAsViolation).map(event => ({
+            eventId: event.id, type: event.type, message: WARNING_MESSAGES[event.type] ?? 'An exam rule was violated.',
+          })),
+        },
+        alerts, send, afterSubmit,
+      }
+    })
+    afterSubmit?.((name, event) => this.events.emit(name, event))
+    send?.()
+    for (const alert of alerts) this.events.emit(INTEGRITY_ALERT, alert)
+    return result
+  }
 
 async countViolations(tx: Prisma.TransactionClient, attemptId: string): Promise<number>
 {
@@ -714,9 +699,26 @@ export interface OpenIntegrityCase {
 	latestViolationType: string | null
 }
 
-interface OpenCaseInput
-{
-    attemptId: string
-    source: 'similarity' | 'manual'
-    similarityPairId?: string
+interface OpenCaseInput {
+  attemptId: string
+  source: 'similarity' | 'manual'
+  similarityPairId?: string
+}
+
+type ComparableBrowserEvent = {
+  type: IntegrityEventType
+  occurredAt: string | Date
+  durationMs?: number | null
+  details?: unknown
+}
+
+function sameBrowserEvent(previous: ComparableBrowserEvent, next: IntegrityEventInput): boolean {
+  return previous.type === next.type
+    && new Date(previous.occurredAt).getTime() === new Date(next.occurredAt).getTime()
+    && (previous.durationMs ?? null) === (next.durationMs ?? null)
+    && isDeepStrictEqual(previous.details ?? null, next.details ?? null)
+}
+
+function eventIdentityConflict(): AppError {
+  return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'An integrity event ID was reused with different content.')
 }
