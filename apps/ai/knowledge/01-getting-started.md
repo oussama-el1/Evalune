@@ -26,7 +26,7 @@ An exam moves through these statuses. Draft: you are still building it and can c
 
 ## Can I change an exam after publishing?
 
-No. Publishing freezes the exam's settings and a copy of its questions, so every student takes exactly the same exam. Later edits to a question in your question bank do not change a published exam, and correcting a multiple-choice answer key after publishing is not available yet. Check everything, especially the answer keys, on the Draft review step before you publish.
+No. Publishing freezes the exam's settings and a copy of its questions, so every student takes exactly the same exam. Later edits to a question in your question bank do not change a published exam. The one exception is a wrong multiple-choice answer key, which you can correct during grading: see A possible answer-key error. Check everything on the Draft review step before you publish.
 
 ## Getting help
 
