@@ -50,6 +50,8 @@ tags:
   description: 'Owner: Member 3. NestJS module: `grading`.'
 - name: Analytics
   description: 'Owner: Member 3. NestJS module: `analytics`.'
+- name: Assistant
+  description: 'Owner: Member 3. NestJS module: `ai-client`. Teacher help assistant (G14).'
 - name: Admin
   description: 'Owner: Member 4. NestJS module: `access-control`.'
 - name: Integrity
@@ -4175,10 +4177,10 @@ paths:
       operationId: patchQuestionsByQuestionIdAnswerKey
       summary: Correct key with explicit reason
       description: 'Screens: TeacherQcmSummary. Owner of the exam in the body only. 404 for an unknown exam,
-        another teacher''s exam, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
+        another teacher''s exam, a missing bank question, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
         review (published results never change, G2); 409 `ORGANIZATION_SUSPENDED` in a suspended organization. 422
-        when an option id is not one of the question''s, a single-answer question gets more than one, the question
-        is a short answer, or the key is unchanged. The reason is kept in the audit log (G3).'
+        when the submitted key is invalid for either the current bank question or the target frozen copy, or the
+        frozen key is unchanged. An invalid frozen snapshot or a concurrent bank edit returns 409. The reason is kept in the audit log (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4213,14 +4215,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '501':
-          description: 'Temporary: the key is stored in Member 2''s tables and Grading may not write it (G4), so
-            a valid request answers `NOT_IMPLEMENTED` until `QuestionsService.updateAnswerKey` and
-            `ExamsService.updateFrozenAnswerKey` exist. All checks above still run first.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
 
   /exams/{examId}/grading/qcm/regrade:
     post:
@@ -4469,6 +4463,61 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /assistant/ask:
+    post:
+      tags:
+      - Assistant
+      operationId: postAssistantAsk
+      summary: Ask the teacher help assistant (streamed)
+      description: 'Teachers only (403 for students and admins). Answers a "how do I" question about Evalune from
+        the help pages in `apps/ai/knowledge/` (AI service `POST /ask`, decisions G7 and G14). Only the question
+        text is sent to the AI service; nothing is saved. At most 5 questions per teacher per minute: the 6th
+        answers 429 `TOO_MANY_REQUESTS` with `Retry-After` (seconds) and is never sent to the AI. 503
+        `AI_UNAVAILABLE` before the stream when the AI service is down.
+
+
+        Always answers `text/event-stream`: `delta` `{text}` pieces, then `done` `{answer, sources}` (`sources`:
+        headings of the help passages used), or `error` `{code: AI_UNAVAILABLE, message}`, after which the pieces
+        received must be discarded.'
+      x-owner: Member 3
+      x-module: ai-client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - question
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Trimmed; blank is refused.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Server-sent events: `delta`, then `done` or `error`. Data is JSON.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`AI_UNAVAILABLE`: the AI service is down or not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/similar-answers:
     get:
       tags:

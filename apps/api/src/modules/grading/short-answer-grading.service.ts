@@ -18,6 +18,7 @@ import { REDIS_CLIENT, type RedisClient } from '../../redis/redis.constants'
 import { AuditService } from '../access-control/audit.service'
 import { AiClientService, AiServiceError, type ShortScoreInput, type ShortScoreResult } from '../ai-client/ai-client.service'
 import { AiJobQueue } from '../ai-client/ai-job-queue'
+import { checkAiRateLimit } from '../ai-client/ai-rate-limit'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
@@ -454,18 +455,9 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     })
   }
 
-  /** At most SUGGESTIONS_PER_MINUTE manual requests per teacher. TODO(Member 4): use the shared rate limiter when it exists. */
+  /** At most SUGGESTIONS_PER_MINUTE manual requests per teacher. */
   private async checkRateLimit(userId: string): Promise<void> {
-    const key = `ai:rate:suggestion:${userId}`
-    const count = await this.redis.incr(key)
-    if (count === 1) await this.redis.expire(key, 60)
-    if (count > SUGGESTIONS_PER_MINUTE) {
-      const ttl = await this.redis.ttl(key)
-      const retryAfter = String(ttl > 0 ? ttl : 60)
-      throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many AI requests. Wait a minute and try again.', {
-        headers: { 'Retry-After': retryAfter },
-      })
-    }
+    await checkAiRateLimit(this.redis, 'suggestion', userId, SUGGESTIONS_PER_MINUTE)
   }
 
   private async studentNames(attemptIds: string[]): Promise<Map<string, GradingStudent>> {

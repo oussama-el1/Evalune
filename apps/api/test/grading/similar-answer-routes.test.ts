@@ -32,6 +32,7 @@ import { ExamsService } from '../../src/modules/exams/exams.service'
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { EXAM_CLOSED_EVENT, GradingListener } from '../../src/modules/grading/grading.listener'
+import { QuestionsService } from '../../src/modules/questions/questions.service'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { ExamSimilarAnswersController, SimilarityPairsController } from '../../src/modules/grading/similar-answers.controller'
@@ -284,6 +285,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingDataService,
       GradingService,
+      { provide: QuestionsService, useValue: {} },
       SimilarAnswersService,
       GradingListener,
       // Short answers (US-35) have their own tests: short-answer-routes.test.ts.

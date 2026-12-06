@@ -182,17 +182,9 @@ cd apps/api && npx tsc -p tsconfig.test.json && node --test dist/test-build/test
 ### Waiting for Member 2: **yslami** (GitHub `yaasinslami`). Owns `questions`, `exams`, `exam-sessions`.
 We are **not allowed** to edit their modules (docs/ownership.md), so ask them for these:
 
-1. **Two methods for the answer-key correction** (decision G4, signatures in `docs/architecture.md` ~lines 240–294):
-   - `QuestionsService.updateAnswerKey(tx, questionId, { correctOptionIds }, reason, actorId)`: changes the key in the question bank and writes the audit entry;
-   - `ExamsService.updateFrozenAnswerKey(tx, examId, questionId, { correctOptionIds })`: changes the key in the exam's frozen copy.
-
-   **When they exist**, in `grading.service.ts` → `correctAnswerKey()`:
-   - replace the `throw new AppError(HttpStatus.NOT_IMPLEMENTED, ...)` with the commented code just above it (marked `TODO(Member 2, G4)`);
-   - add `QuestionsService` to the constructor and `QuestionsModule` to `grading.module.ts`;
-   - in `test/grading/grading-routes.test.ts`, change the "answers 501" test so it expects 200 `{ regradedCount }`, and check that the key changed and the grades moved;
-   - in `docs/api/openapi.yaml`, remove the `'501'` response of `PATCH /questions/{questionId}/answer-key`;
-   - optionally remove `NOT_IMPLEMENTED` from `packages/contracts/src/errors.ts` if nothing else uses it;
-   - in `ChoiceQuestionReviewPage.tsx`, the 501 message in `answerKeyErrorMessage()` can go.
+1. **Answer-key correction (G4) is implemented.** Grading locks the Exam and checks organization access, then
+   calls Questions and Exams to update the bank and the selected frozen copy. It regrades that question’s
+   submitted answers in the same transaction and preserves teacher-confirmed final scores.
 2. **The student submit route `POST /attempts/{attemptId}/submit`** (US-29). Without it, a student clicking
    "Submit" doesn't trigger grading yet. Nothing changes on our side: the listener already works for any submit.
 3. **`ExamsService.markInReview(tx, examId)`** (decision L2). The exam should move `closed → in_review` once
@@ -362,8 +354,7 @@ Not tried yet in the real stack: Member 2's submit route doesn't exist yet (see 
 Member names and GitHub accounts are in the root `README.md` and `docs/ownership.md`.
 
 **Member 2, yslami (GitHub `yaasinslami`).** Owns `questions`, `exams`, `exam-sessions`. Ask them for:
-1. `QuestionsService.updateAnswerKey` + `ExamsService.updateFrozenAnswerKey` (G4). The answer-key PATCH
-   answers 501 until then; the steps are in section 5.
+1. (G4, done) Answer-key correction and regrading use the owner-module methods in one transaction.
 2. The student submit route `POST /attempts/{attemptId}/submit` (US-29). Until it exists, **nothing calls our
    listener except the anti-cheating auto-submit**, so short answers get no grade from a normal submit. The
    review page still works, because opening it creates the missing grades.
