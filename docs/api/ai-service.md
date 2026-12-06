@@ -71,7 +71,7 @@ the threshold are returned.
 Request: `question` (1 to 500 characters). The service finds the three best passages in
 `apps/ai/knowledge/*.md` (0.7 × meaning + 0.3 × wording, at least `AI_RETRIEVAL_MIN_SCORE`, default 0.15)
 and answers only from them. Response: `answer` (up to 2,000 characters) and `sources` (`id`, `file`,
-`heading`, `score`). No NestJS route or screen uses it yet.
+`heading`, `score`). The teacher help assistant uses it through NestJS (`POST /assistant/ask`, G14).
 
 ## Streaming
 
@@ -111,6 +111,11 @@ network.
   unavailable, grade manually", and the teacher can still confirm every score. QCM grading never calls the AI.
   Pending suggestions are queued again when the API starts.
 
+- **Teacher help assistant (decision G14).** `AiClientService.streamAsk(question)` calls `POST /ask` with
+  `Accept: text/event-stream`. `POST /assistant/ask` (teachers only) checks the limit of 5 questions per teacher
+  per minute (429 with `Retry-After`), then `health()` (503 `AI_UNAVAILABLE`), then streams `delta` pieces and
+  `done` `{answer, sources}` (source headings only; the panel shows only the answer) or `error`. Only the question text is sent; nothing is saved
+  and the question is never logged. The panel is `apps/web/src/features/assistant/`.
 - **Similar answers (US-36, decision G10).** `AiClientService.similarity(questionId, answers, threshold)` calls
   `POST /similarity` with threshold 0.8. Grading queues one job per exam (`similarity`, 15 minutes per try, 3 tries)
   when the teacher presses "Check similar answers" or the exam closes. For each short question it sends the
