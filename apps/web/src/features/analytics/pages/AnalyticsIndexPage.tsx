@@ -7,11 +7,12 @@ import { ApiError } from '@/lib/api'
 import { getAnalyticsExams } from '../analytics-api'
 import { formatDay, formatPercent } from '../analytics-format'
 import { AnalyticsFiltersBar } from '../components/AnalyticsFiltersBar'
+import { useUrlFilters } from '../useUrlFilters'
 import '../styles/analytics.css'
 
 /** TeacherAnalyticsIndex: my closed, in review and published exams, newest first (US-40). */
 export function AnalyticsIndexPage() {
-    const [filters, setFilters] = useState<AnalyticsIndexFilters>({})
+    const [filters, setFilters] = useUrlFilters<AnalyticsIndexFilters>()
     const [exams, setExams] = useState<AnalyticsExamSummary[] | null>(null)
     const [error, setError] = useState<unknown>(null)
 

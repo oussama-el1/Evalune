@@ -122,7 +122,7 @@ reach In review, so its numbers stay "provisional" until published (which is why
 | `export-cleanup.service.ts` | The 24 h cleanup timer |
 | `analytics.controller.ts`, `dto/` | Three controllers; filters and export body validation |
 | `packages/contracts/src/analytics.ts` | Response and request types, `ANALYTICS_PASS_RATIO`, `AVAILABLE_EXPORT_FORMATS` |
-| `apps/web/src/features/analytics/` | Real API; filters bar; recharts distribution + trend (each with "Show as table"); mocks deleted |
+| `apps/web/src/features/analytics/` | Real API; filters bar (kept in the URL, `useUrlFilters`); recharts distribution + trend (each with "Show as table"); mocks deleted |
 | `apps/web/src/features/exports/` | `exports-api.ts`, `useExportJob` (poll + toast), `ExportPanel` |
 | Tests `apps/api/test/analytics/` | `analytics-math` (5), `export-csv` (4), `analytics-routes` (11), `exports-routes` (10); `analytics-test-app.ts` is the shared fake app |
 

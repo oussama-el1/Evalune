@@ -36,7 +36,7 @@ export function renderAnalyticsReport(data: ExportData): Promise<Buffer> {
     `Median: ${pct(k.medianPercent)} · Lowest: ${pct(k.lowestPercent)} · Highest: ${pct(k.highestPercent)}`,
     `Pass rate: ${pct(k.passRate)}${k.passRateDelta === null ? '' : ` (${k.passRateDelta >= 0 ? '+' : ''}${num(k.passRateDelta)} pts vs previous exam)`}`,
     `Students counted: ${k.includedCount} of ${k.submittedCount} submitted (${k.studentCount} invited)`,
-    `Average time: ${k.averageTimeMinutes === null ? '-' : `${Math.round(k.averageTimeMinutes)} min`} · Integrity alerts: ${k.alertCount} (${k.attemptsWithAlerts} students)`,
+    `Average time: ${k.averageTimeMinutes === null ? '-' : `${Math.round(k.averageTimeMinutes)} min`} · Integrity alerts: ${k.alertCount} (${k.attemptsWithAlerts} student${k.attemptsWithAlerts === 1 ? '' : 's'})`,
   ]
   doc.font('Helvetica').fontSize(11).fillColor('black')
   for (const line of lines) doc.text(line)

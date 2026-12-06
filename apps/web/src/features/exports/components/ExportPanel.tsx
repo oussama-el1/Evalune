@@ -61,13 +61,12 @@ export function ExportPanel({ examId, filters }: ExportPanelProps) {
                 )}
 
                 {job?.status === 'ready' && !job.expired && (
-                    <Notice
-                        tone="success"
-                        title="Ready"
-                        action={<Button type="button" size="sm" icon="download" onClick={() => void download()}>Download</Button>}
-                    >
-                        <span className="analytics-export__filename">{job.fileName}</span>
-                        {job.sizeBytes !== null && ` · ${formatSize(job.sizeBytes)}`}
+                    <Notice tone="success" title="Ready">
+                        <span className="analytics-export__filename" title={job.fileName ?? undefined}>{job.fileName}</span>
+                        {job.sizeBytes !== null && <span className="analytics-export__size">{formatSize(job.sizeBytes)}</span>}
+                        <Button type="button" size="sm" icon="download" className="analytics-export__download" onClick={() => void download()}>
+                            Download
+                        </Button>
                     </Notice>
                 )}
 

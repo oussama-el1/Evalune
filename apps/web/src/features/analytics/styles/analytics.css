@@ -80,6 +80,10 @@
     font-size: 11px;
 }
 
+.analytics-summary p.analytics-summary__drop {
+    color: var(--oxide);
+}
+
 .exam-analytics-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;
@@ -262,8 +266,23 @@
 }
 
 .analytics-export__filename {
-    overflow-wrap: anywhere;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    display: block;
+    overflow: hidden;
+    color: var(--graphite);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.analytics-export__size {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.analytics-export__download {
+    width: 100%;
+    margin-top: 10px;
 }
 
 @media (max-width: 900px) {

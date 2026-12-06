@@ -11,6 +11,7 @@ import { AnalyticsSummary } from '../components/AnalyticsSummary'
 import { HardestQuestionsTable } from '../components/HardestQuestionsTable'
 import { ScoreDistributionChart } from '../components/ScoreDistributionChart'
 import { TrendChart } from '../components/TrendChart'
+import { useUrlFilters } from '../useUrlFilters'
 import '../styles/analytics.css'
 
 function loadErrorMessage(cause: unknown): string {
@@ -22,7 +23,7 @@ function loadErrorMessage(cause: unknown): string {
 /** TeacherExamAnalytics (US-40): headline numbers, distribution, trend, hardest questions, export. */
 export function ExamAnalyticsPage() {
     const { examId = '' } = useParams<{ examId: string }>()
-    const [filters, setFilters] = useState<ExamAnalyticsFilters>({})
+    const [filters, setFilters] = useUrlFilters<ExamAnalyticsFilters>()
     const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null)
     const [error, setError] = useState<unknown>(null)
     const [loading, setLoading] = useState(true)
@@ -39,7 +40,8 @@ export function ExamAnalyticsPage() {
 
     const filterErrors = error instanceof ApiError && error.status === 422 ? error.fieldErrors : undefined
     if (!analytics) {
-        if (error && !filterErrors) return <p className="analytics-empty" role="alert">{loadErrorMessage(error)}</p>
+        if (filterErrors) return <AnalyticsFiltersBar variant="exam" value={filters} onChange={setFilters} errors={filterErrors} />
+        if (error) return <p className="analytics-empty" role="alert">{loadErrorMessage(error)}</p>
         return <p className="analytics-empty">Loading statistics...</p>
     }
 

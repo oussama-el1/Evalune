@@ -31,7 +31,7 @@ export function AnalyticsSummary({ kpis, passRatio }: AnalyticsSummaryProps) {
             <div className="analytics-summary__item">
                 <dt><Icon name="check" size={14} />Pass rate</dt>
                 <dd>{formatPercent(kpis.passRate)}</dd>
-                <p>
+                <p className={delta !== null && delta < 0 ? 'analytics-summary__drop' : undefined}>
                     {delta === null
                         ? `Pass mark ${Math.round(passRatio * 100)}%`
                         : `${delta >= 0 ? '+' : ''}${formatNumber(delta)} pts vs previous exam`}
