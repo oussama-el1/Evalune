@@ -11149,6 +11149,9 @@ components:
                 - type: 'null'
               durationMs: { type: [integer, 'null'], minimum: 0 }
               detail: { type: string }
+              countsAsViolation:
+                type: boolean
+                description: Whether the integrity event counted as a violation.
         score:
           type: [object, 'null']
           required: [total, max]

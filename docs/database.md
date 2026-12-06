@@ -84,7 +84,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `AuditEvent` | Actor, action, target, organization, details, IP, time. Append-only (S9) | `access-control` | US-11, US-41 |
 | `PlatformSetting` | Key and value (jsonb) of a platform setting (stretch) | `access-control` | none |
 
-For S5, the first teacher escalation sets `IntegrityCase.escalatedToAdminAt` and writes an audit entry in the same transaction. The admin queue reads cases whose timestamp is set. A retry returns the saved timestamp.
+For S5, the `manual` source supports optional teacher-created cases beyond the original specification. The first teacher escalation of an existing case sets `IntegrityCase.escalatedToAdminAt` and writes an audit entry in the same transaction. The admin queue reads cases whose timestamp is set. A retry returns the saved timestamp.
 
 ### Kept in Redis, not in tables
 
