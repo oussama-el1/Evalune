@@ -146,14 +146,18 @@ exam. The teacher picks one or more methods. We recommend map area plus room cod
 Rules:
 
 - If the check fails, the student sees why ("You are 1.2 km from the exam hall") and cannot start.
-- During the exam, the server re-checks the location every 5 minutes. If the student is outside the area, the attempt is locked until the teacher unlocks or force-submits it, with an `OUT_OF_AREA` alert.
+- During a protected on-site exam, the browser sends a check every five minutes when map or school-network verification is enabled. The server evaluates the evidence. A confirmed map result outside the area locks the attempt and raises an `OUT_OF_AREA` alert.
 - The teacher can manually waive Location from the live monitor for an eligible on-site student during the entry window. The action is logged.
 - We store only the result of the check and the distance, never the student's exact position.
 
 The lobby and recheck endpoints verify and record the applicable methods. An unset or all-off rule
 on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
-attempt and produces an integrity alert. The start gate (`recordGateResult`), scheduled five-minute
-rechecks, live-monitor updates, and manual admit are pending.
+attempt and produces an integrity alert. Room codes and manual admission apply to entry only.
+A missing browser position leaves the map check unverified and can still be submitted for the
+school-network check. The first check is due five minutes after actual Start. The latest
+saved active check anchors the next interval, including after reload, reconnect or teacher
+unlock. An overdue check runs when eligible fullscreen access returns. Failed requests
+use a short retry delay while an ambiguous response is reconciled through Recovery.
 
 ## Student dashboard
 
@@ -235,7 +239,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
 | Different exam per student | Question pool and shuffled order |
 | Watermark | Student name and ID shown faintly over the questions |
-| Location (on-site) | Re-checked by the server every 5 minutes; leaving the area locks the attempt; alert `OUT_OF_AREA` |
+| Location (on-site) | The browser sends five-minute rechecks for map or school network. A server-confirmed out-of-area map result locks the Attempt and raises `OUT_OF_AREA` |
 | Similar answers | After the exam, AI compares short answers between students; flag `SIMILAR_ANSWERS` |
 
 ### Security levels (chosen per exam)

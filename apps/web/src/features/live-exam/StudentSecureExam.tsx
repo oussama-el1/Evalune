@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import type { AssignedQuestionResponse } from '@evalune/contracts'
+import { ACTIVE_LOCATION_RECHECK_INTERVAL_MS, type AssignedQuestionResponse } from '@evalune/contracts'
 import { Button, Chip, Dialog, Notice, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { SkipLink } from '@/components/SkipLink'
@@ -14,6 +14,7 @@ import { useAttemptSubmission } from './useAttemptSubmission'
 import { useAnswerAutosave } from './useAnswerAutosave'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { useStudentIntegrity } from './useStudentIntegrity'
+import { useActiveLocationMonitoring } from './useActiveLocationMonitoring'
 import { StudentTeacherMessages } from './StudentTeacherMessages'
 import { StudentIntegrityWarnings } from './StudentIntegrityWarnings'
 import type { AnswerAutosave } from './answer-autosave'
@@ -127,6 +128,20 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
     credential: getCredential, discover: discoverSubmission, confirm: confirmSubmission,
   })
   submitting.current = submission.phase !== 'editing'
+  const startTime = Date.parse(protectedSnapshot?.value.startedAt ?? '')
+  const lastLocationRecheck = Date.parse(protectedSnapshot?.value.locationRecheckedAt ?? '')
+  const locationAnchor = Number.isFinite(lastLocationRecheck) ? Math.max(startTime, lastLocationRecheck) : startTime
+  const locationDueAt = deadline && Number.isFinite(locationAnchor)
+    ? deadline.localDeadline + locationAnchor + ACTIVE_LOCATION_RECHECK_INTERVAL_MS - deadline.endsAt
+    : undefined
+  const locationNotice = useActiveLocationMonitoring({
+    examId, attemptId, examType: protectedSnapshot?.value.examType, dueAt: locationDueAt,
+    enabled: auth.status === 'signed-in' && integrityEligible && fullscreen.active && !terminal && !submitting.current,
+    canObserve: () => !submitting.current && Boolean(deadline && performance.now() < deadline.localDeadline)
+      && fullscreen.ownsFullscreen(),
+    getCredential,
+    reconcile: refresh,
+  })
   const { pauseCapture } = integrity
   useLayoutEffect(() => {
     if (submission.phase !== 'editing') pauseCapture()
@@ -195,6 +210,9 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
       <main id="main" tabIndex={-1} className="relative outline-none">
         {error && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-8">
           <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>
+        </div>}
+        {locationNotice && integrityEligible && fullscreen.active && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-4">
+          <Notice title="Location check">{locationNotice}</Notice>
         </div>}
         {integrity.notice && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-4">
           <Notice tone="warning" title="Integrity reporting"
