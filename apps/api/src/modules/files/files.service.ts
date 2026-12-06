@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
 import { FileInspector, type InspectedFile } from './file-inspector.service'
 import { FileLinks } from './file-links.service'
-import { canUpload, extensionOf, isAllowedExtension, UploadRules } from './file-rules'
+import { canUpload, extensionOf, isAllowedExtension, isGeneratedExtension, UploadRules, type GeneratedPurpose } from './file-rules'
 import { FileStorage } from './file-storage.service'
 import { fileInfoSelect, toFileInfo } from './files.mapper'
 
@@ -91,9 +91,37 @@ export class FilesService {
           mimeType: inspected.mimeType,
           sizeBytes: inspected.data.length,
           storageKey,
-          checksumSha256: createHash('sha256').update(inspected.data).digest('hex'),
+          checksumSha256: sha256(inspected.data),
         },
         select: fileInfoSelect,
+      })
+    } catch (error) {
+      await this.storage.remove(storageKey)
+      throw error
+    }
+  }
+
+  /**
+   * Saves a file the app made itself (an export, G6). The row is written in the caller's transaction, so it exists
+   * only if the caller's work commits too. The bytes are written first, so a row never points at missing bytes.
+   */
+  async createGenerated(
+    tx: Prisma.TransactionClient,
+    ownerId: string,
+    purpose: GeneratedPurpose,
+    name: string,
+    mimeType: string,
+    data: Buffer,
+  ): Promise<{ id: string }> {
+    const extension = extensionOf(name)
+    if (!isGeneratedExtension(extension)) throw new Error(`Generated file name must end in .csv or .pdf: ${name}`)
+
+    const storageKey = this.storage.newKey(purpose, extension)
+    await this.storage.write(storageKey, data)
+    try {
+      return await tx.file.create({
+        data: { ownerId, purpose, originalName: name, mimeType, sizeBytes: data.length, storageKey, checksumSha256: sha256(data) },
+        select: { id: true },
       })
     } catch (error) {
       await this.storage.remove(storageKey)
@@ -164,6 +192,10 @@ export class FilesService {
       throw fileNotFound()
     }
   }
+}
+
+function sha256(data: Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex')
 }
 
 function unusable(message: string): AppError {
