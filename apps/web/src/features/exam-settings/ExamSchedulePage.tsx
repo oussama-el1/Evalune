@@ -10,7 +10,7 @@ import { classifyDraftSaveFailure, updateDraftSchedule, type DraftSaveFailure } 
 import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { PersistedExamEditor } from './exam-hydration'
 import {
-  browserOffset, browserTimeZone, currentScheduleErrors, DEFAULT_LATE_JOIN_MINUTES, discardedScheduleField, localTimeFromInstant, MAX_MINUTES, prepareSchedule, rebaseSchedule, scheduleFields, scheduleFromExam,
+  browserOffset, browserTimeZone, currentScheduleErrors, DEFAULT_LATE_JOIN_MINUTES, discardedScheduleField, MAX_MINUTES, prepareSchedule, rebaseSchedule, scheduleFields, scheduleFromExam,
   type LocalTime, type MinuteInput, type ScheduleDraft, type ScheduleErrors,
 } from './schedule-draft'
 
@@ -151,8 +151,6 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
 }) {
   const remote = saved.type === 'remote'
   const nominalEnd = nominalExamEnding(saved.windowStartsAt, saved.durationMinutes)
-  const derived = !remote && saved.windowEndsAt ? localTimeFromInstant(saved.windowEndsAt, timeZone) : null
-  const derivedText = derived?.preferred ? `${derived.value.replace('T', ' ')} ${derived.utc ? 'UTC' : browserOffset(derived.preferred, timeZone)}` : 'Not set'
   return (
     <fieldset disabled={readOnly} className="min-w-0">
       <Panel title={remote ? 'Remote window' : 'On-site fixed start'} sub={`Browser time zone: ${timeZone}`}>
@@ -170,7 +168,7 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
               <MinutesField label="Late join (minutes)" hint={`Leave blank to use the server default of ${DEFAULT_LATE_JOIN_MINUTES} minutes. Enter at least 1 minute and no more than the duration.`} field={draft.lateJoinMinutes}
                 errors={errors.lateJoinMinutes} onChange={(lateJoinMinutes) => onChange({ lateJoinMinutes })} />
               <Field label="Saved entry closes" hint="The server calculates this from the saved start and late-join allowance.">
-                <Input readOnly className="font-mono" value={derivedText} />
+                <Input readOnly className="font-mono" value={saved.windowEndsAt ? formatMoment(saved.windowEndsAt) : 'Not set'} />
               </Field>
               <Field label="Saved scheduled ending" hint="Scheduled opening plus duration.">
                 <Input readOnly className="font-mono" value={nominalEnd ? formatMoment(nominalEnd) : 'Not set'} />
