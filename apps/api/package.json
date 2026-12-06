@@ -40,6 +40,7 @@
     "load-esm": "1.0.3",
     "nodemailer": "10.2.1",
     "openid-client": "6.8.9",
+    "pdfkit": "0.17.2",
     "prisma": "^7.10.1",
     "redis": "^6.3.1",
     "reflect-metadata": "^0.2.2",
@@ -55,6 +56,7 @@
     "@types/express-session": "^1.19.0",
     "@types/multer": "2.3.0",
     "@types/node": "^22.10.0",
+    "@types/pdfkit": "0.17.7",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"
   }
