@@ -116,7 +116,7 @@ function PublishedResult({ result }: { result: StudentResultPublished }) {
                     </a>
                 }
             />
-            <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+            <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:items-start">
                 <Panel>
                     <p className="text-meta text-muted">Your score</p>
                     <p className="mt-1 font-mono text-[44px] font-medium leading-none tnum">

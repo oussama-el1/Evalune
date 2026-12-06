@@ -4494,14 +4494,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '501':
-          description: 'Temporary: the exam status is Member 2''s (L2), so a valid request answers
-            `NOT_IMPLEMENTED` until `ExamsService.markResultsPublished` exists. Every check above still runs
-            first, and nothing is saved or sent.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /students/me/results:
     get:
       tags:

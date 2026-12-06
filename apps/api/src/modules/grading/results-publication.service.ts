@@ -29,30 +29,12 @@ const RESULTS_LIST_STATUSES: readonly ExamStatus[] = ['closed', 'in_review', 're
 
 /**
  * Changes the exam's status to Results published. The `exams` table is Member 2's (L2), so Grading
- * asks Exams to do it, inside the publishing transaction.
+ * asks Exams to do it (ExamsService.markResultsPublished), inside the publishing transaction.
  */
 export interface ResultsExamStatus {
   markResultsPublished(tx: Prisma.TransactionClient, examId: string): Promise<void>
 }
 export const RESULTS_EXAM_STATUS = Symbol('RESULTS_EXAM_STATUS')
-
-/**
- * TODO(Member 2, L2): `ExamsService.markResultsPublished(tx, examId)` does not exist yet. When it does,
- * in grading.module.ts replace `{ provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }` with
- *   { provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }
- * and delete this class. Until then, publishing runs every check and then answers 501; the transaction
- * rolls back, so nothing is saved and nobody is notified.
- */
-@Injectable()
-export class PendingResultsExamStatus implements ResultsExamStatus {
-  async markResultsPublished(): Promise<void> {
-    throw new AppError(
-      HttpStatus.NOT_IMPLEMENTED,
-      'NOT_IMPLEMENTED',
-      'Publishing results is not available yet: the exam status change (ExamsService.markResultsPublished) is missing.',
-    )
-  }
-}
 
 interface ExamRow {
   id: string

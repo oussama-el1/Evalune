@@ -140,7 +140,9 @@ async function startApi(test: TestContext, options: Options = {}) {
       findMany: ({ where }: { where: { attemptId: string } }) => read('attemptQuestion', attemptQuestions.filter((row) => row.attemptId === where.attemptId)),
     },
     answer: {
-      findMany: ({ where }: { where: { attemptId: string } }) => read('answer', answers.filter((row) => row.attemptId === where.attemptId)),
+      // ExamSessionsService.listAnswers: the exam's submitted answers to these questions.
+      findMany: ({ where }: { where: { questionId: { in: string[] } } }) =>
+        read('answer', answers.filter((row) => where.questionId.in.includes(row.questionId))),
     },
     answerGrade: {
       // Returns whole rows on purpose: the service must pick its fields itself.
@@ -158,10 +160,10 @@ async function startApi(test: TestContext, options: Options = {}) {
     controllers: [StudentResultsController],
     providers: [
       StudentResultsService,
-      // GradingDataService reads the frozen questions through ExamsService; the other two are not used here.
+      // GradingDataService reads the frozen questions through ExamsService; ExamSessionsService gives the answers; InvitationsService is not used here.
       GradingDataService,
       { provide: ExamsService, useValue: Object.assign(Object.create(ExamsService.prototype) as ExamsService, { prisma }) },
-      { provide: ExamSessionsService, useValue: {} },
+      { provide: ExamSessionsService, useValue: Object.assign(Object.create(ExamSessionsService.prototype) as ExamSessionsService, { prisma }) },
       { provide: InvitationsService, useValue: {} },
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },

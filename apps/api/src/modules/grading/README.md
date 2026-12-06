@@ -560,7 +560,7 @@ Branch: **`feat/m3-results`**. Decision **G11** (Proposed) in `docs/decisions.md
 | --- | --- |
 | `GET /results/exams` | The teacher's Closed / In review / Results published exams |
 | `GET /exams/{examId}/results/publication` | Checklist, score bands, visibility, notification preview. Writes nothing |
-| `POST /exams/{examId}/results/publish` | Publishes. ⚠️ Answers **501** until Member 2 ships `markResultsPublished` |
+| `POST /exams/{examId}/results/publish` | Publishes (status change through `ExamsService.markResultsPublished`) |
 
 Screens: `TeacherResultsIndex` → `ResultsIndexPage`; `TeacherResultsPublication` and
 `TeacherResultsPublicationBlocked` → `ResultsPublicationPage` (the blocked look comes from the checklist). The
@@ -583,8 +583,7 @@ back and nobody is notified.
 written only by this publish. Grading screens are owner-only.
 
 **The seam for Member 2.** The status change goes through an injected provider, `RESULTS_EXAM_STATUS`. In
-production it's `PendingResultsExamStatus`, which throws 501, so the transaction rolls back and nothing is
-saved. The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
+production it's `ExamsService` (`markResultsPublished`: In review → Results published, 409 otherwise). The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
 second publication) is really tested.
 
 ### Files added or changed for US-38
@@ -606,7 +605,8 @@ second publication) is really tested.
   organization), 501 and failure (rollback, no notification) tests.
 - [x] Shared guards (`RolesGuard`, `ExamOwnerGuard`); `AppError`; audit log (G3).
 - [x] Docs: `openapi.yaml`, `database.md`, `decisions.md` (G11).
-- [ ] Really publishes in production: blocked on Member 2 (`markResultsPublished`, and `markInReview` to reach In review).
+- [ ] Really publishes in production: `markResultsPublished` added in the PR #105 review; still blocked on Member 2's
+  `markInReview` (and closing exams, L1) to reach In review.
 - [ ] G11 confirmed by the team; PR reviewed.
 
 ### Who we are waiting for (US-38)
@@ -614,14 +614,8 @@ Checked on 2026-12-05 with `git fetch` and
 `git grep -nE "markResultsPublished|markInReview|getDecisions|hasOpenCases" $(git branch -r) -- apps/api/src`: none exists anywhere.
 
 **Member 2, yslami (GitHub `yaasinslami`).** Ask for:
-1. **`ExamsService.markResultsPublished(tx, examId)`** (L2, `docs/architecture.md`). It should set `status =
-   results_published` and `resultsPublishedAt`, inside our transaction. **When it exists:**
-   - in `grading.module.ts`, replace `{ provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }`
-     with `{ provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }`;
-   - delete `PendingResultsExamStatus` in `results-publication.service.ts`;
-   - in `results-routes.test.ts`, the "answers 501" test can go (the others already use a working fake);
-   - in `openapi.yaml`, remove the `'501'` response of `POST /exams/{examId}/results/publish`;
-   - in `ResultsPublicationPage.tsx`, the 501 message in `publishErrorMessage()` can go.
+1. (Done in the PR #105 review) `ExamsService.markResultsPublished(tx, examId)`: In review → Results published,
+   `resultsPublishedAt` set, 409 otherwise. Please check it.
 2. **`ExamsService.markInReview(tx, examId)`** (L2). Without it no exam reaches In review, so publishing is never
    allowed. Same TODO as in US-35 (`ShortAnswerGradingService.setFinalGrade`).
 3. (Nice to have, C7) read methods for exams/attempts/answers. We read them with Prisma (`TODO(Member 2, C7)`).

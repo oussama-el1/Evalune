@@ -21,7 +21,6 @@ import { ExamsService } from '../../src/modules/exams/exams.service'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import {
-  PendingResultsExamStatus,
   RESULTS_EXAM_STATUS,
   ResultsPublicationService,
   type ResultsExamStatus,
@@ -63,8 +62,6 @@ const decimal = (value: number) => ({ toNumber: () => value })
 interface Options {
   status?: ExamStatus
   suspended?: boolean
-  /** Use the production stub (501) instead of a working markResultsPublished. */
-  pendingExamStatus?: boolean
   unconfirmedShort?: boolean
   missingGrade?: boolean
   openCases?: number
@@ -239,9 +236,7 @@ async function startApi(test: TestContext, options: Options = {}) {
       ResultsPublicationService,
       { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
       { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
-      options.pendingExamStatus
-        ? { provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }
-        : { provide: RESULTS_EXAM_STATUS, useValue: workingExamStatus },
+      { provide: RESULTS_EXAM_STATUS, useValue: workingExamStatus },
       { provide: NotificationsService, useValue: {
         notify: async (tx: unknown, input: NotifyInput) => {
           assert.ok(tx, 'notify() gets the transaction')
@@ -456,15 +451,6 @@ it('rolls everything back and notifies nobody when a step fails', async (test) =
   assert.equal(response.status, 500)
   assert.deepEqual([api.state.results.length, api.state.audits.length, api.state.sent.length], [0, 0, 0])
   assert.equal(api.state.exam.status, 'in_review', 'the status change is rolled back too')
-})
-
-it('answers 501 until Member 2 adds markResultsPublished (L2), after every check, and saves nothing', async (test) => {
-  const api = await startApi(test, { pendingExamStatus: true })
-  await assertError(await api.publish(), 501, 'NOT_IMPLEMENTED')
-  assert.deepEqual([api.state.results.length, api.state.audits.length, api.state.sent.length], [0, 0, 0])
-
-  const blocked = await startApi(test, { pendingExamStatus: true, openCases: 1 })
-  await assertError(await blocked.publish(), 409, 'CONFLICT')
 })
 
 it('refuses publishing in a suspended organization', async (test) => {

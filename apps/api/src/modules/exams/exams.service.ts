@@ -136,6 +136,15 @@ export class ExamsService {
     return exam?.organization_id ?? null
   }
 
+  /** L2, US-38: In review → Results published, inside Grading's publishing transaction. */
+  async markResultsPublished(tx: Prisma.TransactionClient, examId: string): Promise<void> {
+    const { count } = await tx.exam.updateMany({
+      where: { id: examId, status: 'in_review' },
+      data: { status: 'results_published', resultsPublishedAt: new Date() },
+    })
+    if (count === 0) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Only an exam in review can publish its results.')
+  }
+
   /** Parent Exam lock precedes invitation and Attempt locks in the session protocol. */
   async lockForSession(tx: Prisma.TransactionClient, examId: string): Promise<SessionExamInfo | null> {
     const [locked] = await tx.$queryRaw<{ id: string }[]>`

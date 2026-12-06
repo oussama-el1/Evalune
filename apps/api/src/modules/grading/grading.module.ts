@@ -16,7 +16,8 @@ import { GradingListener } from './grading.listener'
 import { GradingService } from './grading.service'
 import { ExamSimilarAnswersController, SimilarityPairsController } from './similar-answers.controller'
 import { SimilarAnswersService } from './similar-answers.service'
-import { PendingResultsExamStatus, RESULTS_EXAM_STATUS, ResultsPublicationService } from './results-publication.service'
+import { ExamsService } from '../exams/exams.service'
+import { RESULTS_EXAM_STATUS, ResultsPublicationService } from './results-publication.service'
 import { ExamResultsController, ResultsController } from './results.controller'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
 import { StudentResultsController } from './student-results.controller'
@@ -56,10 +57,7 @@ import { StudentResultsService } from './student-results.service'
     GradingListener,
     ResultsPublicationService,
     StudentResultsService,
-    // TODO(Member 2, L2): when ExamsService.markResultsPublished exists, use
-    //   { provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }
-    // and delete PendingResultsExamStatus (results-publication.service.ts).
-    { provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus },
+    { provide: RESULTS_EXAM_STATUS, useExisting: ExamsService },
   ],
   exports: [GradingService],
 })
