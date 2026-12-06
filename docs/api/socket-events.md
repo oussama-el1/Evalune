@@ -37,7 +37,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `answer:save` | Student to server | One answer with a version number. Reply: `{ questionId, version, savedAt }`. Older versions are rejected | Member 2 | US-25, US-27 |
 | Student submission | HTTP | `POST /api/v1/attempts/:attemptId/submit` returns the persisted terminal receipt. Timeout runs on the API. | Member 2 | US-29 |
 | `heartbeat` | Student to server | US-27 implemented: `{attemptId}` every 10 seconds, reply `ExamConnectionAck`. 30-second grace | Member 2 | US-27 |
-| `integrity:event` | Student to server | One anti-cheating event (codes in [../database.md](../database.md#enumerations)) | Member 4 | US-28, US-31 |
+| Browser Integrity batch | HTTP | `POST /attempts/{attemptId}/integrity-events` with the current exam connection credential | Member 2 / Member 4 | US-28, US-31 |
 | `location:check` | Student to server | Location or room code result | Member 4 | US-23 |
 | `monitor:update` | Server to teacher | Status, answered count, connection and alerts of one student | Member 2 | US-30, US-31 |
 | `teacher:action` | Teacher to server | Message, add time, lock, unlock, submit, let in. Reply: the result, which is also written to the audit log | Member 2 | US-33 |

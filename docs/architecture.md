@@ -692,13 +692,22 @@ extensions and concurrent finalizations are respected. Parent Exam closure is a
 separate lifecycle operation and remains part of US-30.
 
 
-### Browser Integrity ingestion
+### Student browser Integrity reporting
 
-The API verifies the current exam lease and revalidates Exam, organization,
-invitation and Attempt eligibility under the same lock order as Answer
-writes. It samples the database clock before accepting new events. While
-ownership and parent eligibility still hold, an inactive Attempt can only
-replay saved IDs with matching content. A discarded log-only event has no
-receipt to replay. Receipts supply warning IDs, counts and the committed
-Attempt status. When a lease has ended, Recovery remains the source for
-terminal status.
+The secure student route starts monitoring after policy verification and
+protected Recovery for an in-progress Attempt with a current lease. The
+fullscreen owner supplies actual exit edges. An ephemeral queue sends up to
+100 events at a time and retries ambiguous requests with the same UUIDs and
+payload. The API checks eligibility and lease ownership under the same lock
+order as Answer writes and samples the database clock before accepting new
+events. While ownership and parent eligibility still hold, an inactive
+Attempt can only replay saved IDs with matching content. A discarded log-only event has no
+receipt to replay. When a lease has ended, Recovery remains the source for
+terminal status. Receipts supply warning IDs, counts and the committed
+Attempt status. The UI reconciles status through the existing Recovery flow.
+
+Queued observations are scoped to the authenticated Attempt. Connection loss
+pauses delivery, and an observed lock discards observations waiting behind the
+batch that triggered it. A 429 discards the rejected batch. After a confirmed state check, resuming reporting keeps unsent observations
+and skips the rejected batch. Policy verification failure
+pauses editing instead of selecting a local security policy.

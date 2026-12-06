@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import type { AssignedQuestionResponse } from '@evalune/contracts'
 import { Button, Chip, Dialog, Notice, Spinner } from '@evalune/ui'
@@ -12,6 +12,9 @@ import { StudentQuestion } from './StudentQuestion'
 import { useExamClock } from './useExamClock'
 import { useAttemptSubmission } from './useAttemptSubmission'
 import { useAnswerAutosave } from './useAnswerAutosave'
+import { getAuthenticationGeneration } from '@/lib/api'
+import { useStudentIntegrity } from './useStudentIntegrity'
+import { StudentIntegrityWarnings } from './StudentIntegrityWarnings'
 import type { AnswerAutosave } from './answer-autosave'
 
 export function StudentSecureExam() {
@@ -28,6 +31,10 @@ export function StudentSecureExam() {
 }
 
 export function SecureContent({ attemptId, waiting }: { attemptId: string; waiting: string }) {
+  const { examId = '' } = useParams()
+  const authGeneration = getAuthenticationGeneration()
+  const submitting = useRef(false)
+
   const { attempt: { snapshot, pending, feedback, run, reconcileAnswers, discoverSubmission, confirmSubmission }, fullscreen, connection: { state: connection, getCredential, refresh: refreshProtected, retryEntry } } = useExamSession()
   // SecureContent is keyed by Attempt within the student, auth generation and
   // Exam boundary. Temporary loss of question access doesn't retire drafts.
@@ -64,9 +71,9 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
     if (!refreshProtected()) void run(attemptId)
   }, [attemptId, refreshProtected, run])
 
-  const recoverOwned = () => {
+  const recoverOwned = (signal?: AbortSignal) => {
     const token = getCredential()
-    return token ? reconcileAnswers(attemptId, token, () => getCredential() === token) : Promise.resolve(null)
+    return token ? reconcileAnswers(attemptId, token, () => !signal?.aborted && getCredential() === token) : Promise.resolve(null)
   }
   const localCutoffReached = timed && remaining === 0
   const serverConfirmedExpiry = deadline !== null && deadline.serverTime >= deadline.endsAt
@@ -76,25 +83,54 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const submittedAtMs = submittedAt ? Date.parse(submittedAt) : NaN
   const submittedByDeadline = submitted && value && 'submitReason' in value && value.submitReason === 'time_up'
 
+  const integrityEligible = Boolean(protectedSnapshot && !error && deadline)
+    && connection === 'connected' && value?.status === 'in_progress' && !localCutoffReached
+  const integrity = useStudentIntegrity({
+    examId, attemptId, loadPolicy: timed && !terminal && connection !== 'second-session',
+    eligible: integrityEligible,
+    canReplayLocked: Boolean(protectedSnapshot) && connection === 'connected' && value?.status === 'locked',
+    terminal: terminal || connection === 'second-session',
+    fullscreen: fullscreen.active, getCredential, subscribeExit: fullscreen.subscribeExit,
+    canCapture: () => !submitting.current && Boolean(deadline && performance.now() < deadline.localDeadline)
+      && Boolean(getCredential()),
+    reconcile: async signal => {
+      const timeout = AbortSignal.any([signal, AbortSignal.timeout(8000)])
+      try {
+        if (getAuthenticationGeneration() !== authGeneration) return false
+        if (getCredential()) return Boolean(await recoverOwned(timeout))
+        const observed = await discoverSubmission(attemptId, timeout)
+        return Boolean(observed && observed.status !== 'in_progress' && observed.status !== 'disconnected')
+      } catch {
+        if (!timeout.aborted) refreshProtected()
+        return false
+      }
+    },
+  })
+
   const autosave = useAnswerAutosave({
     attemptId,
     terminal,
     observation: protectedSnapshot ? { value: protectedSnapshot.value, receivedAt: protectedSnapshot.receivedAt } : null,
-    eligible: Boolean(protectedSnapshot) && connection === 'connected' && value?.status === 'in_progress' && fullscreen.active && !error && !localCutoffReached && !terminal,
+    eligible: integrity.ready && Boolean(protectedSnapshot) && connection === 'connected' && value?.status === 'in_progress' && fullscreen.active && !error && !localCutoffReached && !terminal,
     localDeadline: deadline?.localDeadline ?? null,
     getCredential,
     recover: recoverOwned,
   })
 
   const questions = useMemo(() => validateQuestions(protectedSnapshot?.value.questions ?? []), [protectedSnapshot?.value.questions])
-  const canSubmit = () => Boolean(questions && protectedSnapshot && deadline && !terminal && !error
+  const canSubmit = () => Boolean(integrity.canEdit() && questions && protectedSnapshot && deadline && !terminal && !error
     && value?.status === 'in_progress' && fullscreen.ownsFullscreen() && getCredential()
     && performance.now() < deadline.localDeadline)
   const submission = useAttemptSubmission({
     attemptId, autosave, eligible: canSubmit, expired: localCutoffReached, terminal,
     credential: getCredential, discover: discoverSubmission, confirm: confirmSubmission,
   })
-  const canOpenConfirmation = fullscreen.active && connection === 'connected' && Boolean(questions)
+  submitting.current = submission.phase !== 'editing'
+  const { pauseCapture } = integrity
+  useLayoutEffect(() => {
+    if (submission.phase !== 'editing') pauseCapture()
+  }, [pauseCapture, submission.phase])
+  const canOpenConfirmation = integrity.ready && fullscreen.active && connection === 'connected' && Boolean(questions)
     && !localCutoffReached && !terminal && !error && value?.status === 'in_progress' && submission.phase === 'editing'
   useEffect(() => {
     if (!canOpenConfirmation) setConfirmation(false)
@@ -150,9 +186,31 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
           {connection === 'recovery-error' && <Button size="sm" onClick={refreshProtected}>Retry recovery</Button>}
         </div>
       )}
+      <StudentIntegrityWarnings receipt={integrity.receipt} warnings={integrity.warnings} status={value?.status} />
       <main id="main" tabIndex={-1} className="relative outline-none">
         {error && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-8">
           <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>
+        </div>}
+        {integrity.notice && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-4">
+          <Notice tone="warning" title="Integrity reporting"
+            action={integrity.retryDelivery && <Button onClick={integrity.retryDelivery}>Retry reporting</Button>}>
+            {integrity.notice}
+          </Notice>
+        </div>}
+        {integrity.checking && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-4">
+          <Notice tone="warning" title="Checking your exam status" action={<Button onClick={() => void integrity.check()}>Check status</Button>}>
+            Answer editing is paused until the server confirms your attempt state.
+          </Notice>
+        </div>}
+        {integrity.uncertain && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-4">
+          <Notice tone="warning" title="Confirming an integrity report">Answer editing is paused while the report is retried.</Notice>
+        </div>}
+        {integrityEligible && !integrity.ready && !integrity.checking && !integrity.uncertain && <div className="mx-auto max-w-[1280px] px-6 py-4">
+          {integrity.policyError
+            ? <Notice tone="error" title="Could not verify exam policy" action={<Button onClick={integrity.retryPolicy}>Retry</Button>}>
+                Verify the exam policy before continuing.
+              </Notice>
+            : <div role="status" className="flex items-center gap-2"><Spinner /> Verifying exam policy…</div>}
         </div>}
         {!value && !error && <div role="status" className="mx-auto flex max-w-[1280px] items-center gap-2 px-6 py-8 text-muted"><Spinner /> Verifying your attempt…</div>}
         {value && (!error || terminal) && (
@@ -222,7 +280,7 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
             </Notice>
           </div>
         )}
-        {protectedSnapshot && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && submission.phase === 'editing' && (
+        {integrity.ready && protectedSnapshot && deadline && value?.status === 'in_progress' && !terminal && !localCutoffReached && submission.phase === 'editing' && (
           <ExamQuestions questions={value.questions} autosave={autosave} nav={navigation}
             visible={fullscreen.active && !error && connection === 'connected' && Boolean(getCredential())} refresh={refreshProtected} refreshing={checking}
             receivedAt={protectedSnapshot.receivedAt} flaggedIds={flaggedIds}
@@ -233,7 +291,7 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
               return next
             })}
             onSubmit={openConfirmation}
-            canInteract={() => submission.canEdit() && fullscreen.ownsFullscreen() && Boolean(getCredential()) && performance.now() < deadline.localDeadline} />
+            canInteract={() => integrity.canEdit() && submission.canEdit() && fullscreen.ownsFullscreen() && Boolean(getCredential()) && performance.now() < deadline.localDeadline} />
         )}
         {confirmation && canOpenConfirmation && <Dialog open title="Submit your exam?" onClose={() => setConfirmation(false)}
           footer={<>
