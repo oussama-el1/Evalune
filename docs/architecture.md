@@ -236,7 +236,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
 | `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet; analytics waits behind the `EXPORT_FILE_STORE` seam) |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6: writes the bytes under `export/…`, then the `File` row in the caller's transaction; `.csv` or `.pdf` names only |
 | `delete(userId, fileId)` | nothing | users (avatar), analytics (24 h export cleanup) | F2, G6 |
 | `getInfo(userId, fileId)` | `FileInfo` (name, size, signed `url`), 404 if not the owner's | files controller, analytics (a ready export's name, size and link) | F5, G13 |
 
@@ -361,7 +361,7 @@ Emits: `results.published`.
 | `platformStatistics({ from?, to? })` | `AnalyticsPlatformStatistics`: exam counts by status, submitted attempts, published results and their average % (no names) | access-control | `GET /admin/statistics` (built, waiting for Member 4's route) |
 
 Analytics also runs the export jobs (G6, G13): queue `export` on `AiJobQueue`, the file saved with
-`FilesService.createGenerated` (not built yet: jobs end `failed` until it exists), and a 15-minute timer that
+`FilesService.createGenerated`, and a 15-minute timer that
 deletes expired export files with `FilesService.delete`.
 
 **`import`** exports nothing; it calls exams and questions.

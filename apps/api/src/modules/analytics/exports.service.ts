@@ -12,7 +12,7 @@ import { FilesService } from '../files/files.service'
 import { notFound } from '../grading/grading-data'
 import { AnalyticsService, cleanFilters } from './analytics.service'
 import { renderGradeSheetCsv } from './export-csv'
-import { EXPORT_FILE_STORE, ExportStorageUnavailableError, type ExportFileStore } from './export-file-store'
+import { EXPORT_FILE_STORE, type ExportFileStore } from './export-file-store'
 import { renderAnalyticsReport } from './export-pdf'
 
 /** The Redis queue name. The queue itself is `AiJobQueue` (ai-client): generic, ids only, retries, recovery. */
@@ -123,14 +123,11 @@ export class ExportsService implements OnApplicationBootstrap {
 
   /** The job will not be tried again: `failed`, with a message the teacher can read. Never throws. */
   async markFailed(jobId: string, error: unknown): Promise<void> {
-    const message = error instanceof ExportStorageUnavailableError ? error.message : GENERIC_FAILURE
-    if (!(error instanceof ExportStorageUnavailableError)) {
-      this.logger.warn(`Export ${jobId} failed: ${error instanceof Error ? error.message : String(error)}`)
-    }
+    this.logger.warn(`Export ${jobId} failed: ${error instanceof Error ? error.message : String(error)}`)
     try {
       await this.prisma.exportJob.updateMany({
         where: { id: jobId, status: { in: [...ACTIVE] } },
-        data: { status: 'failed', errorMessage: message },
+        data: { status: 'failed', errorMessage: GENERIC_FAILURE },
       })
     } catch (saveError) {
       this.logger.error(`Could not mark export ${jobId} failed: ${String(saveError)}`)

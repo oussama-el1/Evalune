@@ -74,38 +74,19 @@ Internal errors are never shown. The page polls every 2 s, shows a toast when re
 **Cleanup.** `ExportCleanupService` runs every 15 min: for every job past `expiresAt` that still has a file, it calls
 `FilesService.delete(requestedById, fileId)`. `file_id` is `SetNull`, so the job row stays and the API says `expired`.
 
-## 4. ⚠️ What doesn't work yet, and why
+## 4. Saving the files
 
-**Every export ends `failed` today** with "Saving export files isn't available yet (waiting for the files module).
-Your data is unchanged." That's on purpose: `FilesService.createGenerated` (Member 1) doesn't exist (checked
-2026-12-05 with `git fetch` + `git grep -n createGenerated $(git branch -r) -- apps/api/src`: nothing).
-The rest of the flow is built and tested with a fake store: generating the bytes, the transaction, `ready`, the link,
-expiry and cleanup.
-
-**Swap when it exists** (`export-file-store.ts` has the same note):
-1. `analytics.module.ts`: replace `{ provide: EXPORT_FILE_STORE, useClass: PendingExportFileStore }` with
-   `{ provide: EXPORT_FILE_STORE, useExisting: FilesService }`;
-2. delete `PendingExportFileStore` and `ExportStorageUnavailableError` in `export-file-store.ts`, and the
-   `instanceof ExportStorageUnavailableError` branch in `ExportsService.markFailed`;
-3. in `test/analytics/exports-routes.test.ts`, the "ends failed … createGenerated is missing" test goes (the others
-   already use a working store);
-4. in `openapi.yaml` (`GET /exports/{exportId}`) and `decisions.md` G13 point 6, remove the "until Member 1…" sentence.
-
-Their method must accept our `tx` (the File row and `ready` are one transaction) and return `{ id }`. The
-`originalName` it stores is what the page shows as the file name.
-
-**Not seen in a browser yet.** The pages build and typecheck, but the running Docker stack was built from another
-branch, and seeing them needs a closed exam with grades. To do: `docker compose up --build`, close an exam, open
-`/teacher/analytics`.
+Export files are saved with `FilesService.createGenerated` (Member 1, added on this PR 2026-12-06): it writes the
+bytes under `UPLOADS_DIR/export/…`, then the `File` row inside our transaction, so the row and `ready` commit
+together. The `originalName` it stores is what the page shows as the file name. The tests plug in a fake store
+(`analytics-test-app.ts`).
 
 ## 5. Who we are waiting for
 
 Names and GitHub accounts: root `README.md` ("Team Information") and `docs/ownership.md`.
 
 **Member 1, oel-hadr** (files, users, invitations). Ask for:
-1. **`FilesService.createGenerated(tx, ownerId, 'export', name, mimeType, data: Buffer): Promise<{ id }>`**, as
-   already written in `docs/architecture.md` (files table): write the bytes under `UPLOADS_DIR/export/…` and the
-   `File` row inside our transaction. Then do the swap in section 4.
+1. Done: `createGenerated` (section 4).
 2. A review of `docs/architecture.md`: I added `delete(userId, fileId)` and `getInfo(userId, fileId)` to their files
    table, because analytics calls both (cleanup, and a ready export's name, size and link). And: analytics imports
    `FilesModule` and `UsersModule` (`getSummaries`, for names and emails in the CSV).
@@ -137,13 +118,13 @@ reach In review, so its numbers stay "provisional" until published (which is why
 | `analytics.service.ts` | Index, exam page, trend, `exportData`, `platformStatistics` (Member 4), `loadExam` (409 rule) |
 | `exports.service.ts` | Create (dedupe, audit, queue), get (owner check, link), worker, `markFailed`, recovery at start |
 | `export-csv.ts` / `export-pdf.ts` | The two renderers (pure) |
-| `export-file-store.ts` | The seam for Member 1 (`EXPORT_FILE_STORE`, `PendingExportFileStore`) |
+| `export-file-store.ts` | `EXPORT_FILE_STORE`: the part of `FilesService` the job uses (a fake in tests) |
 | `export-cleanup.service.ts` | The 24 h cleanup timer |
 | `analytics.controller.ts`, `dto/` | Three controllers; filters and export body validation |
 | `packages/contracts/src/analytics.ts` | Response and request types, `ANALYTICS_PASS_RATIO`, `AVAILABLE_EXPORT_FORMATS` |
 | `apps/web/src/features/analytics/` | Real API; filters bar; recharts distribution + trend (each with "Show as table"); mocks deleted |
 | `apps/web/src/features/exports/` | `exports-api.ts`, `useExportJob` (poll + toast), `ExportPanel` |
-| Tests `apps/api/test/analytics/` | `analytics-math` (5), `export-csv` (4), `analytics-routes` (11), `exports-routes` (11); `analytics-test-app.ts` is the shared fake app |
+| Tests `apps/api/test/analytics/` | `analytics-math` (5), `export-csv` (4), `analytics-routes` (11), `exports-routes` (10); `analytics-test-app.ts` is the shared fake app |
 
 Chart colours: `--chart-1`/`--chart-2` in `analytics.css`. The design's evergreen/ocean pair failed the colour checks
 (too dark, too close to tell apart), and oxide/signal are status colours, so the pair is blue/orange, validated
@@ -152,11 +133,10 @@ for light and dark.
 ## 7. Definition of done
 
 - [x] Charts with filters (distribution, trend, hardest questions; group, dates, attempts).
-- [x] Files are generated correctly (CSV bytes and PDF checked in tests). ⚠️ They **download** only once Member 1's
-  `createGenerated` exists (section 4).
+- [x] Files are generated correctly (CSV bytes and PDF checked in tests) and download (section 4).
 - [x] Success, 422 (dates, `from > to`, bad scope, unknown params, json/xml, body shape, bad ids, Idempotency-Key),
   401/403 (signed out, student, admin), 404 (other teacher, other teacher's export), 409 (draft, suspended
-  organization) and failure tests (database down → plain 500, storage missing → failed, generic error hidden).
+  organization) and failure tests (database down → plain 500, generic error hidden).
 - [x] DTOs validated; `RolesGuard` + `ExamOwnerGuard`; `AppError`; audit `analytics.export_requested`.
 - [x] Notification: none, written in G13 (toast only).
 - [x] Docs: `openapi.yaml` (4 routes, schemas, parameters), `database.md` (statistics, export lifecycle),
@@ -182,4 +162,4 @@ cd apps/api && npx tsc -p tsconfig.test.json && node --test dist/test-build/test
 2. Done: committed on `feat/m3-analytics`, merged with `main`, and moved onto the Exams / ExamSessions /
    Invitations services where they exist.
 3. Push and open the PR; ask Member 4 (contracts, G13, pdfkit, queue) and Member 1 (files rows, modules) to review.
-4. Send Member 1 the `createGenerated` request and Member 4 the `platformStatistics` note (section 5).
+4. Send Member 4 the `platformStatistics` note (section 5).

@@ -4750,9 +4750,8 @@ paths:
       summary: Export progress, failure or download link
       description: 'Screens: the Export panel states. Only the teacher who asked (`404` for anyone else). While
         `ready` and not expired, `downloadUrl` is a fresh signed link valid 10 to 20 minutes (F5): ask again for a
-        new one. `failed` carries `errorMessage` in plain words. Until Member 1''s `FilesService.createGenerated`
-        exists, every job ends `failed` with "Saving export files isn''t available yet (waiting for the files
-        module)". 24 hours after `ready` the file is deleted and `expired` is true.'
+        new one. `failed` carries `errorMessage` in plain words. 24 hours after `ready` the file is deleted and
+        `expired` is true.'
       x-owner: Member 3
       x-module: analytics
       x-user-stories:

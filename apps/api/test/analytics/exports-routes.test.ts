@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { it } from 'node:test'
 import type { ExportJobResponse } from '@evalune/contracts'
-import { ExportStorageUnavailableError } from '../../src/modules/analytics/export-file-store'
 import { EXPORT_QUEUE, EXPORT_TTL_MS } from '../../src/modules/analytics/exports.service'
 import { adminId, assertError, draftExamId, examId, otherTeacherId, startApi, studentId, teacherId } from './analytics-test-app'
 
@@ -76,22 +75,6 @@ it('builds a PDF class report', async (test) => {
   assert.equal(saved!.name, 'statistics-genetics-quiz-2.pdf')
   assert.equal(saved!.data.subarray(0, 5).toString('latin1'), '%PDF-')
   assert.ok(saved!.data.length > 1000)
-})
-
-it('ends failed with a clear message while Member 1\'s createGenerated is missing', async (test) => {
-  const api = await startApi(test, { pendingStore: true })
-  const job = await created(await api.createExport({ format: 'csv' }))
-
-  const error = await api.exports.run(job.id).then(() => null, (thrown: unknown) => thrown)
-  assert.ok(error instanceof ExportStorageUnavailableError)
-  assert.equal((error as ExportStorageUnavailableError).retryable, false, 'the queue gives up at once')
-  assert.equal(api.state.jobs[0]!.status, 'processing', 'the transaction rolled back; nothing saved')
-  await api.exports.markFailed(job.id, error)
-
-  const failed: ExportJobResponse = await (await api.getExport(job.id)).json()
-  assert.equal(failed.status, 'failed')
-  assert.equal(failed.errorMessage, "Saving export files isn't available yet (waiting for the files module). Your data is unchanged.")
-  assert.equal(failed.downloadUrl, null)
 })
 
 it('hides internal errors behind a generic failure message', async (test) => {

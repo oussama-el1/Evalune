@@ -5,13 +5,14 @@ import { AiClientModule } from '../ai-client/ai-client.module'
 import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
+import { FilesService } from '../files/files.service'
 import { GradingDataService } from '../grading/grading-data'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { UsersModule } from '../users/users.module'
 import { AnalyticsController, ExamAnalyticsController, ExportsController } from './analytics.controller'
 import { AnalyticsService } from './analytics.service'
 import { ExportCleanupService } from './export-cleanup.service'
-import { EXPORT_FILE_STORE, PendingExportFileStore } from './export-file-store'
+import { EXPORT_FILE_STORE } from './export-file-store'
 import { ExportsService } from './exports.service'
 
 /**
@@ -28,10 +29,7 @@ import { ExportsService } from './exports.service'
     GradingDataService,
     ExportsService,
     ExportCleanupService,
-    // TODO(Member 1, G6): when FilesService.createGenerated exists, use
-    //   { provide: EXPORT_FILE_STORE, useExisting: FilesService }
-    // and delete PendingExportFileStore (export-file-store.ts).
-    { provide: EXPORT_FILE_STORE, useClass: PendingExportFileStore },
+    { provide: EXPORT_FILE_STORE, useExisting: FilesService },
   ],
   // AnalyticsService.platformStatistics() is for Member 4's GET /admin/statistics.
   exports: [AnalyticsService],

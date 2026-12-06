@@ -19,7 +19,7 @@ import { AiJobQueue } from '../../src/modules/ai-client/ai-job-queue'
 import { AnalyticsController, ExamAnalyticsController, ExportsController } from '../../src/modules/analytics/analytics.controller'
 import { AnalyticsService } from '../../src/modules/analytics/analytics.service'
 import { ExportCleanupService } from '../../src/modules/analytics/export-cleanup.service'
-import { EXPORT_FILE_STORE, PendingExportFileStore, type ExportFileStore } from '../../src/modules/analytics/export-file-store'
+import { EXPORT_FILE_STORE, type ExportFileStore } from '../../src/modules/analytics/export-file-store'
 import { ExportsService } from '../../src/modules/analytics/exports.service'
 import { SessionService } from '../../src/modules/auth/session/session.service'
 import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
@@ -65,8 +65,6 @@ export interface Options {
   /** The exam under test is Results published, with frozen rows (attempt 1 frozen at 4, not 3). */
   published?: boolean
   suspended?: boolean
-  /** Use the production stub instead of a working createGenerated. */
-  pendingStore?: boolean
 }
 
 export async function startApi(test: TestContext, options: Options = {}) {
@@ -308,9 +306,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
       { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
       ExportsService,
       ExportCleanupService,
-      options.pendingStore
-        ? { provide: EXPORT_FILE_STORE, useClass: PendingExportFileStore }
-        : { provide: EXPORT_FILE_STORE, useValue: workingStore },
+      { provide: EXPORT_FILE_STORE, useValue: workingStore },
       { provide: AiJobQueue, useValue: {
         enqueue: async (name: string, id: string) => {
           if (state.enqueued.some((job) => job.name === name && job.id === id)) return false
