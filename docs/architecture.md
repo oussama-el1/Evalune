@@ -271,6 +271,13 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
 
+G4 corrections acquire the Exam lock before locking organization and membership access. Grading
+updates the bank, updates the target frozen copy, and regrades the affected submitted answers in
+one transaction. Each owner validates against its own state. A key that no longer fits either
+copy fails the entire correction. Corrections only run while the Exam is Open, Closed or In review.
+The public Grading endpoint accepts choice keys. The owner methods also support reference answers
+for an internal caller that coordinates any necessary short-answer regrading.
+
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
 
 `ExamPublicationModule` composes Exams, Questions, Organizations, Integrity, Location, Files,

@@ -4175,10 +4175,10 @@ paths:
       operationId: patchQuestionsByQuestionIdAnswerKey
       summary: Correct key with explicit reason
       description: 'Screens: TeacherQcmSummary. Owner of the exam in the body only. 404 for an unknown exam,
-        another teacher''s exam, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
+        another teacher''s exam, a missing bank question, or a question not in the exam. 409 `CONFLICT` unless the exam is Open, Closed or In
         review (published results never change, G2); 409 `ORGANIZATION_SUSPENDED` in a suspended organization. 422
-        when an option id is not one of the question''s, a single-answer question gets more than one, the question
-        is a short answer, or the key is unchanged. The reason is kept in the audit log (G3).'
+        when the submitted key is invalid for either the current bank question or the target frozen copy, or the
+        frozen key is unchanged. An invalid frozen snapshot or a concurrent bank edit returns 409. The reason is kept in the audit log (G3).'
       x-owner: Member 3
       x-module: grading
       x-user-stories:
@@ -4213,14 +4213,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '501':
-          description: 'Temporary: the key is stored in Member 2''s tables and Grading may not write it (G4), so
-            a valid request answers `NOT_IMPLEMENTED` until `QuestionsService.updateAnswerKey` and
-            `ExamsService.updateFrozenAnswerKey` exist. All checks above still run first.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
 
   /exams/{examId}/grading/qcm/regrade:
     post:

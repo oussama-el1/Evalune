@@ -7,6 +7,7 @@ import { ExamsModule } from '../exams/exams.module'
 import { IntegrityModule } from '../integrity/integrity.module'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { QuestionsModule } from '../questions/questions.module'
 import { UsersModule } from '../users/users.module'
 import { AnswerGradingController } from './answer-grading.controller'
 import { ExamGradingController } from './exam-grading.controller'
@@ -38,6 +39,7 @@ import { StudentResultsService } from './student-results.service'
     UsersModule,
     AiClientModule,
     NotificationsModule,
+    QuestionsModule,
   ],
   controllers: [
     GradingController,

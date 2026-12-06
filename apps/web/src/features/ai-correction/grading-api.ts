@@ -28,7 +28,7 @@ export function getQcmSummary(examId: string): Promise<QcmSummaryResponse> {
     return api<QcmSummaryResponse>(`/exams/${examId}/grading/qcm`)
 }
 
-/** Corrects one question's key and regrades its answers (501 until the key update ships, decision G4). */
+/** Corrects one question's key and regrades its answers (G4). */
 export function correctAnswerKey(
     questionId: string,
     examId: string,
