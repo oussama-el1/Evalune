@@ -254,6 +254,10 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
+| `countAdminOpen()` | Number of open Exams | `AdminDashboardService` | Dashboard overview |
+| `organizationIdsForExams(examIds)` | Distinct organization IDs keyed by Exam | `AdminDashboardService` | Live dashboard organization totals |
+| `listAdminExams(query)` | Filtered Exam page and total | `AdminService` | Administrative Exam listing |
+| `adminExamLabels(examIds)` | Title and organization ID keyed by Exam | `AdminService` | Administrative Integrity case display |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
@@ -324,11 +328,11 @@ create audit rows (S8).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `getAttemptAccess(attemptId)` | `{ examId, studentId, status }` or `null` | access-control, integrity, location | Attempt-ownership guard |
+| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
 | `listIntegrityAttempts(tx, examId, attemptIds[])` | attempt IDs, student IDs and statuses for an exam | integrity | US-37 review list |
-| `adminAttemptStats(startOfToday)` | total, today, in-progress and submitted Attempt counts | access-control dashboard | Existing admin counting semantics |
-| `adminLiveAttemptStats()` | live, disconnected, locked and per-Exam counts | access-control admin sessions | One grouped Attempt query |
-| `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | access-control admin Exam list | Existing students column, regardless of Attempt status |
+| `adminAttemptStats(startOfToday)` | total, created today, in-progress and submitted Attempt counts | `AdminDashboardService` | Dashboard overview |
+| `adminLiveAttemptStats()` | live, disconnected and locked Attempt counts, with live counts by Exam | `AdminService` | Admin sessions and live dashboard |
+| `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | `AdminService` | Exam listing student totals |
 | `AttemptTransitionsService.lock/unlock/submit(tx, ...)` | conditional state transition; submit returns a post-commit event callback | integrity, teacher actions, exam closure | Caller holds Exam, Organization, Invitation, Attempt locks in that order and owns transaction commit |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index), grading | US-20 Submitted column, US-34 |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
@@ -416,7 +420,11 @@ The AI service contract is in [api/ai-service.md](api/ai-service.md).
 
 The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsService.getMembership`,
 `ExamsService.getAccessInfo`, `ExamSessionsService.getAttemptAccess` and
-`QuestionsService.getOwnership`.
+`QuestionsService.getOwnership`. The administrative Exam search uses
+`UsersService.findIdsByName(query)` and resolves owner names with `UsersService.getSummaries`.
+Access Control resolves Exam Sessions at request time through Nest’s `ModuleRef` because
+Exam Sessions imports Access Control. The guard caches the owner-scoped Attempt and Exam
+status on the request for downstream guards.
 
 **`integrity`**: `IntegrityService`
 
@@ -789,3 +797,14 @@ window and writes a successful manual LocationCheck with no measured values (S7)
 readiness check uses the admission for Location while still requiring system verification and
 rules acceptance. Active invitation revocation remains prohibited by I5. Pre-start revocation
 denies preparation and admission, and US-30 closure ends the remaining active access.
+
+### Integrity lifecycle boundaries
+
+Pre-start invitation revocation, system checks, Location checks, Start and teacher admission
+serialize on the parent Exam before touching the organization, invitation and Attempt.
+A revoked invitation stops further gate writes and protected access. I5 rejects revocation
+after Start. Teacher lock, force-submit and Exam End provide post-Start interventions.
+
+An active Location recheck verifies the current exam connection lease and PostgreSQL clock
+under the same parent and Attempt locks used for browser Integrity. A confirmed out-of-area
+result can lock the Attempt and emit the existing alert only after those checks.

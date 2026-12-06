@@ -18,6 +18,7 @@ import { SessionService } from '../../src/modules/auth/session/session.service'
 import { AttemptTransitionsService } from '../../src/modules/exam-sessions/attempt-transitions.service'
 import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
+import { GradingService } from '../../src/modules/grading/grading.service'
 import { IntegrityAttemptsController } from '../../src/modules/integrity/integrity-attempts.controller'
 import { IntegrityController } from '../../src/modules/integrity/integrity.controller'
 import { IntegrityReportController } from '../../src/modules/integrity/integrity-report.controller'
@@ -171,7 +172,7 @@ async function startApi(
       const integrityCase = () => ({ id: caseId, source: 'manual', status: 'open', escalatedToAdminAt })
       const transaction = {
         $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
-          const sql = strings.join('?').replace(/"/g, '').replace(/\s+/g, ' ').trim()
+          const sql = strings.join('?').replace(/"/g, '').replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').trim()
           if (/^SELECT id FROM exams WHERE id = \?::uuid FOR UPDATE$/i.test(sql)) {
             assert.equal(nextLock, 'exam')
             assert.deepEqual(values, [examId])
@@ -186,9 +187,10 @@ async function startApi(
             nextLock = 'invitation'
             return [{ id: organizationId }]
           }
-          if (/^SELECT (?:id\s*,\s*)?status\s*,\s*ends_at FROM attempts WHERE id = \?::uuid AND student_id = \?::uuid AND exam_id = \?::uuid FOR UPDATE$/i.test(sql)) {
+          if (/^SELECT (?:id, )?status(?:, ends_at(?: AS endsAt)?)?(?:, submitted_at AS submittedAt)? FROM attempts WHERE id = \?::uuid AND student_id = \?::uuid(?: AND exam_id = \?::uuid)? FOR UPDATE$/i.test(sql)) {
             assert.equal(nextLock, 'attempt')
-            assert.deepEqual(values, [attemptId, studentId, examId])
+            const keys = sql.includes('AND exam_id') ? [attemptId, studentId, examId] : [attemptId, studentId]
+            assert.deepEqual(values, keys)
             nextLock = 'done'
             return [{ ...attempt, ...nextAttempt, ends_at: endsAt }]
           }
@@ -364,16 +366,19 @@ async function startApi(
       ExamsService,
       AttemptTransitionsService,
       { provide: ExamSessionsService, useValue: {
-        getAttemptAccess: async (id: string) => id === attemptId
-          ? { id, examId, studentId, status: state.attempt.status }
-          : null,
+        getAttemptAccess: async (id: string, ownerId: string) => findAttempt({ where: { id, studentId: ownerId } }, state.attempt),
       } satisfies Pick<ExamSessionsService, 'getAttemptAccess'> },
+      { provide: GradingService, useValue: {
+        listSimilarityEvidenceForAttempt: GradingService.prototype.listSimilarityEvidenceForAttempt,
+      } satisfies Pick<GradingService, 'listSimilarityEvidenceForAttempt'> },
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: EXAM_CONNECTION_OWNERSHIP, useValue: { assertOwnership: () => {} } },
       { provide: OrganizationsService, useValue: {
         lockForAttempt: OrganizationsService.prototype.lockForAttempt,
-        assertActiveForAttempt: async () => {},
+        assertActiveForAttempt: OrganizationsService.prototype.assertActiveForAttempt,
+        requireWritable: OrganizationsService.prototype.requireWritable,
+        requireExisting: OrganizationsService.prototype.requireExisting,
       } },
       { provide: InvitationsService, useValue: {
         lockForAttempt: InvitationsService.prototype.lockForAttempt,

@@ -52,21 +52,26 @@ export class ExamInvitationGuard implements CanActivate {
     }
 
     // AttemptOwnerGuard has already loaded this context on the integrity routes.
-    if (request.attempt?.id !== attemptId || !request.attempt.exam?.status)
-      {
+    if (request.attempt?.id !== attemptId || !request.attempt.exam?.status) {
       const sessions = this.moduleRef.get(ExamSessionsService, { strict: false })
-      const attempt = await sessions.getAttemptAccess(attemptId)
-      if (!attempt || attempt.studentId !== auth.userId)   throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-
+      const attempt = await sessions.getAttemptAccess(attemptId, auth.userId)
+      if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 
       const exam = await this.exams.getAccessInfo(attempt.examId)
       if (!exam)
-        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 
       request.attempt = { id: attempt.id, examId: attempt.examId, status: attempt.status, exam: { status: exam.status } }
     }
 
-    const invitation = request.examInvitation ?? await this.invitations().findForStudent(request.attempt.examId, auth.userId)
+    const examId = request.params.examId
+    if (examId !== undefined && (typeof examId !== 'string' || !isUUID(examId))) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid exam ID.')
+    }
+    if (examId !== undefined && request.attempt.examId !== examId) {
+      throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    }
+    const invitation = await this.invitations().findForStudent(request.attempt.examId, auth.userId)
     request.examInvitation = invitation ?? undefined
 
     switch (invitation?.status) {

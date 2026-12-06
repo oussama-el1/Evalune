@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
+import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
+import { ExamsService } from '../exams/exams.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import type { AdminDashboardResponse } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
-import { ModuleRef } from '@nestjs/core'
-import { ExamsService } from '../exams/exams.service'
-import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
-import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 
 // Baseline curves for the SVG chart component:
 const CHART_CONFIG = {
@@ -37,16 +37,11 @@ const CHART_CONFIG = {
 
 @Injectable()
 export class AdminDashboardService {
- constructor(
+  constructor(
     private readonly prisma: PrismaService,
     private readonly exams: ExamsService,
-    private readonly moduleRef: ModuleRef
-) {}
-
-private examSessions(): ExamSessionsService
-{
-    return this.moduleRef.get(ExamSessionsService, {strict : false})
-}
+    private readonly moduleRef: ModuleRef,
+  ) {}
 
   async getStats(query: QueryAdminDashboardDto): Promise<AdminDashboardResponse> {
 
@@ -58,7 +53,7 @@ private examSessions(): ExamSessionsService
     startOfToday.setUTCHours(0, 0, 0, 0)
 
     const days = range === '7d' ? 7 : range === '6m' ? 180 : 30
-    
+
     const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000) // days to ms
 
     // 2. Run ALL real database counts in a single parallel batch:
@@ -70,7 +65,7 @@ private examSessions(): ExamSessionsService
       organizationsCount,
       suspendedAccounts,
       openExamsCount,
-      attemptStats,
+      { totalAttempts, attemptsToday, liveAttempts, submittedAttempts },
       alertsToday,
       escalatedCases,
       alertGroups,
@@ -86,16 +81,15 @@ private examSessions(): ExamSessionsService
       this.prisma.user.count({ where: { role: 'student', deletedAt: null } }),
       this.prisma.organization.count({ where: { deletedAt: null } }),
       this.prisma.user.count({ where: { status: 'suspended', deletedAt: null } }),
-
       this.exams.countAdminOpen(),
-      this.examSessions().adminAttemptStats(startOfToday),
+      this.moduleRef.get(ExamSessionsService, { strict: false }).adminAttemptStats(startOfToday),
 
       // Security alerts
-      this.prisma.integrityEvent.count({ where: { ...ALERT_EVENT_FILTER , receivedAt: { gte: startOfToday } } }),
+      this.prisma.integrityEvent.count({ where: { ...ALERT_EVENT_FILTER, receivedAt: { gte: startOfToday } } }),
       this.prisma.integrityCase.count({ where: { escalatedToAdminAt: { not: null }, status: 'open' } }),
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
-        where : {...ALERT_EVENT_FILTER},
+        where: ALERT_EVENT_FILTER,
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 4,
@@ -106,12 +100,6 @@ private examSessions(): ExamSessionsService
       this.prisma.organization.count({ where: { createdAt: { gte: sinceDate }, deletedAt: null } }),
       this.prisma.user.count({ where: { suspendedAt: { gte: sinceDate }, deletedAt: null } }),
     ])
-    const {
-    totalAttempts,
-    attemptsToday,
-    liveAttempts,
-    submittedAttempts
-    } = attemptStats
 
     // 3. Compute real percentage and strings:
     const completionRate = totalAttempts > 0

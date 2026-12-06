@@ -1,32 +1,113 @@
-import { TeacherExamSort, type TeacherExamListItem } from '@evalune/contracts'
+import { TeacherExamSort, type IntegrityEventType, type LiveMonitorAttempt, type TeacherExamListItem } from '@evalune/contracts'
+import type { GradingExamSummary } from '@/features/ai-correction/grading-types'
 import { formatMoment } from '@/components/exam/exam-dates'
 import { readManageableExams } from '@/features/invitations/invitations-index-data'
+import { readLiveAttempts } from '@/features/live-monitor/api'
 import { readTeacherExamList } from '@/features/search/exams-index/exams-index-api'
+import { ApiError, api } from '@/lib/api'
 
 export const DRAFTS_PATH = '/teacher/exams?status=draft'
 
 export type UpcomingFilter = 'all' | 'open' | 'published'
 
+export interface AwaitingReview {
+  answerCount: number
+  examCount: number
+}
+
+/** The latest alert of one student in one of the teacher's open exams. */
+export interface DashboardAlert {
+  attemptId: string
+  examId: string
+  examTitle: string
+  studentName: string
+  type: IntegrityEventType
+  occurredAt: string
+  locked: boolean
+  serious: boolean
+}
+
 export interface TeacherDashboardData {
+  examCount: number
   upcoming: TeacherExamListItem[]
   drafts: TeacherExamListItem[]
   draftCount: number
+  awaitingReview: AwaitingReview
+  alerts: DashboardAlert[]
 }
 
-/** The signed-in teacher's own exams in this organization: Open and Published, then the newest drafts. */
+/** The signed-in teacher's own exams in this organization, short answers to review and live alerts. */
 export async function readTeacherDashboard(
   organizationId: string,
   userId: string,
   signal: AbortSignal,
 ): Promise<TeacherDashboardData> {
   const upcoming = await readManageableExams(organizationId, userId, signal)
-  const query = { q: '', status: 'draft' as const, sort: TeacherExamSort.newest, page: 1 }
-  const drafts = await readTeacherExamList(organizationId, userId, query, signal)
-  return { upcoming, drafts: drafts.items, draftCount: drafts.meta.total }
+  const newest = { q: '', sort: TeacherExamSort.newest, page: 1 }
+  const [all, drafts, grading, alerts] = await Promise.all([
+    readTeacherExamList(organizationId, userId, newest, signal),
+    readTeacherExamList(organizationId, userId, { ...newest, status: 'draft' }, signal),
+    api<GradingExamSummary[]>(`/grading/exams?organizationId=${encodeURIComponent(organizationId)}`, { signal }),
+    readAlerts(upcoming.filter((exam) => exam.status === 'open'), signal),
+  ])
+  return {
+    examCount: all.meta.total,
+    upcoming,
+    drafts: drafts.items,
+    draftCount: drafts.meta.total,
+    awaitingReview: awaitingReview(grading),
+    alerts,
+  }
+}
+
+function awaitingReview(exams: GradingExamSummary[]): AwaitingReview {
+  const waiting = exams.filter((exam) => exam.pendingReviewCount > 0)
+  const answerCount = waiting.reduce((sum, exam) => sum + exam.pendingReviewCount, 0)
+  return { answerCount, examCount: waiting.length }
+}
+
+async function readAlerts(openExams: TeacherExamListItem[], signal: AbortSignal): Promise<DashboardAlert[]> {
+  const perExam = await Promise.all(openExams.map((exam) => readExamAlerts(exam, signal)))
+  return perExam.flat().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+}
+
+async function readExamAlerts(exam: TeacherExamListItem, signal: AbortSignal): Promise<DashboardAlert[]> {
+  try {
+    const page = await readLiveAttempts(exam.id, { page: 1, alerts: true, search: '' }, signal)
+    return page.attempts.flatMap((attempt: LiveMonitorAttempt): DashboardAlert[] => {
+      const alert = attempt.latestAlert
+      if (!alert) return []
+      return [{
+        attemptId: attempt.attemptId,
+        examId: exam.id,
+        examTitle: exam.title,
+        studentName: attempt.studentName,
+        type: alert.type,
+        occurredAt: alert.occurredAt,
+        locked: attempt.status === 'locked',
+        serious: attempt.status === 'locked' || alert.severity === 'high',
+      }]
+    })
+  } catch (error) {
+    // The exam closed between the two requests: it has no live alerts any more.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 409)) return []
+    throw error
+  }
 }
 
 export function hasNoExams(data: TeacherDashboardData): boolean {
-  return data.upcoming.length === 0 && data.draftCount === 0
+  return data.examCount === 0
+}
+
+export function alertNote(alerts: DashboardAlert[]): string | undefined {
+  const locked = alerts.filter((alert) => alert.locked).length
+  if (locked === 0) return undefined
+  return locked === 1 ? '1 student locked' : `${locked} students locked`
+}
+
+export function reviewNote(review: AwaitingReview): string | undefined {
+  if (review.answerCount === 0) return undefined
+  return review.examCount === 1 ? 'In 1 exam' : `In ${review.examCount} exams`
 }
 
 /** The sentence under the greeting. */

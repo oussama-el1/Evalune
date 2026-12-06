@@ -9,7 +9,7 @@ export function getStudentLocationRule(examId: string): Promise<StudentLocationR
 
 
 // teacher asks for an exam room code
-export async function getRoomCode(examId: string): Promise<RoomCodeResponse> { 
+export async function getRoomCode(examId: string): Promise<RoomCodeResponse> {
   return await api(`/exams/${examId}/room-code`)
 }
 
@@ -25,12 +25,12 @@ export async function verifyLocationCheck(attemptId: string, body: LocationCheck
 
 
 // student location Recheck
-export async function recheckLocation(attemptId: string,body: LocationRecheckRequest,credential: string,): Promise<LocationVerificationResult>
+export async function recheckLocation(attemptId: string,body: LocationRecheckRequest, credential: string,): Promise<LocationVerificationResult>
 {
   return await api(`/attempts/${attemptId}/location-recheck`, {
     method: 'POST',
-    body,
     headers: { [EXAM_CONNECTION_HEADER]: credential },
+    body,
   })
 }
 

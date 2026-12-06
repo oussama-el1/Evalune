@@ -3,7 +3,6 @@ import { Link, NavLink } from 'react-router'
 import type { ExamStatus, ExamType } from '@evalune/contracts'
 import { cx, Icon, IconButton, Menu, PageHeader, type MenuItem } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
-import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { formatWindow } from './exam-dates'
 import { ExamStatusChip } from './ExamStatusChip'
 import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
@@ -32,7 +31,6 @@ export function ExamHeader({ exam, active, actions, breadcrumb, menuItems = [] }
   menuItems?: MenuItem[]
 }) {
   const toast = useToast()
-  useFollowOrganization(exam.organizationId)
 
   async function copyLink(url: string) {
     try {

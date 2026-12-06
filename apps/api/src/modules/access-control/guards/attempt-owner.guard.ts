@@ -15,12 +15,13 @@ import { isUUID } from "class-validator";
 export class AttemptOwnerGuard implements CanActivate
 {
     constructor(
-                private readonly moduleRef : ModuleRef,
-                private readonly exams : ExamsService
-            ) {}
+        private readonly moduleRef: ModuleRef,
+        private readonly exams: ExamsService,
+    ) {}
+
     private examSessions(): ExamSessionsService
     {
-        return this.moduleRef.get(ExamSessionsService, {strict : false})
+        return this.moduleRef.get(ExamSessionsService, { strict: false })
     }
     async canActivate(context : ExecutionContext) : Promise<boolean>
     {
@@ -36,14 +37,14 @@ export class AttemptOwnerGuard implements CanActivate
         const attemptId = req.params.attemptId;
         if (typeof attemptId !== 'string' || !isUUID(attemptId))
             throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid ID format.')
-        
-        const attempt = await this.examSessions().getAttemptAccess(attemptId)
+
+        const attempt = await this.examSessions().getAttemptAccess(attemptId, auth.userId)
         if (!attempt || attempt.studentId !== auth.userId)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-        
+
         const exam = await this.exams.getAccessInfo(attempt.examId)
         if (!exam)
-            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+            throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 
         req.attempt = { id: attempt.id, examId: attempt.examId , status : attempt.status , exam : { status : exam.status } };
         return true;

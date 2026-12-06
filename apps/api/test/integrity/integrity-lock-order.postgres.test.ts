@@ -11,6 +11,7 @@ import { Prisma } from '../../src/generated/prisma/client'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import type { AuthContext } from '../../src/modules/access-control/auth-context'
 import { AuditService } from '../../src/modules/access-control/audit.service'
+import { EXAM_CONNECTION_OWNERSHIP } from '../../src/modules/exam-sessions/attempt-connection-proof'
 import { AttemptTransitionsService } from '../../src/modules/exam-sessions/attempt-transitions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
@@ -131,10 +132,17 @@ for (const flow of ['browser event', 'location recheck'] as const) {
     const organizations = new OrganizationsService(prisma, exams, notifications)
     const invitations = new InvitationsService(prisma, {} as InvitationDeliveryService)
     const transitions = new AttemptTransitionsService(exams, organizations, invitations, audit)
-    const moduleRef = { get: () => ({ assertOwnership: () => {} }) } as unknown as ModuleRef
+    const moduleRef = {
+      get: (token: unknown) => {
+        if (token === InvitationsService) return invitations
+        if (token === EXAM_CONNECTION_OWNERSHIP) return { assertOwnership: () => {} }
+        throw new Error('Unexpected provider lookup')
+      },
+    } as unknown as ModuleRef
     const proof = { token: randomUUID(), sessionId: randomUUID() }
     const integrity = new IntegrityService(prisma, exams, audit, organizations, notifications, events, transitions, invitations, moduleRef)
-    const location = new LocationService(exams, prisma, audit, organizations, integrity, events, transitions, invitations, moduleRef)
+    const location = new LocationService(exams, prisma, audit, organizations, integrity, events, transitions)
+    Reflect.set(location, 'moduleRef', moduleRef)
     const auth: AuthContext = {
       userId: studentId, role: 'student', status: 'active', emailVerified: true, onboarded: true, deleted: false,
     }

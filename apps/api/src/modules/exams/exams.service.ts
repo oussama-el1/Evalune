@@ -203,6 +203,15 @@ export class ExamsService {
     return new Map(rows.map(({ id, organizationId }) => [id, organizationId]))
   }
 
+  /** Exam labels for an already-scoped administrative page. */
+  async adminExamLabels(examIds: readonly string[]) {
+    if (examIds.length === 0) return new Map<string, { title: string; organizationId: string }>()
+    const rows = await this.prisma.exam.findMany({
+      where: { id: { in: [...examIds] } }, select: { id: true, title: true, organizationId: true },
+    })
+    return new Map(rows.map(({ id, title, organizationId }) => [id, { title, organizationId }]))
+  }
+
   /** Resolve the organization of a parent Exam within the caller's transaction. */
   async sessionOrganizationId(tx: Prisma.TransactionClient, examId: string): Promise<string | null> {
     const row = await tx.exam.findUnique({ where: { id: examId }, select: { organizationId: true } })

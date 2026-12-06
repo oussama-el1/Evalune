@@ -41,6 +41,13 @@ export class TeacherLiveSessionController {
     return this.live.attempts(examId, user.userId, Number(page), status as AttemptStatus | undefined, search?.trim(), alerts === 'true')
   }
 
+  @Get('attempts/:attemptId/events')
+  @Header('Cache-Control', 'no-store')
+  attemptEvents(@Param('examId', ParseUuidPipe) examId: string, @Param('attemptId', ParseUuidPipe) attemptId: string,
+    @CurrentUser() user: SessionUser) {
+    return this.live.attemptEvents(examId, user.userId, attemptId)
+  }
+
   @Post('end')
   @HttpCode(HttpStatus.OK)
   end(@Param('examId', ParseUuidPipe) examId: string, @CurrentUser() user: SessionUser, @Body() body: unknown) {

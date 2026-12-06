@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Button, Dialog, Notice } from '@evalune/ui'
+import { Button, Dialog, IconButton, Notice } from '@evalune/ui'
 import {
   MAX_TEACHER_EXTENSION_SECONDS, MAX_TEACHER_MESSAGE_LENGTH, MAX_TEACHER_REASON_LENGTH,
   type LiveMonitorAttempt, type LiveSessionResponse, type TeacherAttemptAction, type TeacherAttemptCommand,
 } from '@evalune/contracts'
 import { ApiError, api, getAuthenticationGeneration } from '@/lib/api'
 
-const labels: Record<TeacherAttemptAction, string> = {
+export const interventionLabels: Record<TeacherAttemptAction, string> = {
   message: 'Message', 'add-time': 'Add time', lock: 'Lock', unlock: 'Unlock', 'force-submit': 'Force-submit', admit: 'Let in',
 }
 
@@ -29,23 +29,23 @@ export function availableInterventions(row: LiveMonitorAttempt, session: LiveSes
   return ['message', 'add-time', row.status === 'locked' ? 'unlock' : 'lock', 'force-submit']
 }
 
-export function TeacherInterventionActions({ row, session, onSite, disabled, select }: {
+/** The row's quick action (Unlock or Let in, as in the design) and the button that opens the student drawer. */
+export function TeacherInterventionActions({ row, session, onSite, disabled, select, open }: {
   row: LiveMonitorAttempt
   session: LiveSessionResponse
   onSite: boolean
   disabled: boolean
   select: (value: InterventionSelection) => void
+  open: () => void
 }) {
-  const actions = availableInterventions(row, session, onSite)
-  if (!actions.length) return null
-  return <select aria-label={`Actions for ${row.studentName}`} className="rounded-md border border-line p-2 text-body"
-    value="" disabled={disabled} onChange={event => {
-      const action = actions.find(value => value === event.target.value)
-      if (action) select({ action, student: { attemptId: row.attemptId, studentName: row.studentName } })
-    }}>
-    <option value="" disabled>Choose action</option>
-    {actions.map(action => <option key={action} value={action}>{labels[action]}</option>)}
-  </select>
+  const primary = availableInterventions(row, session, onSite).find(action => action === 'unlock' || action === 'admit')
+  return <div className="inline-flex items-center gap-1" onClick={event => event.stopPropagation()}>
+    {primary && <Button size="sm" variant="primary" icon={primary === 'unlock' ? 'unlock' : 'check'} disabled={disabled}
+      onClick={() => select({ action: primary, student: { attemptId: row.attemptId, studentName: row.studentName } })}>
+      {interventionLabels[primary]}
+    </Button>}
+    <IconButton icon="chevronR" label={`Open ${row.studentName}`} onClick={open} />
+  </div>
 }
 
 export function TeacherInterventionDialog({ selection, examId, disabled, close, refresh, onSuccess }: {
@@ -109,13 +109,13 @@ export function TeacherInterventionDialog({ selection, examId, disabled, close, 
     }
   }
 
-  return <Dialog open title={student ? `${labels[action]} · ${student.studentName}` : 'Message all participants'}
+  return <Dialog open title={student ? `${interventionLabels[action]} · ${student.studentName}` : 'Message all participants'}
     onClose={() => { if (!pending && !uncertain) close() }}
     footer={<>
       <Button disabled={pending || uncertain} onClick={close}>Cancel</Button>
       <Button variant={action === 'force-submit' || action === 'lock' ? 'danger' : 'primary'} loading={pending}
         disabled={pending || disabled || !valid} onClick={() => void send()}>
-        {uncertain ? 'Retry same request' : action === 'message' ? 'Send message' : labels[action]}
+        {uncertain ? 'Retry same request' : action === 'message' ? 'Send message' : interventionLabels[action]}
       </Button>
     </>}>
     <div className="space-y-3">

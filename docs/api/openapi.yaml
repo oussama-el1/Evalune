@@ -3306,6 +3306,48 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/live-session/attempts/{attemptId}/events:
+    get:
+      tags:
+      - ExamSessions
+      operationId: getExamsByExamIdLiveSessionAttemptsByAttemptIdEvents
+      summary: One monitored student's integrity timeline
+      description: Teacher-only, for the live monitor's student drawer. The attempt must be a monitor row of
+        the caller's own exam (not Draft), else `404`. Returns the latest 100 integrity events, oldest first.
+        The full report with evidence and decisions is `GET /attempts/{attemptId}/integrity-report`.
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories:
+      - US-30
+      - US-31
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The attempt's events, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveAttemptEvents'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/live-session/end:
     post:
       tags:
@@ -4040,6 +4082,8 @@ paths:
       x-module: grading
       x-user-stories:
       - US-34
+      parameters:
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The teacher's open, closed and in-review exams, newest window first.
@@ -4053,6 +4097,10 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/grading:
     get:
       tags:
@@ -4607,6 +4655,8 @@ paths:
       x-module: grading
       x-user-stories:
       - US-38
+      parameters:
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The teacher's exams that can be, or were, published.
@@ -4620,6 +4670,10 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/results/publication:
     get:
       tags:
@@ -4823,6 +4877,7 @@ paths:
       - $ref: '#/components/parameters/AnalyticsGroup'
       - $ref: '#/components/parameters/AnalyticsFrom'
       - $ref: '#/components/parameters/AnalyticsTo'
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The exams, newest first.
@@ -4836,6 +4891,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/analytics:
@@ -6389,7 +6446,7 @@ paths:
       - name: X-Exam-Connection
         in: header
         required: true
-        description: Current credential for the active exam connection.
+        description: Current lease issued by the authenticated exam socket.
         schema:
           type: string
       requestBody:
@@ -6468,6 +6525,15 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    OrganizationScope:
+      name: organizationId
+      in: query
+      required: false
+      description: Lists only this organization's exams. It must be one of the caller's organizations, else
+        `404`. Without it the list covers all of them.
+      schema:
+        type: string
+        format: uuid
     AnalyticsGroup:
       name: group
       in: query
@@ -6659,6 +6725,36 @@ components:
     LiveMonitorAttemptStatus:
       type: string
       enum: [invited, ready, in_progress, disconnected, locked, submitted, flagged, graded]
+    LiveAttemptEvents:
+      type: object
+      additionalProperties: false
+      required: [attemptId, events]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        events:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, type, severity, occurredAt, durationMs, countsAsViolation]
+            properties:
+              id:
+                type: string
+                format: uuid
+              type:
+                $ref: '#/components/schemas/IntegrityEventType'
+              severity:
+                $ref: '#/components/schemas/IntegritySeverity'
+              occurredAt:
+                type: string
+                format: date-time
+              durationMs:
+                type: [integer, 'null']
+              countsAsViolation:
+                type: boolean
     LiveMonitorPage:
       type: object
       required: [session, attempts, total, counts, alerted]

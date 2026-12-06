@@ -57,6 +57,7 @@ function mockApi(handle: (url: URL, init: RequestInit) => Response | Promise<Res
   const fetch = vi.fn((input: string, init: RequestInit = {}) => {
     const url = new URL(input, 'https://evalune.test')
     if (url.pathname === '/api/v1/auth/session') return Response.json(session)
+    if (url.pathname === `/api/v1/exams/${examId}`) return Response.json(exam)
     if (url.pathname === `/api/v1/organizations/${organizationId}/exams`) return Response.json({ items: [], meta: pageMeta(0) })
     return handle(url, init)
   })

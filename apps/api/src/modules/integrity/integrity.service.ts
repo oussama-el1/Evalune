@@ -259,20 +259,15 @@ export class IntegrityService
 
 		const locking = await this.prisma.$transaction(async (tx) =>
 		{
-			const [exam] = await tx.$queryRaw<{ status: ExamStatus; organizationId: string; windowStartsAt: Date | null; windowEndsAt: Date | null }[]>`
-				SELECT status, organization_id AS "organizationId", window_starts_at AS "windowStartsAt", window_ends_at AS "windowEndsAt"
-				FROM "exams" WHERE id = ${attempt.examId}::uuid FOR UPDATE
-			`
-			if (!exam)
+			const exam = await this.examsService.lockForSession(tx, attempt.examId)
+			if (!exam || exam.archivedAt !== null)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
-			
+			await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+			await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId)
+
 			if (exam.status !== 'open' && exam.status !== 'published')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.')
 
-			const organization = await this.organizations.requireExisting(exam.organizationId, tx)
-			if (organization.status === 'suspended')
-				throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This exam is closed because its organization is suspended.')
-			
 			const [attemptForUpdate] = await tx.$queryRaw<{ status: AttemptStatus }[]>`SELECT status FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
 				if (!attemptForUpdate)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')

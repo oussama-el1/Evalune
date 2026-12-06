@@ -1,11 +1,10 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { AttemptStatus, type LiveSessionResponse, type LiveMonitorPage } from '@evalune/contracts'
-import { Button, Chip, Dialog, Icon, Notice, Panel, Spinner, type IconName } from '@evalune/ui'
+import { Button, Chip, Dialog, Icon, Notice, Spinner, cx, type ChipTone, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examStatusLabel } from '@/components/exam/ExamStatusChip'
-import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { getOwnedExam } from '@/features/exam-settings/draft-exam-api'
 import { useLocationRule } from '@/features/exam-settings/use-location-rule'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
@@ -13,6 +12,8 @@ import { endLiveSession, readLiveAttempts } from './api'
 import { useMonitorRealtime } from './use-monitor-realtime'
 import { TeacherInterventionActions, TeacherInterventionDialog, type InterventionSelection } from './TeacherInterventionControls'
 import { useLiveRead, useLiveTeacherScope } from './use-live-read'
+import { roomCodePath } from './live-sessions-data'
+import { StudentAttemptDrawer } from './StudentAttemptDrawer'
 
 const metrics = [
   ['In progress', 'play'], ['Submitted', 'check'], ['Not started', 'clock'],
@@ -62,6 +63,7 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
   const [page, setPage] = useState(1)
   const [intervention, setIntervention] = useState<InterventionSelection | null>(null)
   const [interventionResult, setInterventionResult] = useState('')
+  const [openAttemptId, setOpenAttemptId] = useState<string | null>(null)
   const query = JSON.stringify([searchTerm, status, page])
   const load = useCallback(async (signal: AbortSignal) => {
     const data = await readLiveAttempts(exam.id, {
@@ -73,7 +75,7 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
   const socket = useMonitorRealtime(exam.id, online, invalidate)
   const [ended, setEnded] = useState<LiveSessionResponse | null>(null)
   const session = ended && data?.session.status === 'open' ? ended : data?.session
-  const roomExam = exam.type === 'on_site' && session?.status === 'open' ? exam.id : undefined
+  const roomExam = exam.type === 'on_site' && (session?.status === 'published' || session?.status === 'open') ? exam.id : undefined
   const location = useLocationRule(roomExam).read
   const canBroadcast = session && ['published', 'open'].includes(session.status)
     && (Date.parse(session.serverTime) >= Date.parse(session.windowStartsAt ?? '') - 15 * 60_000
@@ -90,7 +92,7 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
       <title>{`${exam.title} · Live monitor · Evalune`}</title>
       <ExamHeader exam={{ ...exam, status: session?.status ?? exam.status }} active="monitor"
         actions={roomExam && location.status === 'ready' && location.rule?.roomCodeEnabled
-          ? <LinkButton variant="primary" icon="projector" to={`${examOverviewPath(exam.id)}/room-code`}>Projector code</LinkButton>
+          ? <LinkButton icon="projector" to={roomCodePath(exam.id)}>Room code</LinkButton>
           : undefined} />
       {(!online || Boolean(error)) && <Notice tone="error" title={!online ? 'Connection lost' : 'Session updates paused'}
         action={<Button icon="refresh" size="sm" disabled={!online || refreshing} onClick={refresh}>Reconnect</Button>}>
@@ -106,36 +108,32 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
         onSuccess={message => { setIntervention(null); setInterventionResult(message) }} />}
       {data && <>
         <MonitorMetrics data={data} />
-        <Panel title="Students" sub={!online || error ? 'Updates paused' : socket === 'ready' ? 'Live' : 'Refreshing every few seconds'}
+        <StudentsPanel live={session?.status === 'open'
+          ? (!online || error ? 'paused' : socket === 'ready' ? 'live' : 'polling') : null}
           actions={<div className="flex flex-wrap items-center gap-2">
-            <input aria-label="Search students" placeholder="Search name" maxLength={120} value={search}
-              className="rounded-md border border-line px-3 py-2 text-body"
-              onChange={event => { setSearch(event.target.value); setPage(1) }} />
-            <select aria-label="Filter students" value={status} className="rounded-md border border-line px-3 py-2 text-body"
-              onChange={event => { setStatus(event.target.value as StatusFilter); setPage(1) }}>
-              <option value="">All statuses</option>
-              <option value="alerts">Alerts</option>
-              {Object.values(AttemptStatus).map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}
-            </select>
+            <SearchField value={search} onChange={value => { setSearch(value); setPage(1) }} />
+            <StatusSelect value={status} onChange={value => { setStatus(value); setPage(1) }} />
             {canBroadcast && (
-              <Button size="sm" disabled={!online || Boolean(error)}
+              <Button size="sm" icon="message" disabled={!online || Boolean(error)}
                 onClick={() => { setInterventionResult(''); setIntervention({ action: 'message' }) }}>Message all</Button>
             )}
             {session?.status === 'open' && <EndSession examId={exam.id} disabled={!online || Boolean(error)}
               onEnded={value => { setEnded(value); refresh() }} />}
           </div>}>
-          {!matching ? <p role="status" className="py-6 text-center text-muted">Loading matching students…</p>
+          {!matching ? <p role="status" className="py-10 text-center text-muted">Loading matching students…</p>
             : data.attempts.length > 0 ? <AttemptTable attempts={data.attempts} session={session ?? data.session}
                 onSite={exam.type === 'on_site'} disabled={!online || Boolean(error)}
-                select={value => { setInterventionResult(''); setIntervention(value) }} />
-              : <p className="py-8 text-center text-muted">{searchTerm || status ? 'No students match these filters.'
-                : 'No one has joined yet. Students appear here when they prepare their attempt.'}</p>}
-          {matching && pages > 1 && <div className="mt-4 flex items-center justify-end gap-3 text-meta">
+                select={value => { setInterventionResult(''); setIntervention(value) }} open={setOpenAttemptId} />
+              : <EmptyStudents filtered={Boolean(searchTerm || status)} />}
+          {matching && pages > 1 && <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3 text-meta">
             <Button size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
             <span>Page {page} of {pages}</span>
             <Button size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
           </div>}
-        </Panel>
+        </StudentsPanel>
+        <OpenStudent attemptId={openAttemptId} attempts={data.attempts} examId={exam.id} session={session ?? data.session}
+          onSite={exam.type === 'on_site'} disabled={!online || Boolean(error)} close={() => setOpenAttemptId(null)}
+          select={value => { setInterventionResult(''); setIntervention(value) }} />
       </>}
     </div>
   )
@@ -178,7 +176,7 @@ function EndSession({ examId, disabled, onEnded }: {
   }
 
   return <>
-    <Button size="sm" variant="danger" disabled={disabled} onClick={() => { setError(undefined); setOpen(true) }}>End exam</Button>
+    <Button size="sm" variant="danger" icon="stop" disabled={disabled} onClick={() => { setError(undefined); setOpen(true) }}>End exam</Button>
     {open && <Dialog open title="End the exam for everyone?" onClose={() => { if (!pending) setOpen(false) }}
       footer={<>
         <Button disabled={pending} onClick={() => setOpen(false)}>Cancel</Button>
@@ -239,52 +237,159 @@ function MonitorMetrics({ data }: { data: LiveMonitorPage }) {
     counts.in_progress ?? 0, (counts.submitted ?? 0) + (counts.graded ?? 0) + (counts.flagged ?? 0),
     (counts.invited ?? 0) + (counts.ready ?? 0), counts.disconnected ?? 0, counts.locked ?? 0, data.alerted,
   ]
-  return <dl aria-label="Participant statistics" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
+  return <dl aria-label="Participant statistics" className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
     {metrics.map(([label, icon], index) => (
-      <div key={label} className="min-w-0 bg-surface px-4 py-3">
+      <div key={label} className="min-w-0 bg-surface px-5 py-4">
         <dt className="flex items-center gap-1.5 text-meta text-muted"><Icon name={icon} size={14} />{label}</dt>
-        <dd className="mt-1 font-mono text-section">{values[index]}</dd>
+        <dd className="tnum mt-1 font-mono text-[26px] font-medium leading-8 text-ink">{values[index]}</dd>
       </div>
     ))}
   </dl>
 }
 
-function AttemptTable({ attempts, session, onSite, disabled, select }: {
+const statusLook: Record<AttemptStatus, [ChipTone, IconName]> = {
+  invited: ['neutral', 'invite'], ready: ['info', 'check'], in_progress: ['success', 'play'],
+  disconnected: ['warning', 'wifiOff'], locked: ['error', 'lock'], submitted: ['brand', 'send'],
+  flagged: ['error', 'flag'], graded: ['neutral', 'grading'],
+}
+
+function AttemptStatusChip({ status }: { status: AttemptStatus }) {
+  const [tone, icon] = statusLook[status]
+  return <Chip tone={tone} icon={icon}>{statusLabels[status]}</Chip>
+}
+
+type LiveState = 'live' | 'polling' | 'paused'
+
+/** The Students panel; its title carries the live dot only while the exam is Open, as in the design. */
+function StudentsPanel({ live, actions, children }: { live: LiveState | null; actions: ReactNode; children: ReactNode }) {
+  return <section aria-labelledby="monitor-students" className="rounded-[10px] border border-line bg-surface">
+    <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-2">
+      <h2 id="monitor-students" className="flex items-center gap-2 text-card font-semibold text-ink">
+        Students{live && <LiveIndicator state={live} />}
+      </h2>
+      {actions}
+    </div>
+    {children}
+  </section>
+}
+
+function OpenStudent({ attemptId, attempts, examId, session, onSite, disabled, select, close }: {
+  attemptId: string | null
+  attempts: LiveMonitorPage['attempts']
+  examId: string
+  session: LiveSessionResponse
+  onSite: boolean
+  disabled: boolean
+  select: (value: InterventionSelection) => void
+  close: () => void
+}) {
+  const row = attempts.find(attempt => attempt.attemptId === attemptId)
+  if (!row) return null
+  return <StudentAttemptDrawer examId={examId} row={row} session={session} onSite={onSite} disabled={disabled}
+    timeLeft={timeLeft(row, session)} status={<AttemptStatusChip status={row.status} />} select={select} close={close} />
+}
+
+function LiveIndicator({ state }: { state: LiveState }) {
+  const paused = state === 'paused'
+  return <span className={cx('flex items-center gap-1 text-meta font-normal', paused ? 'text-oxide' : 'text-leaf')}>
+    <span aria-hidden="true" className={cx('h-2 w-2 translate-y-px rounded-full', paused ? 'bg-oxide' : 'animate-pulse bg-leaf')} />
+    {paused ? 'Paused' : state === 'live' ? 'Live' : 'Refreshing'}
+  </span>
+}
+
+const fieldClasses = 'h-9 rounded-lg border border-line-strong bg-surface text-[14px] text-ink focus:border-ever focus:outline-none focus:ring-2 focus:ring-ever/15'
+
+function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <span className="relative inline-flex">
+    <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+    <input type="search" aria-label="Search students" placeholder="Search name" maxLength={120} value={value}
+      className={cx(fieldClasses, 'w-48 pl-9 pr-3')} onChange={event => onChange(event.target.value)} />
+  </span>
+}
+
+function StatusSelect({ value, onChange }: { value: StatusFilter; onChange: (value: StatusFilter) => void }) {
+  return <span className="relative inline-flex">
+    <select aria-label="Filter students" value={value} className={cx(fieldClasses, 'cursor-pointer appearance-none pl-3 pr-9')}
+      onChange={event => onChange(event.target.value as StatusFilter)}>
+      <option value="">All statuses</option>
+      <option value="alerts">Alerts</option>
+      {Object.values(AttemptStatus).map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
+    </select>
+    <Icon name="chevronD" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+  </span>
+}
+
+function EmptyStudents({ filtered }: { filtered: boolean }) {
+  if (filtered) return <p className="py-10 text-center text-muted">No students match these filters.</p>
+  return <div className="p-12 text-center">
+    <p className="font-medium">No one has joined yet</p>
+    <p className="text-[14px] text-muted">Students appear here when they prepare their attempt.</p>
+  </div>
+}
+
+const headClasses = 'h-10 whitespace-nowrap border-b border-line bg-surface-2 px-4 text-left text-[12px] font-semibold uppercase tracking-[0.06em] text-muted'
+const cellClasses = 'h-12 whitespace-nowrap border-b border-line px-4 text-[14px] text-ink-2'
+
+function AttemptTable({ attempts, session, onSite, disabled, select, open }: {
   attempts: LiveMonitorPage['attempts']
   session: LiveSessionResponse
   onSite: boolean
   disabled: boolean
   select: (value: InterventionSelection) => void
+  open: (attemptId: string) => void
 }) {
   return <div className="overflow-x-auto">
-    <table aria-label="Student attempts" className="w-full text-left text-body">
-      <thead><tr className="text-muted">
-        {['Student', 'Status', 'Progress', 'Time left', 'Connection', 'Violations', 'Last alert', 'Actions'].map(label =>
-          <th key={label} scope="col" className="p-3 font-medium">{label}</th>)}
+    <table aria-label="Student attempts" className="w-full border-collapse">
+      <thead><tr>
+        {['Student', 'Status', 'Progress', 'Time left', 'Connection', 'Violations', 'Last alert'].map(label =>
+          <th key={label} scope="col" className={headClasses}>{label}</th>)}
+        <th scope="col" className={cx(headClasses, 'text-right')}>Actions</th>
       </tr></thead>
-      <tbody>{attempts.map(attempt => {
-        const { status, endsAt, latestAlert, answeredCount, questionCount } = attempt
-        const running = status === 'in_progress' || status === 'disconnected' || status === 'locked'
-        const timeLeft = running && endsAt ? formatRemaining(Math.max(0, Date.parse(endsAt) - Date.parse(session.serverTime))) : '—'
-        return <tr key={attempt.attemptId} className="border-t border-line">
-          <th scope="row" className="p-3 text-left font-medium">{attempt.studentName}</th>
-          <td className="p-3"><Chip>{statusLabels[status]}</Chip></td>
-          <td className="p-3">
-            <div className="flex items-center gap-2">
-              {questionCount > 0 && <progress aria-hidden="true" value={answeredCount} max={questionCount}
-                className="h-1.5 w-16 accent-ever" />}
-              <span className="font-mono">{answeredCount}/{questionCount}</span>
-            </div>
+      <tbody>{attempts.map(attempt => (
+        <tr key={attempt.attemptId} onClick={() => open(attempt.attemptId)}
+          className={cx('cursor-pointer hover:bg-surface-2', attempt.status === 'locked' && 'bg-oxide-100/40')}>
+          <th scope="row" className={cx(cellClasses, 'font-medium text-ink')}>{attempt.studentName}</th>
+          <td className={cellClasses}><AttemptStatusChip status={attempt.status} /></td>
+          <td className={cellClasses}><ProgressCell answered={attempt.answeredCount} total={attempt.questionCount} /></td>
+          <td className={cx(cellClasses, 'tnum font-mono text-[13px]')}>{timeLeft(attempt, session)}</td>
+          <td className={cellClasses}><ConnectionCell status={attempt.status} /></td>
+          <td className={cx(cellClasses, 'tnum font-mono text-[13px]')}>{attempt.violationCount}</td>
+          <td className={cellClasses}><LastAlert alert={attempt.latestAlert} /></td>
+          <td className={cx(cellClasses, 'text-right')}>
+            <TeacherInterventionActions row={attempt} session={session} onSite={onSite} disabled={disabled} select={select}
+              open={() => open(attempt.attemptId)} />
           </td>
-          <td className="p-3 font-mono">{timeLeft}</td>
-          <td className="p-3">{status === 'disconnected' ? 'Offline' : status === 'in_progress' ? 'Session active' : '—'}</td>
-          <td className="p-3 font-mono">{attempt.violationCount}</td>
-          <td className="p-3">{latestAlert ? <span title={verificationTime.format(new Date(latestAlert.occurredAt))}>
-            {latestAlert.type.replaceAll('_', ' ')}
-          </span> : '—'}</td>
-          <td className="p-3"><TeacherInterventionActions row={attempt} session={session} onSite={onSite} disabled={disabled} select={select} /></td>
         </tr>
-      })}</tbody>
+      ))}</tbody>
     </table>
   </div>
+}
+
+function timeLeft(attempt: LiveMonitorPage['attempts'][number], session: LiveSessionResponse): string {
+  const running = attempt.status === 'in_progress' || attempt.status === 'disconnected' || attempt.status === 'locked'
+  if (!running || !attempt.endsAt) return '—'
+  return formatRemaining(Math.max(0, Date.parse(attempt.endsAt) - Date.parse(session.serverTime)))
+}
+
+function ProgressCell({ answered, total }: { answered: number; total: number }) {
+  const percent = total > 0 ? Math.min(100, (answered / total) * 100) : 0
+  return <div className="flex items-center gap-2">
+    <div aria-hidden="true" className="h-1.5 w-20 overflow-hidden rounded-full bg-line">
+      <div className="h-full bg-ever transition-all" style={{ width: `${percent}%` }} />
+    </div>
+    <span className="tnum font-mono text-[12px]">{answered}/{total}</span>
+  </div>
+}
+
+function ConnectionCell({ status }: { status: AttemptStatus }) {
+  if (status === 'in_progress') return <span className="flex items-center gap-1.5 text-leaf"><Icon name="wifi" size={14} />Online</span>
+  if (status === 'disconnected') return <span className="flex items-center gap-1.5 text-oxide"><Icon name="wifiOff" size={14} />Offline</span>
+  return <span className="text-muted">—</span>
+}
+
+function LastAlert({ alert }: { alert: LiveMonitorPage['attempts'][number]['latestAlert'] }) {
+  if (!alert) return <span className="text-muted">—</span>
+  return <span title={verificationTime.format(new Date(alert.occurredAt))} className="font-mono text-[12px] text-oxide">
+    {alert.type.replaceAll('_', ' ')}
+  </span>
 }

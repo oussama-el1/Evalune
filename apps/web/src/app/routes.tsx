@@ -1,4 +1,4 @@
-import { Navigate, useParams, type RouteObject } from 'react-router'
+import { Navigate, replace, useParams, type RouteObject } from 'react-router'
 import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
 import { integrityReviewPath } from '@/components/exam/exam-tabs'
@@ -61,6 +61,7 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { FollowExamOrganization } from '@/features/organizations/FollowExamOrganization'
 import { TeacherLiveMonitor } from '@/features/live-monitor/TeacherLiveMonitor'
 import { TeacherLiveSessions } from '@/features/live-monitor/TeacherLiveSessions'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
@@ -114,7 +115,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/teacher/live', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', integrityReviewPath, '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics', '/teacher/integrity', integrityReviewPath]
 
 export const routes: RouteObject[] = [
   {
@@ -176,7 +177,10 @@ export const routes: RouteObject[] = [
       {
         // Full-screen pages for a projector: no sidebar or top bar.
         element: <RequireRole role="teacher" />,
-        children: [{ path: 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode /> }],
+        children: [{
+          path: 'teacher/exams/:examId/room-code',
+          element: <FollowExamOrganization><TeacherProjectorRoomCode /></FollowExamOrganization>,
+        }],
       },
       {
         element: <AppLayout />,
@@ -230,7 +234,7 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/exams/:examId/grading/qcm', element: <ChoiceQuestionReviewPage />},
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
                   { path: integrityReviewPath.slice(1), element: <TeacherIntegrityIndex /> },
-                  { path: 'teacher/integrity', element: <Navigate to={integrityReviewPath} replace /> },
+                  { path: 'teacher/integrity', loader: () => replace(integrityReviewPath) },
                   { path: 'teacher/exams/:examId/integrity', element: <TeacherExamIntegrity /> },
                   { path: 'teacher/exams/:examId/integrity/:attemptId', element: <TeacherIntegrityReportPage /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },

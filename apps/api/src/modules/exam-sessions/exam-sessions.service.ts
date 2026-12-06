@@ -353,7 +353,7 @@ export class ExamSessionsService {
     if (count !== 1) throw stateConflict('Attempt state changed. Reload and try again.')
     await this.audit.record(tx, {
       actorId: studentId, action: 'attempt.ready', targetType: 'attempt', targetId: attemptId,
-      organizationId: exam.organizationId, 
+      organizationId: exam.organizationId,
     })
     return 'ready'
   }
@@ -385,9 +385,9 @@ export class ExamSessionsService {
   }
 
   /** Minimal owner and state projection for access-control, Integrity and Location callers. */
-  getAttemptAccess(attemptId: string): Promise<{ id: string; examId: string; studentId: string; status: AttemptStatus } | null> {
+  getAttemptAccess(attemptId: string, studentId: string): Promise<{ id: string; examId: string; studentId: string; status: AttemptStatus } | null> {
     return this.prisma.attempt.findUnique({
-      where: { id: attemptId }, select: { id : true , examId: true, studentId: true, status: true },
+      where: { id: attemptId, studentId }, select: { id: true, examId: true, studentId: true, status: true },
     })
   }
 

@@ -186,6 +186,16 @@ export class UsersService {
     return rows.map((row) => this.toSummary(row))
   }
 
+  /** Owner-name matches for administrative Exam search. Includes historical owners. */
+  async findIdsByName(search: string): Promise<string[]> {
+    const name = search.trim()
+    if (!name) return []
+    const users = await this.prisma.user.findMany({
+      where: { name: { contains: name.replace(/[\\%_]/g, character => '\\' + character), mode: 'insensitive' } }, select: { id: true },
+    })
+    return users.map(user => user.id)
+  }
+
   /** The account that uses this email */
   async findByEmail(email: string): Promise<UserSummaryWithEmail | null> {
     const row = await this.prisma.user.findFirst({
@@ -245,27 +255,4 @@ async delete(userId: string): Promise<AdminDeleteUserResponse>
     if (previousAvatar) await this.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }
   }
-
-  // added by delyassss 
-  async findIdsByName(search: string): Promise<string[]>
-{
-    const value = search.trim()
-
-    if (!value)
-        return []
-
-    const escaped = value.replace(/[\\%_]/g, character => '\\' + character) // character is one of \, %, _
-
-    const users = await this.prisma.user.findMany({
-        where: {
-            name: {
-                contains: escaped,
-                mode: 'insensitive'
-            }
-        },
-        select: {id: true}
-    })
-
-    return users.map((user) => user.id)
-}
 }

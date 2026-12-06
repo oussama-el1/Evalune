@@ -182,12 +182,17 @@ Story: US-21 (screen `TeacherDashboard`). Owner: Member 2 (decision E18).
 - Counters: Open and upcoming, Drafts, Awaiting review and Live alerts; the first two open the Exams list.
   Every Open and Published exam (filter All / Open / Published; Monitor for an open exam, Invitations
   otherwise), Live alerts, the newest drafts with Continue, and Recent activity (the teacher's 20 newest
-  notifications, each opening its page). A teacher without exams sees "Create your first exam".
+  notifications, each opening its page).
 - On a wide screen (1280 px or more) the page fits the window and each panel scrolls inside it, with no
   visible scrollbar and a fade at an edge that has more; on a smaller screen the page scrolls and each
   panel has a maximum height.
-- Awaiting review and Live alerts show **sample data** with a "Sample data" chip until grading (US-35) and
-  live integrity alerts (US-31) exist. Sample alerts appear only while an exam is open (3 per open exam). Monitor opens a coming-soon page until the live monitor (US-30) exists.
+- Awaiting review: the short answers still waiting for the teacher's review in all their exams (`GET /grading/exams`,
+  the same numbers as the Grading page), with how many exams they are in; it opens Grading.
+- Live alerts: for each of the teacher's open exams in this organization, the latest alert of every student who has one
+  (`GET /exams/{examId}/live-session/attempts?alerts=true`), newest first, each opening that exam's live monitor. The
+  counter says how many students are locked and opens Live sessions. They are read when the page loads.
+- "Create your first exam" appears only when the teacher has no exam of any status in this organization; a teacher whose
+  exams are all closed or have published results sees the dashboard with empty panels.
 - Not shown: the analytics summary of the design (dropped; analytics has its own page).
 
 ## Live exam

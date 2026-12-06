@@ -81,8 +81,8 @@ export class GradingService {
   ) {}
 
   /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
-  async listExams(teacherId: string): Promise<GradingExamSummary[]> {
-    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+  async listExams(teacherId: string, organizationId?: string): Promise<GradingExamSummary[]> {
+    const organizationIds = await this.organizations.scopeForUser(teacherId, organizationId)
     const exams = await this.exams.listOwnedSummaries(teacherId, organizationIds, INDEX_STATUSES)
     const examIds = exams.map((exam) => exam.id)
     const [submitted, eligible, toReview] = await Promise.all([

@@ -1,8 +1,8 @@
 import type { PublishResultsResponse, ResultsExamSummary, ResultsPublicationResponse } from '@evalune/contracts'
 import { api } from '@/lib/api'
 
-export function getResultsExams(): Promise<ResultsExamSummary[]> {
-    return api<ResultsExamSummary[]>('/results/exams')
+export function getResultsExams(organizationId: string): Promise<ResultsExamSummary[]> {
+    return api<ResultsExamSummary[]>(`/results/exams?organizationId=${encodeURIComponent(organizationId)}`)
 }
 
 export function getResultsPublication(examId: string): Promise<ResultsPublicationResponse> {
