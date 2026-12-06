@@ -36,6 +36,16 @@ export type ShortScoreEvent =
   | { event: 'delta'; text: string }
   | { event: 'done'; result: ShortScoreResult }
 
+export interface AskResult {
+  answer: string
+  /** Headings of the help passages used, best first. */
+  sources: string[]
+}
+
+export type AskEvent =
+  | { event: 'delta'; text: string }
+  | { event: 'done'; result: AskResult }
+
 /**
  * - `unavailable`: not configured, busy, OpenAI unreachable, timed out, or the shared secret is wrong. Retry later.
  * - `invalid_output`: the model's answer was invalid or cut short. Retry.
@@ -61,9 +71,9 @@ const HEALTH_TIMEOUT_MS = 3_000
 const HEALTH_CACHE_MS = 15_000
 
 /**
- * HTTP client for the internal Python AI service (decision G7). Only Grading uses it (architecture.md).
- * Nothing that identifies a student is sent: only the question, reference, notes and answer texts
- * (with random ids for /similarity).
+ * HTTP client for the internal Python AI service (decision G7). Grading and the teacher help assistant use it.
+ * Nothing that identifies a person is sent: only the question, reference, notes and answer texts
+ * (with random ids for /similarity), or the teacher's help question.
  */
 @Injectable()
 export class AiClientService {
@@ -117,6 +127,28 @@ export class AiClientService {
       }
     }
     throw new AiServiceError('unavailable', 'The AI stream ended before its result.')
+  }
+
+  /**
+   * POST /ask with `Accept: text/event-stream`: a teacher's question about using Evalune, answered from the
+   * help pages in apps/ai/knowledge/ (decision G7). Only the question text is sent.
+   */
+  async *streamAsk(question: string, signal?: AbortSignal): AsyncGenerator<AskEvent> {
+    const response = await this.post('/ask', { question }, 'text/event-stream', signal)
+    if (!response.body) throw new AiServiceError('unavailable', 'The AI service sent no stream.')
+    for await (const { event, data } of readServerSentEvents(response.body)) {
+      if (event === 'delta') {
+        const text = (data as { text?: unknown } | null)?.text
+        if (typeof text === 'string') yield { event: 'delta', text }
+      } else if (event === 'done') {
+        yield { event: 'done', result: parseAskResult(data) }
+        return
+      } else if (event === 'error') {
+        throw new AiServiceError('unavailable', 'The AI stopped while writing its answer.')
+      }
+      // `sources` arrives first; the same list comes again in `done`.
+    }
+    throw new AiServiceError('unavailable', 'The AI stream ended before its answer.')
   }
 
   /** GET /health, remembered for 15 s: the pages show "AI unavailable" from it. Never throws. */
@@ -185,6 +217,17 @@ function parseSimilarity(body: unknown): SimilarityPairResult[] {
     }
     return { answerAId: answer_a_id, answerBId: answer_b_id, score: Math.min(1, Math.max(0, score)) }
   })
+}
+
+function parseAskResult(body: unknown): AskResult {
+  const { answer, sources } = (body ?? {}) as Record<string, unknown>
+  if (typeof answer !== 'string' || answer.trim() === '' || !Array.isArray(sources)) {
+    throw new AiServiceError('invalid_output', 'The AI returned an invalid answer.')
+  }
+  const headings = sources
+    .map((source: unknown) => (source as { heading?: unknown } | null)?.heading)
+    .filter((heading): heading is string => typeof heading === 'string' && heading.trim() !== '')
+  return { answer: answer.trim(), sources: [...new Set(headings.map((heading) => heading.trim()))] }
 }
 
 function parseResult(body: unknown): ShortScoreResult {

@@ -374,8 +374,8 @@ Emits: `results.published`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`** (used by grading only; decision G9):
-- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
+**`ai-client`** (used by grading and analytics; decision G9; it also owns the teacher help assistant route `POST /assistant/ask`, G14):
+- `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `streamAsk(question, signal?)`, `health()`, and
   `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,
   a small Redis queue on the shared client. Grading queues answer ids on `short-score` and exam ids on `similarity`, and saves the results itself.

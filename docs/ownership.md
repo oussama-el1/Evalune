@@ -24,7 +24,7 @@ Member 4 reviews anything touching sockets, auth or Docker.
 | --- | --- | --- | --- |
 | Member 1 | `auth`, `users`, `organizations`, `invitations`, `notifications`, `files` | `auth`, `account`, `organizations`, `invitations`, `notifications`, `files`, `public` (welcome, legal, help and system pages) | `apps/api/prisma/` (with Member 2) |
 | Member 2 | `questions`, `exams`, `exam-sessions` | `question-editor`, `exam-settings`, `publishing`, `live-exam`, `live-monitor`, `search` | `apps/api/prisma/` (with Member 1) |
-| Member 3 | `import`, `grading`, `analytics`, `ai-client` | `import`, `ai-correction`, `results`, `analytics`, `exports` | `apps/ai/` |
+| Member 3 | `import`, `grading`, `analytics`, `ai-client` | `import`, `ai-correction`, `results`, `analytics`, `exports`, `assistant` | `apps/ai/` |
 | Member 4 | `access-control`, `integrity`, `location` | `admin`, `secure-exam`, `location`, `integrity-reports`, `apps/web/src/app/` | `apps/api/src/common/`, `packages/`, `infra/`, `docker-compose.yml` |
 
 `packages/contracts` is shared. Each member owns the files of their own domain, and Member 4 reviews
@@ -89,6 +89,7 @@ Frontend
 - [ ] Similar answers page (US-36)
 - [ ] Results page for students (US-39) and publish button for teachers (US-38)
 - [ ] Statistics page with charts and filters, export buttons (US-40)
+- [ ] Teacher help assistant: floating button and side panel, streamed answers (G14)
 
 Backend
 

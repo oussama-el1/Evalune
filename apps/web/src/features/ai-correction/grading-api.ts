@@ -13,7 +13,8 @@ import type {
     SimilarityDecisionRequest,
     SuggestionStreamEvent,
 } from '@evalune/contracts'
-import { ApiError, api, errorFromAnswer, networkError, parseJson } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
+import { postEventStream } from '@/lib/event-stream'
 import type { GradingExamSummary } from './grading-types'
 
 export function getGradingExams(organizationId: string): Promise<GradingExamSummary[]> {
@@ -77,38 +78,11 @@ export async function streamSuggestion(
     answerId: string,
     { onDelta, signal }: { onDelta: (text: string) => void; signal?: AbortSignal },
 ): Promise<ShortAnswerGradingResponse> {
-    const path = `/answers/${answerId}/suggestion`
-    let response: Response
-    try {
-        response = await fetch(`/api/v1${path}`, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { Accept: 'text/event-stream' },
-            ...(signal && { signal }),
-        })
-    } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') throw error
-        throw networkError()
-    }
-    if (!response.ok || !response.body) {
-        throw errorFromAnswer(path, response.status, parseJson(await response.text()), response.headers.get('Retry-After'))
-    }
-
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer = ''
-    for (;;) {
-        const { value, done } = await reader.read()
-        if (value) buffer += value.replace(/\r\n/g, '\n')
-        let end: number
-        while ((end = buffer.indexOf('\n\n')) !== -1) {
-            const event = parseEvent(buffer.slice(0, end))
-            buffer = buffer.slice(end + 2)
-            if (!event) continue
-            if (event.event === 'delta') onDelta(event.data.text)
-            else if (event.event === 'done') return event.data
-            else throw streamError(event.data)
-        }
-        if (done) break
+    for await (const { event, data } of postEventStream(`/answers/${answerId}/suggestion`, { signal })) {
+        const typed = { event, data } as SuggestionStreamEvent
+        if (typed.event === 'delta') onDelta(typed.data.text)
+        else if (typed.event === 'done') return typed.data
+        else if (typed.event === 'error') throw streamError(typed.data)
     }
     throw new ApiError(503, 'AI_UNAVAILABLE', 'The AI stopped before finishing. Try again or grade by hand.')
 }
@@ -117,13 +91,6 @@ export async function streamSuggestion(
 function streamError({ code, message }: { code: string; message: string }): ApiError {
     if (code === 'AI_REFUSED') return new ApiError(422, 'AI_REFUSED', message)
     return new ApiError(503, 'AI_UNAVAILABLE', message)
-}
-
-function parseEvent(block: string): SuggestionStreamEvent | null {
-    const event = /^event: ?(.*)$/m.exec(block)?.[1]?.trim()
-    const data = parseJson(block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n'))
-    if ((event === 'delta' || event === 'done' || event === 'error') && data) return { event, data } as SuggestionStreamEvent
-    return null
 }
 
 // ---- US-36: similar answers ----

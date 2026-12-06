@@ -50,6 +50,8 @@ tags:
   description: 'Owner: Member 3. NestJS module: `grading`.'
 - name: Analytics
   description: 'Owner: Member 3. NestJS module: `analytics`.'
+- name: Assistant
+  description: 'Owner: Member 3. NestJS module: `ai-client`. Teacher help assistant (G14).'
 - name: Admin
   description: 'Owner: Member 4. NestJS module: `access-control`.'
 - name: Integrity
@@ -4461,6 +4463,61 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /assistant/ask:
+    post:
+      tags:
+      - Assistant
+      operationId: postAssistantAsk
+      summary: Ask the teacher help assistant (streamed)
+      description: 'Teachers only (403 for students and admins). Answers a "how do I" question about Evalune from
+        the help pages in `apps/ai/knowledge/` (AI service `POST /ask`, decisions G7 and G14). Only the question
+        text is sent to the AI service; nothing is saved. At most 5 questions per teacher per minute: the 6th
+        answers 429 `TOO_MANY_REQUESTS` with `Retry-After` (seconds) and is never sent to the AI. 503
+        `AI_UNAVAILABLE` before the stream when the AI service is down.
+
+
+        Always answers `text/event-stream`: `delta` `{text}` pieces, then `done` `{answer, sources}` (`sources`:
+        headings of the help passages used), or `error` `{code: AI_UNAVAILABLE, message}`, after which the pieces
+        received must be discarded.'
+      x-owner: Member 3
+      x-module: ai-client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - question
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Trimmed; blank is refused.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Server-sent events: `delta`, then `done` or `error`. Data is JSON.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`AI_UNAVAILABLE`: the AI service is down or not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /exams/{examId}/similar-answers:
     get:
       tags:
