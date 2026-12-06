@@ -25,3 +25,10 @@ export interface IntegrityAlert {
   occurredAt: Date
   violationCount: number
 }
+
+export const TEACHER_INTERVENTION = 'attempt.teacher-intervention'
+
+export interface TeacherInterventionEvent {
+  examId: string
+  attemptIds: string[]
+}

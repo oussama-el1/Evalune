@@ -649,8 +649,7 @@ scheduled opening. Both include explicit extra seconds. A Start at or beyond
 the personal deadline is rejected before Question assignment. Manual admission
 can satisfy the on-site Location gate within the ordinary entry window.
 Recovery, Answer writes, and timeout use the persisted deadline, including for
-Attempts started before this change. A future Add time action must extend that
-deadline directly. Entry closure, nominal on-site ending and active Attempt
+Attempts started before this change. Add time extends that persisted deadline directly. Entry closure, nominal on-site ending and active Attempt
 deadlines are separate inputs to future Exam closure and monitoring. US-30
 must preserve active Attempts and their supervision until their personal
 deadlines, including Attempts with extra time.
@@ -728,3 +727,28 @@ Expired Attempts retain the timeout reason. The existing invitation policy rejec
 Start and pre-start revocation prevents entry. The monitor excludes revoked, unstarted Attempts.
 Active revocation still needs a cross-member decision on Attempt status, grading and student receipts
 under [issue #86](https://github.com/oussama-el1/Evalune/issues/86).
+
+
+### Teacher interventions
+
+Individual action routes derive the Exam from the Attempt. They lock the Exam, verify owner and
+writable organization membership, and lock the eligible invitation and Attempt before deciding
+against database time. A UUID v4 idempotency key identifies the normalized command within the
+teacher and target scope. The same transaction records the command and receipt in the append-only
+audit log and persists notifications. Audit details store the action and a command fingerprint.
+Private message text is saved only in recipient notifications. A replay rechecks current teacher
+authorization and, for an individual target, the joined invitation. An identical retry returns
+the saved receipt and a different payload using the same key returns a conflict. Exam broadcasts
+lock the final joined invitation rows before persisting notifications.
+
+Lock, unlock and force-submit call the shared transitions. Unlock restores a running state only if
+the original student has a live lease. Otherwise the Attempt remains disconnected until the next
+authorized join. Force-submit uses the timeout reason when the personal deadline has elapsed.
+The after-commit event reaches the grading listener and the exam-scoped teacher monitor.
+The current Student lease receives a data-free invalidation and reloads authoritative Recovery.
+
+On-site admission records `admittedAt` for an unstarted eligible student during the ordinary entry
+window and writes a successful manual LocationCheck with no measured values (S7). The existing
+readiness check uses the admission for Location while still requiring system verification and
+rules acceptance. Active invitation revocation remains prohibited by I5. Pre-start revocation
+denies preparation and admission, and US-30 closure ends the remaining active access.

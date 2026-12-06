@@ -11,6 +11,7 @@ import { useLocationRule } from '@/features/exam-settings/use-location-rule'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { endLiveSession, readLiveAttempts } from './api'
 import { useMonitorRealtime } from './use-monitor-realtime'
+import { TeacherInterventionActions, TeacherInterventionDialog, type InterventionSelection } from './TeacherInterventionControls'
 import { useLiveRead, useLiveTeacherScope } from './use-live-read'
 
 const metrics = [
@@ -59,6 +60,8 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
   const searchTerm = useDeferredValue(search)
   const [status, setStatus] = useState<StatusFilter>('')
   const [page, setPage] = useState(1)
+  const [intervention, setIntervention] = useState<InterventionSelection | null>(null)
+  const [interventionResult, setInterventionResult] = useState('')
   const query = JSON.stringify([searchTerm, status, page])
   const load = useCallback(async (signal: AbortSignal) => {
     const data = await readLiveAttempts(exam.id, {
@@ -72,6 +75,10 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
   const session = ended && data?.session.status === 'open' ? ended : data?.session
   const roomExam = exam.type === 'on_site' && session?.status === 'open' ? exam.id : undefined
   const location = useLocationRule(roomExam).read
+  const canBroadcast = session && ['published', 'open'].includes(session.status)
+    && (Date.parse(session.serverTime) >= Date.parse(session.windowStartsAt ?? '') - 15 * 60_000
+      && Date.parse(session.serverTime) < Date.parse(session.windowEndsAt ?? '')
+      || session.status === 'open' && Boolean(data && (data.counts.in_progress || data.counts.disconnected || data.counts.locked)))
   const matching = data?.query === query
   const pages = Math.max(1, Math.ceil((matching ? data.total : 0) / 50))
   useEffect(() => {
@@ -93,6 +100,10 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
       {session && data && <SessionStatusBar summary={session} receivedAt={data.receivedAt}
         paused={!online || Boolean(error)} refreshing={refreshing} refresh={refresh} />}
       {!data && !error && online && <div role="status" className="flex items-center gap-2"><Spinner /> Loading students…</div>}
+      {interventionResult && <div role="status" className="text-body">{interventionResult}</div>}
+      {intervention && <TeacherInterventionDialog selection={intervention} examId={exam.id}
+        disabled={!online} refresh={refresh} close={() => setIntervention(null)}
+        onSuccess={message => { setIntervention(null); setInterventionResult(message) }} />}
       {data && <>
         <MonitorMetrics data={data} />
         <Panel title="Students" sub={!online || error ? 'Updates paused' : socket === 'ready' ? 'Live' : 'Refreshing every few seconds'}
@@ -106,11 +117,17 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
               <option value="alerts">Alerts</option>
               {Object.values(AttemptStatus).map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}
             </select>
+            {canBroadcast && (
+              <Button size="sm" disabled={!online || Boolean(error)}
+                onClick={() => { setInterventionResult(''); setIntervention({ action: 'message' }) }}>Message all</Button>
+            )}
             {session?.status === 'open' && <EndSession examId={exam.id} disabled={!online || Boolean(error)}
               onEnded={value => { setEnded(value); refresh() }} />}
           </div>}>
           {!matching ? <p role="status" className="py-6 text-center text-muted">Loading matching students…</p>
-            : data.attempts.length > 0 ? <AttemptTable attempts={data.attempts} serverTime={data.session.serverTime} />
+            : data.attempts.length > 0 ? <AttemptTable attempts={data.attempts} session={session ?? data.session}
+                onSite={exam.type === 'on_site'} disabled={!online || Boolean(error)}
+                select={value => { setInterventionResult(''); setIntervention(value) }} />
               : <p className="py-8 text-center text-muted">{searchTerm || status ? 'No students match these filters.'
                 : 'No one has joined yet. Students appear here when they prepare their attempt.'}</p>}
           {matching && pages > 1 && <div className="mt-4 flex items-center justify-end gap-3 text-meta">
@@ -232,17 +249,23 @@ function MonitorMetrics({ data }: { data: LiveMonitorPage }) {
   </dl>
 }
 
-function AttemptTable({ attempts, serverTime }: { attempts: LiveMonitorPage['attempts']; serverTime: string }) {
+function AttemptTable({ attempts, session, onSite, disabled, select }: {
+  attempts: LiveMonitorPage['attempts']
+  session: LiveSessionResponse
+  onSite: boolean
+  disabled: boolean
+  select: (value: InterventionSelection) => void
+}) {
   return <div className="overflow-x-auto">
     <table aria-label="Student attempts" className="w-full text-left text-body">
       <thead><tr className="text-muted">
-        {['Student', 'Status', 'Progress', 'Time left', 'Connection', 'Violations', 'Last alert'].map(label =>
+        {['Student', 'Status', 'Progress', 'Time left', 'Connection', 'Violations', 'Last alert', 'Actions'].map(label =>
           <th key={label} scope="col" className="p-3 font-medium">{label}</th>)}
       </tr></thead>
       <tbody>{attempts.map(attempt => {
         const { status, endsAt, latestAlert, answeredCount, questionCount } = attempt
         const running = status === 'in_progress' || status === 'disconnected' || status === 'locked'
-        const timeLeft = running && endsAt ? formatRemaining(Math.max(0, Date.parse(endsAt) - Date.parse(serverTime))) : '—'
+        const timeLeft = running && endsAt ? formatRemaining(Math.max(0, Date.parse(endsAt) - Date.parse(session.serverTime))) : '—'
         return <tr key={attempt.attemptId} className="border-t border-line">
           <th scope="row" className="p-3 text-left font-medium">{attempt.studentName}</th>
           <td className="p-3"><Chip>{statusLabels[status]}</Chip></td>
@@ -259,6 +282,7 @@ function AttemptTable({ attempts, serverTime }: { attempts: LiveMonitorPage['att
           <td className="p-3">{latestAlert ? <span title={verificationTime.format(new Date(latestAlert.occurredAt))}>
             {latestAlert.type.replaceAll('_', ' ')}
           </span> : '—'}</td>
+          <td className="p-3"><TeacherInterventionActions row={attempt} session={session} onSite={onSite} disabled={disabled} select={select} /></td>
         </tr>
       })}</tbody>
     </table>

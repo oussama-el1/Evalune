@@ -17,12 +17,12 @@ export class LocationGateReadService {
     ].filter((method): method is 'map_area' | 'school_network' | 'room_code' => method !== null)
     if (required.length === 0) return false
     const latest = await tx.locationCheck.findFirst({
-      where: { attemptId, examId, kind: 'initial' }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }],
+      where: { attemptId, examId, kind: 'initial', method: { not: 'manual' } }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }],
       select: { checkedAt: true },
     })
     if (!latest) return false
     const batch = await tx.locationCheck.findMany({
-      where: { attemptId, examId, kind: 'initial', checkedAt: latest.checkedAt },
+      where: { attemptId, examId, kind: 'initial', method: { not: 'manual' }, checkedAt: latest.checkedAt },
       select: { method: true, passed: true },
     })
     // Timestamp collisions can reject a valid batch but cannot turn a failed check into a pass.

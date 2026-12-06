@@ -14,6 +14,7 @@ import { useAttemptSubmission } from './useAttemptSubmission'
 import { useAnswerAutosave } from './useAnswerAutosave'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { useStudentIntegrity } from './useStudentIntegrity'
+import { StudentTeacherMessages } from './StudentTeacherMessages'
 import { StudentIntegrityWarnings } from './StudentIntegrityWarnings'
 import type { AnswerAutosave } from './answer-autosave'
 
@@ -142,6 +143,7 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
   const answered = confirmation ? questions?.filter(question => isAnswered(autosave, question)).length ?? 0 : 0
   const flagged = confirmation ? questions?.filter(question => flaggedIds.has(question.examQuestionId)).length ?? 0 : 0
   const remainingLabel = remaining === null ? null : formatRemaining(remaining)
+  const messageCredential = auth.status === 'signed-in' && !terminal && connection === 'connected' ? getCredential() : undefined
   const checking = pending === 'recovering' || connection === 'recovering'
 
   if (connection === 'second-session' || connection === 'unavailable') {
@@ -186,7 +188,10 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
           {connection === 'recovery-error' && <Button size="sm" onClick={refreshProtected}>Retry recovery</Button>}
         </div>
       )}
-      <StudentIntegrityWarnings receipt={integrity.receipt} warnings={integrity.warnings} status={value?.status} />
+      {messageCredential && protectedSnapshot && <StudentTeacherMessages attemptId={attemptId}
+        credential={messageCredential} receivedAt={protectedSnapshot.receivedAt} />}
+      <StudentIntegrityWarnings receipt={integrity.receipt} warnings={integrity.warnings} status={value?.status}
+        lockReason={value?.lockReason} />
       <main id="main" tabIndex={-1} className="relative outline-none">
         {error && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-8">
           <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>

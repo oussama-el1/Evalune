@@ -13,7 +13,7 @@ export const notificationsApi = {
     return api<NotificationPage>(`/notifications${text ? `?${text}` : ''}`)
   },
 
-  markRead: (id: string) => api<NotificationItem>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
+  markRead: (id: string, signal?: AbortSignal) => api<NotificationItem>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH', signal }),
 
   markAllRead: () => api<MarkAllReadResult>('/notifications/mark-all-read', { method: 'POST' }),
 }

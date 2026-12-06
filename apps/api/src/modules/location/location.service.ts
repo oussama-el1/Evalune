@@ -284,7 +284,7 @@ export class LocationService {
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The initial location check is only available while the attempt is in the lobby.')
             const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
             assertInitialLocationWindow(exam_locked, now)
-             const savedChecks = await tx.locationCheck.count({ where: { attemptId, kind: 'initial' } })
+             const savedChecks = await tx.locationCheck.count({ where: { attemptId, kind: 'initial', method: { not: 'manual' } } })
             if (savedChecks + checks.length > MAX_LOCATION_INIT_CHECKS)
                 throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many initial location checks for this attempt.')
             return await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))

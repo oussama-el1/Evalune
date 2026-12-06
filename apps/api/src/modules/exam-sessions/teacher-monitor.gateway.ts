@@ -2,7 +2,7 @@ import { Inject, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import { SubscribeMessage, WebSocketGateway, type OnGatewayDisconnect } from '@nestjs/websockets'
 import { isUUID } from 'class-validator'
-import { ATTEMPT_SUBMITTED, INTEGRITY_ALERT } from '../../common/events'
+import { ATTEMPT_SUBMITTED, INTEGRITY_ALERT, TEACHER_INTERVENTION } from '../../common/events'
 import { REDIS_CLIENT, type RedisClient } from '../../redis/redis.constants'
 import { Public } from '../access-control/decorators/public.decorator'
 import { SESSION_KEY_PREFIX } from '../auth/session/session.config'
@@ -56,6 +56,7 @@ export class TeacherMonitorGateway implements OnGatewayDisconnect, OnModuleDestr
   @OnEvent(INTEGRITY_ALERT)
   @OnEvent(ATTEMPT_SUBMITTED)
   @OnEvent(LIVE_SESSION_ENDED)
+  @OnEvent(TEACHER_INTERVENTION)
   update({ examId }: { examId: string }) {
     if (this.updates.has(examId) || ![...this.subscribers.values()].includes(examId)) return
     // One refresh signal per burst, with the persisted snapshot as the source of truth.
