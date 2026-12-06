@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { PrepareAttemptResponse, StudentExam } from '@evalune/contracts'
 import { Button, Icon, Notice, Spinner } from '@evalune/ui'
 import { getAuthenticationGeneration } from '@/lib/api'
+import { formatMoment, nominalExamEnding } from '@/components/exam/exam-dates'
 import { useSession } from '@/lib/session'
 import { NotFoundPage } from '@/features/public/SystemPages'
 import { LoadError } from './StudentDashboardPage'
@@ -40,6 +41,7 @@ export function Waiting({ exam }: { exam: StudentExam }) {
   const now = useExamClock(Boolean(prepared?.gates.ready))
   const estimatedServerTime = prepared && attempt.snapshot
     ? Date.parse(prepared.serverTime) + Math.max(0, now - attempt.snapshot.receivedAt) : NaN
+  const nominalEnd = exam.type === 'on_site' ? nominalExamEnding(exam.windowStartsAt, exam.durationMinutes) : null
   const opensAt = Date.parse(exam.windowStartsAt)
   const closesAt = Date.parse(exam.windowEndsAt)
   const secondsUntilOpen = Math.max(0, Math.ceil((opensAt - estimatedServerTime) / 1000))
@@ -78,7 +80,12 @@ export function Waiting({ exam }: { exam: StudentExam }) {
               {String(Math.floor(secondsUntilOpen / 60)).padStart(2, '0')}:{String(secondsUntilOpen % 60).padStart(2, '0')}
             </p>
           )}
-          <p className="text-[14px] text-muted">Your {exam.durationMinutes}-minute countdown starts when you enter. The exam opens in fullscreen.</p>
+          <p className="text-[14px] text-muted">
+            {nominalEnd
+              ? `${exam.entryAvailability === 'start' ? 'The scheduled exam has begun.' : 'Answering time begins at the scheduled opening.'} The exam is scheduled to end ${formatMoment(nominalEnd)}. Starting late leaves less time. Teacher-granted extra time can extend your deadline.`
+              : `Your ${exam.durationMinutes}-minute duration begins when you start, plus any teacher-granted extra time.`}
+            {' The exam opens in fullscreen.'}
+          </p>
           {prepared.status !== 'ready' && prepared.status !== 'invited' ? (
             <Notice title="An attempt already exists">
               <Link className="underline" to={secureExamPath(exam.id, prepared.attemptId)} state={{ examTitle: exam.title }}>Open secure exam</Link>

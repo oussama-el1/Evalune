@@ -165,7 +165,9 @@ Story: US-21. Owner: Member 2.
 - An exam I asked to join shows "Waiting for approval" while it can still be taken; a cancelled exam shows its
   reason.
 - `/student/exams/{id}` shows the rules, the window, the duration, the number of questions, and "Go to lobby"
-  when the exam is open (or published, for on-site exams).
+  during the server-observed preparation and entry window. For on-site exams,
+  details distinguish entry closing from the common scheduled ending and explain
+  that starting late leaves less answering time. Remote duration begins at Start.
 - The "In progress" tab includes started Attempts needing attention, and joined exam rows include the
   student's Attempt summary. Scores on past exams still depend on results publication (US-39).
 

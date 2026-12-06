@@ -43,7 +43,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `teacher:action` | Teacher to server | Message, add time, lock, unlock, submit, let in. Reply: the result, which is also written to the audit log | Member 2 | US-33 |
 | `attempt:locked` | Server to student | Reason and warnings remaining | Member 2 | US-28, US-33 |
 | `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
-| `time:changed` | Server to student | The new `endsAt` set by the server | Member 2 | US-26, US-33 |
+| `time:changed` | Server to student | The new persisted `endsAt` set by the server by extending the existing personal deadline (E10) | Member 2 | US-26, US-33 |
 | `notification:new` | Server to user | A new notification: `NotificationItem` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` after the change commits. Not replayed after a reconnect: fetch `GET /notifications/unread-count` on every connect | Member 1 | US-41 |
 | `presence:update` | Server to users | An accepted contact went online or offline: `PresenceUpdate` `{ userId, online, lastSeenAt }` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` of each accepted contact, only when the first socket of `userId` opens or the last one closes (A31). Not replayed after a reconnect: fetch `GET /contacts` on every connect | Member 1 | US-04 |
 
