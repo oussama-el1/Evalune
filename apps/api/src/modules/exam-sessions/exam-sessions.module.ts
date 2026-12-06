@@ -21,11 +21,16 @@ import { AuditModule } from '../access-control/audit.module'
 import { LocationGateReadModule } from '../location/location-gate-read.module'
 import { SystemGateReadModule } from '../integrity/system-gate-read.module'
 
+import { NotificationsModule } from '../notifications/notifications.module'
+import { TeacherLiveSessionController } from './teacher-live-session.controller'
+import { TeacherLiveSessionService } from './teacher-live-session.service'
+import { TeacherMonitorGateway } from './teacher-monitor.gateway'
+
 @Module({
   imports: [AttemptTransitionsModule, IntegrityModule, PrismaModule, AccessControlModule, AuditModule, ExamsModule, FilesModule,
-    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule],
-  controllers: [StudentExamsController, ExamSessionsController],
-  providers: [AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway,
+    InvitationsModule, SystemGateReadModule, LocationGateReadModule, OrganizationsModule, UsersModule, NotificationsModule],
+  controllers: [StudentExamsController, ExamSessionsController, TeacherLiveSessionController],
+  providers: [TeacherLiveSessionService, TeacherMonitorGateway, AttemptSubmissionService, AttemptConnectionStateService, AttemptConnectionsGateway,
     { provide: EXAM_CONNECTION_OWNERSHIP, useExisting: AttemptConnectionsGateway }, ExamSessionsService, StudentExamsService],
   exports: [ExamSessionsService],
 })

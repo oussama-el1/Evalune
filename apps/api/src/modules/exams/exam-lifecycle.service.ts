@@ -1,9 +1,11 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
+import { ExamsService } from './exams.service'
 
-const SCAN_INTERVAL_MS = 60_000
+const SCAN_INTERVAL_MS = 5_000
+const runningAttempt = { startedAt: { not: null }, submittedAt: null }
 
 /** L1: the server opens published Exams when their start time arrives. */
 @Injectable()
@@ -11,6 +13,9 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ExamLifecycleService.name)
   private timer?: ReturnType<typeof setInterval>
   private scanning = false
+
+  @Inject(ExamsService)
+  private readonly exams!: ExamsService
 
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
@@ -47,6 +52,12 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
       if (!row) return
       const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
       await this.openDue(tx, examId, now)
+      const ended = await tx.exam.findFirst({
+        where: { id: examId, status: 'open', archivedAt: null, windowEndsAt: { lte: now },
+          attempts: { none: runningAttempt } },
+        select: { id: true },
+      })
+      if (ended) await this.exams.closeSession(tx, examId, now, null)
     })
   }
 
@@ -58,7 +69,10 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
       for (;;) {
         const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
         const rows = await this.prisma.exam.findMany({
-          where: { status: 'published', archivedAt: null, windowStartsAt: { lte: now } },
+          where: { archivedAt: null, OR: [
+            { status: 'published', windowStartsAt: { lte: now } },
+            { status: 'open', windowEndsAt: { lte: now }, attempts: { none: runningAttempt } },
+          ] },
           orderBy: [{ windowStartsAt: 'asc' }, { id: 'asc' }], take: 100,
           select: { id: true },
         })
@@ -66,12 +80,12 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
         let failures = 0
         for (const row of rows) {
           try { await this.reconcileOne(row.id) }
-          catch (error) { failures++; this.logger.error(`Could not open exam ${row.id}.`, error) }
+          catch (error) { failures++; this.logger.error(`Could not reconcile exam ${row.id}.`, error) }
         }
         if (rows.length < 100 || failures > 0) break
       }
     } catch (error) {
-      this.logger.error('Scheduled Exam opening scan failed.', error)
+      this.logger.error('Scheduled Exam lifecycle scan failed.', error)
     } finally {
       this.scanning = false
     }
