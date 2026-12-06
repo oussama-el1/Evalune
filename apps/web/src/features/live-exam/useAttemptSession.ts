@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { PrepareAttemptResponse, RecoverAttemptResponse, StartAttemptResponse } from '@evalune/contracts'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PrepareAttemptResponse, RecoverAttemptResponse, StartAttemptResponse, SubmitAttemptResponse } from '@evalune/contracts'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { attemptApi, isAttemptRejection } from './attempt-api'
 import { reconcileExamDeadline, type ExamDeadline } from './useExamClock'
@@ -59,25 +59,43 @@ export function useAttemptSession(examId: string, routeKey: string) {
   // authenticated Exam scope. Only verified Attempts are recorded here.
   const deadlines = useRef(new Map<string, ExamDeadline>())
   const auth = getAuthenticationGeneration()
+  const scope = useMemo(() => ({ active: false }), [examId, routeKey, auth])
+  const observations = useRef(new Map<string, RecoverAttemptResponse>())
 
   useLayoutEffect(() => {
+    scope.active = true
     setPending(null)
     setFeedback(null)
     return () => {
+      scope.active = false
       current.current?.abort()
       current.current = null
       protectedRequest.current?.controller.abort()
       protectedRequest.current = null
     }
-  }, [examId, routeKey, auth])
+  }, [examId, routeKey, auth, scope])
 
   const publishSession = useCallback((
-    value: RecoverAttemptResponse, sentAt: number, contentAccess: 'metadata' | 'protected',
+    value: RecoverAttemptResponse, sentAt: number, contentAccess: 'metadata' | 'protected', preserveDeadline = false,
   ) => {
+    const observed = observations.current.get(value.attemptId)
+    const serverTime = Date.parse(value.serverTime)
+    if (observed) {
+      const previousTime = Date.parse(observed.serverTime)
+      if (serverTime < previousTime) return false
+      if (observed.submittedAt) {
+        if (value.submittedAt !== observed.submittedAt || value.submitReason !== observed.submitReason) return false
+        // At equal server times retain established terminal state. A strictly
+        // newer observation may change terminal status without changing its receipt.
+        if (serverTime === previousTime && value.status !== observed.status) return false
+      }
+    }
     const previous = deadlines.current.get(value.attemptId)
     const receivedAt = performance.now()
     let deadline: ExamDeadline | null = null
-    if (value.endsAt === null) {
+    if (preserveDeadline) {
+      deadline = previous ?? null
+    } else if (value.endsAt === null) {
       if (previous) return false
     } else {
       deadline = reconcileExamDeadline(previous, Date.parse(value.serverTime), Date.parse(value.endsAt), sentAt)
@@ -85,7 +103,10 @@ export function useAttemptSession(examId: string, routeKey: string) {
       deadlines.current.set(value.attemptId, deadline)
     }
 
+    observations.current.set(value.attemptId, value)
     setSnapshot(current => {
+      if (current?.kind === 'session' && current.value.attemptId === value.attemptId
+        && current.value.submittedAt && !value.submittedAt) return current
       // Discovery may finish after protected Recovery. Preserve admitted content
       // for the same lifecycle state, even when discovery samples a newer clock.
       if (contentAccess === 'metadata' && current?.kind === 'session' && current.contentAccess === 'protected'
@@ -257,7 +278,32 @@ export function useAttemptSession(examId: string, routeKey: string) {
     return response
   }, [auth, examId, publishSession])
 
-  return { snapshot, pending, feedback, prepare, confirmRules, run, reconcileAnswers }
+  const discoverSubmission = useCallback(async (attemptId: string, signal: AbortSignal) => {
+    const sentAt = performance.now()
+    const value = await attemptApi.discover(attemptId, signal)
+    if (signal.aborted || auth !== getAuthenticationGeneration() || auth.ended) return null
+    if (value?.contentAccess !== 'metadata' || !matches(value, examId, attemptId)) {
+      throw new Error('The server returned an invalid Attempt.')
+    }
+    return publishSession({ ...value, questions: [], answers: [] }, sentAt, 'metadata') ? value : null
+  }, [auth, examId, publishSession])
+
+  const confirmSubmission = useCallback((attemptId: string, receipt: SubmitAttemptResponse) => {
+    if (auth !== getAuthenticationGeneration() || auth.ended || receipt?.attemptId !== attemptId
+      || receipt.examId !== examId || !['submitted', 'flagged', 'graded'].includes(receipt.status)
+      || !validDate(receipt.submittedAt) || !validDate(receipt.serverTime)
+      || Date.parse(receipt.submittedAt) > Date.parse(receipt.serverTime)
+      || !['student', 'time_up', 'teacher', 'violation_rule', 'session_ended'].includes(receipt.submitReason)) return false
+    if (!scope.active) return false
+    const observed = observations.current.get(attemptId)
+    if (!observed) return false
+    const accepted = publishSession({ ...observed, ...receipt, questions: [], answers: [] },
+      performance.now(), 'metadata', true)
+    if (accepted) setFeedback(null)
+    return accepted
+  }, [auth, examId, publishSession, scope])
+
+  return { snapshot, pending, feedback, prepare, confirmRules, run, reconcileAnswers, discoverSubmission, confirmSubmission }
 }
 
 function startUnconfirmed(attemptId: string): Feedback {

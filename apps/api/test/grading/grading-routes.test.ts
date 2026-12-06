@@ -88,6 +88,8 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
   ]
   const answers = allAnswers.filter((answer) => received(answer.questionId, answer.attemptId))
   const state = {
+    /** The exam row is locked in the current transaction (grades are written after it, never before). */
+    examLocked: false,
     grades: [] as StoredGrade[],
     audits: [] as Prisma.AuditEventUncheckedCreateInput[],
   }
@@ -171,6 +173,7 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
           .map((grade) => ({ ...grade, autoScore: decimal(grade.autoScore), finalScore: decimal(grade.finalScore) })),
       createMany: async ({ data, skipDuplicates }: { data: Omit<StoredGrade, 'confirmedAt'>[]; skipDuplicates: boolean }) => {
         assert.equal(skipDuplicates, true)
+        assert.ok(state.examLocked, 'the exam row is locked before grades are written')
         let count = 0
         for (const row of data) {
           if (state.grades.some((grade) => grade.answerId === row.answerId)) continue
@@ -196,7 +199,13 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
         return { id: randomUUID() }
       },
     },
+    // ExamsService.lockForSession: SELECT ... FROM exams ... FOR UPDATE
+    $queryRaw: async () => {
+      state.examLocked = true
+      return [{ id: examId }]
+    },
     async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
+      state.examLocked = false
       const grades = structuredClone(state.grades)
       const audits = [...state.audits]
       try {
@@ -205,6 +214,8 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
         state.grades = grades
         state.audits = audits
         throw error
+      } finally {
+        state.examLocked = false
       }
     },
   }

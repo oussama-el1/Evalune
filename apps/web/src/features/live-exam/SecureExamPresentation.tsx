@@ -2,13 +2,14 @@ import { useId, type ReactNode } from 'react'
 import { Button, EvaluneMark, Icon, Spinner, cx, type IconName } from '@evalune/ui'
 import type { AnswerSaveStatus } from './answer-autosave'
 
-export function SecureExamHeader({ title, studentName, remaining, lowTime, saveStatus, onRetrySave }: {
+export function SecureExamHeader({ title, studentName, remaining, lowTime, saveStatus, onRetrySave, onSubmit }: {
   title: string
   studentName?: string
   remaining: string | null
   lowTime: boolean
   saveStatus: AnswerSaveStatus | null
   onRetrySave: () => void
+  onSubmit?: () => void
 }) {
   return (
     <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 sm:px-6">
@@ -35,7 +36,7 @@ export function SecureExamHeader({ title, studentName, remaining, lowTime, saveS
             <span className="font-mono text-[17px] font-medium tabular-nums">{remaining}</span>
           </div>
         )}
-        <Button variant="primary" disabled>Submit unavailable</Button>
+        <Button variant="primary" onClick={onSubmit} disabled={!onSubmit}>Submit</Button>
       </div>
     </header>
   )
@@ -75,18 +76,15 @@ export function ExamStateCard({ title, icon, tone = 'neutral', children, actions
   )
 }
 
-export function ExamQuestionSteps({ first, last, onPrevious, onNext }: {
-  first: boolean; last: boolean; onPrevious: () => void; onNext: () => void
+export function ExamQuestionSteps({ first, last, onPrevious, onNext, onSubmit }: {
+  first: boolean; last: boolean; onPrevious: () => void; onNext: () => void; onSubmit: () => void
 }) {
-  const finalNote = useId()
   return (
     <div className="mt-8 max-w-[720px]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button icon="chevronL" onClick={onPrevious} disabled={first}>Previous</Button>
-        <Button variant="primary" iconRight="chevronR" onClick={onNext} disabled={last}
-          aria-describedby={last ? finalNote : undefined}>Next</Button>
+        <Button variant="primary" iconRight="chevronR" onClick={last ? onSubmit : onNext}>{last ? 'Review and submit' : 'Next'}</Button>
       </div>
-      {last && <p id={finalNote} className="mt-3 text-right text-meta text-muted">Last question. Submission is unavailable.</p>}
     </div>
   )
 }
