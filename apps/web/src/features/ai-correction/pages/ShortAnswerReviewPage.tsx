@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { Notice } from '@evalune/ui'
+import { Notice, Segmented } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
@@ -28,16 +28,49 @@ async function loadQueue(examId: string, questionId?: string): Promise<ShortAnsw
         if (next.items.length === 0) break
         items.push(...next.items)
     }
+    // One question at a time: group by question, keeping the server's priority order inside each one.
+    items.sort((a, b) => a.questionNumber - b.questionNumber)
     return { ...first, items }
 }
 
-/** The next answer after `from` that has no teacher's score yet, wrapping to the start; -1 when none is left. */
+/**
+ * The next answer without a teacher's score: first in the same question (wrapping inside it), then in the
+ * following questions; -1 when none is left.
+ */
 function nextToReview(items: ShortAnswerQueueItem[], from: number): number {
+    const questionId = items[from]?.questionId
+    const ungraded = (position: number) => items[position]!.confirmedAt === null
     for (let step = 1; step < items.length; step++) {
         const position = (from + step) % items.length
-        if (items[position]!.confirmedAt === null) return position
+        if (items[position]!.questionId === questionId && ungraded(position)) return position
+    }
+    for (let step = 1; step < items.length; step++) {
+        const position = (from + step) % items.length
+        if (ungraded(position)) return position
     }
     return -1
+}
+
+/** Where the current question's answers start and end in the grouped queue. */
+function questionRange(items: ShortAnswerQueueItem[], index: number): { first: number; last: number } {
+    const questionId = items[index]?.questionId
+    let first = index
+    let last = index
+    while (first > 0 && items[first - 1]!.questionId === questionId) first--
+    while (last < items.length - 1 && items[last + 1]!.questionId === questionId) last++
+    return { first, last }
+}
+
+/** The short questions in queue order, with how many of their answers have a score. */
+function shortQuestions(items: ShortAnswerQueueItem[]) {
+    const questions = new Map<string, { id: string; number: number; total: number; reviewed: number }>()
+    for (const item of items) {
+        const question = questions.get(item.questionId) ?? { id: item.questionId, number: item.questionNumber, total: 0, reviewed: 0 }
+        question.total++
+        if (item.confirmedAt !== null) question.reviewed++
+        questions.set(item.questionId, question)
+    }
+    return [...questions.values()]
 }
 
 function errorText(error: unknown): string {
@@ -264,8 +297,11 @@ export function ShortAnswerReviewPage() {
             const target = event.target as HTMLElement
             if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || event.metaKey || event.ctrlKey || event.altKey) return
             const busy = saving || streamingText !== null
-            if (event.key === 'ArrowRight') setIndex((value) => Math.min(items.length - 1, value + 1))
-            else if (event.key === 'ArrowLeft') setIndex((value) => Math.max(0, value - 1))
+            // Arrows inside a radio group (question switcher, score buttons) move that group's choice.
+            const inRadioGroup = target.closest('[role="radiogroup"]') !== null
+            if (inRadioGroup && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) return
+            if (event.key === 'ArrowRight') setIndex((value) => Math.min(questionRange(items, value).last, value + 1))
+            else if (event.key === 'ArrowLeft') setIndex((value) => Math.max(questionRange(items, value).first, value - 1))
             else if (event.key === 'a' && !busy && !event.repeat) accept()
             else if (/^[0-9]$/.test(event.key) && scoreKeys?.includes(Number(event.key))) setScore(Number(event.key))
             else if (event.key === 'Enter' && scoreKeys && !busy && !event.repeat && target.tagName !== 'BUTTON' && target.tagName !== 'A') saveScore()
@@ -291,12 +327,30 @@ export function ShortAnswerReviewPage() {
         )
     }
 
-    const reviewedCount = items.filter((item) => item.confirmedAt !== null).length
+    const range = questionRange(items, index)
+    const inQuestion = items.slice(range.first, range.last + 1)
+    const reviewedCount = inQuestion.filter((item) => item.confirmedAt !== null).length
+    const questions = shortQuestions(items)
+
+    /** Opens a question at its first answer without a score, else at its first answer. */
+    function openQuestion(questionId: string) {
+        const first = items.findIndex((item) => item.questionId === questionId)
+        const ungraded = items.findIndex((item) => item.questionId === questionId && item.confirmedAt === null)
+        setIndex(ungraded !== -1 ? ungraded : first)
+    }
     const hasSuggestion = grading?.suggestion.status === 'ready' && grading.suggestion.score !== null
 
     return (
         <>
             <ExamHeader exam={queue.exam} active="grading" />
+
+            {questions.length > 1 && current && (
+                <Segmented label="Short-answer question" className="mb-4" value={current.questionId} onChange={openQuestion}
+                    options={questions.map((question) => ({
+                        value: question.id,
+                        label: `Q${question.number} · ${question.reviewed}/${question.total}`,
+                    }))} />
+            )}
 
             {!grading ? (
                 <p>Loading answer...</p>
@@ -306,11 +360,11 @@ export function ShortAnswerReviewPage() {
                         <ShortAnswerQuestionPanel question={grading.question} />
                         <StudentAnswerPanel
                             grading={grading}
-                            answerNumber={index + 1}
-                            totalAnswers={items.length}
+                            answerNumber={index - range.first + 1}
+                            totalAnswers={inQuestion.length}
                             reviewedAnswers={reviewedCount}
-                            isFirstAnswer={index === 0}
-                            isLastAnswer={index === items.length - 1}
+                            isFirstAnswer={index === range.first}
+                            isLastAnswer={index === range.last}
                             onPrevious={() => setIndex(index - 1)}
                             onNext={() => setIndex(index + 1)}
                         />
