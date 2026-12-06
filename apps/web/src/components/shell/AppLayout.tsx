@@ -3,6 +3,7 @@ import { ScrollRestoration } from 'react-router'
 import type { UserOrganization } from '@evalune/contracts'
 import { SkipLink } from '@/components/SkipLink'
 import { Toaster } from '@/components/toast/Toaster'
+import { TeacherAssistant } from '@/features/assistant/TeacherAssistant'
 import { landingPath } from '@/features/auth/landing'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { FollowExamOrganization } from '@/features/organizations/FollowExamOrganization'
@@ -55,6 +56,7 @@ export function AppLayout({ children, studentWaitingRoom = false }: { children?:
     <>
       <SkipLink />
       <NotificationsProvider>{frame}</NotificationsProvider>
+      {user.role === 'teacher' && <TeacherAssistant />}
       <Toaster />
       <ScrollRestoration />
     </>

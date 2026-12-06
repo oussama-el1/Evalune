@@ -149,7 +149,8 @@ export function ExamImportPreviewPage({ examId, hydration }: { examId: string; h
         )}
       </ol>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+      {/* pr-20 keeps Save clear of the help assistant button at the bottom right (G14). */}
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface py-3 pr-20 pl-4">
         <span className="text-meta text-muted">{footerMessage(counts, rows.length)}</span>
         <Button variant="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>Save questions</Button>
       </div>
