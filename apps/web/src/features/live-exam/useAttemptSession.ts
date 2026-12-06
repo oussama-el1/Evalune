@@ -112,7 +112,8 @@ export function useAttemptSession(examId: string, routeKey: string) {
       if (contentAccess === 'metadata' && current?.kind === 'session' && current.contentAccess === 'protected'
         && current.value.attemptId === value.attemptId && current.value.status === value.status
         && (!deadline || deadline.serverTime < deadline.endsAt)) {
-        return { ...current, deadline, value: { ...value, questions: current.value.questions, answers: current.value.answers } }
+        return { ...current, deadline, value: { ...value, examType: current.value.examType, locationRecheckedAt: current.value.locationRecheckedAt,
+          questions: current.value.questions, answers: current.value.answers } }
       }
       return { kind: 'session', value, receivedAt, deadline, contentAccess }
     })

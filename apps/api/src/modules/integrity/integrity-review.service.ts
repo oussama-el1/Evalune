@@ -97,7 +97,7 @@ export class IntegrityReviewService {
         }),
         meta,
       }
-    }, { isolationLevel: 'RepeatableRead' })
+    }, { isolationLevel: 'RepeatableRead' }) 
   }
 
   listAttempts(examId: string, teacherId: string, query: Page): Promise<TeacherExamIntegrityResponse> {

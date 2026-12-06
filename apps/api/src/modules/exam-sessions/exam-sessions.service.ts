@@ -232,10 +232,14 @@ export class ExamSessionsService {
 
       let questions: AssignedQuestionResponse[] = []
       let answers: SavedAttemptAnswerResponse[] = []
+      let locationRecheckedAt: Date | null = null
       if (proof) this.connections.assertOwnership(attemptId, studentId, proof)
       if (started && proof) {
         const showQuestions = ['in_progress', 'disconnected'].includes(attempt.status)
           && now < attempt.endsAt!
+        if (showQuestions && exam.type === 'on_site') {
+          locationRecheckedAt = await this.locationGate.latestRecheckAt(tx, exam.id, attemptId)
+        }
         const assigned = await this.assignedState(tx, attemptId, exam.id, showQuestions)
         questions = assigned.questions
         const saved = await tx.answer.findMany({
@@ -256,6 +260,8 @@ export class ExamSessionsService {
         submittedAt: attempt.submittedAt?.toISOString() ?? null,
         submitReason: attempt.submitReason, lockReason: attempt.lockReason,
         contentAccess: proof ? 'protected' : 'metadata', questions, answers,
+        ...(proof ? { examType: exam.type } : {}),
+        ...(locationRecheckedAt ? { locationRecheckedAt: locationRecheckedAt.toISOString() } : {}),
         ...(attempt.admittedAt ? { admittedAt: attempt.admittedAt.toISOString() } : {}),
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })

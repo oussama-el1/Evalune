@@ -3,6 +3,16 @@ import type { Prisma } from '../../generated/prisma/client'
 
 @Injectable()
 export class LocationGateReadService {
+  /** Active evidence only. Initial checks and manual admission do not move the recheck schedule. */
+  async latestRecheckAt(tx: Prisma.TransactionClient, examId: string, attemptId: string): Promise<Date | null> {
+    const row = await tx.locationCheck.findFirst({
+      where: { examId, attemptId, kind: 'recheck' },
+      orderBy: { checkedAt: 'desc' },
+      select: { checkedAt: true },
+    })
+    return row?.checkedAt ?? null
+  }
+
   /** Read the latest persisted initial check batch inside the caller's transaction. */
   async hasPassed(tx: Prisma.TransactionClient, examId: string, attemptId: string): Promise<boolean> {
     const rule = await tx.locationRule.findUnique({

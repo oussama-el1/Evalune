@@ -404,10 +404,8 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             if (savedChecks + checks.length > MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT)
                 throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many location rechecks for this attempt.')
 
-            const createdChecks = await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
-
-            if (!confirmedOutside)
-                return {createdChecks , outOfAreaResult : null}
+            const createdChecks = await Promise.all(checks.map((data) => tx.locationCheck.create({ data: { ...data, checkedAt: now } })))
+            if (!confirmedOutside) return {createdChecks , outOfAreaResult : null}
 
             await this.attemptTransitions.lock(tx, attemptId, 'OUT_OF_AREA', null)
 
