@@ -128,7 +128,8 @@ Details (decisions I6 to I34):
 - **Import CSV** reads a `.csv` file (up to 1 MB) in the browser and adds every cell that contains
   `@`, from any column, to the paste box. The live check then shows them like pasted addresses, and
   nothing is sent until I press Send (I36).
-- Not built yet: the list of all exams with invitations (needs the exam list) and bounced emails.
+- Dropped: the design's **Bounced** status. The app gets no delivery feedback from the mail server, and
+  no story asks for it (I21). A teacher fixes a wrong address by revoking and inviting again.
 
 ## Location check for on-site exams
 
