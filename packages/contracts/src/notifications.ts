@@ -45,6 +45,7 @@ export interface MarkAllReadResult {
 }
 
 export interface ServerToClientEvents {
+  'monitor:update': (update: { examId: string }) => void
   'notification:new': (item: NotificationItem) => void
   'presence:update': (update: PresenceUpdate) => void
 }

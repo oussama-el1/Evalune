@@ -156,6 +156,18 @@ export class ExamsService {
     return tx.exam.findUnique({ where: { id: examId }, select: sessionExamSelect })
   }
 
+  /** Caller holds the parent Exam lock and has finished any active Attempts. */
+  async closeSession(tx: Prisma.TransactionClient, examId: string, now: Date, actorId: string | null) {
+    const exam = await tx.exam.update({
+      where: { id: examId, status: 'open' },
+      data: { status: 'closed', closedAt: now }, select: sessionExamSelect,
+    })
+    await this.audit.record(tx, {
+      action: 'exam.closed', actorId, targetType: 'exam', targetId: examId, organizationId: exam.organizationId,
+    })
+    return exam
+  }
+
   /** Frozen Exam-owned selection; the caller must never serialize `frozen` to students. */
   frozenSelection(tx: Prisma.TransactionClient, examId: string) {
     return tx.examQuestion.findMany({

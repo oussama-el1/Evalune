@@ -134,3 +134,41 @@ export interface ExamClientEvents {
   'exam:join': (message: { attemptId: string; resumeToken?: string }, ack: (reply: ExamConnectionAck) => void) => void
   heartbeat: (message: { attemptId: string }, ack: (reply: ExamConnectionAck) => void) => void
 }
+
+export interface LiveSessionResponse {
+  examId: string
+  title: string
+  status: import('./exams').ExamStatus
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  serverTime: string
+  canMonitor: boolean
+  canInitialize: boolean
+}
+
+export interface LiveMonitorAttempt {
+  attemptId: string
+  studentName: string
+  status: AttemptStatus
+  answeredCount: number
+  questionCount: number
+  endsAt: string | null
+  violationCount: number
+  latestAlert: {
+    type: import('./integrity').IntegrityEventType
+    severity: import('./integrity').IntegritySeverity
+    occurredAt: string
+  } | null
+}
+
+export interface LiveMonitorPage {
+  session: LiveSessionResponse
+  attempts: LiveMonitorAttempt[]
+  total: number
+  counts: Partial<Record<AttemptStatus, number>>
+  alerted: number
+}
+
+export interface MonitorClientEvents {
+  'monitor:subscribe': (message: { examId: string }, ack: (reply: { ok: boolean }) => void) => void
+}

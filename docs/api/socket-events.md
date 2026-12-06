@@ -12,10 +12,10 @@ or rename an event without telling the team and updating both places.
   cross-site WebSocket hijacking), the session must be live and within its absolute limit, and the
   user active. A refused socket gets `connect_error` with `message` = and `data.code` =
   `ORIGIN_NOT_ALLOWED`, `UNAUTHENTICATED`, `SESSION_EXPIRED` or `SESSION_REVOKED`. The session is read
-  on the handshake only (decision N6); the helpers are in `notifications/realtime/socket-auth.ts`.
+  on the handshake for generic realtime (decision N6). Exam messages revalidate access. The helpers are in `notifications/realtime/socket-auth.ts`.
 - Before a socket joins a room, the server checks organization, exam and attempt access with
   Member 4's guards.
-- Rooms: one per attempt (for its student), one per exam (for the teachers allowed to monitor it),
+- Teacher monitor subscriptions bind each socket to one authorized Exam. Generic rooms include
   one per user (`user:<userId>`, for notifications and presence) and one per browser session
   (`session:<sessionId>`). Only the server joins rooms.
 - A socket is closed when its session ends: sign-out closes that session's sockets, a new sign-in
@@ -39,7 +39,8 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `heartbeat` | Student to server | US-27 implemented: `{attemptId}` every 10 seconds, reply `ExamConnectionAck`. 30-second grace | Member 2 | US-27 |
 | Browser Integrity batch | HTTP | `POST /attempts/{attemptId}/integrity-events` with the current exam connection credential | Member 2 / Member 4 | US-28, US-31 |
 | `location:check` | Student to server | Location or room code result | Member 4 | US-23 |
-| `monitor:update` | Server to teacher | Status, answered count, connection and alerts of one student | Member 2 | US-30, US-31 |
+| `monitor:subscribe` | Teacher to server | `{ examId }` → `{ ok }`. Requires an active authenticated teacher, ownership and current organization membership. | Member 2 | US-30 |
+| `monitor:update` | Server to teacher | `{ examId }` invalidates the authorized HTTP snapshot after a submission, Integrity alert or explicit exam end. | Member 2 | US-30, US-31 |
 | `teacher:action` | Teacher to server | Message, add time, lock, unlock, submit, let in. Reply: the result, which is also written to the audit log | Member 2 | US-33 |
 | `attempt:locked` | Server to student | Reason and warnings remaining | Member 2 | US-28, US-33 |
 | `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
@@ -48,7 +49,8 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `presence:update` | Server to users | An accepted contact went online or offline: `PresenceUpdate` `{ userId, online, lastSeenAt }` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` of each accepted contact, only when the first socket of `userId` opens or the last one closes (A31). Not replayed after a reconnect: fetch `GET /contacts` on every connect | Member 1 | US-04 |
 
 Member 4 decides the outcome of integrity events and calls Member 2's lock, unlock and submit
-commands. Member 2 includes the resulting alerts in `monitor:update`.
+commands. ExamSessions consumes committed alerts and signals the subscribed teacher to reload
+persisted alert and violation-count data.
 
 ## HTTP routes for recovery
 

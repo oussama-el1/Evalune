@@ -393,7 +393,7 @@ The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsS
 | `listOpenCases(examId)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
-Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`
+Emits: `integrity.alert` (exam-sessions uses it to invalidate the teacher monitor snapshot). Integrity itself calls `notify(...)`
 to alert the exam owner.
 
 **`location`**: `LocationService`
@@ -711,3 +711,20 @@ pauses delivery, and an observed lock discards observations waiting behind the
 batch that triggered it. A 429 discards the rejected batch. After a confirmed state check, resuming reporting keeps unsent observations
 and skips the rejected batch. Policy verification failure
 pauses editing instead of selecting a local security policy.
+
+
+### Teacher live monitor
+
+ExamSessions serves owner- and organization-scoped snapshots of Attempt status, persisted nonempty
+Answers and the latest Integrity alert. A snapshot uses one read transaction, returns up to 50
+Attempts and exposes neither Answer content nor exam connection credentials. The authenticated
+realtime gateway scopes each subscription to one Exam and emits `monitor:update` to invalidate the snapshot.
+
+The existing Exam lifecycle job opens due Exams and closes them once the start window has elapsed
+and no started Attempt needs finalization. The teacher's explicit End operation holds the Exam,
+organization and invitation locks before using the shared submission transition. It commits the
+closure and affected submissions together, then dispatches submission events and notifications.
+Expired Attempts retain the timeout reason. The existing invitation policy rejects revocation after
+Start and pre-start revocation prevents entry. The monitor excludes revoked, unstarted Attempts.
+Active revocation still needs a cross-member decision on Attempt status, grading and student receipts
+under [issue #86](https://github.com/oussama-el1/Evalune/issues/86).

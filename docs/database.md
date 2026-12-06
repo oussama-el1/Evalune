@@ -611,7 +611,7 @@ stateDiagram-v2
 | `draft` | `published` | `POST /exams/{id}/publish`: freezes the questions (E1), creates the code (I3), notifies invited students | Exams |
 | `published` | `cancelled` | `POST /exams/{id}/cancel`, only before `windowStartsAt`; invitees notified, links stop working | Exams |
 | `published` | `open` | Server job at `windowStartsAt` (L1) | Exams |
-| `open` | `closed` | After `windowEndsAt`, when no attempt is still running; or the teacher ends the live session, which force-submits everyone | ExamSessions → Exams |
+| `open` | `closed` | After `windowEndsAt` once no started Attempt remains unsubmitted, or after the teacher ends the Exam and submits all remaining started Attempts in the same transaction | Exams / ExamSessions |
 | `closed` | `in_review` | Every submitted attempt has its automatic scores (L2) | Grading → Exams |
 | `in_review` | `results_published` | `POST /exams/{id}/results/publish`, refused while an answer has no grade, a short answer is unconfirmed or an integrity case is open (G11) | Grading → Exams |
 
