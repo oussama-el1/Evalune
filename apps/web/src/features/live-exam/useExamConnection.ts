@@ -45,6 +45,7 @@ export function useExamConnection(
     let recovering: { epoch: number; version: number } | undefined
     let reconcileNeeded = false
     let observedStatus: AttemptStatus | undefined
+    let observedDeadline: string | undefined
     let reconcileVersion = 0
     let heartbeat: number | undefined
     let retry: number | undefined
@@ -141,9 +142,11 @@ export function useExamConnection(
           ownership = resumeToken = reply.resumeToken
           heartbeat = window.setInterval(() => send(false), HEARTBEAT_MS)
         }
-        if (join || reply.status !== observedStatus || reply.status !== latest.current.status) {
-          if (join || reply.status !== observedStatus) ++reconcileVersion
+        const deadlineChanged = reply.endsAt !== undefined && reply.endsAt !== observedDeadline
+        if (join || deadlineChanged || reply.status !== observedStatus || reply.status !== latest.current.status) {
+          if (join || deadlineChanged || reply.status !== observedStatus) ++reconcileVersion
           observedStatus = reply.status
+          observedDeadline = reply.endsAt
           reconcileNeeded = true
           ready = false
           publish('recovering')
@@ -155,6 +158,12 @@ export function useExamConnection(
     }
 
     publish('connecting')
+    socket.on('exam:intervention', (signal) => {
+      if (!active() || !socket.connected || !ownership || signal?.attemptId !== id.toLowerCase()) return
+      ++reconcileVersion
+      reconcileNeeded = true
+      void reconcile()
+    })
     socket.on('connect', () => {
       if (!active()) return
       clearTraffic()
