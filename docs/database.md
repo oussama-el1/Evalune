@@ -655,11 +655,17 @@ stateDiagram-v2
 | `ready` | `in_progress` | `POST /attempts/{id}/start`: fixes the question order and `endsAt` | ExamSessions |
 | `in_progress` | `disconnected` and back | Missing heartbeats / `exam:join` again | Integrity → ExamSessions |
 | `in_progress` | `locked` | Violation rule "lock after N", `OUT_OF_AREA`, or the teacher | Integrity, Location, ExamSessions |
-| `locked` | `in_progress` | The teacher unlocks | ExamSessions |
+| `locked` | `in_progress` or `disconnected` | Teacher unlocks before expiry. The Attempt stays disconnected if no healthy lease exists. | ExamSessions |
 | running | `submitted` | Student submits, server job at `endsAt`, teacher force-submits, live session ended. Emits `attempt.submitted` | ExamSessions |
 | running | `flagged` | Violation rule "auto-submit after N" (also emits `attempt.submitted`) | Integrity → ExamSessions |
 | `submitted` | `flagged` | Integrity alerts or an escalated similarity pair | Integrity → ExamSessions |
 | `submitted` / `flagged` | `graded` | Every score confirmed (and the integrity decision taken, if flagged) | Grading → ExamSessions |
+
+Teacher actions persist the action, command fingerprint and idempotency receipt in the existing
+audit log under the Exam lock. Add time increments the stored personal deadline and extra seconds. Manual
+on-site admission sets `admittedAt` and records a successful manual LocationCheck without
+starting the Attempt. Message bodies are stored in
+recipient notifications, with a redacted generic realtime notice and a lease-protected exam read.
 
 Refused with `409`: starting before `ready` or outside the window; saving an answer or sending
 integrity events unless `in_progress`; submitting twice; any move out of `submitted`, `flagged` or

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { HttpStatus, Inject, Logger, type OnModuleDestroy } from '@nestjs/common'
+import { OnEvent } from '@nestjs/event-emitter'
+import { ATTEMPT_SUBMITTED, TEACHER_INTERVENTION, type AttemptSubmitted, type TeacherInterventionEvent } from '../../common/events'
 import { SubscribeMessage, WebSocketGateway, type OnGatewayDisconnect } from '@nestjs/websockets'
 import type { ExamConnectionAck } from '@evalune/contracts'
 import type { RealtimeSocket } from '../notifications/realtime.service'
@@ -78,6 +80,31 @@ export class AttemptConnectionsGateway implements OnGatewayDisconnect, OnModuleD
     if (reason) {
       this.logger.debug(`Exam HTTP ownership denied: attempt=${attemptId} reason=${reason}`)
       throw new AppError(HttpStatus.FORBIDDEN, 'EXAM_CONNECTION_REQUIRED', 'Reconnect to your exam to continue.')
+    }
+  }
+
+  hasLiveOwner(attemptId: string, studentId: string) {
+    const owner = this.owners.get(attemptId.toLowerCase())
+    return Boolean(owner && owner.studentId === studentId && this.isTransportLive(owner)
+      && Date.now() - owner.lastHeartbeat < EXAM_CONNECTION_GRACE_MS)
+  }
+
+  @OnEvent(TEACHER_INTERVENTION)
+  async intervention({ attemptIds }: TeacherInterventionEvent) {
+    await Promise.all(attemptIds.map(id => this.signalOwner(id)))
+  }
+
+  @OnEvent(ATTEMPT_SUBMITTED)
+  async submitted({ attemptId }: AttemptSubmitted) {
+    await this.signalOwner(attemptId)
+  }
+
+  private async signalOwner(attemptId: string) {
+    const id = attemptId.toLowerCase()
+    const owner = this.owners.get(id)
+    if (!owner || !this.hasLiveOwner(id, owner.studentId) || !await this.authenticated(owner.socket)) return
+    if (this.owners.get(id) === owner && this.hasLiveOwner(id, owner.studentId)) {
+      owner.socket.emit('exam:intervention', { attemptId: id })
     }
   }
 

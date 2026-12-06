@@ -102,7 +102,7 @@ export class TeacherLiveSessionService {
       const records = await tx.attempt.findMany({
         where, skip: (page - 1) * 50, take: 50, orderBy: { id: 'asc' },
         select: {
-          id: true, status: true, endsAt: true, student: { select: { name: true } },
+          id: true, status: true, endsAt: true, admittedAt: true, student: { select: { name: true } },
           _count: { select: {
             answers: { where: { OR: [{ selectedOptionIds: { isEmpty: false } }, { text: { notIn: [''] } }] } },
             attemptQuestions: true,
@@ -128,6 +128,7 @@ export class TeacherLiveSessionService {
             attemptId: row.id, studentName: row.student.name, status: row.status,
             answeredCount: row._count.answers, questionCount: row._count.attemptQuestions,
             endsAt: row.endsAt?.toISOString() ?? null, violationCount: row._count.integrityEvents,
+            ...(row.admittedAt ? { admitted: true } : {}),
             latestAlert: alert ? { ...alert, occurredAt: alert.occurredAt.toISOString() } : null,
           }
         }),

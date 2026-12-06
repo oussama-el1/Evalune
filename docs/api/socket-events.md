@@ -41,16 +41,16 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `location:check` | Student to server | Location or room code result | Member 4 | US-23 |
 | `monitor:subscribe` | Teacher to server | `{ examId }` → `{ ok }`. Requires an active authenticated teacher, ownership and current organization membership. | Member 2 | US-30 |
 | `monitor:update` | Server to teacher | `{ examId }` invalidates the authorized HTTP snapshot after a submission, Integrity alert or explicit exam end. | Member 2 | US-30, US-31 |
-| `teacher:action` | Teacher to server | Message, add time, lock, unlock, submit, let in. Reply: the result, which is also written to the audit log | Member 2 | US-33 |
-| `attempt:locked` | Server to student | Reason and warnings remaining | Member 2 | US-28, US-33 |
-| `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
-| `time:changed` | Server to student | The new persisted `endsAt` set by the server by extending the existing personal deadline (E10) | Member 2 | US-26, US-33 |
+| Teacher intervention | HTTP | Teacher-owned POST under `/attempts/{attemptId}/actions` or Exam broadcast under `/exams/{examId}/live-session/actions/message`. The required idempotency key binds the command to its audited receipt. | Member 2 | US-33 |
+| `exam:intervention` | Server to the current authenticated exam lease | `{ attemptId }` invalidates protected Recovery after an intervention or committed submission. The heartbeat can also report the persisted deadline so a missed invalidation after Add time triggers Recovery. | Member 2 | US-26, US-29, US-33 |
 | `notification:new` | Server to user | A new notification: `NotificationItem` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` after the change commits. Not replayed after a reconnect: fetch `GET /notifications/unread-count` on every connect | Member 1 | US-41 |
 | `presence:update` | Server to users | An accepted contact went online or offline: `PresenceUpdate` `{ userId, online, lastSeenAt }` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` of each accepted contact, only when the first socket of `userId` opens or the last one closes (A31). Not replayed after a reconnect: fetch `GET /contacts` on every connect | Member 1 | US-04 |
 
 Member 4 decides the outcome of integrity events and calls Member 2's lock, unlock and submit
 commands. ExamSessions consumes committed alerts and signals the subscribed teacher to reload
-persisted alert and violation-count data.
+persisted alert and violation-count data. A committed teacher intervention also invalidates the monitor.
+Teacher messages persist in the student’s notification inbox. Generic realtime delivery carries a notice
+that a message arrived. Secure Exam reads the message body through the authenticated lease.
 
 ## HTTP routes for recovery
 

@@ -120,6 +120,7 @@ export interface RecoverAttemptResponse {
 /** The HTTP response identifies whether the server admitted a protected read. */
 export type RecoverAttemptHttpResponse = RecoverAttemptResponse & {
   contentAccess: 'metadata' | 'protected'
+  admittedAt?: string
 }
 
 /** The current socket lease credential also authorizes protected Attempt HTTP operations. */
@@ -127,7 +128,7 @@ export const EXAM_CONNECTION_HEADER = 'x-exam-connection'
 
 /** Exam socket supervision uses HTTP Recovery for content and Answer reconciliation. */
 export type ExamConnectionAck =
-  | { ok: true; attemptId: string; status: AttemptStatus; serverTime: string; resumeToken: string }
+  | { ok: true; attemptId: string; status: AttemptStatus; serverTime: string; resumeToken: string; endsAt?: string }
   | { ok: false; code: 'SECOND_SESSION' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CONFLICT' | 'INVALID_MESSAGE' | 'UNAVAILABLE' }
 
 export interface ExamClientEvents {
@@ -154,6 +155,7 @@ export interface LiveMonitorAttempt {
   questionCount: number
   endsAt: string | null
   violationCount: number
+  admitted?: boolean
   latestAlert: {
     type: import('./integrity').IntegrityEventType
     severity: import('./integrity').IntegritySeverity
@@ -171,4 +173,29 @@ export interface LiveMonitorPage {
 
 export interface MonitorClientEvents {
   'monitor:subscribe': (message: { examId: string }, ack: (reply: { ok: boolean }) => void) => void
+}
+
+export const TeacherAttemptAction = {
+  message: 'message',
+  'add-time': 'add-time',
+  lock: 'lock',
+  unlock: 'unlock',
+  'force-submit': 'force-submit',
+  admit: 'admit',
+} as const
+export type TeacherAttemptAction = keyof typeof TeacherAttemptAction
+
+export const MAX_TEACHER_MESSAGE_LENGTH = 1000
+export const MAX_TEACHER_REASON_LENGTH = 500
+export const MAX_TEACHER_EXTENSION_SECONDS = 3600
+
+export type TeacherAttemptCommand =
+  | { action: 'message'; message: string }
+  | { action: 'add-time'; seconds: number }
+  | { action: 'lock' | 'unlock' | 'admit'; reason: string }
+  | { action: 'force-submit'; confirm: true }
+
+export interface TeacherInterventionReceipt {
+  affected: number
+  serverTime: string
 }

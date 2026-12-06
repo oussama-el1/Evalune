@@ -7,6 +7,7 @@ export interface NotifyInput {
   type: string
   title: string
   body: string
+  realtimeBody?: string
   payload?: Prisma.InputJsonObject
   targetUrl?: string
 }

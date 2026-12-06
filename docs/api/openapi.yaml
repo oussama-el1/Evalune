@@ -3652,7 +3652,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsMessage
-      summary: Teacher message
+      summary: Send a message to the Attempt’s student
       description: 'Screens: Live monitor.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3665,9 +3665,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherMessageRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3683,7 +3694,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsAddTime
-      summary: Add seconds and recalculate server end time
+      summary: Extend the persisted deadline of an unexpired Attempt
       description: 'Screens: Live monitor.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3696,9 +3707,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherAddTimeRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3714,7 +3736,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsLock
-      summary: Lock attempt with reason
+      summary: Lock a running or disconnected Attempt with a reason
       description: 'Screens: Live monitor.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3727,9 +3749,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherReasonRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3745,7 +3778,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsUnlock
-      summary: Unlock attempt with reason
+      summary: Unlock an unexpired Attempt with a reason
       description: 'Screens: Live monitor.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3758,9 +3791,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherReasonRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3776,7 +3820,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsForceSubmit
-      summary: Submit remotely and audit actor
+      summary: Finalize the Attempt using the canonical submission transition
       description: 'Screens: Live monitor.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3789,10 +3833,20 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherForceSubmitRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3808,7 +3862,7 @@ paths:
       tags:
       - ExamSessions
       operationId: postAttemptsByAttemptIdActionsAdmit
-      summary: Manual admission after Member 4 gate failure
+      summary: Waive the on-site Location gate during the entry window
       description: 'Screens: Live monitor, StudentLocationCheck.'
       x-owner: Member 2
       x-module: exam-sessions
@@ -3821,9 +3875,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherReasonRequest'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Committed intervention receipt, also returned on an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -3834,6 +3899,85 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /exams/{examId}/live-session/actions/message:
+    post:
+      tags: [ExamSessions]
+      operationId: broadcastTeacherExamMessage
+      summary: Send a message to eligible participants across all monitor pages
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories: [US-33]
+      parameters:
+      - name: examId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - $ref: '#/components/parameters/TeacherInterventionKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherMessageRequest'
+      responses:
+        '200':
+          description: Committed intervention receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInterventionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/teacher-messages:
+    get:
+      tags: [ExamSessions]
+      operationId: getStudentAttemptTeacherMessages
+      summary: Read unread teacher messages for the authenticated owner of an exam lease
+      x-owner: Member 2
+      x-module: exam-sessions
+      x-user-stories: [US-33]
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: X-Exam-Connection
+        in: header
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Oldest unread messages first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, body, createdAt]
+                      properties:
+                        id: {type: string, format: uuid}
+                        body: {type: string}
+                        createdAt: {type: string, format: date-time}
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /exams/{examId}/import-questions:
     post:
       tags:
@@ -6190,6 +6334,12 @@ components:
       schema:
         type: string
         format: uuid
+    TeacherInterventionKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID v4 generated per command. Repeat the same key and payload when retrying.
+      schema: {type: string, format: uuid, pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$'}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -6237,6 +6387,36 @@ components:
       schema:
         type: string
   schemas:
+    TeacherMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: {type: string, minLength: 1, maxLength: 1000}
+    TeacherAddTimeRequest:
+      type: object
+      additionalProperties: false
+      required: [seconds]
+      properties:
+        seconds: {type: integer, minimum: 1, maximum: 3600}
+    TeacherReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+    TeacherForceSubmitRequest:
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: {type: boolean, enum: [true]}
+    TeacherInterventionReceipt:
+      type: object
+      required: [affected, serverTime]
+      properties:
+        affected: {type: integer, minimum: 1}
+        serverTime: {type: string, format: date-time}
     LiveSession:
       type: object
       required: [examId, title, status, windowStartsAt, windowEndsAt, serverTime, canMonitor, canInitialize]
@@ -6273,6 +6453,7 @@ components:
               questionCount: {type: integer, minimum: 0}
               endsAt: {type: [string, "null"], format: date-time}
               violationCount: {type: integer, minimum: 0}
+              admitted: {type: boolean, description: Present for a recorded manual admission}
               latestAlert:
                 type: [object, "null"]
                 required: [type, severity, occurredAt]
@@ -9666,6 +9847,7 @@ components:
           - $ref: '#/components/schemas/SubmitReason'
           - type: 'null'
         lockReason: { type: [string, 'null'] }
+        admittedAt: {type: string, format: date-time, description: Present after manual Location admission}
         contentAccess:
           type: string
           enum: [metadata, protected]
