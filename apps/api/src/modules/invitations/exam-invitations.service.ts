@@ -137,9 +137,14 @@ export class ExamInvitationsService {
     const studentId = await this.accountIdOf(current.email)
 
     const { row, sendNotification } = await this.prisma.$transaction(async (tx) => {
+      const currentExam = await this.exams.lockForSession(tx, exam.id)
+      if (!currentExam || currentExam.archivedAt !== null || currentExam.ownerId !== exam.ownerId) throw examNotFound()
+      await this.organizations.assertPublicationAccess(tx, currentExam.organizationId, currentExam.ownerId)
+      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+      if (!canChangeInvitations(currentExam, now)) throw examClosed()
       const [revoked] = await tx.examInvitation.updateManyAndReturn({
         where: { id: invitationId, examId: exam.id, status: { in: [...REVOCABLE_STATUSES] }, startedAt: null },
-        data: { status: 'revoked', revokedAt: new Date() },
+        data: { status: 'revoked', revokedAt: now },
       })
       if (!revoked) return { row: await this.requireAlreadyRevoked(tx, exam.id, invitationId), sendNotification: () => {} }
 

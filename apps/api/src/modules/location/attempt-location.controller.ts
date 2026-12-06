@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type { Request } from 'express'
-import type { LocationVerificationResult } from '@evalune/contracts'
+import { EXAM_CONNECTION_HEADER, type LocationVerificationResult } from '@evalune/contracts'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentAuth } from '../auth/session/current-user.decorator'
@@ -71,6 +71,7 @@ export class AttemptLocationController
       dto,
       clientIp,
       auth,
+      { token: req.get(EXAM_CONNECTION_HEADER), sessionId: req.sessionID },
     )
   }
 }

@@ -763,3 +763,14 @@ window and writes a successful manual LocationCheck with no measured values (S7)
 readiness check uses the admission for Location while still requiring system verification and
 rules acceptance. Active invitation revocation remains prohibited by I5. Pre-start revocation
 denies preparation and admission, and US-30 closure ends the remaining active access.
+
+### Integrity lifecycle boundaries
+
+Pre-start invitation revocation, system checks, Location checks, Start and teacher admission
+serialize on the parent Exam before touching the organization, invitation and Attempt.
+A revoked invitation stops further gate writes and protected access. I5 rejects revocation
+after Start. Teacher lock, force-submit and Exam End provide post-Start interventions.
+
+An active Location recheck verifies the current exam connection lease and PostgreSQL clock
+under the same parent and Attempt locks used for browser Integrity. A confirmed out-of-area
+result can lock the Attempt and emit the existing alert only after those checks.
