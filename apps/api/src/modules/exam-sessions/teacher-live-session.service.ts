@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { EventEmitter2 } from '@nestjs/event-emitter'
-import type { LiveMonitorPage, LiveSessionResponse } from '@evalune/contracts'
+import type { LiveAttemptEvents, LiveMonitorPage, LiveSessionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -134,6 +134,26 @@ export class TeacherLiveSessionService {
         }),
       }
     }, { isolationLevel: 'RepeatableRead' })
+  }
+
+  /** The student drawer's timeline: one monitored attempt of my exam, its latest 100 events oldest first. */
+  async attemptEvents(examId: string, teacherId: string, attemptId: string): Promise<LiveAttemptEvents> {
+    const attempt = await this.prisma.attempt.findFirst({
+      where: {
+        id: attemptId, ...monitorAttempts(examId),
+        exam: { ...ownedExam(examId, teacherId), status: { not: 'draft' } },
+      },
+      select: {
+        id: true,
+        integrityEvents: {
+          take: 100, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, type: true, severity: true, occurredAt: true, durationMs: true, countsAsViolation: true },
+        },
+      },
+    })
+    if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    const events = attempt.integrityEvents.reverse().map(event => ({ ...event, occurredAt: event.occurredAt.toISOString() }))
+    return { attemptId: attempt.id, events }
   }
 
   async end(examId: string, teacherId: string) {
