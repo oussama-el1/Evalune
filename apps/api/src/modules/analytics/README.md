@@ -1,12 +1,11 @@
 # Analytics module: handoff notes (US-40)
 
-Owner: Member 3 (oafidi). Last updated: 2026-12-05.
+Owner: Member 3 (oafidi). Last updated: 2026-12-06.
 
 > As a Teacher, I want to see statistics and export PDF / CSV.
 > **Done when:** charts with filters; files download correctly.
 
-Branch: **`feat/m3-analytics`** (the old mock-screens branch, with `feat/m3-results` merged in as 649f4f6, so it also
-contains `feat/m3-grading`). Decision **G13** (Proposed) in `docs/decisions.md`. The grading handoff
+Branch: **`feat/m3-analytics`**, merged with `main` (US-34 to US-39 are on `main`: #99, #102, #105). Decision **G13** (Proposed) in `docs/decisions.md`. The grading handoff
 (`../grading/README.md`) explains US-34 to US-39, which this module reads from.
 
 **Read this before you change anything here.**
@@ -52,6 +51,11 @@ their grades, the frozen questions, any published results and integrity decision
 attempt it takes the frozen `AttemptResult` if there is one, else it computes the total with the US-38 function
 `computeAttemptResult()` (imported, not copied). `AnalyticsService` then filters the attempts (`selectAttempts`) and
 works out the numbers with the pure functions in `analytics-math.ts`. Nothing is written.
+
+Other modules' data comes through their services where one exists: the frozen questions through
+`GradingDataService` (`ExamsService.frozenSelection`), the answers through `ExamSessionsService.listAnswers`, the
+student counts through `InvitationsService.countEligible`. The rest is still read directly, each place marked `TODO`
+with the method it needs (section 5).
 
 **Exports.** `POST` saves an `ExportJob` (`queued`) and an audit entry in one transaction, then puts the job id on the
 Redis queue `export`. That's the same `AiJobQueue` the AI suggestions use (generic: ids only, retries, recovery at
@@ -118,10 +122,11 @@ Names and GitHub accounts: root `README.md` ("Team Information") and `docs/owner
 3. **Review**: the contracts change (`packages/contracts/src/analytics.ts`), **G13**, and the reuse of pdfkit and of
    `AiJobQueue` for a non-AI queue (B5).
 
-**Member 2, yslami (GitHub `yaasinslami`).** Nothing blocking. Statistics read exams, attempts, answers and exam
-questions with Prisma (`TODO(Member 2, C7)`), as Grading does; swap for their read methods when they exist. Without
-their `markInReview` / `markResultsPublished`, real exams stay "provisional" (which is exactly why live numbers
-were chosen).
+**Member 2, yslami (GitHub `yaasinslami`).** Nothing blocking. Still read directly (`TODO(Member 2, C7)`): the
+exam rows (`ExamSummary` has no `ownerId` or `group`, needed for the group filter and the trend), the submitted
+attempts with the questions each one received, and the platform-wide counts for `platformStatistics`. Swap for their
+read methods when they exist. `markResultsPublished` is on `main` (#105); without `markInReview`, a Closed exam can't
+reach In review, so its numbers stay "provisional" until published (which is why live numbers were chosen).
 
 ## 6. Files
 
@@ -174,6 +179,7 @@ cd apps/api && npx tsc -p tsconfig.test.json && node --test dist/test-build/test
 ## 9. Next steps
 
 1. oafidi: look at `/teacher/analytics` and an exam's Analytics tab in the browser; check the charts and filters.
-2. Done: committed on `feat/m3-analytics` as `feat(analytics): show exam statistics and export PDF / CSV (US-40)`, after the merge commit 649f4f6. Not pushed.
+2. Done: committed on `feat/m3-analytics`, merged with `main`, and moved onto the Exams / ExamSessions /
+   Invitations services where they exist.
 3. Push and open the PR; ask Member 4 (contracts, G13, pdfkit, queue) and Member 1 (files rows, modules) to review.
 4. Send Member 1 the `createGenerated` request and Member 4 the `platformStatistics` note (section 5).

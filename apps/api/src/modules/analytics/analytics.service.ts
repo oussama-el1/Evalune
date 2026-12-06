@@ -16,7 +16,9 @@ import {
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
-import { STUDENT_INVITATION_STATUSES, notFound } from '../grading/grading-data'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { GradingDataService, notFound } from '../grading/grading-data'
+import { InvitationsService } from '../invitations/invitations.service'
 import { UsersService } from '../users/users.service'
 import { loadExamScores, selectAttempts, type ExamScores, type ScoredAttempt } from './analytics-data'
 import { discrimination, distribution, maybe, mean, median, passed, round1, round2 } from './analytics-math'
@@ -60,28 +62,33 @@ export interface ExportData {
 export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly data: GradingDataService,
+    private readonly sessions: ExamSessionsService,
+    private readonly invitations: InvitationsService,
     private readonly users: UsersService,
   ) {}
 
+  private loadScores(examIds: readonly string[]) {
+    return loadExamScores({ prisma: this.prisma, data: this.data, sessions: this.sessions }, examIds)
+  }
+
   /** GET /analytics/exams: the teacher's closed, in review and published exams, newest first. */
   async listExams(teacherId: string, filters: AnalyticsIndexFilters): Promise<AnalyticsExamSummary[]> {
-    // TODO(Member 2, C7): exams and invitations are Member 2's and Member 1's tables; read-only here, as
-    // GradingService.listExams does, until a list method exists.
+    // TODO(Member 2, C7): ExamsService.listOwnedSummaries has no `group` (filter and column), so the exam rows
+    // are still read here. Student counts come from InvitationsService.
     const exams = await this.prisma.exam.findMany({
       where: { ownerId: teacherId, status: { in: [...ANALYZABLE_STATUSES] }, ...examFilterWhere(filters) },
       orderBy: [{ windowStartsAt: 'desc' }, { id: 'asc' }],
-      select: {
-        ...examSelect,
-        _count: { select: { invitations: { where: { status: { in: [...STUDENT_INVITATION_STATUSES] } } } } },
-      },
+      select: examSelect,
     })
-    const scores = await loadExamScores(this.prisma, exams.map((exam) => exam.id))
+    const examIds = exams.map((exam) => exam.id)
+    const [scores, eligible] = await Promise.all([this.loadScores(examIds), this.invitations.countEligible(examIds)])
     return exams.map((exam) => {
       const examScores = scores.get(exam.id)!
       const counted = selectAttempts(examScores.attempts, 'all')
       return {
         ...header(exam),
-        studentCount: exam._count.invitations,
+        studentCount: eligible.get(exam.id) ?? 0,
         submittedCount: examScores.attempts.length,
         averagePercent: maybe(mean(counted.map((attempt) => attempt.percent))),
         passRate: passRateOf(counted),
@@ -99,11 +106,11 @@ export class AnalyticsService {
     const exam = await this.loadExam(examId)
     const scope: AnalyticsAttemptScope = filters.attempts ?? 'all'
     const trendExams = await this.trendExams(exam, filters)
-    const [scores, studentCount] = await Promise.all([
-      loadExamScores(this.prisma, trendExams.map((row) => row.id)),
-      // TODO(Member 1, C7): invitations are Member 1's table; read-only count, as loadExamSummary does.
-      this.prisma.examInvitation.count({ where: { examId, status: { in: [...STUDENT_INVITATION_STATUSES] } } }),
+    const [scores, eligible] = await Promise.all([
+      this.loadScores(trendExams.map((row) => row.id)),
+      this.invitations.countEligible([examId]),
     ])
+    const studentCount = eligible.get(examId) ?? 0
     const own = scores.get(examId)!
     const counted = selectAttempts(own.attempts, scope)
     const trend = buildTrend(trendExams, scores, examId, scope)
@@ -162,6 +169,7 @@ export class AnalyticsService {
    * no names, no exam titles. `from`/`to` filter on the exam's creation date.
    */
   async platformStatistics(filters: Pick<AnalyticsIndexFilters, 'from' | 'to'> = {}): Promise<AnalyticsPlatformStatistics> {
+    // TODO(Member 2, C7): platform-wide exam and attempt counts have no Exams / ExamSessions method yet.
     const created = dateRange(filters)
     const examWhere: Prisma.ExamWhereInput = created ? { createdAt: created } : {}
     const [byStatus, submittedAttemptCount, results] = await Promise.all([
@@ -182,7 +190,7 @@ export class AnalyticsService {
 
   /** The exam header; 409 when the exam cannot have statistics yet. */
   async loadExam(examId: string): Promise<ExamRow & { status: AnalyzableStatus }> {
-    // TODO(Member 2, C7): read through an ExamsService method when one returns title and group.
+    // TODO(Member 2, C7): read through an ExamsService method when one returns owner and group (getSummary has neither).
     const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: examSelect })
     if (!exam) throw notFound('Exam not found.')
     if (!isAnalyzable(exam.status)) {

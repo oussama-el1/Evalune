@@ -22,8 +22,10 @@ import { ExportCleanupService } from '../../src/modules/analytics/export-cleanup
 import { EXPORT_FILE_STORE, PendingExportFileStore, type ExportFileStore } from '../../src/modules/analytics/export-file-store'
 import { ExportsService } from '../../src/modules/analytics/exports.service'
 import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { FilesService } from '../../src/modules/files/files.service'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -173,7 +175,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
         return state.exams
           .filter((row) => matchesExam(row, where))
           .sort((a, b) => direction * ((a.windowStartsAt?.getTime() ?? 0) - (b.windowStartsAt?.getTime() ?? 0)))
-          .map((row) => ({ ...row, _count: { invitations: row.id === examId ? 9 : 1 } }))
+          .map((row) => ({ ...row }))
       },
       groupBy: async ({ where }: any) => {
         const counts = new Map<string, number>()
@@ -181,7 +183,6 @@ export async function startApi(test: TestContext, options: Options = {}) {
         return [...counts].map(([status, count]) => ({ status, _count: { _all: count } }))
       },
     },
-    examInvitation: { count: async ({ where }: any) => (where.examId === examId ? 9 : 1) },
     examQuestion: {
       findMany: async ({ where }: any) => examQuestions.filter((row) => row.examId === where.examId).map((row) => ({ ...row, id: randomUUID() })),
     },
@@ -283,6 +284,10 @@ export async function startApi(test: TestContext, options: Options = {}) {
     },
   }
 
+  /** The real service methods (ExamSessionsService.listAnswers) over the fake database. */
+  const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
+    Object.assign(Object.create(service.prototype) as T, { prisma })
+
   @Global()
   @Module({
     providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
@@ -295,6 +300,8 @@ export async function startApi(test: TestContext, options: Options = {}) {
     controllers: [AnalyticsController, ExamAnalyticsController, ExportsController],
     providers: [
       AnalyticsService,
+      GradingDataService,
+      { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
       ExportsService,
       ExportCleanupService,
       options.pendingStore
@@ -334,7 +341,11 @@ export async function startApi(test: TestContext, options: Options = {}) {
           return { id: organizationId, name: 'Lycée' }
         },
       } },
-      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: InvitationsService, useValue: {
+        findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
+        // Member 1's table: 9 eligible invitations for the exam under test, 1 for the others.
+        countEligible: async (ids: readonly string[]) => new Map(ids.map((id) => [id, id === examId ? 9 : 1])),
+      } },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),

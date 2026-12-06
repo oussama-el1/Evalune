@@ -2,7 +2,9 @@
 // US-40: reads the scores statistics and exports are built from (decision G13). Read-only: Analytics writes
 // only `export_jobs`.
 import type { AnalyticsAttemptScope } from '@evalune/contracts'
-import { loadExamQuestions, type Db, type ExamQuestionRow } from '../grading/grading-data'
+import type { PrismaService } from '../../prisma/prisma.service'
+import type { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import type { GradingDataService, ExamQuestionRow } from '../grading/grading-data'
 import { computeAttemptResult, type AttemptDecision } from '../grading/results-scoring'
 import { percentOf, timeSpentMinutes } from './analytics-math'
 
@@ -40,6 +42,15 @@ export interface ExamScores {
   provisional: boolean
 }
 
+/** Where the scores come from: Analytics' own reads, and the other modules' services (architecture.md). */
+export interface ScoreSources {
+  prisma: PrismaService
+  /** The frozen questions (ExamsService.frozenSelection). */
+  data: GradingDataService
+  /** The answers of submitted attempts. */
+  sessions: ExamSessionsService
+}
+
 /**
  * Scores of several exams at once (the index and the trend need many; one query per table, not per exam).
  *
@@ -50,17 +61,20 @@ export interface ExamScores {
  * Per-question scores always come from `AnswerGrade.finalScore`: they no longer change once results are
  * published (G2), so they add up to the frozen total.
  */
-export async function loadExamScores(db: Db, examIds: readonly string[]): Promise<Map<string, ExamScores>> {
+export async function loadExamScores(sources: ScoreSources, examIds: readonly string[]): Promise<Map<string, ExamScores>> {
+  const { prisma: db, data, sessions } = sources
   const ids = [...new Set(examIds)]
   const out = new Map<string, ExamScores>()
   if (ids.length === 0) return out
 
-  // TODO(Member 2, C7): exam questions, attempts and answers are Member 2's tables. Read-only here, as Grading
-  // already does, until ExamsService.getFrozenQuestions / ExamSessionsService.listAttempts + listAnswers exist.
+  // Questions through GradingDataService (ExamsService.frozenSelection), answers through ExamSessionsService.
+  // TODO(Member 2, C7): submitted attempts with the questions each one received are still read here, as in
+  // ResultsPublicationService.loadSnapshot, until an ExamSessionsService method returns them.
   // TODO(Member 4, C7): integrity decisions and events are Member 4's. Swap for IntegrityService.getDecisions(examId)
   // and IntegrityService.countAlerts(attemptIds, tx) (on origin/feat/m4-integrity-alerts, not merged yet).
-  const [questionLists, attempts, answers, grades, results, decisions] = await Promise.all([
-    Promise.all(ids.map((id) => loadExamQuestions(db, id))),
+  const questionLists = await Promise.all(ids.map((id) => data.examQuestions(id)))
+  const [answerLists, attempts, grades, results, decisions] = await Promise.all([
+    Promise.all(ids.map((id, index) => sessions.listAnswers(id, questionLists[index]!.map((row) => row.questionId)))),
     db.attempt.findMany({
       where: { examId: { in: ids }, submittedAt: { not: null } },
       orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
@@ -73,10 +87,6 @@ export async function loadExamScores(db: Db, examIds: readonly string[]): Promis
         submittedAt: true,
         attemptQuestions: { select: { examQuestion: { select: { questionId: true } } } },
       },
-    }),
-    db.answer.findMany({
-      where: { attempt: { examId: { in: ids }, submittedAt: { not: null } } },
-      select: { attemptId: true, questionId: true, selectedOptionIds: true, text: true },
     }),
     db.answerGrade.findMany({
       where: { examId: { in: ids } },
@@ -99,7 +109,7 @@ export async function loadExamScores(db: Db, examIds: readonly string[]): Promis
     scores.get(grade.attemptId)!.set(grade.questionId, grade.finalScore?.toNumber() ?? 0)
   }
   const answered = new Map<string, Set<string>>()
-  for (const answer of answers) {
+  for (const answer of answerLists.flat()) {
     const blank = answer.selectedOptionIds.length === 0 && !(answer.text ?? '').trim()
     if (blank) continue
     if (!answered.has(answer.attemptId)) answered.set(answer.attemptId, new Set())
@@ -178,7 +188,7 @@ export function selectAttempts(attempts: readonly ScoredAttempt[], scope: Analyt
  * origin/feat/m4-integrity-alerts): an event that counts as a violation, a second session, or out of area.
  * TODO(Member 4, C7): replace with `this.integrity.countAlerts(attemptIds, tx)` once it is merged.
  */
-async function countAlerts(db: Db, attemptIds: string[]): Promise<Map<string, number>> {
+async function countAlerts(db: PrismaService, attemptIds: string[]): Promise<Map<string, number>> {
   if (attemptIds.length === 0) return new Map()
   const rows = await db.integrityEvent.groupBy({
     by: ['attemptId'],
