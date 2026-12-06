@@ -171,6 +171,22 @@ export interface LiveMonitorPage {
   alerted: number
 }
 
+/** One integrity event in the live monitor's student drawer. */
+export interface LiveAttemptEvent {
+  id: string
+  type: import('./integrity').IntegrityEventType
+  severity: import('./integrity').IntegritySeverity
+  occurredAt: string
+  durationMs: number | null
+  countsAsViolation: boolean
+}
+
+/** `GET /exams/{examId}/live-session/attempts/{attemptId}/events`: the latest 100 events, oldest first. */
+export interface LiveAttemptEvents {
+  attemptId: string
+  events: LiveAttemptEvent[]
+}
+
 export interface MonitorClientEvents {
   'monitor:subscribe': (message: { examId: string }, ack: (reply: { ok: boolean }) => void) => void
 }

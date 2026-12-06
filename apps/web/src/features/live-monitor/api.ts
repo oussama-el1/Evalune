@@ -1,4 +1,4 @@
-import { ExamStatus, type AttemptStatus, type LiveMonitorPage, type LiveSessionResponse } from '@evalune/contracts'
+import { ExamStatus, type AttemptStatus, type LiveAttemptEvents, type LiveMonitorPage, type LiveSessionResponse } from '@evalune/contracts'
 import { api } from '@/lib/api'
 
 const statuses = new Set<unknown>(Object.values(ExamStatus))
@@ -49,6 +49,10 @@ export async function readLiveAttempts(examId: string, query: {
   if (query.alerts) params.set('alerts', 'true')
   const data = await api<LiveMonitorPage>(`${sessionPath(examId)}/attempts?${params}`, { signal })
   return { ...data, session: validateLiveSession(data?.session, examId), receivedAt: performance.now() }
+}
+
+export function readAttemptEvents(examId: string, attemptId: string, signal: AbortSignal) {
+  return api<LiveAttemptEvents>(`${sessionPath(examId)}/attempts/${encodeURIComponent(attemptId)}/events`, { signal })
 }
 
 export async function endLiveSession(examId: string, signal: AbortSignal) {
