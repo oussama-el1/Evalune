@@ -114,7 +114,7 @@ network.
 - **Teacher help assistant (decision G14).** `AiClientService.streamAsk(question)` calls `POST /ask` with
   `Accept: text/event-stream`. `POST /assistant/ask` (teachers only) checks the limit of 5 questions per teacher
   per minute (429 with `Retry-After`), then `health()` (503 `AI_UNAVAILABLE`), then streams `delta` pieces and
-  `done` `{answer, sources}` (source headings only) or `error`. Only the question text is sent; nothing is saved
+  `done` `{answer, sources}` (source headings only; the panel shows only the answer) or `error`. Only the question text is sent; nothing is saved
   and the question is never logged. The panel is `apps/web/src/features/assistant/`.
 - **Similar answers (US-36, decision G10).** `AiClientService.similarity(questionId, answers, threshold)` calls
   `POST /similarity` with threshold 0.8. Grading queues one job per exam (`similarity`, 15 minutes per try, 3 tries)

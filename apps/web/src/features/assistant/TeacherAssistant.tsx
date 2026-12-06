@@ -8,7 +8,6 @@ interface Exchange {
   id: number
   question: string
   answer: string
-  sources: string[]
   status: 'streaming' | 'done' | 'error' | 'stopped'
   error?: string
 }
@@ -64,7 +63,7 @@ export function TeacherAssistant() {
   async function ask(question: string, retryId?: number) {
     if (busy || limited) return
     const id = retryId ?? nextId.current++
-    const fresh: Exchange = { id, question, answer: '', sources: [], status: 'streaming' }
+    const fresh: Exchange = { id, question, answer: '', status: 'streaming' }
     setExchanges((list) => (retryId ? list.map((exchange) => (exchange.id === id ? fresh : exchange)) : [...list, fresh]))
     if (!retryId) setDraft('')
 
@@ -79,7 +78,7 @@ export function TeacherAssistant() {
           setExchanges((list) => list.map((exchange) => (exchange.id === id ? { ...exchange, answer: exchange.answer + text } : exchange)))
         },
       })
-      update(id, { answer: result.answer, sources: result.sources, status: 'done' })
+      update(id, { answer: result.answer, status: 'done' })
     } catch (error) {
       if (abort.signal.aborted) {
         update(id, { status: 'stopped' })
@@ -230,9 +229,6 @@ function AnswerBubble({ exchange, onRetry, retryDisabled }: { exchange: Exchange
         </p>
       )}
       {exchange.status === 'stopped' && <p className="mt-1 text-meta text-muted">Stopped.</p>}
-      {exchange.status === 'done' && exchange.sources.length > 0 && (
-        <p className="mt-2 text-meta text-muted">From the help pages: {exchange.sources.join(' · ')}</p>
-      )}
     </div>
   )
 }
