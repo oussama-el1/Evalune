@@ -124,7 +124,10 @@ export class AuditService
             if (isUUID(search))
                 {
                     where.OR.push({
-                        id: { equals: search }
+                        id: { equals: search },
+                        actorId: { equals: search },
+                        targetId: { equals: search },
+                        organizationId: { equals: search },              
                     })
                 }
         }
