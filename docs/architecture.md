@@ -427,7 +427,7 @@ The guards get their facts from `UsersService.getAccessProfile`, `OrganizationsS
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
 | `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
-| `listOpenCases(examId)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel |
+| `listOpenCases(examId, tx?)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel. Both reads use the caller's transaction when supplied |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
 Emits: `integrity.alert` (exam-sessions puts it in `monitor:update`). Integrity itself calls `notify(...)`
