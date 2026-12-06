@@ -21,7 +21,7 @@ import { isDesktopChromium } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
-import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
+import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, getEventSeverity, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
 import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
 import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
@@ -411,7 +411,7 @@ async submitIntegrityEvents(
       const inserted = pending.length ? await tx.integrityEvent.createManyAndReturn({
         data: pending.map(({ event, counted }) => ({
           attemptId, examId: exam.id, clientEventId: event.clientEventId, type: event.type,
-          severity: EVENT_SEVERITY[event.type], occurredAt: new Date(event.occurredAt),
+          severity: getEventSeverity(event.type, counted), occurredAt: new Date(event.occurredAt),
           durationMs: event.durationMs ?? null, details: event.details as Prisma.InputJsonObject | undefined,
           countsAsViolation: counted,
         })),

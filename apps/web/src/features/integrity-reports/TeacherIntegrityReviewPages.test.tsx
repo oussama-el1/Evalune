@@ -195,6 +195,7 @@ describe('Recording an integrity decision from the report', () => {
     const entry = report.timeline[0]!
     let timeline = Array.from({ length: 11 }, (_, index) => ({
       ...entry, id: `event-${index + 1}`, detail: `Evidence ${index + 1}`,
+      countsAsViolation: index === 0 ? true : index === 1 ? false : undefined,
     }))
     mockApi((url) => {
       if (url.pathname === reportPath) return Response.json({ ...reviewable, timeline })
@@ -205,12 +206,16 @@ describe('Recording an integrity decision from the report', () => {
     const pages = within(await screen.findByRole('navigation', { name: 'Integrity timeline pages' }))
     expect(pages.getByText('Page 1 of 2')).toBeInTheDocument()
     expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+    expect(screen.getByRole('columnheader', { name: 'Counts as violation' })).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Evidence 1$/ })).getByRole('cell', { name: 'Violation' })).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Evidence 2$/ })).getByRole('cell', { name: 'Not counted' })).toBeInTheDocument()
     expect(screen.getByText('Evidence 10')).toBeInTheDocument()
     expect(screen.queryByText('Evidence 11')).not.toBeInTheDocument()
     fireEvent.click(pages.getByRole('button', { name: 'Next page' }))
     expect(pages.getByText('Page 2 of 2')).toBeInTheDocument()
     expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled()
     expect(screen.getByText('Evidence 11')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Evidence 11$/ })).getByRole('cell', { name: 'Not counted' })).toBeInTheDocument()
     expect(screen.queryByText('Evidence 10')).not.toBeInTheDocument()
     fireEvent.click(pages.getByRole('button', { name: 'Previous page' }))
     expect(screen.getByText('Evidence 10')).toBeInTheDocument()

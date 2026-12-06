@@ -481,6 +481,7 @@ async function assertError(response: Response, status: number, code: string) {
 it('loads the report timeline and policy for the exam owner', async (test) => {
   const api = await startApi(test, { inReview: true })
   const eventId = randomUUID()
+  const uncountedEventId = randomUUID()
   const locationId = randomUUID()
   const similarityId = randomUUID()
   const checkedAt = new Date(date.getTime() - 1000)
@@ -488,6 +489,9 @@ it('loads the report timeline and policy for the exam owner', async (test) => {
   api.state.events = [{
     id: eventId, attemptId, examId, type: 'TAB_HIDDEN', severity: 'medium',
     occurredAt: date, durationMs: 1300, countsAsViolation: true,
+  }, {
+    id: uncountedEventId, attemptId, examId, type: 'CONTEXT_MENU', severity: 'info',
+    occurredAt: new Date(date.getTime() + 500), durationMs: null, countsAsViolation: false,
   }]
   api.state.locationChecks = [{
     id: locationId, attemptId, examId, method: 'map_area', kind: 'initial', passed: true,
@@ -507,10 +511,15 @@ it('loads the report timeline and policy for the exam owner', async (test) => {
     ({ id, type, occurredAt, severity, durationMs })), [
     { id: locationId, type: 'LOCATION_CHECK', occurredAt: checkedAt.toISOString(), severity: null, durationMs: null },
     { id: eventId, type: 'TAB_HIDDEN', occurredAt: date.toISOString(), severity: 'medium', durationMs: 1300 },
+    { id: uncountedEventId, type: 'CONTEXT_MENU', occurredAt: new Date(date.getTime() + 500).toISOString(), severity: 'info', durationMs: null },
     { id: similarityId, type: 'SIMILAR_ANSWERS', occurredAt: comparedAt.toISOString(), severity: null, durationMs: null },
   ])
   assert.match(report.timeline[0].detail, /Passed.*10 m/)
-  assert.match(report.timeline[2].detail, /91% match.*escalated/)
+  assert.match(report.timeline[3].detail, /91% match.*escalated/)
+  assert.equal(report.timeline[1].countsAsViolation, true)
+  assert.equal(report.timeline[2].countsAsViolation, false)
+  assert.equal(Object.hasOwn(report.timeline[0], 'countsAsViolation'), false)
+  assert.equal(Object.hasOwn(report.timeline[3], 'countsAsViolation'), false)
   assert.equal(report.policy.securityLevel, 'strict')
   assert.equal(report.score, null)
   assert.equal(report.decision, null)
@@ -691,7 +700,7 @@ it('uses the cumulative violation count, recovers retry warnings, and delivers o
   assert.deepEqual(firstWarning.warnings, [{
     eventId: api.state.events.find((row) => row.clientEventId === first.clientEventId)?.id,
     type: 'TAB_HIDDEN',
-    message: 'You switched away from the exam tab.',
+    message: 'You switched away from the exam tab. Stay on the exam tab.',
   }])
   assert.deepEqual(api.alerts.map((alert) => alert.violationCount), [1, 2, 3])
   assert.deepEqual(api.alerts[0], {

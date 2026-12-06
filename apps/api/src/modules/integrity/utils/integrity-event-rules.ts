@@ -214,6 +214,17 @@ export const EVENT_SEVERITY: Record<IntegrityEventType, IntegritySeverity> = {
   SIMILAR_ANSWERS: 'high',
 }
 
+export function getEventSeverity(
+  type: IntegrityEventType,
+  counted: boolean,
+): IntegritySeverity {
+  if (type === 'WINDOW_BLUR' && counted)
+  {
+    return 'medium'
+  }
+
+  return EVENT_SEVERITY[type]
+}
 export type SessionIntegrityEventType =
   | 'SECOND_SESSION'
   | 'DISCONNECTED'

@@ -18,6 +18,7 @@ import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessio
 import { ExamLifecycleService } from '../../src/modules/exams/exam-lifecycle.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import type { FilesService } from '../../src/modules/files/files.service'
+import { GradingService } from '../../src/modules/grading/grading.service'
 import { IntegrityReportController } from '../../src/modules/integrity/integrity-report.controller'
 import { IntegrityReportService } from '../../src/modules/integrity/integrity-report.service'
 import { IntegrityReviewController } from '../../src/modules/integrity/integrity-review.controller'
@@ -64,6 +65,9 @@ async function startApi(test: TestContext, prisma: PrismaService) {
       { provide: OrganizationsService, useValue: organizations },
       { provide: UsersService, useValue: users },
       { provide: ExamSessionsService, useValue: sessions },
+      { provide: GradingService, useValue: {
+        listSimilarityEvidenceForAttempt: GradingService.prototype.listSimilarityEvidenceForAttempt,
+      } },
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,

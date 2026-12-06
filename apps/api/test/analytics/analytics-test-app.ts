@@ -171,6 +171,10 @@ export async function startApi(test: TestContext, options: Options = {}) {
   const submittedIn = (where: any) => attempts.filter((row) => row.submittedAt && inIds(where?.examId, row.examId))
 
   const prisma: any = {
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        where.id === teacherId ? { name: 'Analytics teacher' } : null,
+    },
     exam: {
       findUnique: async ({ where }: any) => state.exams.find((row) => row.id === where.id) ?? null,
       findMany: async ({ where, orderBy }: any) => {

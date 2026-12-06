@@ -178,6 +178,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
   }))
 
   const prisma = {
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        where.id === teacherId ? { name: 'Grading teacher' } : null,
+    },
     exam: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? exam : null),
     },
