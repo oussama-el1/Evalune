@@ -23,7 +23,10 @@ export function ExamImportUploadPage({ examId, hydration }: { examId: string; hy
   const [templateError, setTemplateError] = useState<string | null>(null)
   const waiting = loadImport(examId)
   const exam = hydration.state.status === 'ready' ? hydration.state.snapshot.exam : null
-  const format = searchParams.get('format') === 'csv' ? 'CSV' : 'DOCX'
+  // The "Import CSV" / "Import DOCX" cards pass ?format=; any other way in (step list, Back) has none, and the
+  // drop zone takes both formats, so the title stays neutral then.
+  const requested = searchParams.get('format')
+  const format = requested === 'csv' ? 'CSV' : requested === 'docx' ? 'DOCX' : null
 
   async function readFile(file: File) {
     setReading({ file, status: 'reading' })
@@ -58,7 +61,7 @@ export function ExamImportUploadPage({ examId, hydration }: { examId: string; hy
             From {waiting.fileName}. A new file replaces them.
           </Notice>
         )}
-        <Panel title={`Import questions from ${format === 'CSV' ? 'a CSV file' : 'a Word document'}`}>
+        <Panel title={`Import questions from ${format === 'CSV' ? 'a CSV file' : format === 'DOCX' ? 'a Word document' : 'a CSV or Word file'}`}>
           <FileUploader
             label="CSV or DOCX file"
             accept=".csv,text/csv,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
