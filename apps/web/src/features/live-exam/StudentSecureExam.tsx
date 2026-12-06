@@ -190,7 +190,8 @@ export function SecureContent({ attemptId, waiting }: { attemptId: string; waiti
       )}
       {messageCredential && protectedSnapshot && <StudentTeacherMessages attemptId={attemptId}
         credential={messageCredential} receivedAt={protectedSnapshot.receivedAt} />}
-      <StudentIntegrityWarnings receipt={integrity.receipt} warnings={integrity.warnings} status={value?.status} />
+      <StudentIntegrityWarnings receipt={integrity.receipt} warnings={integrity.warnings} status={value?.status}
+        lockReason={value?.lockReason} />
       <main id="main" tabIndex={-1} className="relative outline-none">
         {error && !terminal && <div className="mx-auto max-w-[1280px] px-6 py-8">
           <Notice tone="error" title="Could not verify your attempt" action={<Button onClick={refresh}>Retry</Button>}>{error.message}</Notice>
