@@ -30,6 +30,7 @@ import { InvitationsService } from '../../src/modules/invitations/invitations.se
 import { NotificationsService } from '../../src/modules/notifications/notifications.service'
 import type { NotifyInput } from '../../src/modules/notifications/notifications.types'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
+import { organizationNotFound } from '../../src/modules/organizations/organization-errors'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -251,6 +252,12 @@ async function startApi(test: TestContext, options: Options = {}) {
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
         listForUser: async (userId: string) => (userId === teacherId ? [{ id: organizationId, name: 'Lycée', role: 'member' }] : []),
+        scopeForUser: async (userId: string, only?: string) => {
+          const mine = (userId === teacherId ? [{ id: organizationId, name: 'Lycée', role: 'member' }] : []).map((organization) => organization.id)
+          if (only === undefined) return mine
+          if (!(mine as string[]).includes(only)) throw organizationNotFound()
+          return [only]
+        },
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
         requireWritable: async () => {

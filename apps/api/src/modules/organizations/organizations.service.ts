@@ -33,6 +33,14 @@ export class OrganizationsService {
     return memberships.map(({ role, organization }) => ({ id: organization.id, name: organization.name, role }))
   }
 
+  /** The organizations a teacher's list reads: all of mine, or only `organizationId` when I belong to it. */
+  async scopeForUser(userId: string, organizationId?: string): Promise<string[]> {
+    const mine = (await this.listForUser(userId)).map((organization) => organization.id)
+    if (organizationId === undefined) return mine
+    if (!mine.includes(organizationId)) throw organizationNotFound()
+    return [organizationId]
+  }
+
   /** `GET /organizations`: the organizations I belong to, sorted by name */
   async listMine(userId: string): Promise<Organization[]> {
     const memberships = await this.prisma.membership.findMany({

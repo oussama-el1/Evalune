@@ -6,7 +6,6 @@ import { LinkButton } from '@/components/LinkButton'
 import { examStatusLabel } from '@/components/exam/ExamStatusChip'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { useToast } from '@/components/toast/ToastProvider'
-import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { getOwnedExam } from './draft-exam-api'
@@ -112,7 +111,6 @@ function useCopyStudentLink(url: string) {
 
 function PublicationSuccess({ exam, startsAt, endsAt }: { exam: PublishedExamOverviewResponse; startsAt: string; endsAt: string }) {
   const copy = useCopyStudentLink(exam.url)
-  useFollowOrganization(exam.organizationId)
   const overviewPath = examOverviewPath(exam.id)
 
   return (

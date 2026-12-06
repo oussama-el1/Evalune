@@ -58,6 +58,7 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { FollowExamOrganization } from '@/features/organizations/FollowExamOrganization'
 import { TeacherLiveMonitor } from '@/features/live-monitor/TeacherLiveMonitor'
 import { TeacherLiveSessions } from '@/features/live-monitor/TeacherLiveSessions'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
@@ -173,7 +174,10 @@ export const routes: RouteObject[] = [
       {
         // Full-screen pages for a projector: no sidebar or top bar.
         element: <RequireRole role="teacher" />,
-        children: [{ path: 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode /> }],
+        children: [{
+          path: 'teacher/exams/:examId/room-code',
+          element: <FollowExamOrganization><TeacherProjectorRoomCode /></FollowExamOrganization>,
+        }],
       },
       {
         element: <AppLayout />,

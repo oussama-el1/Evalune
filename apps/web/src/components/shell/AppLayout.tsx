@@ -5,6 +5,7 @@ import { SkipLink } from '@/components/SkipLink'
 import { Toaster } from '@/components/toast/Toaster'
 import { landingPath } from '@/features/auth/landing'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { FollowExamOrganization } from '@/features/organizations/FollowExamOrganization'
 import { OrganizationSwitcher } from '@/features/organizations/OrganizationSwitcher'
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider'
 import { useSession } from '@/lib/session'
@@ -45,6 +46,7 @@ export function AppLayout({ children, studentWaitingRoom = false }: { children?:
         home={landingPath(user)}
         signOut={signOut}
         top={<OrganizationSwitcher />}
+        content={<FollowExamOrganization />}
       />
     )
   }

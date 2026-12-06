@@ -47,7 +47,7 @@ export async function readTeacherDashboard(
   const [all, drafts, grading, alerts] = await Promise.all([
     readTeacherExamList(organizationId, userId, newest, signal),
     readTeacherExamList(organizationId, userId, { ...newest, status: 'draft' }, signal),
-    api<GradingExamSummary[]>('/grading/exams', { signal }),
+    api<GradingExamSummary[]>(`/grading/exams?organizationId=${encodeURIComponent(organizationId)}`, { signal }),
     readAlerts(upcoming.filter((exam) => exam.status === 'open'), signal),
   ])
   return {

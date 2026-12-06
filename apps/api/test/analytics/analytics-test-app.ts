@@ -28,6 +28,7 @@ import { FilesService } from '../../src/modules/files/files.service'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
+import { organizationNotFound } from '../../src/modules/organizations/organization-errors'
 import { UsersService } from '../../src/modules/users/users.service'
 
 export const teacherId: string = randomUUID()
@@ -335,6 +336,12 @@ export async function startApi(test: TestContext, options: Options = {}) {
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
         listForUser: async (userId: string) => (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]),
+        scopeForUser: async (userId: string, only?: string) => {
+          const mine = (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]).map((organization) => organization.id)
+          if (only === undefined) return mine
+          if (!mine.includes(only)) throw organizationNotFound()
+          return [only]
+        },
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && !students.includes(userId) ? { role: 'member' } : null,
         requireWritable: async () => {

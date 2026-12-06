@@ -65,7 +65,7 @@ function Group({ group, compact }: { group: NavGroup; compact: boolean }) {
 /**
  * The teacher and admin sidebars
  */
-export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, top }: {
+export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, top, content }: {
   variant: 'teacher' | 'admin'
   groups: NavGroup[]
   user: CurrentUser
@@ -73,6 +73,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, 
   home: string
   signOut: SignOutControls
   top?: ReactNode
+  content?: ReactNode
 }) {
   const [compact, setCompact] = useCompact()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -159,7 +160,7 @@ export function SidebarShell({ variant, groups, user, roleLabel, home, signOut, 
           <AccountMenu user={user} roleLabel={roleLabel} signOut={signOut} />
         </header>
         <main id="main" tabIndex={-1} className="w-full min-w-0 flex-1 px-4 py-6 outline-none lg:px-8 lg:py-8">
-          <Outlet />
+          {content ?? <Outlet />}
         </main>
         <AppFooter className="mx-4 lg:mx-8" />
       </div>

@@ -4040,6 +4040,8 @@ paths:
       x-module: grading
       x-user-stories:
       - US-34
+      parameters:
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The teacher's open, closed and in-review exams, newest window first.
@@ -4053,6 +4055,10 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/grading:
     get:
       tags:
@@ -4607,6 +4613,8 @@ paths:
       x-module: grading
       x-user-stories:
       - US-38
+      parameters:
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The teacher's exams that can be, or were, published.
@@ -4620,6 +4628,10 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/results/publication:
     get:
       tags:
@@ -4823,6 +4835,7 @@ paths:
       - $ref: '#/components/parameters/AnalyticsGroup'
       - $ref: '#/components/parameters/AnalyticsFrom'
       - $ref: '#/components/parameters/AnalyticsTo'
+      - $ref: '#/components/parameters/OrganizationScope'
       responses:
         '200':
           description: The exams, newest first.
@@ -4836,6 +4849,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/analytics:
@@ -6343,6 +6358,15 @@ components:
       description: 'HTTP-only, SameSite=Lax session cookie (Secure in production), set by login and by the
         email verification link. Every operation requires it unless it says `security: []`.'
   parameters:
+    OrganizationScope:
+      name: organizationId
+      in: query
+      required: false
+      description: Lists only this organization's exams. It must be one of the caller's organizations, else
+        `404`. Without it the list covers all of them.
+      schema:
+        type: string
+        format: uuid
     AnalyticsGroup:
       name: group
       in: query
