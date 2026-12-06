@@ -34,6 +34,7 @@ import { AnswerGradingController } from '../../src/modules/grading/answer-gradin
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
+import { QuestionsService } from '../../src/modules/questions/questions.service'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
@@ -331,6 +332,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingDataService,
       GradingService,
+      { provide: QuestionsService, useValue: {} },
       ShortAnswerGradingService,
       GradingListener,
       // Similar answers (US-36) have their own tests: similar-answer-routes.test.ts.

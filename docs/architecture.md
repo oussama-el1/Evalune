@@ -247,7 +247,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getOwnership(questionId)` | `{ organizationId, ownerId }` or `null` | access-control | Ownership guard |
 | `bulkCreate(tx, organizationId, ownerId, drafts[])` | created question ids | import (commit) | US-15 |
 | `validateImportDraft(input)` | canonical `QuestionInput` or `QuestionFieldErrors` | import (preview and commit) | Same DTO and question rules as manual creation; no writes |
-| `updateAnswerKey(tx, questionId, { correctOptionIds? , referenceAnswer? }, reason, actorId)` | nothing | grading | G4 |
+| `updateAnswerKey(tx, questionId, { correctOptionIds?, referenceAnswer? }, reason, actorId)` | nothing | grading | G4. Validates against the current owned bank question, including archived rows, checks organization access, and audits the change in the caller transaction. |
 
 **`exams`**: `ExamsService`
 
@@ -265,11 +265,18 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | analytics | What every student got |
 | `frozenSelection(tx, examId)` | `{ id, questionId, position, frozen, frozenAt, imageFileId }[]` in exam order | exam-sessions (start), grading (outside a transaction it gets the Prisma client) | E1: scoring and review use the copy frozen at publish |
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
-| `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4 |
+| `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4. Under the caller’s parent Exam lock, validates against the target frozen copy and writes only its key. |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
+
+G4 corrections acquire the Exam lock before locking organization and membership access. Grading
+updates the bank, updates the target frozen copy, and regrades the affected submitted answers in
+one transaction. Each owner validates against its own state. A key that no longer fits either
+copy fails the entire correction. Corrections only run while the Exam is Open, Closed or In review.
+The public Grading endpoint accepts choice keys. The owner methods also support reference answers
+for an internal caller that coordinates any necessary short-answer regrading.
 
 Emits: `exam.published`, `exam.cancelled`, `exam.opened`, `exam.closed`.
 

@@ -2,7 +2,7 @@
 // Reads and rules shared by QCM grading (US-34) and short-answer review (US-35).
 // Other modules' data comes only through their services (architecture.md: no module reads another's tables).
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { ExamStatus, GradingExamHeader } from '@evalune/contracts'
+import type { GradingExamHeader } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -14,7 +14,7 @@ import { isChoiceQuestion, parseFrozenQuestion, type FrozenChoiceQuestion, type 
 export type Db = Prisma.TransactionClient | PrismaService
 
 /** Scores may change while answers come in and during review; never after results are published (G2). */
-export const GRADABLE_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
+export { assertGradableExam as assertGradable, GRADABLE_EXAM_STATUSES as GRADABLE_STATUSES } from '../exams/exams.service'
 
 export interface ExamQuestionRow {
   questionId: string
@@ -38,12 +38,6 @@ export const invalid = (field: string, message: string) =>
   new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
     fieldErrors: { [field]: [message] },
   })
-
-export function assertGradable(status: ExamStatus): void {
-  if (!GRADABLE_STATUSES.includes(status)) {
-    throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Scores can change only while the exam is Open, Closed or In review.')
-  }
-}
 
 export function isChoiceRow(row: ExamQuestionRow): row is ChoiceQuestionRow {
   return isChoiceQuestion(row.question)

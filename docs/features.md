@@ -328,6 +328,9 @@ question, the reference answer, the grading notes and the answer text are sent: 
 
 1. The answer key comes from the imported file or from the teacher.
 2. At grading time, answers are compared with the confirmed key. This is instant and gives the same result every time.
+3. A teacher can correct a choice key during grading. The bank key, the selected exam's frozen key and
+   the affected automatic scores change together. The key must be valid for both copies. Confirmed final
+   scores and published results are preserved.
 3. The AI also flags questions where many students chose the same wrong answer, which can mean a mistake in the key.
 
 ### Short answers

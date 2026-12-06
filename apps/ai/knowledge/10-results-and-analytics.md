@@ -6,7 +6,7 @@ Review, Results lists your exams that have closed and entered review. Open an ex
 
 ## What happens when results are published
 
-Publishing freezes each student's result: total points, maximum, penalty and final score. Published results can no longer change, so finish every correction first. Every student who submitted gets a notification and can see their result at once. Students who did not submit get no result. Publishing twice does nothing: the first publication stays.
+Publishing freezes each student's result: total points, maximum, penalty and final score. Published results can no longer change, so finish every correction, including any answer-key correction, first. Every student who submitted gets a notification and can see their result at once. Students who did not submit get no result. Publishing twice does nothing: the first publication stays.
 
 ## What students see in their results
 

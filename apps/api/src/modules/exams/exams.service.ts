@@ -6,6 +6,7 @@ import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamT
 import type { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
 import { AuditService } from '../access-control/audit.service'
+import { validateAnswerKeyCorrection, validateQuestionContent, type AnswerKeyCorrection } from '../questions/question-validation'
 import type { DraftSettings } from './draft-exam-settings'
 
 interface AdminExamListQuery {
@@ -15,6 +16,14 @@ interface AdminExamListQuery {
   type?: ExamType
   q?: string
   matchingOwnerIds?: readonly string[]
+}
+
+export const GRADABLE_EXAM_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
+
+export function assertGradableExam(status: ExamStatus): void {
+  if (!GRADABLE_EXAM_STATUSES.includes(status)) {
+    throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Scores can change only while the exam is Open, Closed or In review.')
+  }
 }
 
 const draftSettingsSelect = {
@@ -241,6 +250,50 @@ export class ExamsService {
       where: { examId }, orderBy: [{ position: 'asc' }, { id: 'asc' }],
       select: { id: true, questionId: true, position: true, frozen: true, frozenAt: true, imageFileId: true },
     })
+  }
+
+  /** Check the association before the caller validates or changes the bank Question. */
+  async assertQuestionAssociation(tx: Prisma.TransactionClient, examId: string, questionId: string): Promise<void> {
+    const row = await tx.examQuestion.findUnique({
+      where: { examId_questionId: { examId, questionId } }, select: { id: true },
+    })
+    if (!row) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found in this exam.')
+  }
+
+  /** G4. Callers take the parent Exam lock first, before organization and Question writes. */
+  async updateFrozenAnswerKey(
+    tx: Prisma.TransactionClient, examId: string, questionId: string, key: AnswerKeyCorrection,
+  ): Promise<void> {
+    const exam = await tx.exam.findUnique({ where: { id: examId }, select: { status: true } })
+    if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+    assertGradableExam(exam.status)
+
+    const where = { examId_questionId: { examId, questionId } }
+    const row = await tx.examQuestion.findUnique({ where, select: { frozen: true, frozenAt: true } })
+    if (!row) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Question not found in this exam.')
+    const frozen = row.frozen
+    if (!row.frozenAt || !frozen || typeof frozen !== 'object' || Array.isArray(frozen)) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam question has no valid frozen snapshot.')
+    }
+    const { type, text, options, correctOptionIds, partialCredit, points, referenceAnswer, gradingNotes } = frozen
+    const content = { type, text, options, correctOptionIds, partialCredit, points, referenceAnswer, gradingNotes }
+    if (Object.keys(validateQuestionContent(content)).length > 0) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam question has no valid frozen snapshot.')
+    }
+    const correction = validateAnswerKeyCorrection(content, key)
+    const currentIds = Array.isArray(correctOptionIds) ? correctOptionIds : []
+    const correctedIds = correction.correctOptionIds
+    const unchanged = correctedIds
+      ? correctedIds.length === currentIds.length && currentIds.every(
+        (id) => typeof id === 'string' && correctedIds.includes(id),
+      )
+      : correction.referenceAnswer === referenceAnswer
+    if (unchanged) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+        fieldErrors: { [correction.correctOptionIds ? 'correctOptionIds' : 'referenceAnswer']: ['This is already the answer key.'] },
+      })
+    }
+    await tx.examQuestion.update({ where, data: { frozen: { ...frozen, ...correction } } })
   }
 
   /** The caller verifies organization access and supplies Question IDs validated for this owner and organization. */

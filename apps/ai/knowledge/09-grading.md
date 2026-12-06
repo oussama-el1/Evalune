@@ -6,11 +6,11 @@ Review, Grading lists your exams that have answers to grade, with how many short
 
 ## Multiple-choice correction
 
-Multiple-choice answers are corrected automatically against the answer key the exam was published with, as soon as each attempt is submitted. The QCM page shows, for each question, the correct rate and how students' choices were spread across the options (View as table shows the numbers). Regrade all QCM recomputes every multiple-choice score of the exam; it is possible while the exam is Open, Closed or In review.
+Multiple-choice answers are corrected automatically against the exam's answer key as soon as each attempt is submitted. The QCM page shows, for each question, the correct rate and how students' choices were spread across the options (View as table shows the numbers). Regrade all QCM recomputes every multiple-choice score of the exam; it is possible while the exam is Open, Closed or In review.
 
 ## A possible answer-key error
 
-When many students picked the same wrong option, the QCM page shows a Possible answer-key error banner for that question, with what the key says and what most students chose. Correcting an answer key after publishing is not available yet: scores keep the key the exam was published with. Check every answer key before you publish an exam.
+When at least half of the students picked the same wrong option, the QCM page shows a Possible answer-key error banner for that question, with what the key says and what most students chose. On a single-answer question, choose Change key to and the option's letter, give a reason of at least 3 characters and confirm. The key changes in the exam and in your question bank, and that question's automatic scores are recalculated at once; scores you confirmed yourself stay as saved. This is possible while the exam is Open, Closed or In review, never after the results are published. If you changed the question in your bank since publishing and the new key no longer fits it, the correction is refused.
 
 ## Reviewing short answers
 

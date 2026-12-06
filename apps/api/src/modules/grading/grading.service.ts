@@ -1,5 +1,5 @@
 // Owner: Member 3
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import type {
   ExamStatus,
   ExamType,
@@ -10,7 +10,6 @@ import type {
   RegradeQcmResponse,
   AttemptSimilarityItem,
 } from '@evalune/contracts'
-import { AppError } from '../../common/errors/app-error'
 import type { AttemptSubmitted } from '../../common/events'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -20,19 +19,20 @@ import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { IntegrityService } from '../integrity/integrity.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { QuestionsService } from '../questions/questions.service'
 import { UsersService } from '../users/users.service'
 import { loadIntegrityPreview } from './integrity-preview'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
   assertGradable,
+  GRADABLE_STATUSES,
   GradingDataService,
-  invalid,
   isChoiceRow,
   isShortRow,
   notFound,
   type ChoiceQuestionRow,
 } from './grading-data'
-import { isChoiceQuestion, roundScore, scoreChoice } from './qcm-scoring'
+import { roundScore, scoreChoice } from './qcm-scoring'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
 import { SimilarAnswersService } from './similar-answers.service'
 
@@ -78,6 +78,7 @@ export class GradingService {
     private readonly shortAnswers: ShortAnswerGradingService,
     private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
+    private readonly questions: QuestionsService,
   ) {}
 
   /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
@@ -160,6 +161,9 @@ export class GradingService {
    */
   async gradeSubmission(event: AttemptSubmitted): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
+      // Lock before reading the key. A delayed submission event must not change published scores.
+      const exam = await this.exams.lockForSession(tx, event.examId)
+      if (!exam || !GRADABLE_STATUSES.includes(exam.status)) return 0
       const questions = new Map(
         (await this.data.examQuestions(event.examId, tx)).filter(isChoiceRow).map((row) => [row.questionId, row.question]),
       )
@@ -176,8 +180,10 @@ export class GradingService {
 
   /** POST /exams/{examId}/grading/qcm/regrade: recomputes every submitted choice answer from the frozen key. */
   async regradeQcm(exam: ExamAccessInfo, actorId: string): Promise<RegradeQcmResponse> {
-    assertGradable(exam.status)
-    return this.prisma.$transaction((tx) => this.regradeInTransaction(tx, exam, actorId))
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockGradingAccess(tx, exam.id, actorId)
+      return this.regradeInTransaction(tx, locked, actorId)
+    })
   }
 
   /**
@@ -185,41 +191,22 @@ export class GradingService {
    * regrade its answers in the same transaction, so a score never uses an old key.
    */
   async correctAnswerKey(questionId: string, dto: CorrectAnswerKeyDto, actorId: string): Promise<RegradeQcmResponse> {
-    // Same answers as ExamOwnerGuard: the exam id is in the body here, not in the path.
-    const exam = await this.exams.getAccessInfo(dto.examId)
+    return this.prisma.$transaction(async (tx) => {
+      const exam = await this.lockGradingAccess(tx, dto.examId, actorId)
+      await this.exams.assertQuestionAssociation(tx, exam.id, questionId)
+      const key = { correctOptionIds: dto.correctOptionIds }
+      await this.questions.updateAnswerKey(tx, questionId, key, dto.reason, actorId)
+      await this.exams.updateFrozenAnswerKey(tx, exam.id, questionId, key)
+      return this.regradeInTransaction(tx, exam, actorId, { questionId, reason: dto.reason })
+    })
+  }
+
+  private async lockGradingAccess(tx: Prisma.TransactionClient, examId: string, actorId: string) {
+    const exam = await this.exams.lockForSession(tx, examId)
     if (!exam || exam.ownerId !== actorId) throw notFound('Exam not found.')
-    if (!(await this.organizations.getMembership(exam.organizationId, actorId))) throw notFound('Exam not found.')
-    await this.organizations.requireWritable(exam.organizationId)
-
-    const question = (await this.data.examQuestion(exam.id, questionId))?.question
-    if (!question) throw notFound('Question not found in this exam.')
+    await this.organizations.assertPublicationAccess(tx, exam.organizationId, actorId)
     assertGradable(exam.status)
-
-    if (!isChoiceQuestion(question)) throw invalid('correctOptionIds', 'Short-answer questions have no option key.')
-    const optionIds = new Set(question.options.map((option) => option.id))
-    if (dto.correctOptionIds.some((id) => !optionIds.has(id))) {
-      throw invalid('correctOptionIds', 'Pick options of this question.')
-    }
-    if (question.type === 'qcm_single' && dto.correctOptionIds.length !== 1) {
-      throw invalid('correctOptionIds', 'Pick exactly one option for a single-answer question.')
-    }
-    if (sameIds(dto.correctOptionIds, question.correctOptionIds)) {
-      throw invalid('correctOptionIds', 'This is already the answer key.')
-    }
-
-    // TODO(Member 2, G4): the key lives in Member 2's tables, so Grading may not write it itself. When
-    // QuestionsService.updateAnswerKey and ExamsService.updateFrozenAnswerKey exist (docs/architecture.md),
-    // replace the throw below with:
-    //   return this.prisma.$transaction(async (tx) => {
-    //     await this.questions.updateAnswerKey(tx, questionId, { correctOptionIds: dto.correctOptionIds }, dto.reason, actorId)
-    //     await this.exams.updateFrozenAnswerKey(tx, exam.id, questionId, { correctOptionIds: dto.correctOptionIds })
-    //     return this.regradeInTransaction(tx, exam, actorId, { questionId, reason: dto.reason })
-    //   })
-    throw new AppError(
-      HttpStatus.NOT_IMPLEMENTED,
-      'NOT_IMPLEMENTED',
-      'Answer-key correction is not available yet. Scores keep the key the exam was published with.',
-    )
+    return exam
   }
 
   private async regradeInTransaction(
@@ -262,11 +249,10 @@ export class GradingService {
   /**
    * One AnswerGrade per answer (G1). A QCM grade's final score follows its automatic score, unless a
    * teacher confirmed a different score: then only the automatic score changes.
+   * The caller holds the parent Exam lock from before reading the frozen key.
    */
   private async writeGrades(tx: Prisma.TransactionClient, examId: string, rows: GradeRow[]): Promise<void> {
     if (rows.length === 0) return
-    // Exam row first, like every attempt write, so grading never deadlocks with a save or a submit.
-    await this.exams.lockForSession(tx, examId)
     const created = await tx.answerGrade.createMany({
       data: rows.map((row) => ({
         answerId: row.answerId,
@@ -358,11 +344,6 @@ export class GradingService {
       }
     })
   }
-}
-
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  const set = new Set(a)
-  return set.size === new Set(b).size && b.every((id) => set.has(id))
 }
 
 /** The suspect key with the largest share of students on one wrong option. */
