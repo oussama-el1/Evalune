@@ -292,7 +292,7 @@ function OpenStudent({ attemptId, attempts, examId, session, onSite, disabled, s
 function LiveIndicator({ state }: { state: LiveState }) {
   const paused = state === 'paused'
   return <span className={cx('flex items-center gap-1 text-meta font-normal', paused ? 'text-oxide' : 'text-leaf')}>
-    <span aria-hidden="true" className={cx('h-2 w-2 rounded-full', paused ? 'bg-oxide' : 'animate-pulse bg-leaf')} />
+    <span aria-hidden="true" className={cx('h-2 w-2 translate-y-px rounded-full', paused ? 'bg-oxide' : 'animate-pulse bg-leaf')} />
     {paused ? 'Paused' : state === 'live' ? 'Live' : 'Refreshing'}
   </span>
 }
