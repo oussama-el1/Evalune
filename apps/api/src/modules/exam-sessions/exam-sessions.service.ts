@@ -1,3 +1,4 @@
+import { examEntryAvailability } from '../../common/exam-entry-window'
 // Owner: Member 2
 import { HttpStatus, Inject, Injectable } from '@nestjs/common'
 import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
@@ -17,9 +18,7 @@ import { AttemptConnectionsGateway, type ExamConnectionProof } from './attempt-c
 import { toStudentQuestion } from './student-question.mapper'
 import { isValidShortAnswerText, SHORT_ANSWER_TEXT_ERROR, type SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 
-const LOBBY_LEAD_MS = 15 * 60_000
 const MINUTE_MS = 60_000
-const monitorable = ['published', 'open'] as const
 
 @Injectable()
 export class ExamSessionsService {
@@ -42,18 +41,23 @@ export class ExamSessionsService {
   ) {}
 
   /** Personal Attempt summaries for the dashboard, without loading questions or answers. */
-  async listStudentAttempts(studentId: string, examIds: string[]): Promise<Map<string, StudentExamAttempt>> {
+  async listStudentAttempts(studentId: string, examIds: string[], now?: Date): Promise<Map<string, StudentExamAttempt>> {
     if (examIds.length === 0) return new Map()
     const attempts = await this.prisma.attempt.findMany({
       where: { studentId, examId: { in: examIds } },
       select: { examId: true, id: true, status: true, endsAt: true },
     })
     if (attempts.length === 0) return new Map()
-    const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+    const observed = now ?? await this.studentEntryTime()
     return new Map(attempts.map(({ examId, id, status, endsAt }) => [examId, {
       id, status, endsAt: endsAt?.toISOString() ?? null,
-      deadlineReached: endsAt !== null && endsAt <= now,
+      deadlineReached: endsAt !== null && endsAt <= observed,
     }]))
+  }
+
+  async studentEntryTime(): Promise<Date> {
+    const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+    return now
   }
 
   async prepare(examId: string, studentId: string): Promise<PrepareAttemptResponse> {
@@ -477,15 +481,14 @@ async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
 }
 
 function assertLobbyOpen(exam: SessionExamInfo, now: Date): void {
-  if (!monitorable.some((status) => status === exam.status) || !exam.windowStartsAt || !exam.windowEndsAt
-    || now.getTime() < exam.windowStartsAt.getTime() - LOBBY_LEAD_MS || now >= exam.windowEndsAt) {
+  const availability = examEntryAvailability(exam, now)
+  if (availability !== 'lobby' && availability !== 'start') {
     throw stateConflict('The Exam lobby is not open.')
   }
 }
 
 function assertStartWindow(exam: SessionExamInfo, now: Date): void {
-  if (!monitorable.some((status) => status === exam.status) || !exam.windowStartsAt || !exam.windowEndsAt
-    || now < exam.windowStartsAt || now >= exam.windowEndsAt) {
+  if (examEntryAvailability(exam, now) !== 'start') {
     throw stateConflict('The Exam start window is closed.')
   }
 }

@@ -637,6 +637,16 @@ short-lived in-memory handoff while a prior socket close is still in flight.
 Unsent edits, flags and Question position are in-memory only. A refresh overlapping a still-healthy previous transport can
 receive SECOND_SESSION and can Resume again once that lease retires.
 
+The student exam list reports a shared database clock, each scheduled Lobby
+opening, and the current entry availability. Remote and on-site preparation
+use the interval from 15 minutes before the start window through its exclusive
+end. Start opens at the inclusive start boundary, even if the Exam opening
+worker has yet to update Published to Open. On-site late join is already
+reflected in the stored end of the entry window. Start establishes the personal
+deadline under E10. Dashboard, Details and Waiting Room refresh at schedule
+boundaries and on return to the page. The listing grants no permission to
+prepare, check in, or start.
+
 ### Student submission and timeout (US-29)
 
 Student submission is a bodyless HTTP command. Authentication, Exam and invitation

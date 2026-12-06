@@ -8196,6 +8196,8 @@ components:
       - teacherName
       - type
       - status
+      - lobbyOpensAt
+      - entryAvailability
       - windowStartsAt
       - windowEndsAt
       - durationMinutes
@@ -8220,6 +8222,14 @@ components:
           description: Never `draft`.
           allOf:
           - $ref: '#/components/schemas/ExamStatus'
+        lobbyOpensAt:
+          type: string
+          format: date-time
+          description: Scheduled preparation opening, 15 minutes before the exam start window.
+        entryAvailability:
+          type: string
+          enum: [before_lobby, lobby, start, closed, unavailable]
+          description: Entry window and listing eligibility at serverTime. Lobby checks, readiness and Start are authorized separately.
         windowStartsAt:
           type: string
           format: date-time
@@ -8264,7 +8274,12 @@ components:
       type: object
       required:
       - exams
+      - serverTime
       properties:
+        serverTime:
+          type: string
+          format: date-time
+          description: Shared database clock observation for entry availability and Attempt deadlines.
         exams:
           type: array
           items:

@@ -326,6 +326,8 @@ export interface StudentExamAttempt {
 }
 
 /** One exam on the student's dashboard (US-21). */
+export type StudentExamEntry = 'before_lobby' | 'lobby' | 'start' | 'closed' | 'unavailable'
+
 export interface StudentExam {
   id: string
   title: string
@@ -333,6 +335,8 @@ export interface StudentExam {
   teacherName: string
   type: ExamType
   status: Exclude<ExamStatus, 'draft'>
+  lobbyOpensAt: string
+  entryAvailability: StudentExamEntry
   windowStartsAt: string
   windowEndsAt: string
   durationMinutes: number
@@ -345,5 +349,6 @@ export interface StudentExam {
 
 /** `GET /students/me/exams`, sorted by `windowStartsAt`, earliest first. */
 export interface StudentExamList {
+  serverTime: string
   exams: StudentExam[]
 }
