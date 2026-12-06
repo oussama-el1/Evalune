@@ -126,9 +126,12 @@ reach In review, so its numbers stay "provisional" until published (which is why
 | `apps/web/src/features/exports/` | `exports-api.ts`, `useExportJob` (poll + toast), `ExportPanel` |
 | Tests `apps/api/test/analytics/` | `analytics-math` (5), `export-csv` (4), `analytics-routes` (11), `exports-routes` (10); `analytics-test-app.ts` is the shared fake app |
 
-Chart colours: `--chart-1`/`--chart-2` in `analytics.css`. The design's evergreen/ocean pair failed the colour checks
-(too dark, too close to tell apart), and oxide/signal are status colours, so the pair is blue/orange, validated
-for light and dark.
+Chart colours (chosen by the team, 2026-12-06): the platform's own brand tokens, in `analytics.css`, shared by the
+teacher and admin charts. `--chart-1` evergreen and `--chart-2` leaf for series, `--chart-3` signal for alerts,
+`--chart-4` oxide for "below the pass mark" and cancelled. Dark mode: `#7fc2ae`, `#2e8060`, `#f2b705`, `#e06a5c`
+(3:1 contrast on the dark surface). Trade-off, accepted: they are muted, and oxide vs leaf is hard for red-blind
+readers, so every chart names its series in a legend and has a table view. The admin "New accounts" chart has a
+single y-axis (total accounts is in the KPI row).
 
 ## 7. Definition of done
 
@@ -163,3 +166,52 @@ cd apps/api && npx tsc -p tsconfig.test.json && node --test dist/test-build/test
    Invitations services where they exist.
 3. Push and open the PR; ask Member 4 (contracts, G13, pdfkit, queue) and Member 1 (files rows, modules) to review.
 4. Send Member 4 the `platformStatistics` note (section 5).
+
+## 10. Live dashboards and admin statistics (branch `feat/m3-analytics-live`, 2026-12-06)
+
+For the **"Advanced analytics dashboard" Major** (`docs/project-overview.md`): interactive charts, real-time
+updates, custom date ranges and filters. Asked for by oafidi's helper. **Checked in the browser on 2026-12-06**
+(through Nginx, Docker stack): live badge, a grade change refreshing the open page within ~1 s, bar and point
+click-through, donut, filters applied on change, PDF and CSV exports downloading, admin dashboard growth and `/admin/statistics`.
+
+**Local QA data:** `pnpm --filter @evalune/api exec tsx prisma/seed-analytics-qa.ts` (needs `pnpm db:tunnel` and
+`apps/api/.env` with `DATABASE_URL` + `EVALUNE_FIXTURE_PASSWORD`) adds `qa-admin@analytics-qa.evalune.test`,
+`qa-teacher@analytics-qa.evalune.test` (school "Analytics QA School"), six students and two closed QA 101 exams.
+Safe to run twice.
+
+**Live updates, in plain words.** `AnalyticsLiveService` listens to domain events and pushes "exam X changed" on `GET /analytics/live` at once (further changes of the same exam within 300 ms go out as one
+follow-up message) (Server-Sent Events, same raw-response style as the AI reason
+stream, `X-Accel-Buffering: no` for Nginx, a `ping` every 25 s). Teachers get only their own exams (owner looked up
+once through `ExamsService.getAccessInfo`, then cached); admins get all. The stream never carries scores: the page
+just refetches its usual routes, quietly (no loading flash; a failed refresh keeps the old numbers).
+
+| Event listened to | Emitted by |
+| --- | --- |
+| `attempt.submitted`, `integrity.alert` | Member 2 / Member 4 (`common/events.ts`) |
+| `exam.live-session-ended`, `exam.closed` | Member 2 (`exam.closed` is still not emitted by anyone) |
+| `grading.scores-changed` (new, `grading/grading-events.ts`) | Us: after submit grading, a teacher's final grade, a QCM regrade, results published |
+
+The web hook `apps/web/src/features/analytics/useAnalyticsLive.ts` opens the stream, batches events (50 ms),
+reconnects after 5 s, and falls back to a 10 s refresh when the stream is down. Admin pages also refresh every 5 s, because
+sign-ups and attempts started have no event. In-process events: with **several API instances** this would need
+Redis pub/sub (only one instance today).
+
+**Teacher pages.** Index: live badge, a clickable "Average and pass rate by exam" bar chart (click opens the exam).
+Exam page: live badge, a donut "Outcomes" (passed / below 50% / not counted; new `outcomes` field in the response),
+trend chart where a legend click hides a line and a point click opens that exam. Filters apply as they change, no Apply
+button: the list has Group + From + To, the exam page the attempts switch + From + To (2026-12-06, team request). PDF and CSV exports are unchanged (`ExportPanel`).
+
+**Admin (Member 4's area, done on request, they must review):**
+- `GET /admin/statistics` is declared in **our** module (`AdminStatisticsController`), because Analytics already
+  imports AccessControlModule. `platformStatistics({ from, to })` now returns series per day/week/month (accounts,
+  organizations, exams created, attempt completion) and alerts by type (`platform-series.ts`, read-only TODO C7).
+- New page `apps/web/src/features/admin/AdminStatistics.tsx` (route in `app/routes.tsx`, placeholder removed).
+- `access-control/admin-dashboard.service.ts`: the hardcoded growth arrays are replaced by real totals of students
+  and teachers per day/month (our `accountGrowth` helper); "Alerts by type" now covers the chosen range, and shows
+  its empty state instead of fake zeros. `AdminDashboard.tsx`: live badge + quiet refresh.
+
+**Tests:** `test/analytics/analytics-live.test.ts` (owner filtering, admin sees all, burst sent once, 401/403) and
+new cases in `analytics-routes.test.ts` (series, `/admin/statistics` 200/401/403/422, donut split). 172/172 pass.
+
+**To check again in a browser:** sign in as the QA teacher → `/teacher/analytics` and an exam's Analytics tab (badge says
+"Live"; submit or grade in another tab and watch the numbers change); as an admin → `/admin` and `/admin/statistics`.

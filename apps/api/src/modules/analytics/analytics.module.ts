@@ -9,7 +9,8 @@ import { FilesService } from '../files/files.service'
 import { GradingDataService } from '../grading/grading-data'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { UsersModule } from '../users/users.module'
-import { AnalyticsController, ExamAnalyticsController, ExportsController } from './analytics.controller'
+import { AdminStatisticsController, AnalyticsController, AnalyticsLiveController, ExamAnalyticsController, ExportsController } from './analytics.controller'
+import { AnalyticsLiveService } from './analytics-live.service'
 import { AnalyticsService } from './analytics.service'
 import { ExportCleanupService } from './export-cleanup.service'
 import { EXPORT_FILE_STORE } from './export-file-store'
@@ -23,15 +24,16 @@ import { ExportsService } from './exports.service'
  */
 @Module({
   imports: [AccessControlModule, ExamsModule, ExamSessionsModule, InvitationsModule, UsersModule, FilesModule, AiClientModule],
-  controllers: [AnalyticsController, ExamAnalyticsController, ExportsController],
+  controllers: [AnalyticsController, ExamAnalyticsController, ExportsController, AnalyticsLiveController, AdminStatisticsController],
   providers: [
     AnalyticsService,
+    AnalyticsLiveService,
     GradingDataService,
     ExportsService,
     ExportCleanupService,
     { provide: EXPORT_FILE_STORE, useExisting: FilesService },
   ],
-  // AnalyticsService.platformStatistics() is for Member 4's GET /admin/statistics.
+  // platformStatistics() also serves GET /admin/statistics (AdminStatisticsController, here to avoid a cycle).
   exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

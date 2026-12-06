@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 import { Chip, EmptyState, PageHeader, Panel } from '@evalune/ui'
-import type { AnalyticsExamSummary, AnalyticsIndexFilters } from '@evalune/contracts'
+import type { AnalyticsExamSummary, AnalyticsIndexFilters, AnalyticsLiveEvent } from '@evalune/contracts'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { LinkButton } from '@/components/LinkButton'
 import { useCurrentOrganization } from '@/features/organizations/current-organization'
@@ -8,6 +9,9 @@ import { ApiError } from '@/lib/api'
 import { getAnalyticsExams } from '../analytics-api'
 import { formatDay, formatPercent } from '../analytics-format'
 import { AnalyticsFiltersBar } from '../components/AnalyticsFiltersBar'
+import { ExamAveragesChart } from '../components/ExamAveragesChart'
+import { LiveStatus } from '../components/LiveStatus'
+import { useAnalyticsLive } from '../useAnalyticsLive'
 import { useUrlFilters } from '../useUrlFilters'
 import '../styles/analytics.css'
 
@@ -16,20 +20,37 @@ export function AnalyticsIndexPage() {
     const [filters, setFilters] = useUrlFilters<AnalyticsIndexFilters>()
     const [exams, setExams] = useState<AnalyticsExamSummary[] | null>(null)
     const [error, setError] = useState<unknown>(null)
+    const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+    const [reload, setReload] = useState(0)
+    /** The next load is a live refresh: keep the list on screen, and keep it if the refresh fails. */
+    const silent = useRef(false)
     const organizationId = useCurrentOrganization()?.id
+    const { search } = useLocation()
 
     useEffect(() => {
         if (!organizationId) return
         let cancelled = false
-        setExams(null)
+        const refresh = silent.current
+        silent.current = false
+        if (!refresh) setExams(null)
         getAnalyticsExams(organizationId, filters).then(
-            (rows) => { if (!cancelled) { setExams(rows); setError(null) } },
+            (rows) => { if (!cancelled) { setExams(rows); setError(null); setUpdatedAt(new Date()) } },
             (cause: unknown) => {
-                if (!cancelled) setError(cause)
+                if (!cancelled && !refresh) setError(cause)
             },
         )
         return () => { cancelled = true }
-    }, [filters, organizationId])
+    }, [filters, organizationId, reload])
+
+    // Live: refresh when one of the listed exams changes, or an exam closes (it joins the list).
+    const examIds = useRef(new Set<string>())
+    examIds.current = new Set(exams?.map((exam) => exam.id))
+    const onLiveChange = useCallback((events: AnalyticsLiveEvent[]) => {
+        if (events.length > 0 && !events.some((event) => event.reason === 'exam_closed' || examIds.current.has(event.examId))) return
+        silent.current = true
+        setReload((count) => count + 1)
+    }, [])
+    const live = useAnalyticsLive(onLiveChange, { enabled: Boolean(organizationId) })
 
     const filtered = Boolean(filters.group || filters.from || filters.to)
     const filterErrors = error instanceof ApiError && error.status === 422 ? error.fieldErrors : undefined
@@ -40,9 +61,16 @@ export function AnalyticsIndexPage() {
                 eyebrow="Review"
                 title="Analytics"
                 description="Choose an exam to see its statistics and export the results."
+                actions={<LiveStatus state={live} updatedAt={updatedAt} />}
             />
 
             <AnalyticsFiltersBar variant="index" value={filters} onChange={setFilters} errors={filterErrors} />
+
+            {exams && exams.length > 0 && (
+                <div className="analytics-index-chart">
+                    <ExamAveragesChart exams={exams} search={search} />
+                </div>
+            )}
 
             <Panel padded={false}>
                 {error !== null && !filterErrors ? (

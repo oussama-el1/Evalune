@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Panel } from '@evalune/ui'
 import type { AnalyticsTrendPoint } from '@evalune/contracts'
 import { CartesianGrid, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -7,14 +9,26 @@ import { ChartTooltip } from './ChartTooltip'
 interface TrendChartProps {
     points: AnalyticsTrendPoint[]
     group: string | null
+    /** Kept when a point opens another exam (`?from=…`). */
+    search?: string
 }
+
+type SeriesKey = 'averagePercent' | 'runningAveragePercent'
 
 /**
  * The design's "Average by quiz": this teacher's exams in the same group, oldest first, against the running
  * average of those exams (the design's "Department" line has no data source, G13). Two series: legend, direct
  * label on the current exam, and a dashed second line so identity is never colour alone.
  */
-export function TrendChart({ points, group }: TrendChartProps) {
+export function TrendChart({ points, group, search = '' }: TrendChartProps) {
+    const navigate = useNavigate()
+    const [hidden, setHidden] = useState<ReadonlySet<SeriesKey>>(new Set())
+    const toggle = (key: SeriesKey) => setHidden((current) => {
+        const next = new Set(current)
+        if (next.has(key)) next.delete(key)
+        else if (next.size === 0) next.add(key) // keep at least one line
+        return next
+    })
     const data = points.map((point, index) => ({ ...point, label: `#${index + 1}` }))
     const title = group ? `Average by exam · ${group}` : 'Average by exam'
 
@@ -27,7 +41,15 @@ export function TrendChart({ points, group }: TrendChartProps) {
             ) : (
                 <figure className="analytics-chart" aria-label={`${title}: average score of ${points.length} exams`}>
                     <ResponsiveContainer width="100%" height={240}>
-                        <LineChart data={data} margin={{ top: 20, right: 24, bottom: 0, left: -24 }}>
+                        <LineChart
+                            data={data}
+                            margin={{ top: 20, right: 24, bottom: 0, left: -24 }}
+                            style={{ cursor: 'pointer' }}
+                            onClick={(state) => {
+                                const point = state?.activeIndex === null || state?.activeIndex === undefined ? undefined : data[Number(state.activeIndex)]
+                                if (point && !point.current) navigate(`/teacher/exams/${point.examId}/analytics${search}`)
+                            }}
+                        >
                             <CartesianGrid stroke="var(--line)" vertical={false} />
                             <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'var(--muted)' }} axisLine={{ stroke: 'var(--line)' }} tickLine={false} />
                             <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
@@ -38,13 +60,22 @@ export function TrendChart({ points, group }: TrendChartProps) {
                                     formatDay(row.date),
                                     `Average ${formatPercent(row.averagePercent)}`,
                                     `Running average ${formatPercent(row.runningAveragePercent)}`,
+                                    ...(row.current ? [] : ['Click to open this exam']),
                                 ]} />}
                             />
-                            <Legend iconType="plainline" wrapperStyle={{ fontSize: 13, color: 'var(--muted)' }} />
+                            <Legend
+                                iconType="plainline"
+                                wrapperStyle={{ fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}
+                                onClick={(entry) => toggle(entry.dataKey as SeriesKey)}
+                                formatter={(value, entry) => (
+                                    <span style={{ opacity: hidden.has(entry.dataKey as SeriesKey) ? 0.45 : 1 }}>{value}</span>
+                                )}
+                            />
                             <Line
                                 type="monotone"
                                 dataKey="averagePercent"
                                 name="This exam's average"
+                                hide={hidden.has('averagePercent')}
                                 stroke="var(--chart-1)"
                                 strokeWidth={2}
                                 dot={{ r: 4, strokeWidth: 2, stroke: 'var(--surface)', fill: 'var(--chart-1)' }}
@@ -66,6 +97,7 @@ export function TrendChart({ points, group }: TrendChartProps) {
                                 type="monotone"
                                 dataKey="runningAveragePercent"
                                 name="Running average"
+                                hide={hidden.has('runningAveragePercent')}
                                 stroke="var(--chart-2)"
                                 strokeWidth={2}
                                 strokeDasharray="5 4"
@@ -75,6 +107,7 @@ export function TrendChart({ points, group }: TrendChartProps) {
                             />
                         </LineChart>
                     </ResponsiveContainer>
+                    <figcaption className="analytics-chart__caption">Click a legend item to show or hide its line · click a point to open that exam</figcaption>
                     <details className="analytics-chart__table">
                         <summary>Show as table</summary>
                         <table>

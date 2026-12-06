@@ -46,6 +46,7 @@ import {
 } from '@/features/public/SystemPages'
 import { WelcomePage } from '@/features/public/WelcomePage'
 import { AdminDashboard } from '../features/admin/AdminDashboard'
+import { AdminStatistics } from '../features/admin/AdminStatistics'
 import { AdminUsersList, AdminUsersListEmpty, AdminUsersListLoading } from '../features/admin/AdminUsersList'
 import { AdminUserDetail } from '../features/admin/AdminUserDetail'
 import { AdminAuditActivity } from '../features/admin/AdminAuditActivity'
@@ -79,40 +80,7 @@ import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
 import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
 import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
 import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
-/** Temporary placeholder inside Admin sections for upcoming nav items */
-function AdminSectionPlaceholder({
-  section,
-  title,
-  description,
-}: {
-  section: string
-  title: string
-  description: string
-}) {
-  return (
-    <div className="p-8">
-      <header className="mb-6">
-        <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-          {section}
-        </p>
-        <h1 className="text-[26px] font-semibold leading-[34px] tracking-[-0.015em] text-[var(--graphite)] md:text-[30px] md:leading-[38px]">
-          {title}
-        </h1>
-        <p className="mt-1.5 text-[15px] text-[var(--muted)]">{description}</p>
-      </header>
-      <div className="rounded-xl border border-[var(--line-strong)] bg-white p-8 text-center shadow-sm">
-        <p className="text-[15px] font-semibold text-[var(--graphite)]">
-          {title} screen not built yet
-        </p>
-        <p className="mt-1 text-[14px] text-[var(--muted)]">
-          Temporary route kept until this section is implemented.
-        </p>
-      </div>
-    </div>
-  )
-}
-
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics', '/admin/statistics']
 
 export const routes: RouteObject[] = [
   {
@@ -258,16 +226,7 @@ export const routes: RouteObject[] = [
                     path: 'admin',
                     children: [
                       { index: true, element: <AdminDashboard /> },
-                      {
-                        path: 'statistics',
-                        element: (
-                          <AdminSectionPlaceholder
-                            section="Overview"
-                            title="Statistics"
-                            description="Platform-wide analytics and completion trends."
-                          />
-                        ),
-                      },
+                      { path: 'statistics', element: <AdminStatistics /> },
                       { path: 'users', element: <AdminUsersList /> },
                       { path: 'users/state/loading', element: <AdminUsersListLoading /> },
                       { path: 'users/state/empty', element: <AdminUsersListEmpty /> },

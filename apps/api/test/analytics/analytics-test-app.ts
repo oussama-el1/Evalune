@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { TestContext } from 'node:test'
 import { Global, HttpStatus, Module, ValidationPipe } from '@nestjs/common'
 import { APP_GUARD, NestFactory } from '@nestjs/core'
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import type { Request } from 'express'
 import { AppError } from '../../src/common/errors/app-error'
@@ -16,7 +17,8 @@ import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { ExamOwnerGuard } from '../../src/modules/access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
 import { AiJobQueue } from '../../src/modules/ai-client/ai-job-queue'
-import { AnalyticsController, ExamAnalyticsController, ExportsController } from '../../src/modules/analytics/analytics.controller'
+import { AdminStatisticsController, AnalyticsController, AnalyticsLiveController, ExamAnalyticsController, ExportsController } from '../../src/modules/analytics/analytics.controller'
+import { AnalyticsLiveService } from '../../src/modules/analytics/analytics-live.service'
 import { AnalyticsService } from '../../src/modules/analytics/analytics.service'
 import { ExportCleanupService } from '../../src/modules/analytics/export-cleanup.service'
 import { EXPORT_FILE_STORE, type ExportFileStore } from '../../src/modules/analytics/export-file-store'
@@ -157,8 +159,22 @@ export async function startApi(test: TestContext, options: Options = {}) {
 
   const inIds = (value: unknown, id: string) =>
     typeof value === 'string' ? value === id : !value || (value as { in: string[] }).in.includes(id)
-  const matchesDate = (date: Date | null, filter?: { gte?: Date; lte?: Date }) =>
-    !filter || (date !== null && (!filter.gte || date >= filter.gte) && (!filter.lte || date <= filter.lte))
+  const matchesDate = (date: Date | null, filter?: { gte?: Date; lte?: Date; lt?: Date }) =>
+    !filter || (date !== null && (!filter.gte || date >= filter.gte) && (!filter.lte || date <= filter.lte) && (!filter.lt || date < filter.lt))
+  // Platform statistics: accounts and organizations (Member 1's tables, read-only).
+  const users = [
+    { role: 'teacher', createdAt: new Date('2026-08-15T10:00:00Z'), deletedAt: null },
+    { role: 'student', createdAt: new Date('2026-09-02T10:00:00Z'), deletedAt: null },
+    { role: 'student', createdAt: new Date('2026-09-03T10:00:00Z'), deletedAt: null },
+    { role: 'teacher', createdAt: new Date('2026-09-20T10:00:00Z'), deletedAt: null },
+    { role: 'student', createdAt: new Date('2026-09-21T10:00:00Z'), deletedAt: new Date('2026-09-22T10:00:00Z') },
+  ]
+  const organizations = [
+    { createdAt: new Date('2026-08-01T10:00:00Z'), deletedAt: null },
+    { createdAt: new Date('2026-09-10T10:00:00Z'), deletedAt: null },
+  ]
+  const kept = <Row extends { createdAt: Date; deletedAt: Date | null }>(rows: Row[], where: any) =>
+    rows.filter((row) => (where?.deletedAt !== null || row.deletedAt === null) && matchesDate(row.createdAt, where?.createdAt))
   const matchesExam = (row: ExamRow, where: Record<string, any> = {}) =>
     (!where.id || inIds(where.id, row.id))
     && (!where.ownerId || row.ownerId === where.ownerId)
@@ -190,8 +206,18 @@ export async function startApi(test: TestContext, options: Options = {}) {
       findMany: async ({ where }: any) => examQuestions.filter((row) => row.examId === where.examId).map((row) => ({ ...row, id: randomUUID() })),
     },
     attempt: {
-      findMany: async ({ where }: any) => submittedIn(where),
+      findMany: async ({ where }: any) => where?.startedAt
+        ? attempts.filter((row) => matchesDate(row.startedAt, where.startedAt)).map((row) => ({ startedAt: row.startedAt, submittedAt: row.submittedAt }))
+        : submittedIn(where),
       count: async () => attempts.filter((row) => row.submittedAt).length,
+    },
+    user: {
+      findMany: async ({ where }: any) => kept(users, where).map((row) => ({ createdAt: row.createdAt, role: row.role })),
+      count: async ({ where }: any) => kept(users, where).filter((row) => !where?.role || row.role === where.role).length,
+    },
+    organization: {
+      findMany: async ({ where }: any) => kept(organizations, where).map((row) => ({ createdAt: row.createdAt })),
+      count: async ({ where }: any) => kept(organizations, where).length,
     },
     answer: {
       findMany: async ({ where }: any) => {
@@ -215,7 +241,13 @@ export async function startApi(test: TestContext, options: Options = {}) {
     },
     integrityDecision: { findMany: async ({ where }: any) => decisions.filter((row) => inIds(where.examId, row.examId)) },
     integrityEvent: {
-      groupBy: async ({ where }: any) => {
+      groupBy: async ({ by, where }: any) => {
+        if (by[0] === 'type') {
+          // Platform statistics: alerts per type received in the range.
+          return matchesDate(new Date('2026-10-20T09:10:00Z'), where.receivedAt)
+            ? [{ type: 'tab_hidden', _count: { _all: 1 } }, { type: 'fullscreen_exit', _count: { _all: 3 } }]
+            : []
+        }
         assert.ok(where.OR, 'alerts use the same filter as IntegrityService.countAlerts')
         return where.attemptId.in.includes(attemptIds[0]) ? [{ attemptId: attemptIds[0], _count: { _all: 2 } }] : []
       },
@@ -299,10 +331,11 @@ export async function startApi(test: TestContext, options: Options = {}) {
   class TestPersistenceModule {}
 
   @Module({
-    imports: [TestPersistenceModule],
-    controllers: [AnalyticsController, ExamAnalyticsController, ExportsController],
+    imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
+    controllers: [AnalyticsController, ExamAnalyticsController, ExportsController, AnalyticsLiveController, AdminStatisticsController],
     providers: [
       AnalyticsService,
+      AnalyticsLiveService,
       GradingDataService,
       { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
       ExportsService,
@@ -400,6 +433,10 @@ export async function startApi(test: TestContext, options: Options = {}) {
     exports: app.get(ExportsService),
     cleanup: app.get(ExportCleanupService),
     analytics: app.get(AnalyticsService),
+    live: app.get(AnalyticsLiveService),
+    events: app.get(EventEmitter2),
+    url,
+    request: (path: string, userId: string | null = teacherId) => request('GET', path, userId),
     index: (query = '', userId: string | null = teacherId) => request('GET', `/analytics/exams${query}`, userId),
     examAnalytics: (query = '', userId: string | null = teacherId, id: string = examId) => request('GET', `/exams/${id}/analytics${query}`, userId),
     createExport: (body: unknown, userId: string | null = teacherId, id: string = examId, headers: Record<string, string> = {}) =>

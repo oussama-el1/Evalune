@@ -1,5 +1,6 @@
 // Owner: Member 3
-import { HttpStatus, Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common'
+import { HttpStatus, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common'
+import { EventEmitter2 } from '@nestjs/event-emitter'
 import {
   LOW_CONFIDENCE_THRESHOLD,
   type AiSuggestionStatus,
@@ -22,6 +23,7 @@ import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import type { SetFinalGradeDto } from './dto/set-final-grade.dto'
+import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import type { ShortAnswerQueueQueryDto } from './dto/short-answer-queue-query.dto'
 import {
   assertGradable,
@@ -116,6 +118,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     private readonly ai: AiClientService,
     private readonly queue: AiJobQueue,
     @Inject(REDIS_CLIENT) private readonly redis: RedisClient,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** Starts the worker, then queues every suggestion still pending (the database is the source of truth). */
@@ -276,6 +279,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
         },
       })
     })
+    this.events?.emit(SCORES_CHANGED, { examId: owned.exam.id } satisfies ScoresChanged)
     // TODO(Member 2, L2): when ExamsService.markInReview(tx, examId) exists, call it here and at the end of
     // runSuggestion once the exam is Closed and every submitted answer has a score (QCM auto, short confirmed).
     // No notification: students see scores only after results are published (US-38), see decision G9.

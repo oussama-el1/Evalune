@@ -4895,6 +4895,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /analytics/live:
+    get:
+      tags:
+      - Analytics
+      operationId: getAnalyticsLive
+      summary: Live updates of the analytics dashboards (Server-Sent Events)
+      description: 'Screens: TeacherAnalyticsIndex, TeacherExamAnalytics, AdminDashboard, AdminPlatformStatistics.
+        A `text/event-stream` that stays open. Events: `ready` once, then `changed` with an `AnalyticsLiveEvent`
+        (`{ examId, reason, at }`, reason `attempt_submitted` | `scores_changed` | `integrity_alert` | `exam_closed`)
+        whenever an exam''s numbers may have changed, and a `: ping` comment every 25 s. The first change of an exam is
+        sent at once; further changes within 300 ms go out as one follow-up. Teachers receive their own exams only; admins every exam. No scores or names travel on
+        the stream: the page refetches through the usual routes. Single API instance (in-process events).'
+      x-owner: Member 3
+      x-module: analytics
+      x-user-stories:
+      - US-40
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /exams/{examId}/analytics:
     get:
       tags:
@@ -5715,14 +5742,35 @@ paths:
       - Admin
       operationId: getAdminStatistics
       summary: Platform statistics
-      description: 'Screens: AdminPlatformStatistics.'
+      description: 'Screens: AdminPlatformStatistics. Admins only. Platform-wide counts for an inclusive UTC date
+        range (default: the last 6 months; at most 5 years), with one series point per day (up to 31 days), week
+        (Monday start, up to 26 weeks) or month. No names or exam titles. Built by Member 3 in the analytics module
+        (`AnalyticsService.platformStatistics`), because Analytics already imports AccessControlModule.'
       x-owner: Member 4
-      x-module: access-control
+      x-module: analytics
       x-user-stories:
       - US-40
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: false
+        schema: { type: string, format: date }
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: 'An `AnalyticsPlatformStatistics` (packages/contracts/src/analytics.ts): from, to, bucket,
+            examCountByStatus, submittedAttemptCount, publishedResultCount, averagePublishedPercent, series[] (period,
+            newStudents, newTeachers, totalAccounts, newOrganizations, totalOrganizations, examsCreated, attemptsStarted,
+            attemptsSubmitted, completionRate) and alertsByType[] (type, count).'
+          content:
+            application/json:
+              schema:
+                type: object
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -10679,10 +10727,19 @@ components:
             type: boolean
     ExamAnalyticsResponse:
       type: object
-      required: [exam, filters, provisional, passRatio, kpis, distribution, questions, trend]
+      required: [exam, filters, provisional, passRatio, kpis, outcomes, distribution, questions, trend]
       properties:
         exam:
           $ref: '#/components/schemas/AnalyticsExamHeader'
+        outcomes:
+          type: object
+          description: 'The donut chart. passed + failed = counted attempts; excluded = submitted attempts the `attempts`
+            filter leaves out. passed + failed + excluded = kpis.submittedCount.'
+          required: [passed, failed, excluded]
+          properties:
+            passed: { type: integer }
+            failed: { type: integer }
+            excluded: { type: integer }
         filters:
           $ref: '#/components/schemas/ExamAnalyticsFilters'
         provisional:

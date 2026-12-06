@@ -1,5 +1,6 @@
 // Owner: Member 3
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { EventEmitter2 } from '@nestjs/event-emitter'
 import type {
   ExamStatus,
   ExamType,
@@ -21,6 +22,7 @@ import { IntegrityService } from '../integrity/integrity.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
+import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { loadIntegrityPreview } from './integrity-preview'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
@@ -78,6 +80,7 @@ export class GradingService {
     private readonly shortAnswers: ShortAnswerGradingService,
     private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
@@ -177,7 +180,9 @@ export class GradingService {
   /** POST /exams/{examId}/grading/qcm/regrade: recomputes every submitted choice answer from the frozen key. */
   async regradeQcm(exam: ExamAccessInfo, actorId: string): Promise<RegradeQcmResponse> {
     assertGradable(exam.status)
-    return this.prisma.$transaction((tx) => this.regradeInTransaction(tx, exam, actorId))
+    const response = await this.prisma.$transaction((tx) => this.regradeInTransaction(tx, exam, actorId))
+    this.events?.emit(SCORES_CHANGED, { examId: exam.id } satisfies ScoresChanged)
+    return response
   }
 
   /**

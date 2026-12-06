@@ -2,6 +2,8 @@ import { formatAuditDetail, formatAuditTime, PlatformRole, UserStatus } from '@e
 import { api } from '@/lib/api'
 import type {
   AdminActiveSessionsResponse,
+  AnalyticsPlatformStatistics,
+  PlatformStatisticsFilters,
   AdminDashboardRange,
   AdminDashboardResponse,
   AdminDeleteUserResponse,
@@ -270,6 +272,15 @@ export async function getAdminDashboardStats( range: DashboardTimeRange = '30 da
 
   return  await api<AdminDashboardResponse>(`/admin/dashboard?range=${actual_range}`)
 
+}
+
+/** GET /admin/statistics?from=&to= (dates `YYYY-MM-DD`, inclusive; default the last 6 months). */
+export function getAdminStatistics(filters: PlatformStatisticsFilters = {}): Promise<AnalyticsPlatformStatistics> {
+  const params = new URLSearchParams()
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  const query = params.toString()
+  return api<AnalyticsPlatformStatistics>(`/admin/statistics${query ? `?${query}` : ''}`)
 }
 
 /** GET /admin/users */
