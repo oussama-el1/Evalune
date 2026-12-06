@@ -71,6 +71,10 @@ function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
 }
 
+import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
+import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
+import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
+import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
 /** Temporary placeholder inside Admin sections for upcoming nav items */
 function AdminSectionPlaceholder({
   section,
@@ -104,7 +108,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results']
 
 export const routes: RouteObject[] = [
   {
@@ -189,6 +193,9 @@ export const routes: RouteObject[] = [
                   { path: 'student', element: <StudentDashboardPage /> },
                   { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
                   { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
+                  // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
+                  { path: 'student/results', element: <StudentResultsPage /> },
+                  { path: 'student/results/:examId', element: <StudentResultPage /> },
                 ],
               },
 
@@ -206,6 +213,9 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
+                  { path: 'teacher/results', element: <ResultsIndexPage /> },
+                  { path: 'teacher/exams/:examId/results', element: <ResultsPublicationPage /> },
+                  { path: 'teacher/exams/:examId/results/blocked', element: <ResultsPublicationPage /> },
                   { path: 'teacher/exams/:examId/grading', element: <GradingOverviewPage />},
                   { path: 'teacher/exams/:examId/grading/short', element: <ShortAnswerReviewPage />},
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},

@@ -14,7 +14,7 @@ export const EXAM_TABS: ExamTab[] = [
   { id: 'invitations', label: 'Invitations', path: '/invitations', built: true },
   { id: 'monitor', label: 'Live monitor', path: '/monitor', built: false },
   { id: 'grading', label: 'Grading', path: '/grading', built: true },
-  { id: 'results', label: 'Results', path: '/results', built: false },
+  { id: 'results', label: 'Results', path: '/results', built: true },
   { id: 'analytics', label: 'Analytics', path: '/analytics', built: false },
 ]
 

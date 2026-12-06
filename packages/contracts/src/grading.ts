@@ -1,5 +1,5 @@
 // Grading and results (Member 3). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
-import type { ExamStatus, ExamType } from './exams'
+import type { ExamStatus, ExamType, ResultsVisibility } from './exams'
 
 export const AiSuggestionStatus = {
   pending: 'pending',
@@ -311,3 +311,156 @@ export interface AttemptSimilarityItem {
   otherAttemptId: string
   otherStudent: GradingStudent
 }
+
+// ---- US-38: publish results (decision G11) ----
+
+/** GET /results/exams: one row of the teacher's results queue (Closed, In review or Results published). */
+export interface ResultsExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  code: string | null
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+  submittedCount: number
+  studentCount: number
+  /** When the results were published, else null. */
+  publishedAt: string | null
+}
+
+/** The checklist lines of the publication page, in display order. */
+export type ResultsCheckId =
+  | 'exam-in-review'
+  | 'has-submissions'
+  | 'grades-complete'
+  | 'short-answers-confirmed'
+  | 'integrity-cases-closed'
+  | 'similar-answers-reviewed'
+
+export interface PublicationCheck {
+  id: ResultsCheckId
+  label: string
+  complete: boolean
+  /** An incomplete blocking check stops publishing; a non-blocking one is only a warning. */
+  blocking: boolean
+  /** App path of the page that fixes it, or null. */
+  targetUrl: string | null
+}
+
+export interface ResultsScoreBand {
+  /** For example "40–59%". */
+  label: string
+  studentCount: number
+}
+
+/** What every student with a result receives (one notification each). */
+export interface ResultsNotificationPreview {
+  recipientCount: number
+  title: string
+  body: string
+  targetUrl: string
+}
+
+/** GET /exams/{examId}/results/publication: checklist, blockers and notification preview. */
+export interface ResultsPublicationResponse {
+  exam: GradingExamHeader
+  /** The exam's setting (Member 2's exam settings); shown here, not changed here. */
+  visibility: ResultsVisibility
+  published: boolean
+  publishedAt: string | null
+  /** True when the exam is not published and no blocking check is incomplete. */
+  canPublish: boolean
+  checks: PublicationCheck[]
+  /** Final score as a % of the maximum, cancelled attempts left out. Live before publication, frozen after. */
+  scoreDistribution: ResultsScoreBand[]
+  notification: ResultsNotificationPreview
+}
+
+/** POST /exams/{examId}/results/publish. Publishing again returns the first publication with `alreadyPublished`. */
+export interface PublishResultsResponse {
+  publishedAt: string
+  resultCount: number
+  notifiedCount: number
+  alreadyPublished: boolean
+}
+
+// ---- US-39: a student's own results (decision G12) ----
+
+/**
+ * Where a student's result stands. `pending`: submitted, results not published yet. `not_published`: submitted,
+ * but the exam was cancelled, so results will never be published. `published`: the frozen AttemptResult exists.
+ */
+export type StudentResultState = 'pending' | 'not_published' | 'published'
+
+/** The exam, as the student's results pages show it. */
+export interface StudentResultExam {
+  id: string
+  title: string
+  type: ExamType
+  windowStartsAt: string | null
+  windowEndsAt: string | null
+}
+
+/** The frozen score (G2). Present only once results are published. */
+export interface StudentResultScore {
+  totalScore: number
+  maxScore: number
+  penaltyPoints: number
+  finalScore: number
+  /** An integrity decision cancelled the attempt: final score 0 and no per-question list. */
+  cancelled: boolean
+  publishedAt: string
+}
+
+/** GET /students/me/results: one exam the student submitted. `score` is null until results are published. */
+export interface StudentResultSummary {
+  exam: StudentResultExam
+  state: StudentResultState
+  submittedAt: string
+  score: StudentResultScore | null
+}
+
+/**
+ * One question of a published result, from the frozen copy (E1), in the order the student got it.
+ * `correctOptionIds`, `referenceAnswer` and `comment` are present only when the exam's visibility is
+ * `score_and_corrections` (E12); with `score_only` they are absent.
+ */
+export interface StudentResultQuestion {
+  number: number
+  questionId: string
+  type: 'qcm_single' | 'qcm_multiple' | 'short'
+  text: string
+  points: number
+  /** The final score (unanswered = 0). */
+  score: number
+  options: { id: string; text: string }[]
+  /** The student's own answer. */
+  selectedOptionIds: string[]
+  answerText: string | null
+  correctOptionIds?: string[]
+  referenceAnswer?: string | null
+  /** The teacher's comment on this answer, if any. */
+  comment?: string | null
+}
+
+export interface StudentResultPending {
+  state: 'pending' | 'not_published'
+  exam: StudentResultExam
+  submittedAt: string
+}
+
+export interface StudentResultPublished {
+  state: 'published'
+  exam: StudentResultExam
+  submittedAt: string
+  visibility: ResultsVisibility
+  /** The exam owner's name, for "Published … by …". */
+  teacherName: string
+  score: StudentResultScore
+  /** Empty when the attempt was cancelled. */
+  questions: StudentResultQuestion[]
+}
+
+/** GET /students/me/results/{examId}: the state only, or the published score and corrections. */
+export type StudentResultDetail = StudentResultPending | StudentResultPublished
