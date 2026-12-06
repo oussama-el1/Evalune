@@ -178,10 +178,10 @@ does not fully work counts 0.
 - **One feature, two majors?** The help assistant is the demo for RAG and also a second demo for the LLM
   interface. Ask the team, and check the subject, whether one feature may count for both. If not, the LLM
   module keeps the short-answer suggestions as its demo and RAG keeps the assistant.
-- **"Large dataset" is not met yet.** `apps/ai/knowledge/` holds about 1,400 words (2 files). The subject asks
-  for a large dataset. Before claiming the module, grow it (for example from the platform descriptions in
-  `docs/`, about 51,000 words, without developer-only material), split it at section boundaries, and prepare
-  test questions with the passages they should find.
+- **"Large dataset" may still be too small.** `apps/ai/knowledge/` holds about 7,000 words (12 files, 110
+  sections, written from the app and checked in the code). The subject asks for a large dataset: the team decides
+  whether this is enough or grows it further (without developer-only material), with test questions and the
+  passages they should find.
 
 If we run late, we drop Advanced search first, then Data export and import. We never drop a core module.
 
