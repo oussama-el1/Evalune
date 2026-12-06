@@ -279,9 +279,14 @@ function AttemptTable({ attempts, session, onSite, disabled, select }: {
           <td className="p-3 font-mono">{timeLeft}</td>
           <td className="p-3">{status === 'disconnected' ? 'Offline' : status === 'in_progress' ? 'Session active' : '—'}</td>
           <td className="p-3 font-mono">{attempt.violationCount}</td>
-          <td className="p-3">{latestAlert ? <span title={verificationTime.format(new Date(latestAlert.occurredAt))}>
-            {latestAlert.type.replaceAll('_', ' ')}
-          </span> : '—'}</td>
+          <td className="p-3">{latestAlert ? (
+            <div className="flex flex-col gap-1">
+              <span className="first-letter:uppercase">{latestAlert.type.replaceAll('_', ' ').toLowerCase()}</span>
+              <time dateTime={latestAlert.occurredAt} className="whitespace-nowrap text-meta text-muted">
+                {verificationTime.format(new Date(latestAlert.occurredAt))}
+              </time>
+            </div>
+          ) : '—'}</td>
           <td className="p-3"><TeacherInterventionActions row={attempt} session={session} onSite={onSite} disabled={disabled} select={select} /></td>
         </tr>
       })}</tbody>
