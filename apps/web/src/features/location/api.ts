@@ -1,5 +1,5 @@
 import { api } from '@/lib/api'
-import { LocationCheckRequest, LocationRecheckRequest, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse } from '@evalune/contracts'
+import { EXAM_CONNECTION_HEADER, LocationCheckRequest, LocationRecheckRequest, LocationVerificationResult, RoomCodeResponse, StudentLocationRuleResponse } from '@evalune/contracts'
 
 export { getLocationRule, updateLocationRule } from '@/features/exam-settings/api'
 
@@ -25,10 +25,11 @@ export async function verifyLocationCheck(attemptId: string, body: LocationCheck
 
 
 // student location Recheck
-export async function recheckLocation(attemptId: string,body: LocationRecheckRequest,): Promise<LocationVerificationResult>
+export async function recheckLocation(attemptId: string,body: LocationRecheckRequest, credential: string,): Promise<LocationVerificationResult>
 {
   return await api(`/attempts/${attemptId}/location-recheck`, {
     method: 'POST',
+    headers: { [EXAM_CONNECTION_HEADER]: credential },
     body,
   })
 }
