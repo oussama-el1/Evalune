@@ -37,8 +37,8 @@ export class StudentResultsController {
     @Param('examId', ParseUuidPipe) examId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
-    const detail = await this.results.publishedDetail(user.userId, examId)
-    const pdf = await renderResultReport(detail)
+    const { detail, context } = await this.results.report(user.userId, examId)
+    const pdf = await renderResultReport(detail, context)
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
     return new StreamableFile(pdf, {
       type: 'application/pdf',

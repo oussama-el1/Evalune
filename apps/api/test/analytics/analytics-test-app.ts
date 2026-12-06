@@ -339,6 +339,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
+        getNames: async (ids: string[]) => new Map(ids.map((id) => [id, 'Lycée'])),
         listForUser: async (userId: string) => (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]),
         scopeForUser: async (userId: string, only?: string) => {
           const mine = (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]).map((organization) => organization.id)
