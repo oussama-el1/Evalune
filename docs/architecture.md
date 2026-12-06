@@ -774,3 +774,18 @@ after Start. Teacher lock, force-submit and Exam End provide post-Start interven
 An active Location recheck verifies the current exam connection lease and PostgreSQL clock
 under the same parent and Attempt locks used for browser Integrity. A confirmed out-of-area
 result can lock the Attempt and emit the existing alert only after those checks.
+
+Student Secure Exam uses the Exam type from protected Recovery to load the student-safe
+Location rule. The first check is due five minutes after actual Start. Each saved active
+batch is stamped with PostgreSQL time and supplies the next five-minute anchor through
+protected Recovery. An unavailable map position can still be recorded as unverified and
+the request IP can still be checked. Initial checks and manual admission stay in the lobby
+and do not move the active schedule.
+
+Checks run while the student holds active, owned, fullscreen access. If that access is
+interrupted, an overdue check runs when eligible access returns. Only one operation runs
+at a time. An ambiguous response triggers protected Recovery to find any saved result.
+When no result is confirmed, a short retry delay limits traffic without treating the
+request as a completed interval. The browser stores only a short-lived retry timestamp
+in the tab, and Recovery remains the source of the schedule. Location observations are
+not persisted as coordinates by the API.

@@ -1,4 +1,4 @@
-import type { QuestionOption, QuestionType } from './exams'
+import type { ExamType, QuestionOption, QuestionType } from './exams'
 
 // Attempts and the live exam (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
@@ -104,6 +104,10 @@ export interface SubmitAttemptResponse {
 export interface RecoverAttemptResponse {
   attemptId: string
   examId: string
+  /** Exam type for applying the on-site policy after protected Recovery. */
+  examType?: ExamType
+  /** Latest persisted active Location batch, present only when an on-site protected read finds one. */
+  locationRecheckedAt?: string
   status: AttemptStatus
   serverTime: string
   startedAt: string | null
