@@ -17,19 +17,6 @@ import { SaveAttemptAnswerDto } from './dto/save-attempt-answer.dto'
 export class ExamSessionsController {
   constructor(private readonly sessions: ExamSessionsService, private readonly submission: AttemptSubmissionService) {}
 
-  @Get('exams/:examId/live-session')
-  @Roles('teacher')
-  getLive(@CurrentUser() user: SessionUser, @Param('examId', ParseUuidPipe) examId: string): Promise<LiveSessionResponse> {
-    return this.sessions.liveSession(examId, user.userId, false)
-  }
-
-  @Post('exams/:examId/live-session')
-  @HttpCode(HttpStatus.OK)
-  @Roles('teacher')
-  initializeLive(@CurrentUser() user: SessionUser, @Param('examId', ParseUuidPipe) examId: string): Promise<LiveSessionResponse> {
-    return this.sessions.liveSession(examId, user.userId, true)
-  }
-
   @Post('exams/:examId/attempts/prepare')
   @HttpCode(HttpStatus.OK)
   @Roles('student')

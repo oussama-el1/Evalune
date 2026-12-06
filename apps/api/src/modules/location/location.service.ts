@@ -20,6 +20,8 @@ import { isConfirmedOutside } from "./utils/geo-distance.util";
 import { IntegrityService } from "../integrity/integrity.service";
 import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
 import { InvitationsService } from "../invitations/invitations.service";
+import { EXAM_CONNECTION_OWNERSHIP, type ExamConnectionOwnership, type ExamConnectionProof } from '../exam-sessions/attempt-connection-proof';
+import { ModuleRef } from '@nestjs/core'
 
 
 // At two rows every five minutes, this covers 12 hours of scheduled rechecks.
@@ -54,6 +56,7 @@ export class LocationService {
     private readonly events: EventEmitter2,
     private readonly attemptTransitions: AttemptTransitionsService,
     private readonly invitations: InvitationsService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   /** All enabled methods must pass in the most recent initial check batch. */
@@ -338,7 +341,7 @@ export class LocationService {
     }
 
 
-async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, clientIp: string, auth: AuthContext,): Promise<LocationVerificationResult>
+async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, clientIp: string, auth: AuthContext, proof: ExamConnectionProof): Promise<LocationVerificationResult>
 {
     const attempt = await this.prisma.attempt.findUnique(
             {
@@ -347,7 +350,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             },)
 
     if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
-
+    const ownership = this.moduleRef.get<ExamConnectionOwnership>(EXAM_CONNECTION_OWNERSHIP, { strict: false })
     const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
         {
           // await this.attemptTransitions.lockParents(tx, attemptId)
@@ -372,8 +375,11 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             if (attempt_locked.status !== 'in_progress')
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location verification is unavailable because your exam is not currently active.',)
 
-            if (!attempt_locked.ends_at || Date.now() >= attempt_locked.ends_at.getTime())
+            const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+            if (!attempt_locked.ends_at || now >= attempt_locked.ends_at)
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.',)
+
+            ownership.assertOwnership(attemptId, auth.userId, proof) 
 
             if (exam.type === 'remote')
                 return {createdChecks : [] , outOfAreaResult : null}
@@ -413,6 +419,7 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             if (savedChecks + checks.length > MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT)
                 throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many location rechecks for this attempt.')
 
+            ownership.assertOwnership(attemptId, auth.userId, proof)
             const createdChecks = await Promise.all(checks.map((data) => tx.locationCheck.create({ data })))
 
             if (!confirmedOutside)

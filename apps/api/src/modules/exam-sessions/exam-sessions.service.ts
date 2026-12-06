@@ -1,7 +1,7 @@
 import { examEntryAvailability } from '../../common/exam-entry-window'
 // Owner: Member 2
 import { HttpStatus, Inject, Injectable } from '@nestjs/common'
-import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, LiveSessionResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, AssignedQuestionResponse, AttemptGateState, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerResponse, SavedAttemptAnswerResponse, StartAttemptResponse, StudentExamAttempt } from '@evalune/contracts'
 import { randomInt } from 'node:crypto'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma, type AttemptStatus } from '../../generated/prisma/client'
@@ -39,26 +39,6 @@ export class ExamSessionsService {
     private readonly locationGate: LocationGateReadService,
     private readonly audit: AuditService,
   ) {}
-
-  /** The monitor POST is the same validated read; L1 forbids it from opening the Exam. */
-  async liveSession(examId: string, ownerId: string, initialize: boolean): Promise<LiveSessionResponse> {
-    const owned = await this.exams.findOwnedSession(examId, ownerId)
-    if (!owned || owned.archivedAt !== null) throw examNotFound()
-    if (!(await this.organizations.getMembership(owned.organizationId, ownerId))) throw examNotFound()
-    await this.organizations.requireWritable(owned.organizationId)
-    await this.lifecycle.reconcileOne(examId)
-    const exam = await this.exams.findOwnedSession(examId, ownerId)
-    if (!exam || exam.archivedAt !== null) throw examNotFound()
-    const canMonitor = monitorable.some((status) => status === exam.status)
-    if (initialize && !canMonitor) throw stateConflict('This Exam cannot open a live monitor.')
-    const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
-    return {
-      examId: exam.id, title: exam.title, status: exam.status,
-      windowStartsAt: exam.windowStartsAt?.toISOString() ?? null,
-      windowEndsAt: exam.windowEndsAt?.toISOString() ?? null,
-      serverTime: now.toISOString(), canMonitor, canInitialize: canMonitor,
-    }
-  }
 
   /** Personal Attempt summaries for the dashboard, without loading questions or answers. */
   async listStudentAttempts(studentId: string, examIds: string[], now?: Date): Promise<Map<string, StudentExamAttempt>> {

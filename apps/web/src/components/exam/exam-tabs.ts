@@ -34,9 +34,6 @@ export function examPublicationSuccessPath(examId: string): string {
   return `${examOverviewPath(examId)}/published`
 }
 
-export function examMonitorPath(examId: string): string {
-  return `${examOverviewPath(examId)}/monitor`
-}
 
 export function examTabPath(examId: string, tab: ExamTab): string {
   return `${examOverviewPath(examId)}${tab.path}`

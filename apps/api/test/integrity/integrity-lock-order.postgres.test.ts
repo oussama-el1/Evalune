@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { ConfigService } from '@nestjs/config'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import type { Request } from 'express'
+import type { ModuleRef } from '@nestjs/core'
 import { Prisma } from '../../src/generated/prisma/client'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import type { AuthContext } from '../../src/modules/access-control/auth-context'
@@ -130,15 +131,17 @@ for (const flow of ['browser event', 'location recheck'] as const) {
     const organizations = new OrganizationsService(prisma, exams, notifications)
     const invitations = new InvitationsService(prisma, {} as InvitationDeliveryService)
     const transitions = new AttemptTransitionsService(exams, organizations, invitations, audit)
-    const integrity = new IntegrityService(prisma, exams, audit, organizations, notifications, events, transitions, invitations)
-    const location = new LocationService(exams, prisma, audit, organizations, integrity, events, transitions, invitations)
+    const moduleRef = { get: () => ({ assertOwnership: () => {} }) } as unknown as ModuleRef
+    const proof = { token: randomUUID(), sessionId: randomUUID() }
+    const integrity = new IntegrityService(prisma, exams, audit, organizations, notifications, events, transitions, invitations, moduleRef)
+    const location = new LocationService(exams, prisma, audit, organizations, integrity, events, transitions, invitations, moduleRef)
     const auth: AuthContext = {
       userId: studentId, role: 'student', status: 'active', emailVerified: true, onboarded: true, deleted: false,
     }
     const event = { clientEventId: randomUUID(), type: 'TAB_HIDDEN' as const, occurredAt: new Date().toISOString() }
     const runFlow = () => flow === 'browser event'
-      ? integrity.submitIntegrityEvents(attemptId, { events: [event] }, auth, {} as Request)
-      : location.recheckAttemptLocation(attemptId, { lat: 0, lng: 0, accuracyM: 5 }, '127.0.0.1', auth)
+      ? integrity.submitIntegrityEvents(attemptId, { events: [event] }, auth, { get: () => proof.token, sessionID: proof.sessionId } as unknown as Request)
+      : location.recheckAttemptLocation(attemptId, { lat: 0, lng: 0, accuracyM: 5 }, '127.0.0.1', auth, proof)
 
     const targets = [
       ['exams', Prisma.sql`SELECT id FROM exams WHERE id = ${examId}::uuid FOR UPDATE`],

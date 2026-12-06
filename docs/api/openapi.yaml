@@ -6339,7 +6339,7 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
+      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Requires the current exam connection credential. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -6351,6 +6351,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Exam-Connection
+        in: header
+        required: true
+        description: Current credential for the active exam connection.
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
@@ -6362,7 +6368,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Forbidden, or EXAM_CONNECTION_REQUIRED if the credential is missing or no longer current.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':

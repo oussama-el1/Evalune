@@ -234,7 +234,6 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/exams/:examId/integrity', element: <TeacherExamIntegrity /> },
                   { path: 'teacher/exams/:examId/integrity/:attemptId', element: <TeacherIntegrityReportPage /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
-                  { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
                   {
                     element: <ExamBuilderPage />,

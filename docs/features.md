@@ -132,6 +132,8 @@ Details (decisions I6 to I34):
 
 ## Location check for on-site exams
 
+**Active rechecks.** A recheck requires the current exam connection credential in the `X-Exam-Connection` header. A request can wait for another transaction while the student reconnects. The server checks the credential again under the Attempt lock before saving, so a previous connection cannot add Location evidence, lock the attempt, or alert the teacher. A missing or stale credential returns `403 EXAM_CONNECTION_REQUIRED`. The server uses PostgreSQL time and the saved personal deadline. The initial Location check in the lobby works before the active exam connection is established.
+
 Stories: US-18, US-23, US-32. Owner: Member 4.
 
 For on-site exams, the student must prove they are in the right place before starting and during the
