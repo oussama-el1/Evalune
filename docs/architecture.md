@@ -236,7 +236,9 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `assertUsable(fileId, userId, purpose)` | `{ id, mimeType, sizeBytes, originalName }`, else 422 on `fileId` | users (avatar), questions (image) | Owner and purpose check before linking a file |
 | `openStream(fileId)` | `Promise<ReadStream>` (404 if the bytes are missing) | analytics | Read the bytes |
 | `getDownloadUrl(fileId)` | a signed link, `/api/v1/files/<id>/content?exp&sig`, valid 10 to 20 min | users (avatar), questions, exams, grading, analytics | **You** decide who may see the file, then hand out the link (decision F5). Never a storage path |
-| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6 (not built yet) |
+| `createGenerated(tx, ownerId, 'export', name, mimeType, data)` | `{ id }` | analytics | G6: writes the bytes under `export/…`, then the `File` row in the caller's transaction; `.csv` or `.pdf` names only |
+| `delete(userId, fileId)` | nothing | users (avatar), analytics (24 h export cleanup) | F2, G6 |
+| `getInfo(userId, fileId)` | `FileInfo` (name, size, signed `url`), 404 if not the owner's | files controller, analytics (a ready export's name, size and link) | F5, G13 |
 
 ### Member 2 modules
 
@@ -356,11 +358,15 @@ Emits: `results.published`.
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `platformStatistics(filters)` | platform metrics | access-control | `GET /admin/statistics` |
+| `platformStatistics({ from?, to? })` | `AnalyticsPlatformStatistics`: exam counts by status, submitted attempts, published results and their average % (no names) | access-control | `GET /admin/statistics` (built, waiting for Member 4's route) |
+
+Analytics also runs the export jobs (G6, G13): queue `export` on `AiJobQueue`, the file saved with
+`FilesService.createGenerated`, and a 15-minute timer that
+deletes expired export files with `FilesService.delete`.
 
 **`import`** exports nothing; it calls exams and questions.
 
-**`ai-client`** (used by grading only; decision G9):
+**`ai-client`** (used by grading, and by analytics for its export queue; decision G9):
 - `AiClientService`: `scoreShort(input, signal?)`, `streamShortScore(input, signal?)`, `health()`, and
   `similarity(questionId, answers: { answerId, text }[], threshold, signal?)` → `{ answerAId, answerBId, score }[]` for US-36.
 - `AiJobQueue`: `enqueue(queue, id)` and `process(queue, { run, onGiveUp }, { timeoutMs, maxAttempts, backoffMs })`,

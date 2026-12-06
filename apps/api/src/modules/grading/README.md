@@ -8,7 +8,8 @@ Owner: Member 3 (oafidi). Last updated: 2026-12-05 (US-39).
 | --- | --- | --- |
 | US-34 QCM grading + US-35 short answers | `feat/m3-grading` | Committed locally, not pushed, no PR yet |
 | US-36 similar answers | `feat/m3-similar-answers` | Merged into `main` (#102) |
-| US-38 publish results + US-39 student results | `feat/m3-results` (merged with `main`) | Pushed, PR open. US-38 + US-39 in one PR is the team's deliberate exception |
+| US-38 publish results + US-39 student results | `feat/m3-results` (merged with `main`) | Merged into `main` (#105). US-38 + US-39 in one PR is the team's deliberate exception |
+| US-40 statistics and exports | `feat/m3-analytics` (merged with `main`) | Pushed, PR open. Handoff: [`../analytics/README.md`](../analytics/README.md) |
 
 `feat/m3-results` contains US-34/35/36 through `main`. Never commit US-38 or US-39 work to another branch.
 
@@ -22,6 +23,7 @@ code does in plain words, what is finished, what is waiting on other people, and
 - Section 10: **US-36**, similar answers between students, and who we are waiting for.
 - Section 11: **US-38**, publish results, and who we are waiting for.
 - Section 12: **US-39**, a student's own score and corrections, and who we are waiting for.
+- **US-40** (statistics and exports) has its own handoff: [`apps/api/src/modules/analytics/README.md`](../analytics/README.md).
 
 ---
 
@@ -756,7 +758,7 @@ answers 501). The pages were built and type-checked but **not yet looked at in a
 1. oafidi: look at `/student/results` in the browser (US-39 is committed; fix anything found in a new commit).
 2. Push `feat/m3-results` and open one PR for US-38 + US-39; ask Member 4 (G11, G12, pdfkit, routes) and
    Member 2 (the two methods) to review.
-3. US-40 (statistics and exports): reuse `renderResultReport()` for the PDF part.
+3. ~~US-40 (statistics and exports)~~: built on `feat/m3-analytics`, see [`../analytics/README.md`](../analytics/README.md). It reuses `computeAttemptResult()` and `loadExamQuestions()` from this module (imported, nothing moved). The PDF export is a class summary in the same pdfkit style; `renderResultReport()` stays the student report.
 
 ---
 

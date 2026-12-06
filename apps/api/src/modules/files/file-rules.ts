@@ -46,3 +46,12 @@ export function extensionOf(fileName: string): string | null {
 export function isAllowedExtension(purpose: UploadPurpose, extension: string): extension is AllowedExtension {
   return (UploadRules[purpose].extensions as readonly string[]).includes(extension)
 }
+
+/** Files the app writes itself (US-40 exports, G6). Never uploaded, so no upload rules. */
+export type GeneratedPurpose = 'export'
+export const GENERATED_EXTENSIONS = ['csv', 'pdf'] as const
+export type GeneratedExtension = (typeof GENERATED_EXTENSIONS)[number]
+
+export function isGeneratedExtension(extension: string | null): extension is GeneratedExtension {
+  return extension !== null && (GENERATED_EXTENSIONS as readonly string[]).includes(extension)
+}
