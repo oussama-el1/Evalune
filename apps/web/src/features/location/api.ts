@@ -3,8 +3,8 @@ import { EXAM_CONNECTION_HEADER, LocationCheckRequest, LocationRecheckRequest, L
 
 export { getLocationRule, updateLocationRule } from '@/features/exam-settings/api'
 
-export function getStudentLocationRule(examId: string): Promise<StudentLocationRuleResponse | null> {
-  return api(`/exams/${encodeURIComponent(examId)}/location-rule`)
+export function getStudentLocationRule(examId: string, signal?: AbortSignal): Promise<StudentLocationRuleResponse | null> {
+  return api(`/exams/${encodeURIComponent(examId)}/location-rule`, { signal })
 }
 
 
@@ -24,46 +24,16 @@ export async function verifyLocationCheck(attemptId: string, body: LocationCheck
 }
 
 
-// student location Recheck
-export async function recheckLocation(attemptId: string,body: LocationRecheckRequest, credential: string,): Promise<LocationVerificationResult>
-{
-  return await api(`/attempts/${attemptId}/location-recheck`, {
+export function recheckLocation(
+  attemptId: string, body: LocationRecheckRequest, credential: string, signal?: AbortSignal,
+): Promise<LocationVerificationResult> {
+  return api(`/attempts/${encodeURIComponent(attemptId)}/location-recheck`, {
     method: 'POST',
     headers: { [EXAM_CONNECTION_HEADER]: credential },
     body,
+    signal,
   })
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 export function getCurrentLocation() : Promise<GeolocationPosition>
 {

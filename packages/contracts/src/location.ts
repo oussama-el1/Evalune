@@ -1,5 +1,7 @@
 // Location check (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
+export const ACTIVE_LOCATION_RECHECK_INTERVAL_MS = 5 * 60_000
+
 export const LocationMethod = {
   map_area: 'map_area',
   school_network: 'school_network',

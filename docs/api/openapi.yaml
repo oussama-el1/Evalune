@@ -6316,7 +6316,12 @@ paths:
       - Location
       operationId: postAttemptsByAttemptIdLocationRecheck
       summary: Required five-minute recheck during on-site attempt
-      description: Rechecks the enabled map and school-network rules for an in-progress on-site attempt. Room codes apply only at lobby entry. `409` also when the exam's map rule has no center or radius.
+      description: >-
+        Rechecks the enabled map and school-network rules for an in-progress on-site attempt
+        before its personal deadline. School-network verification uses the request IP. Missing
+        browser coordinates leave the map check unverified without locking the Attempt. Room
+        codes and manual admission apply to lobby entry. A confirmed out-of-area map result
+        locks the Attempt. A malformed map rule can return 409.
       x-owner: Member 4
       x-module: location
       x-user-stories:
@@ -10025,6 +10030,14 @@ components:
       properties:
         attemptId: { type: string, format: uuid }
         examId: { type: string, format: uuid }
+        examType:
+          allOf:
+          - $ref: '#/components/schemas/ExamType'
+          description: Present with protected Recovery. The on-site exam UI uses it to load the student-safe Location rule.
+        locationRecheckedAt:
+          type: string
+          format: date-time
+          description: Latest saved active Location batch for the owned on-site Attempt, including an unverified observation. Omitted before any active recheck is saved.
         status: { $ref: '#/components/schemas/AttemptStatus' }
         serverTime: { type: string, format: date-time }
         startedAt: { type: [string, 'null'], format: date-time }
