@@ -384,6 +384,62 @@ export class ExamSessionsService {
     }
   }
 
+  /** Minimal owner and state projection for access-control, Integrity and Location callers. */
+  getAttemptAccess(attemptId: string, studentId: string): Promise<{ id: string; examId: string; studentId: string; status: AttemptStatus } | null> {
+    return this.prisma.attempt.findUnique({
+      where: { id: attemptId, studentId }, select: { id: true, examId: true, studentId: true, status: true },
+    })
+  }
+
+  /** Same counting semantics as the existing admin dashboard, from Attempt-owned rows. */
+  async adminAttemptStats(startOfToday: Date): Promise<{
+    totalAttempts: number; attemptsToday: number; liveAttempts: number; submittedAttempts: number
+  }> {
+    const [groups, attemptsToday] = await Promise.all([
+      this.prisma.attempt.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.attempt.count({ where: { createdAt: { gte: startOfToday } } }),
+    ])
+    const counts = new Map(groups.map((row) => [row.status, row._count._all]))
+    return {
+      totalAttempts: groups.reduce((sum, row) => sum + row._count._all, 0),
+      attemptsToday,
+      liveAttempts: counts.get('in_progress') ?? 0,
+      submittedAttempts: counts.get('submitted') ?? 0,
+    }
+  }
+
+  /** One grouped query supplies the admin live totals and the per-Exam organization lookup keys. */
+  async adminLiveAttemptStats(): Promise<{
+    liveAttempts: number; disconnected: number; locked: number; byExam: Map<string, number>
+  }> {
+    const groups = await this.prisma.attempt.groupBy({
+      by: ['examId', 'status'],
+      where: { status: { in: ['in_progress', 'disconnected', 'locked'] } },
+      _count: { id: true },
+    })
+    const byExam = new Map<string, number>()
+    let liveAttempts = 0
+    let disconnected = 0
+    let locked = 0
+    for (const row of groups) {
+      const count = row._count.id
+      liveAttempts += count
+      if (row.status === 'disconnected') disconnected += count
+      if (row.status === 'locked') locked += count
+      byExam.set(row.examId, (byExam.get(row.examId) ?? 0) + count)
+    }
+    return { liveAttempts, disconnected, locked, byExam }
+  }
+
+  /** Existing admin "students" column counts every Attempt, regardless of status. */
+  async adminAttemptCounts(examIds: readonly string[]): Promise<Map<string, number>> {
+    if (examIds.length === 0) return new Map()
+    const rows = await this.prisma.attempt.groupBy({
+      by: ['examId'], where: { examId: { in: [...examIds] } }, _count: { _all: true },
+    })
+    return new Map(rows.map((row) => [row.examId, row._count._all]))
+  }
+
   /** Submitted attempts per exam (a graded attempt keeps its submit time); an exam without any is missing */
   async countSubmitted(examIds: readonly string[], tx?: Prisma.TransactionClient): Promise<Map<string, number>> {
     if (examIds.length === 0) return new Map()
