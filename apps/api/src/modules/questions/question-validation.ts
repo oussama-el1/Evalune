@@ -96,6 +96,42 @@ function throwIfInvalid(fieldErrors: QuestionFieldErrors): void {
 
 /** Whole-object rules that property decorators cannot decide, especially after a PATCH merge. */
 export function validateQuestionInput(state: QuestionState): QuestionFieldErrors {
+  const errors = validateQuestionContent(state)
+  validateMetadata(state, errors)
+  return errors
+}
+
+type QuestionContent = Omit<QuestionState, 'tags' | 'difficulty' | 'imageFileId'>
+
+export type AnswerKeyCorrection = {
+  correctOptionIds?: string[]
+  referenceAnswer?: string
+}
+
+/** Validate against the bank row or the frozen copy independently. */
+export function validateAnswerKeyCorrection(current: QuestionContent, key: AnswerKeyCorrection): AnswerKeyCorrection {
+  const field = current.type === QuestionType.short ? 'referenceAnswer' : 'correctOptionIds'
+  const fields = key && typeof key === 'object' && !Array.isArray(key) ? Object.keys(key) : []
+  const defined = fields.filter((name) => key[name as keyof AnswerKeyCorrection] !== undefined)
+  if (defined.length !== 1 || defined[0] !== field || fields.some(
+    (name) => name !== 'correctOptionIds' && name !== 'referenceAnswer',
+  )) {
+    const invalidField = defined.length === 1 && defined[0] === 'correctOptionIds' ? 'correctOptionIds' : field
+    throwIfInvalid({ [invalidField]: ['Provide only the answer key field supported by this question type.'] })
+  }
+  const referenceAnswer = typeof key.referenceAnswer === 'string' ? key.referenceAnswer.trim() : key.referenceAnswer
+  const correction = field === 'referenceAnswer'
+    ? { referenceAnswer }
+    : { correctOptionIds: key.correctOptionIds }
+  const errors = validateQuestionContent({ ...current, ...correction })
+  if (typeof correction.referenceAnswer === 'string' && correction.referenceAnswer.includes('\0')) {
+    addError(errors, 'referenceAnswer', 'The reference answer cannot contain NUL characters.')
+  }
+  throwIfInvalid(errors)
+  return correction
+}
+
+export function validateQuestionContent(state: QuestionContent): QuestionFieldErrors {
   const errors: QuestionFieldErrors = {}
   const add = (field: string, message: string) => addError(errors, field, message)
 
@@ -152,7 +188,9 @@ export function validateQuestionInput(state: QuestionState): QuestionFieldErrors
     }
   }
 
-  validateMetadata(state, errors)
+  if (!isValidPoints(state.points)) {
+    add('points', `Points must be between 0.01 and ${MAX_POINTS}, with at most 2 decimal places.`)
+  }
   return errors
 }
 
@@ -178,9 +216,6 @@ function validateCorrectOptionIds(ids: unknown[], errors: QuestionFieldErrors): 
 }
 
 function validateMetadata(state: QuestionState, errors: QuestionFieldErrors): void {
-  if (!isValidPoints(state.points)) {
-    addError(errors, 'points', `Points must be between 0.01 and ${MAX_POINTS}, with at most 2 decimal places.`)
-  }
   if (!Array.isArray(state.tags)) {
     addError(errors, 'tags', 'Tags must be an array.')
   } else {

@@ -18,7 +18,10 @@ import type { QuestionTagQueryDto } from './dto/question-tag-query.dto'
 import type { UpdateQuestionDto } from './dto/question.dto'
 import { CreateQuestionDto } from './dto/question.dto'
 import { QuestionTagCursor } from './question-tag-cursor'
-import { assertValidQuestionInput, mergeQuestionPatch, toCreateQuestionInput, type QuestionFieldErrors } from './question-validation'
+import {
+  assertValidQuestionInput, mergeQuestionPatch, toCreateQuestionInput, validateAnswerKeyCorrection,
+  type AnswerKeyCorrection, type QuestionFieldErrors,
+} from './question-validation'
 import {
   questionBankSelect,
   questionResponseSelect,
@@ -299,6 +302,33 @@ export class QuestionsService {
         },
         imageFileId: input.imageFileId,
       }
+    })
+  }
+
+  /** G4. The caller holds the parent Exam lock. Archived bank rows retain their grading history. */
+  async updateAnswerKey(
+    tx: Prisma.TransactionClient, questionId: string, key: AnswerKeyCorrection, reason: string, actorId: string,
+  ): Promise<void> {
+    const question = await tx.question.findFirst({ where: { id: questionId, ownerId: actorId }, select: questionResponseSelect })
+    if (!question) throw questionNotFound()
+    await this.organizations.assertPublicationAccess(tx, question.organizationId, actorId)
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : ''
+    if (trimmedReason.length < 3 || trimmedReason.length > 1000 || trimmedReason.includes('\0')) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Some fields are invalid.', {
+        fieldErrors: { reason: ['Enter a correction reason between 3 and 1000 characters without NUL.'] },
+      })
+    }
+
+    const correction = validateAnswerKeyCorrection(toQuestionInput(question), key)
+    const { count } = await tx.question.updateMany({
+      where: { id: questionId, ownerId: actorId, updatedAt: question.updatedAt },
+      data: { ...correction, updatedAt: nextUpdatedAt(question.updatedAt) },
+    })
+    if (count !== 1) throw questionChangedConflict()
+    await this.audit.record(tx, {
+      actorId, action: 'question.updated', targetType: 'question', targetId: questionId,
+      organizationId: question.organizationId,
+      details: { changedFields: Object.keys(correction), reason: trimmedReason },
     })
   }
 
