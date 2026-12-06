@@ -3,6 +3,7 @@ import { LinkButton } from '@/components/LinkButton'
 import type { GradingIntegrityCasePreview } from '../grading-types'
 
 interface IntegrityPanelProps {
+    examId : string
     cases: GradingIntegrityCasePreview[]
 }
 
@@ -10,7 +11,7 @@ interface IntegrityPanelProps {
  * Open integrity cases: decisions needed before publishing (US-38 blocks on them). Deciding happens in
  * Member 4's integrity report (US-37); "Decide" opens their integrity page.
  */
-export function IntegrityPanel({ cases }: IntegrityPanelProps) {
+export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
     return (
         <Panel title="Integrity" sub="Decisions needed before publishing">
             {cases.length > 0 ? (
@@ -23,7 +24,7 @@ export function IntegrityPanel({ cases }: IntegrityPanelProps) {
                                     <span className="grading-integrity-list__event">{integrityCase.label}</span>
                                 )}
                             </p>
-                            <LinkButton size="sm" to="/teacher/integrity">
+                            <LinkButton size="sm" to={`/teacher/exams/${examId}/integrity/${integrityCase.attemptId}`}>
                                 Decide
                             </LinkButton>
                         </li>

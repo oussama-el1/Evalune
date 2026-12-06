@@ -717,7 +717,7 @@ model SimilarityPair {
   answerA  Answer   @relation("SimilarityAnswerA", fields: [answerAId], references: [id], onDelete: Restrict)
   answerB  Answer   @relation("SimilarityAnswerB", fields: [answerBId], references: [id], onDelete: Restrict)
 
-  integrityCase IntegrityCase?
+  integrityCase IntegrityCase[]
 
   @@unique([answerAId, answerBId])
   @@index([examId, status])
@@ -884,7 +884,7 @@ model IntegrityCase {
   attemptId          String              @map("attempt_id") @db.Uuid
   examId             String              @map("exam_id") @db.Uuid
   source             IntegrityCaseSource
-  similarityPairId   String?             @unique @map("similarity_pair_id") @db.Uuid
+  similarityPairId   String?             @map("similarity_pair_id") @db.Uuid
   status             IntegrityCaseStatus @default(open)
   escalatedToAdminAt DateTime?           @map("escalated_to_admin_at") @db.Timestamptz(3)
   resolvedAt         DateTime?           @map("resolved_at") @db.Timestamptz(3)
@@ -895,6 +895,7 @@ model IntegrityCase {
   exam           Exam            @relation(fields: [examId], references: [id], onDelete: Restrict)
   similarityPair SimilarityPair? @relation(fields: [similarityPairId], references: [id], onDelete: Restrict)
 
+  @@unique([attemptId, similarityPairId])
   @@index([examId, status])
   @@index([escalatedToAdminAt])
   @@map("integrity_cases")

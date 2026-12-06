@@ -372,7 +372,8 @@ async submitIntegrityEvents(attemptId: string, dto: SubmitIntegrityEventsDto, au
         if (lockedAttempt.status !== 'in_progress')
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
 
-        if (!lockedAttempt.ends_at || Date.now() >= lockedAttempt.ends_at.getTime())
+        const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+        if (!lockedAttempt.ends_at || now.getTime() >= lockedAttempt.ends_at.getTime())
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
 
 		const policy = await tx.integrityPolicy.findUnique({where: {examId: exam.id}}) ?? {securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null} as const
@@ -610,8 +611,98 @@ async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
   })
 }
 
+async getDecisions(
+    examId: string,
+    tx?: Prisma.TransactionClient
+)
+{
+    const client = tx ?? this.prisma
 
+    return client.integrityDecision.findMany({
+        where: { examId },
+        select: {
+            attemptId: true,
+            decision: true,
+            penaltyPoints: true
+        }
+    })
+}
 
+async hasOpenCases( // Check if there are any open integrity cases for a given exam (we may use it to determine if the exam can be closed or published , we cant publish an exam if there are open integrity cases)
+    examId: string,
+    tx?: Prisma.TransactionClient
+): Promise<boolean>
+{
+    const client = tx ?? this.prisma
+
+    const integrityCase = await client.integrityCase.findFirst({
+        where: {
+            examId,
+            status: 'open'
+        },
+        select: {
+            id: true
+        }
+    })
+
+    return integrityCase !== null
+}
+
+async openCase(tx: Prisma.TransactionClient, input: OpenCaseInput): Promise<string>
+{
+    const { attemptId, source, similarityPairId } = input
+
+    if ((source === 'similarity') !== Boolean(similarityPairId))
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid integrity case source.')
+
+    const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        select: { examId: true, submittedAt: true }
+    })
+
+    if (!attempt)
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+
+    const exam = await this.examsService.lockForSession(tx, attempt.examId)
+
+    if (!exam)
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+
+    if (!attempt.submittedAt || (exam.status !== 'closed' && exam.status !== 'in_review'))
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This attempt is not available for integrity review.')
+
+    if (similarityPairId)
+    {
+        const existing = await tx.integrityCase.findUnique({
+            where: { attemptId_similarityPairId: { attemptId, similarityPairId } },
+            select: { id: true }
+        })
+
+        if (existing)
+            return existing.id
+    }
+
+    const decision = await tx.integrityDecision.findUnique({
+        where: { attemptId },
+        select: { id: true }
+    })
+
+    if (decision)
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'An integrity decision has already been recorded.')
+
+    const integrityCase = await tx.integrityCase.create({
+        data: {
+            attemptId,
+            examId: attempt.examId,
+            source,
+            similarityPairId: similarityPairId ?? null,
+            status: 'open'
+        },
+        select: { id: true }
+    })
+
+    return integrityCase.id
+}
 
 }
 
@@ -620,4 +711,11 @@ export interface OpenIntegrityCase {
 	attemptId: string
 	source: string
 	latestViolationType: string | null
+}
+
+interface OpenCaseInput
+{
+    attemptId: string
+    source: 'similarity' | 'manual'
+    similarityPairId?: string
 }

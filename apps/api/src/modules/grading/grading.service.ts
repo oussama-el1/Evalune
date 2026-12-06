@@ -356,6 +356,20 @@ export class GradingService {
       }
     })
   }
+
+  async listSimilarityEvidenceForAttempt(tx: Prisma.TransactionClient, examId: string, attemptId: string)
+{
+    return tx.similarityPair.findMany({
+        where: {
+            examId,
+            OR: [
+                { answerA: { attemptId } },
+                { answerB: { attemptId } }
+            ]
+        },
+        select: { id: true, createdAt: true, score: true, status: true }
+    })
+}
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -385,3 +399,5 @@ function optionLetter(summary: QcmQuestionSummary, optionId: string): string {
   const index = summary.answerDistribution.findIndex((row) => row.optionId === optionId)
   return index < 0 || index > 25 ? optionId : String.fromCharCode(65 + index)
 }
+
+

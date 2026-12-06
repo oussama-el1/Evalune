@@ -8,6 +8,8 @@ import { ExamsService, ownedIntegrityExamWhere } from '../exams/exams.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { TEACHER_NOTIFICATION_MESSAGES, WARNING_MESSAGES } from './utils/integrity-event-rules'
+import { ModuleRef } from '@nestjs/core'
+import { GradingService } from '../grading/grading.service'
 
 const reportContext = {
   id: true,
@@ -44,7 +46,8 @@ export class IntegrityReportService {
     private readonly organizations: OrganizationsService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
-  ) {}
+    private readonly modules: ModuleRef
+) {}
 
   private async context(tx: Prisma.TransactionClient, attemptId: string, teacherId: string)
   {
@@ -70,10 +73,8 @@ export class IntegrityReportService {
         where: { attemptId, examId },
         select: { id: true, method: true, kind: true, passed: true, checkedAt: true, distanceM: true, failureReason: true },
       })
-      const matches = await tx.similarityPair.findMany({
-        where: { examId, OR: [{ answerA: { attemptId } }, { answerB: { attemptId } }] },
-        select: { id: true, createdAt: true, score: true, status: true },
-      })
+      const grading = this.modules.get(GradingService, { strict: false })
+      const matches = await grading.listSimilarityEvidenceForAttempt(tx, examId, attemptId)
       const score = await this.score(tx, attempt)
       const timeline: TeacherIntegrityReport['timeline'] = [
         ...events.map((event) => ({

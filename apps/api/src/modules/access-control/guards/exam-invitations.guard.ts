@@ -9,12 +9,13 @@ import { isUUID } from 'class-validator'
 import type { Request } from 'express'
 import { ModuleRef } from '@nestjs/core'
 import { AppError } from '../../../common/errors/app-error'
-import { PrismaService } from '../../../prisma/prisma.service'
+import { ExamSessionsService } from '../../exam-sessions/exam-sessions.service'
+import { ExamsService } from '../../exams/exams.service'
 import { InvitationsService } from '../../invitations/invitations.service'
 
 @Injectable()
 export class ExamInvitationGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService, private readonly moduleRef: ModuleRef) {}
+  constructor(private readonly exams: ExamsService, private readonly moduleRef: ModuleRef) {}
 
   // InvitationsModule imports this module, so the service is looked up at request time (no import cycle).
   private invitations(): InvitationsService {
@@ -50,17 +51,22 @@ export class ExamInvitationGuard implements CanActivate {
       )
     }
 
-    const attempt = await this.prisma.attempt.findUnique({
-      where: { id: attemptId, studentId: auth.userId },
-      select: { examId: true , status: true , exam: { select: { status: true } } },
-    })
+    // AttemptOwnerGuard has already loaded this context on the integrity routes.
+    if (request.attempt?.id !== attemptId || !request.attempt.exam?.status)
+      {
+      const sessions = this.moduleRef.get(ExamSessionsService, { strict: false })
+      const attempt = await sessions.getAttemptAccess(attemptId)
+      if (!attempt || attempt.studentId !== auth.userId)   throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 
-    if (!attempt) {
-      throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+
+      const exam = await this.exams.getAccessInfo(attempt.examId)
+      if (!exam)
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+
+      request.attempt = { id: attempt.id, examId: attempt.examId, status: attempt.status, exam: { status: exam.status } }
     }
-    request.attempt = { id: attemptId, examId: attempt.examId , status: attempt.status , exam: attempt.exam };
-    const invitation = request?.examInvitation ?? await this.invitations().findForStudent(attempt.examId, auth.userId)
 
+    const invitation = request.examInvitation ?? await this.invitations().findForStudent(request.attempt.examId, auth.userId)
     request.examInvitation = invitation ?? undefined
 
     switch (invitation?.status) {

@@ -274,6 +274,7 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
           finalScore: dto.score,
           aiScore,
           acceptedSuggestion: owned.grade.aiStatus === 'ready' && aiScore === dto.score,
+          comment: comment ?? undefined,
         },
       })
     })
