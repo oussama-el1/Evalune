@@ -19,6 +19,7 @@ import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessio
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
+import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -165,6 +166,7 @@ async function startApi(test: TestContext, options: Options = {}) {
       { provide: ExamsService, useValue: Object.assign(Object.create(ExamsService.prototype) as ExamsService, { prisma }) },
       { provide: ExamSessionsService, useValue: Object.assign(Object.create(ExamSessionsService.prototype) as ExamSessionsService, { prisma }) },
       { provide: InvitationsService, useValue: {} },
+      { provide: OrganizationsService, useValue: { getNames: async (ids: string[]) => new Map(ids.map((id) => [id, 'Lycée Test'])) } },
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: SessionService, useValue: {
