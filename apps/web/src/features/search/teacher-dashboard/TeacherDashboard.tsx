@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { TeacherExamListItem } from '@evalune/contracts'
-import { Button, Chip, EmptyState, Icon, PageHeader, Panel, Segmented, Spinner, cx, type IconName } from '@evalune/ui'
+import { Button, EmptyState, Icon, PageHeader, Panel, Segmented, Spinner, cx, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { formatShortMoment } from '@/components/exam/exam-dates'
@@ -13,6 +13,7 @@ import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { monitorPath } from '@/features/live-monitor/live-sessions-data'
 import {
+  alertNote,
   dashboardSummary,
   draftPath,
   DRAFTS_PATH,
@@ -21,12 +22,13 @@ import {
   upcomingCounts,
   type UpcomingFilter,
   readTeacherDashboard,
+  reviewNote,
   typeLabel,
+  type DashboardAlert,
   type TeacherDashboardData,
 } from './teacher-dashboard-data'
 import { RecentActivityPanel } from './RecentActivityPanel'
 import { ScrollFade } from './ScrollFade'
-import { SAMPLE_AWAITING_REVIEW, alertNote, sampleAlertsFor, type SampleAlert } from './teacher-dashboard-samples'
 
 type Load =
   | { key: string; status: 'loading' }
@@ -115,14 +117,15 @@ function Content({ load, onRetry }: { load: Load; onRetry: () => void }) {
 }
 
 function Dashboard({ data }: { data: TeacherDashboardData }) {
-  const alerts = sampleAlertsFor(upcomingCounts(data.upcoming).open)
+  const { alerts, awaitingReview } = data
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <dl className="grid shrink-0 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
         <Counter label="Open and upcoming" icon="calendar" value={data.upcoming.length} to="/teacher/exams" />
         <Counter label="Drafts" icon="edit" value={data.draftCount} to={DRAFTS_PATH} />
-        <Counter label="Awaiting review" icon="grading" value={SAMPLE_AWAITING_REVIEW.count} note={SAMPLE_AWAITING_REVIEW.note} tone="warning" sample />
-        <Counter label="Live alerts" icon="shield" value={alerts.length} note={alertNote(alerts)} tone="error" sample />
+        <Counter label="Awaiting review" icon="grading" value={awaitingReview.answerCount} note={reviewNote(awaitingReview)}
+          tone="warning" to="/teacher/grading" />
+        <Counter label="Live alerts" icon="shield" value={alerts.length} note={alertNote(alerts)} tone="error" to="/teacher/live" />
       </dl>
       <div className="mt-6 grid min-h-0 flex-1 gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:grid-rows-[minmax(0,3fr)_minmax(0,2fr)]">
         <UpcomingPanel exams={data.upcoming} />
@@ -136,13 +139,12 @@ function Dashboard({ data }: { data: TeacherDashboardData }) {
 
 const NOTE_TONES = { warning: 'text-signal-ink', error: 'text-oxide' }
 
-function Counter({ label, icon, value, note, tone = 'warning', sample = false, to }: {
+function Counter({ label, icon, value, note, tone = 'warning', to }: {
   label: string
   icon: IconName
   value: number
   note?: string
   tone?: keyof typeof NOTE_TONES
-  sample?: boolean
   to?: string
 }) {
   return (
@@ -150,17 +152,12 @@ function Counter({ label, icon, value, note, tone = 'warning', sample = false, t
       <dt className="flex h-6 items-center gap-1.5 text-meta text-muted">
         <Icon name={icon} size={14} />
         {to ? <Link to={to} className="after:absolute after:inset-0 hover:text-ink">{label}</Link> : label}
-        {sample && <span className="ml-auto"><SampleChip /></span>}
         {to && <Icon name="chevronR" size={14} className="ml-auto" />}
       </dt>
       <dd className="mt-1 font-mono text-[26px] leading-8 font-medium text-ink tnum">{value}</dd>
       {note && <dd className={cx('text-meta', NOTE_TONES[tone])}>{note}</dd>}
     </div>
   )
-}
-
-function SampleChip() {
-  return <Chip>Sample data</Chip>
 }
 
 function AllExamsLink() {
@@ -222,28 +219,30 @@ function UpcomingAction({ exam }: { exam: TeacherExamListItem }) {
   )
 }
 
-function LiveAlertsPanel({ alerts }: { alerts: SampleAlert[] }) {
+function LiveAlertsPanel({ alerts }: { alerts: DashboardAlert[] }) {
+  const allSessions = <LinkButton size="sm" variant="tertiary" to="/teacher/live">Live sessions</LinkButton>
   return (
-    <Panel title="Live alerts" padded={false} actions={<SampleChip />} className={PANEL} bodyClassName={PANEL_BODY}>
+    <Panel title="Live alerts" padded={false} actions={allSessions} className={PANEL} bodyClassName={PANEL_BODY}>
       <ScrollFade className="flex-1">
         {alerts.length === 0
           ? <p className="px-5 py-8 text-center text-[14px] text-muted">No live alerts. Alerts appear here while an exam is open.</p>
-          : <ul className="divide-y divide-line">{alerts.map((alert) => <AlertRow key={alert.student} alert={alert} />)}</ul>}
+          : <ul className="divide-y divide-line">{alerts.map((alert) => <AlertRow key={alert.attemptId} alert={alert} />)}</ul>}
       </ScrollFade>
     </Panel>
   )
 }
 
-// Sample rows: they open Live sessions until real alerts link to their exam's monitor.
-function AlertRow({ alert }: { alert: SampleAlert }) {
-  const isError = alert.severity === 'error'
+function AlertRow({ alert }: { alert: DashboardAlert }) {
+  const detail = alert.locked ? `Locked · ${alert.examTitle}` : alert.examTitle
   return (
     <li>
-      <Link to="/teacher/live" className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
-        <Icon name={isError ? 'lock' : 'alert'} className={isError ? 'shrink-0 text-oxide' : 'shrink-0 text-signal-ink'} />
+      <Link to={monitorPath(alert.examId)} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
+        <Icon name={alert.locked ? 'lock' : 'alert'} className={alert.serious ? 'shrink-0 text-oxide' : 'shrink-0 text-signal-ink'} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-medium">{alert.student}</span>
-          <span className="block text-meta text-muted"><span className="font-mono">{alert.event}</span> · {alert.detail}</span>
+          <span className="block wrap-anywhere text-[14px] font-medium">{alert.studentName}</span>
+          <span className="block text-meta text-muted">
+            <span className="font-mono">{alert.type}</span> · {formatShortMoment(alert.occurredAt)} · <span className="wrap-anywhere">{detail}</span>
+          </span>
         </span>
         <Icon name="chevronR" size={14} className="shrink-0 text-muted" />
       </Link>
