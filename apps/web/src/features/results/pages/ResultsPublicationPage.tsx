@@ -13,9 +13,6 @@ import '../styles/results.css'
 
 function publishErrorMessage(cause: unknown): string {
     if (!(cause instanceof ApiError)) return 'Could not publish the results. Try again.'
-    if (cause.status === 501) {
-        return 'Publishing is not available yet: it is waiting on a server update (the exam status change). Nothing was published.'
-    }
     if (cause.status === 409) return `${cause.message} The checklist has been refreshed.`
     return cause.message || 'Could not publish the results. Try again.'
 }
@@ -70,6 +67,7 @@ export function ResultsPublicationPage() {
 
     return (
         <>
+            <title>{`Results · ${publication.exam.title} · Evalune`}</title>
             <ExamHeader
                 exam={publication.exam}
                 active="results"

@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { Notice } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { LinkButton } from '@/components/LinkButton'
+import { useToast } from '@/components/toast/ToastProvider'
 import { ApiError } from '@/lib/api'
 import { GradingSuggestionPanel, type SuggestionFailure } from '../components/GradingSuggestionPanel'
 import { ScoreOverridePanel, scoreButtonsFor } from '../components/ScoreOverridePanel'
@@ -28,6 +29,15 @@ async function loadQueue(examId: string, questionId?: string): Promise<ShortAnsw
         items.push(...next.items)
     }
     return { ...first, items }
+}
+
+/** The next answer after `from` that has no teacher's score yet, wrapping to the start; -1 when none is left. */
+function nextToReview(items: ShortAnswerQueueItem[], from: number): number {
+    for (let step = 1; step < items.length; step++) {
+        const position = (from + step) % items.length
+        if (items[position]!.confirmedAt === null) return position
+    }
+    return -1
 }
 
 function errorText(error: unknown): string {
@@ -63,6 +73,7 @@ export function ShortAnswerReviewPage() {
     const [saving, setSaving] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [failure, setFailure] = useState<SuggestionFailure | null>(null)
+    const toast = useToast()
     /** The stream in progress, stopped when the teacher moves to another answer. */
     const streamRef = useRef<AbortController | null>(null)
     /** A retry planned after a rate limit (429) or a busy answer (409). */
@@ -73,6 +84,9 @@ export function ShortAnswerReviewPage() {
     const items = queue?.items ?? []
     const current: ShortAnswerQueueItem | undefined = items[index]
     const currentId = current?.answerId
+    /** The answer on screen now: after a save, move on only if the teacher is still on the saved answer. */
+    const currentIdRef = useRef(currentId)
+    currentIdRef.current = currentId
 
     useEffect(() => {
         if (!examId) return
@@ -191,14 +205,21 @@ export function ShortAnswerReviewPage() {
         return () => window.clearTimeout(timer)
     }, [waiting, currentId, grading, showGrading])
 
-    async function save(value: number) {
+    async function save(value: number, how: 'accepted' | 'saved') {
         if (!grading) return
+        const savedIndex = index
         setSaving(true)
         setSaveError(null)
         try {
             const saved = await setFinalGrade(grading.answerId, { score: value, comment: comment.trim() || null })
             showGrading(saved)
             setScore(saved.finalScore)
+            toast.show({
+                tone: 'success',
+                title: `${saved.student.name}: ${saved.finalScore}/${saved.question.points}`,
+                body: how === 'accepted' ? 'Suggestion accepted' : 'Grade saved',
+            })
+            if (currentIdRef.current === saved.answerId) moveToNextToReview(savedIndex)
         } catch (error) {
             setSaveError(errorText(error))
         } finally {
@@ -206,10 +227,29 @@ export function ShortAnswerReviewPage() {
         }
     }
 
+    /** Design: after each grade the next answer opens. Answers already graded are skipped. */
+    function moveToNextToReview(from: number) {
+        const next = nextToReview(items, from)
+        if (next !== -1) {
+            setIndex(next)
+            return
+        }
+        toast.show({
+            tone: 'success',
+            title: 'All answers reviewed',
+            body: `${items.length} of ${items.length} short answers have a score.`,
+            action: { label: 'Back to grading', to: `/teacher/exams/${examId}/grading` },
+        })
+    }
+
     function accept() {
         if (grading?.suggestion.status !== 'ready' || grading.suggestion.score === null) return
         setScore(grading.suggestion.score)
-        void save(grading.suggestion.score)
+        void save(grading.suggestion.score, 'accepted')
+    }
+
+    function saveScore() {
+        if (score !== null) void save(score, 'saved')
     }
 
     function retry() {
@@ -217,15 +257,18 @@ export function ShortAnswerReviewPage() {
     }
 
     // Keyboard shortcuts of the design: a = accept, 0–9 = score (whole-point buttons), ← / → = previous / next.
+    // Enter saves the chosen score, except on a button or link, where Enter already clicks.
     const scoreKeys = grading ? scoreButtonsFor(grading.question.points) : null
     useEffect(() => {
         function onKey(event: KeyboardEvent) {
             const target = event.target as HTMLElement
             if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || event.metaKey || event.ctrlKey || event.altKey) return
+            const busy = saving || streamingText !== null
             if (event.key === 'ArrowRight') setIndex((value) => Math.min(items.length - 1, value + 1))
             else if (event.key === 'ArrowLeft') setIndex((value) => Math.max(0, value - 1))
-            else if (event.key === 'a' && !saving && streamingText === null) accept()
+            else if (event.key === 'a' && !busy && !event.repeat) accept()
             else if (/^[0-9]$/.test(event.key) && scoreKeys?.includes(Number(event.key))) setScore(Number(event.key))
+            else if (event.key === 'Enter' && scoreKeys && !busy && !event.repeat && target.tagName !== 'BUTTON' && target.tagName !== 'A') saveScore()
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
@@ -275,6 +318,7 @@ export function ShortAnswerReviewPage() {
 
                     <aside className="short-answer-review-layout__sidebar">
                         <GradingSuggestionPanel
+                            answerId={grading.answerId}
                             suggestion={grading.suggestion}
                             aiAvailable={grading.aiAvailable}
                             maxPoints={grading.question.points}
@@ -292,13 +336,13 @@ export function ShortAnswerReviewPage() {
                             comment={comment}
                             onScoreChange={setScore}
                             onCommentChange={setComment}
-                            onSave={() => { if (score !== null) void save(score) }}
+                            onSave={saveScore}
                             saving={saving}
                             error={saveError}
                         />
 
                         <p className="short-answer-review__shortcuts">
-                            Shortcuts: A accept{scoreKeys ? ` · 0–${scoreKeys.at(-1)} score` : ''} · ← → navigate
+                            Shortcuts: A accept{scoreKeys ? ` · 0–${scoreKeys.at(-1)} score · Enter save` : ''} · ← → navigate
                         </p>
                     </aside>
                 </div>

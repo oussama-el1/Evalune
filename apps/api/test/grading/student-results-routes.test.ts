@@ -15,6 +15,10 @@ import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
 import { StudentResultsController } from '../../src/modules/grading/student-results.controller'
 import { StudentResultsService } from '../../src/modules/grading/student-results.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
+import { ExamsService } from '../../src/modules/exams/exams.service'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
+import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -136,7 +140,9 @@ async function startApi(test: TestContext, options: Options = {}) {
       findMany: ({ where }: { where: { attemptId: string } }) => read('attemptQuestion', attemptQuestions.filter((row) => row.attemptId === where.attemptId)),
     },
     answer: {
-      findMany: ({ where }: { where: { attemptId: string } }) => read('answer', answers.filter((row) => row.attemptId === where.attemptId)),
+      // ExamSessionsService.listAnswers: the exam's submitted answers to these questions.
+      findMany: ({ where }: { where: { questionId: { in: string[] } } }) =>
+        read('answer', answers.filter((row) => where.questionId.in.includes(row.questionId))),
     },
     answerGrade: {
       // Returns whole rows on purpose: the service must pick its fields itself.
@@ -154,6 +160,11 @@ async function startApi(test: TestContext, options: Options = {}) {
     controllers: [StudentResultsController],
     providers: [
       StudentResultsService,
+      // GradingDataService reads the frozen questions through ExamsService; ExamSessionsService gives the answers; InvitationsService is not used here.
+      GradingDataService,
+      { provide: ExamsService, useValue: Object.assign(Object.create(ExamsService.prototype) as ExamsService, { prisma }) },
+      { provide: ExamSessionsService, useValue: Object.assign(Object.create(ExamSessionsService.prototype) as ExamSessionsService, { prisma }) },
+      { provide: InvitationsService, useValue: {} },
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: SessionService, useValue: {

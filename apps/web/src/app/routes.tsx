@@ -14,13 +14,13 @@ import { AcceptInvitationPage } from '@/features/organizations/AcceptInvitationP
 import { JoinExamPage } from '@/features/invitations/JoinExamPage'
 import { ExamInvitationsPage } from '@/features/invitations/ExamInvitationsPage'
 import { TeacherInvitationsIndex } from '@/features/invitations/TeacherInvitationsIndex'
+import { TeacherDashboard } from '@/features/search/teacher-dashboard/TeacherDashboard'
 import { ExamOverviewPage, ExamPublicationSuccessPage } from '@/features/exam-settings/ExamOverviewPage'
 import { MembersPage } from '@/features/organizations/MembersPage'
 import { SettingsPage } from '@/features/organizations/SettingsPage'
 import { OnboardingPage } from '@/features/organizations/OnboardingPage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { ChooseRolePage } from '@/features/auth/ChooseRolePage'
-import { DashboardPlaceholder } from '@/features/auth/DashboardPlaceholder'
 import { StudentDashboardPage } from '@/features/live-exam/StudentDashboardPage'
 import { StudentExamDetailsPage } from '@/features/live-exam/StudentExamDetailsPage'
 import { StudentWaitingRoom } from '@/features/live-exam/StudentWaitingRoom'
@@ -58,18 +58,19 @@ import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
 import { AdminIntegrity } from '@/features/admin/AdminIntegrity'
 import { TeacherProjectorRoomCode } from '@/features/live-monitor/TeacherProjectorRoomCode'
+import { TeacherLiveSessions } from '@/features/live-monitor/TeacherLiveSessions'
 import { TeacherExamsIndex } from '@/features/search/exams-index/TeacherExamsIndex'
+import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
+import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
+import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
+import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
+import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 
 function LegacyExamStep({ step }: { step: 'location' | 'security' }) {
   const { examId } = useParams()
   return examId ? <Navigate to={examStepPath(examId, step)} replace /> : <NotFoundPage />
 }
 
-import { GradingIndexPage } from '@/features/ai-correction/pages/GradingIndexPage'
-import { GradingOverviewPage } from '@/features/ai-correction/pages/GradingOverviewPage'
-import { ShortAnswerReviewPage } from '@/features/ai-correction/pages/ShortAnswerReviewPage'
-import { SimilarAnswersPage } from '@/features/ai-correction/pages/SimilarAnswersPage'
-import { ChoiceQuestionReviewPage } from '@/features/ai-correction/pages/ChoiceQuestionReviewPage'
 import { ResultsIndexPage } from '@/features/results/pages/ResultsIndexPage'
 import { ResultsPublicationPage } from '@/features/results/pages/ResultsPublicationPage'
 import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
@@ -109,7 +110,7 @@ function AdminSectionPlaceholder({
   )
 }
 
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics']
 
 export const routes: RouteObject[] = [
   {
@@ -169,19 +170,21 @@ export const routes: RouteObject[] = [
         }],
       },
       {
+        // Full-screen pages for a projector: no sidebar or top bar.
+        element: <RequireRole role="teacher" />,
+        children: [{ path: 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode /> }],
+      },
+      {
         element: <AppLayout />,
         children: [
           {
             errorElement: <RouteErrorPage />,
             children: [
-              // Teacher placeholder
-              { path: 'teacher', element: <DashboardPlaceholder title="Teacher dashboard" owner="Member 2" /> },
               {
                 element: <RequireRole role="teacher" />,
                 children: [
                   { path : 'teacher/exams/:examId/location', element: <LegacyExamStep step="location" /> },
                   { path : 'teacher/exams/:examId/security', element: <LegacyExamStep step="security" /> } ,
-                  { path : 'teacher/exams/:examId/room-code', element: <TeacherProjectorRoomCode/> } ,
 
                 ],
               },
@@ -210,6 +213,7 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="teacher" />,
                 children: [
+                  { path: 'teacher', element: <TeacherDashboard /> },
                   { path: 'teacher/grading', element: <GradingIndexPage /> },
                   { path: 'teacher/results', element: <ResultsIndexPage /> },
                   { path: 'teacher/analytics', element: <AnalyticsIndexPage /> },
@@ -229,6 +233,8 @@ export const routes: RouteObject[] = [
                   },
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
                   { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
+                  { path: 'teacher/live', element: <TeacherLiveSessions /> },
+                  { path: 'teacher/exams/:examId/monitor', element: <ComingSoonPage title="Live monitor" owner="Member 2" /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [

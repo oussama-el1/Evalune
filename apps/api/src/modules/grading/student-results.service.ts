@@ -12,8 +12,9 @@ import type {
   StudentResultSummary,
 } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { UsersService } from '../users/users.service'
-import { loadExamQuestions, notFound } from './grading-data'
+import { GradingDataService, notFound } from './grading-data'
 import { studentResultState, toStudentQuestion, unpublishedState } from './student-results-view'
 
 const examSelect = {
@@ -62,14 +63,21 @@ interface ResultRow {
  * Before it, the student gets a state and nothing else. Another student's attempt, or an exam never
  * submitted, is a 404 (the same answer as an unknown exam, so it reveals nothing).
  *
- * TODO(Member 2, C7): exams, attempts, attempt_questions and answers are Member 2's tables. Grading only reads
- * them here, as GradingService and ResultsPublicationService already do, until ExamsService /
- * ExamSessionsService offer read methods.
+ * The frozen questions come through GradingDataService (ExamsService.frozenSelection).
+ * Answers come through ExamSessionsService.listAnswers.
+ * TODO(Member 2, C7): attempts and attempt_questions are still read here, because ExamSessionsService
+ * has no method for them yet. Needed:
+ *   - listStudentSubmissions(studentId) → { attemptId, examId, submittedAt, exam: { title, type, window, status,
+ *     ownerId, resultsVisibility } }[] (with the exam fields from ExamsService if it must)
+ *   - getAttemptQuestions(attemptId) → the questions received (order, optionOrder)
+ * When they exist, use them and drop PrismaService for everything but AttemptResult and AnswerGrade.
  */
 @Injectable()
 export class StudentResultsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly data: GradingDataService,
+    private readonly sessions: ExamSessionsService,
     private readonly users: UsersService,
   ) {}
 
@@ -130,22 +138,20 @@ export class StudentResultsService {
    * copy (E1). Grades: only finalScore and comment are selected, never the AI fields or the automatic score.
    */
   private async questions(attemptId: string, examId: string, visibility: ResultsVisibility) {
-    const [examQuestions, given, answers, grades] = await Promise.all([
-      loadExamQuestions(this.prisma, examId),
+    const examQuestions = await this.data.examQuestions(examId)
+    const [given, examAnswers, grades] = await Promise.all([
       this.prisma.attemptQuestion.findMany({
         where: { attemptId },
         orderBy: [{ position: 'asc' }, { id: 'asc' }],
         select: { optionOrder: true, examQuestion: { select: { questionId: true } } },
       }),
-      this.prisma.answer.findMany({
-        where: { attemptId },
-        select: { questionId: true, selectedOptionIds: true, text: true },
-      }),
+      this.sessions.listAnswers(examId, examQuestions.map((row) => row.questionId)),
       this.prisma.answerGrade.findMany({
         where: { attemptId },
         select: { questionId: true, finalScore: true, comment: true },
       }),
     ])
+    const answers = examAnswers.filter((answer) => answer.attemptId === attemptId)
     const byId = new Map(examQuestions.map((row) => [row.questionId, row]))
     const answerOf = new Map(answers.map((row) => [row.questionId, row]))
     const gradeOf = new Map(grades.map((row) => [row.questionId, row]))

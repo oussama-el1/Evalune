@@ -19,12 +19,16 @@ import { AuthGuard } from '../../src/modules/access-control/guards/auth.guard'
 import { ExamOwnerGuard } from '../../src/modules/access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../../src/modules/access-control/guards/roles.guard'
 import { SessionService } from '../../src/modules/auth/session/session.service'
+import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessions.service'
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
 import { GradingController } from '../../src/modules/grading/grading.controller'
+import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
+import { IntegrityService } from '../../src/modules/integrity/integrity.service'
+import { SimilarAnswersService } from '../../src/modules/grading/similar-answers.service'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { UsersService } from '../../src/modules/users/users.service'
@@ -62,8 +66,17 @@ interface StoredGrade {
 
 const decimal = (value: number) => ({ toNumber: () => value })
 
-async function startApi(test: TestContext, options: { status?: ExamStatus; suspended?: boolean; integrity?: boolean } = {}) {
-  const answers: StoredAnswer[] = [
+interface ApiOptions {
+  status?: ExamStatus
+  suspended?: boolean
+  integrity?: boolean
+  /** An exam with drawCount: the attempts that received each question (default: every attempt). */
+  receivedBy?: Record<string, string[]>
+}
+
+async function startApi(test: TestContext, options: ApiOptions = {}) {
+  const received = (questionId: string, attemptId: string) => options.receivedBy?.[questionId]?.includes(attemptId) ?? true
+  const allAnswers: StoredAnswer[] = [
     ...attemptIds.map((attemptId, index) => ({
       id: randomUUID(), attemptId, questionId: singleId, selectedOptionIds: [index === 0 ? 'a' : 'b'], text: null,
     })),
@@ -73,6 +86,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     })),
     { id: randomUUID(), attemptId: attemptIds[0]!, questionId: shortId, selectedOptionIds: [], text: 'Light to sugar.' },
   ]
+  const answers = allAnswers.filter((answer) => received(answer.questionId, answer.attemptId))
   const state = {
     grades: [] as StoredGrade[],
     audits: [] as Prisma.AuditEventUncheckedCreateInput[],
@@ -89,7 +103,6 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     windowEndsAt: new Date('2026-10-01T11:00:00.000Z'),
     durationMinutes: 60,
     lateJoinMinutes: 0,
-    _count: { invitations: 5, attempts: attemptIds.length },
   }
   const examQuestions = [singleId, partialId, shortId].map((questionId, position) => ({
     id: randomUUID(), examId, questionId, position, frozen: frozen[questionId],
@@ -113,6 +126,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     exam: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? exam : null),
     },
+    // Member 1's table: the exam has 5 eligible invitations.
+    examInvitation: {
+      groupBy: async () => [{ examId, _count: { _all: 5 } }],
+    },
     integrityCase: {
       findMany: async ({ where }: { where: { examId: string; status: string } }) =>
         integrityCases.filter((row) => row.examId === where.examId && row.status === where.status),
@@ -124,8 +141,16 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
           .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
     },
     attempt: {
+      groupBy: async () => [{ examId, _count: { _all: attemptIds.length } }],
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
         where.id.in.map((id) => ({ id, studentId: studentOfAttempt.get(id)! })),
+    },
+    attemptQuestion: {
+      // Every fixture attempt is submitted; it holds the questions it received.
+      findMany: async ({ where }: { where: { examQuestion: { questionId: { in: string[] } } } }) =>
+        attemptIds.flatMap((attemptId) => examQuestions
+          .filter((row) => where.examQuestion.questionId.in.includes(row.questionId) && received(row.questionId, attemptId))
+          .map((row) => ({ examQuestion: { questionId: row.questionId } }))),
     },
     examQuestion: {
       findMany: async ({ where }: { where: { examId: string } }) =>
@@ -184,6 +209,10 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     },
   }
 
+  /** The real owner services grading calls; their read methods use only `this.prisma`, here the fake. */
+  const onFakePrisma = <T extends object>(service: { prototype: T }): T =>
+    Object.assign(Object.create(service.prototype) as T, { prisma })
+
   @Global()
   @Module({
     providers: [{ provide: PrismaService, useValue: prisma }, AuditService],
@@ -195,8 +224,11 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     imports: [EventEmitterModule.forRoot(), TestPersistenceModule],
     controllers: [GradingController, ExamGradingController],
     providers: [
+      GradingDataService,
       GradingService,
       GradingListener,
+      // Similar answers (US-36) have their own tests: similar-answer-routes.test.ts.
+      { provide: SimilarAnswersService, useValue: { countOpen: async () => 0, checkOnClose: async () => undefined } },
       // Short answers (US-35) have their own tests: short-answer-routes.test.ts.
       { provide: ShortAnswerGradingService, useValue: {
         gradeSubmission: async () => 0,
@@ -218,7 +250,11 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
           return { id: organizationId, name: 'Lycée' }
         },
       } },
-      { provide: InvitationsService, useValue: { findForStudent: async () => ({ id: randomUUID(), status: 'joined' }) } },
+      { provide: InvitationsService, useValue: Object.assign(onFakePrisma(InvitationsService), {
+        findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
+      }) },
+      { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
+      { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
@@ -277,7 +313,8 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
       }
       await emitter.emitAsync(ATTEMPT_SUBMITTED, event)
     }
-    await waitFor(() => state.grades.length === attemptIds.length * 2)
+    const choiceAnswerCount = answers.filter((answer) => answer.questionId !== shortId).length
+    await waitFor(() => state.grades.length === choiceAnswerCount)
   }
 
   return {
@@ -377,6 +414,24 @@ it('returns the QCM summary with correct rates and the answer distribution', asy
   assert.equal(partial!.correctRate, 50)
   assert.equal(partial!.averageScore, 1.25)
   assert.equal(partial!.suggestedOptionId, null)
+})
+
+it('counts only the students who received a question when the exam draws questions', async (test) => {
+  // Only the first student got Q1, and answered it right; everyone got Q2.
+  const api = await startApi(test, { receivedBy: { [singleId]: [attemptIds[0]!] } })
+  await api.submitAll()
+
+  const response = await api.qcm()
+  const body: QcmSummaryResponse = await response.json()
+  assert.equal(response.status, 200, JSON.stringify(body))
+  const [single, partial] = body.questions
+  assert.equal(single!.submittedCount, 1)
+  assert.equal(single!.correctRate, 100)
+  assert.equal(single!.averageScore, 1)
+  assert.equal(single!.suggestedOptionId, null)
+  assert.deepEqual(single!.answerDistribution.map((row) => row.chosenPercentage), [100, 0, 0])
+  assert.equal(partial!.submittedCount, 4)
+  assert.equal(partial!.correctRate, 50)
 })
 
 it('regrades every submitted QCM answer, keeps confirmed scores and records it', async (test) => {

@@ -1,43 +1,48 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { QuestionResponse } from '@evalune/contracts'
 import { useBlocker } from 'react-router'
-import { Button, ConfirmDialog, Dialog, Drawer, Spinner } from '@evalune/ui'
+import { Button, ConfirmDialog, Dialog, Drawer, Notice, Spinner } from '@evalune/ui'
 import { getAuthenticationGeneration } from '@/lib/api'
+import { removeQuestion } from './api'
 import { QuestionEditorNotices } from './QuestionEditorNotices'
 import { QuestionForm } from './QuestionForm'
 import { QuestionImageField } from './QuestionImageField'
 import { QuestionPreviewDialog } from './QuestionPreviewDialog'
 import { useQuestionEditor } from './use-question-editor'
 
-/** Edits one saved question in a side panel, so the list behind it keeps its filters and page. A save closes it. */
+/** Edits or creates a question while the bank behind it retains its query. */
 export function QuestionEditDrawer(props: {
-  questionId: string
+  questionId?: string
   organizationId: string
   ownerId: string
   onClose: () => void
   onSaved: () => void
+  onRemoved: () => void
 }) {
-  return <QuestionEditPanel key={props.questionId} {...props} />
+  return <QuestionEditPanel key={props.questionId ?? 'new'} {...props} />
 }
 
-function QuestionEditPanel({ questionId, organizationId, ownerId, onClose, onSaved }: {
-  questionId: string
+function QuestionEditPanel({ questionId, organizationId, ownerId, onClose, onSaved, onRemoved }: {
+  questionId?: string
   organizationId: string
   ownerId: string
   onClose: () => void
   onSaved: () => void
+  onRemoved: () => void
 }) {
   const authentication = getAuthenticationGeneration()
   const validateResponse = useCallback((question: QuestionResponse) =>
     authentication === getAuthenticationGeneration() &&
-    question?.id === questionId && question.organizationId === organizationId && question.ownerId === ownerId,
+    (!questionId || question?.id === questionId) && question.organizationId === organizationId && question.ownerId === ownerId,
   [authentication, questionId, organizationId, ownerId])
-  const editor = useQuestionEditor({ questionId, validateResponse })
+  const editor = useQuestionEditor({ questionId, creationOrganizationId: organizationId, validateResponse })
   const { draft, images, loading, saving } = editor
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const canRemove = Boolean(questionId && editor.question && !editor.readOnly)
   const [confirmClose, setConfirmClose] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const [savedOnce, setSavedOnce] = useState(false)
-  const unsaved = editor.dirty || editor.hasNewerEdits || images.upload.uploading
+  const unsaved = editor.dirty || editor.hasNewerEdits || images.upload.uploading || saving
   const leavePage = useBlocker(({ currentLocation, nextLocation }) =>
     unsaved && currentLocation.pathname !== nextLocation.pathname)
 
@@ -70,18 +75,24 @@ function QuestionEditPanel({ questionId, organizationId, ownerId, onClose, onSav
   }
 
   return (
-    <Drawer open onClose={requestClose} size="lg" title="Edit question" description="Question bank">
+    <Drawer open onClose={requestClose} size="lg" title={questionId ? 'Edit question' : 'New question'} description="Question bank">
       <div className="space-y-4">
         {loading && (
           <p role="status" className="flex items-center gap-2 text-body text-muted"><Spinner /> Loading question…</p>
         )}
-        <QuestionEditorNotices editor={editor} editing onReload={requestReload} />
+        <QuestionEditorNotices editor={editor} editing={Boolean(questionId)} onReload={requestReload} />
         {!loading && draft && (
           <>
             <div className="flex justify-end">
               <Button size="sm" variant="tertiary" icon="eye" onClick={editor.openPreview}>Preview as student</Button>
             </div>
             <QuestionForm
+              startAction={canRemove && (
+                <Button variant="danger" aria-haspopup="dialog" disabled={saving || images.upload.uploading}
+                  onClick={() => {
+                    if (!editor.pendingSave.current && !images.upload.isPending()) setConfirmRemove(true)
+                  }}>Remove question</Button>
+              )}
               draft={draft}
               errors={editor.errors}
               readOnly={editor.readOnly}
@@ -106,6 +117,10 @@ function QuestionEditPanel({ questionId, organizationId, ownerId, onClose, onSav
         )}
       </div>
 
+      {confirmRemove && canRemove && editor.question && (
+        <QuestionRemoveDialog item={editor.question} authentication={authentication} dirty={unsaved}
+          onClose={() => setConfirmRemove(false)} onRemoved={onRemoved} />
+      )}
       <QuestionPreviewDialog question={editor.preview} onClose={editor.closePreview} onImageError={editor.onPreviewImageError} />
       <ConfirmDialog
         open={confirmClose}
@@ -156,4 +171,49 @@ function useWarnBeforeUnload(active: boolean) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [active])
+}
+
+function QuestionRemoveDialog({ item, authentication, dirty, onClose, onRemoved }: {
+  item: QuestionResponse
+  dirty: boolean
+  authentication: ReturnType<typeof getAuthenticationGeneration>
+  onClose: () => void
+  onRemoved: () => void
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const active = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => active.current?.abort(), [])
+
+  async function confirm() {
+    if (active.current || authentication !== getAuthenticationGeneration()) return
+    const controller = new AbortController()
+    active.current = controller
+    setPending(true)
+    setError(null)
+    try {
+      await removeQuestion(item.id, controller.signal)
+      if (!controller.signal.aborted && authentication === getAuthenticationGeneration()) onRemoved()
+    } catch (failure) {
+      if (!controller.signal.aborted && authentication === getAuthenticationGeneration()) {
+        setError(failure instanceof Error ? failure.message : 'Could not remove this question. Try again.')
+      }
+    } finally {
+      if (active.current === controller) active.current = null
+      if (!controller.signal.aborted) setPending(false)
+    }
+  }
+
+  return (
+    <Dialog open onClose={pending ? () => {} : onClose} title="Remove question?" tone="danger" size="sm"
+      description="If this question is needed for an existing Exam or its history, it will be archived."
+      footer={<>
+        <Button disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button variant="danger" loading={pending} onClick={() => void confirm()}>Remove question</Button>
+      </>}>
+      <p className="line-clamp-2 wrap-anywhere">{item.text}</p>
+      {dirty && <p>Unsaved changes will be discarded if the question is removed.</p>}
+      {error && <Notice tone="error" title="Could not remove question">{error}</Notice>}
+    </Dialog>
+  )
 }

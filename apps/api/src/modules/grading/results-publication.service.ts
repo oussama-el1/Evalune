@@ -14,10 +14,14 @@ import { AppError } from '../../common/errors/app-error'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
-import type { ExamAccessInfo } from '../exams/exams.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { IntegrityService } from '../integrity/integrity.service'
+import { InvitationsService } from '../invitations/invitations.service'
 import { NotificationsService } from '../notifications/notifications.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
-import { loadExamQuestions, notFound, STUDENT_INVITATION_STATUSES, type Db } from './grading-data'
+import { GradingDataService, notFound } from './grading-data'
 import { computeAttemptResult, scoreBands, type AttemptDecision, type ComputedResult } from './results-scoring'
 
 /** Exam statuses shown in the results queue. */
@@ -25,30 +29,12 @@ const RESULTS_LIST_STATUSES: readonly ExamStatus[] = ['closed', 'in_review', 're
 
 /**
  * Changes the exam's status to Results published. The `exams` table is Member 2's (L2), so Grading
- * asks Exams to do it, inside the publishing transaction.
+ * asks Exams to do it (ExamsService.markResultsPublished), inside the publishing transaction.
  */
 export interface ResultsExamStatus {
   markResultsPublished(tx: Prisma.TransactionClient, examId: string): Promise<void>
 }
 export const RESULTS_EXAM_STATUS = Symbol('RESULTS_EXAM_STATUS')
-
-/**
- * TODO(Member 2, L2): `ExamsService.markResultsPublished(tx, examId)` does not exist yet. When it does,
- * in grading.module.ts replace `{ provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }` with
- *   { provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }
- * and delete this class. Until then, publishing runs every check and then answers 501; the transaction
- * rolls back, so nothing is saved and nobody is notified.
- */
-@Injectable()
-export class PendingResultsExamStatus implements ResultsExamStatus {
-  async markResultsPublished(): Promise<void> {
-    throw new AppError(
-      HttpStatus.NOT_IMPLEMENTED,
-      'NOT_IMPLEMENTED',
-      'Publishing results is not available yet: the exam status change (ExamsService.markResultsPublished) is missing.',
-    )
-  }
-}
 
 interface ExamRow {
   id: string
@@ -78,6 +64,12 @@ export class ResultsPublicationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly data: GradingDataService,
+    private readonly exams: ExamsService,
+    private readonly sessions: ExamSessionsService,
+    private readonly invitations: InvitationsService,
+    private readonly integrity: IntegrityService,
+    private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
     @Inject(RESULTS_EXAM_STATUS) private readonly examStatus: ResultsExamStatus,
@@ -85,32 +77,20 @@ export class ResultsPublicationService {
 
   /** GET /results/exams: the teacher's own exams that are closed, in review or published. */
   async listExams(teacherId: string): Promise<ResultsExamSummary[]> {
-    // TODO(Member 2, C7): read through an ExamsService list method when one exists (same as GradingService.listExams).
-    const exams = await this.prisma.exam.findMany({
-      where: {
-        ownerId: teacherId,
-        archivedAt: null,
-        status: { in: [...RESULTS_LIST_STATUSES] },
-        organization: { memberships: { some: { userId: teacherId } } },
-      },
-      orderBy: [{ windowStartsAt: 'desc' }, { createdAt: 'desc' }],
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        type: true,
-        code: true,
-        windowStartsAt: true,
-        windowEndsAt: true,
-        resultsPublishedAt: true,
-        _count: {
-          select: {
-            invitations: { where: { status: { in: [...STUDENT_INVITATION_STATUSES] } } },
-            attempts: { where: { submittedAt: { not: null } } },
-          },
-        },
-      },
-    })
+    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+    const exams = await this.exams.listOwnedSummaries(teacherId, organizationIds, RESULTS_LIST_STATUSES)
+    const examIds = exams.map((exam) => exam.id)
+    const [submitted, eligible, published] = await Promise.all([
+      this.sessions.countSubmitted(examIds),
+      this.invitations.countEligible(examIds),
+      // When the results came out: the frozen rows' instant (G2), from Grading's own table.
+      examIds.length === 0 ? [] : this.prisma.attemptResult.groupBy({
+        by: ['examId'],
+        where: { examId: { in: examIds } },
+        _min: { publishedAt: true },
+      }),
+    ])
+    const publishedAtOf = new Map(published.map((row) => [row.examId, row._min.publishedAt]))
     return exams.map((exam) => ({
       id: exam.id,
       title: exam.title,
@@ -119,15 +99,15 @@ export class ResultsPublicationService {
       code: exam.code,
       windowStartsAt: exam.windowStartsAt?.toISOString() ?? null,
       windowEndsAt: exam.windowEndsAt?.toISOString() ?? null,
-      submittedCount: exam._count.attempts,
-      studentCount: exam._count.invitations,
-      publishedAt: exam.resultsPublishedAt?.toISOString() ?? null,
+      submittedCount: submitted.get(exam.id) ?? 0,
+      studentCount: eligible.get(exam.id) ?? 0,
+      publishedAt: publishedAtOf.get(exam.id)?.toISOString() ?? null,
     }))
   }
 
   /** GET /exams/{examId}/results/publication: checklist, blockers, score bands and notification preview. */
   async getPublication(examId: string): Promise<ResultsPublicationResponse> {
-    const snapshot = await this.loadSnapshot(this.prisma, examId)
+    const snapshot = await this.loadSnapshot(examId)
     const published = isPublished(snapshot)
     const teacherName = await this.teacherName(snapshot.exam.ownerId)
     return {
@@ -160,10 +140,10 @@ export class ResultsPublicationService {
     const teacherName = await this.teacherName(exam.ownerId)
     let sendNotifications: () => void = () => {}
     const response = await this.prisma.$transaction(async (tx) => {
-      // Lock the exam row (read only, as other modules do) so two clicks, or a status change by Exams,
-      // wait for each other. Then read everything again inside the lock.
-      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${exam.id}::uuid FOR UPDATE`
-      const snapshot = await this.loadSnapshot(tx, exam.id)
+      // Lock the exam row through Exams so two clicks, or a status change by Exams, wait for each other.
+      // Then read everything again inside the lock.
+      await this.exams.lockForAttempt(tx, exam.id)
+      const snapshot = await this.loadSnapshot(exam.id, tx)
 
       if (isPublished(snapshot)) {
         return {
@@ -221,9 +201,10 @@ export class ResultsPublicationService {
     return response
   }
 
-  private async loadSnapshot(db: Db, examId: string): Promise<Snapshot> {
-    // TODO(Member 2, C7): exam, attempts and answers are Member 2's tables; Grading only reads them here,
-    // as GradingService already does, until ExamsService / ExamSessionsService offer read methods.
+  private async loadSnapshot(examId: string, tx?: Prisma.TransactionClient): Promise<Snapshot> {
+    const db = tx ?? this.prisma
+    // TODO(Member 2, C7): ExamsService.getSummary has no ownerId, resultsVisibility or resultsPublishedAt.
+    // When a method gives them (e.g. getResultsInfo(examId, tx)), use it; until then this read stays here.
     const exam = await db.exam.findUnique({
       where: { id: examId },
       select: {
@@ -242,22 +223,21 @@ export class ResultsPublicationService {
     })
     if (!exam) throw notFound('Exam not found.')
 
-    const [questions, attempts, answers, grades, integrity, openPairCount, existing] = await Promise.all([
-      loadExamQuestions(db, examId),
+    const questions = await this.data.examQuestions(examId, tx)
+    const [attempts, answers, grades, integrity, openPairCount, existing] = await Promise.all([
+      // TODO(Member 2, C7): no ExamSessionsService method gives each submitted attempt with the questions it
+      // received (e.g. listSubmittedAttempts(examId, tx) → { id, studentId, questionIds }); until then this read stays.
       db.attempt.findMany({
         where: { examId, submittedAt: { not: null } },
         orderBy: { id: 'asc' },
         select: { id: true, studentId: true, attemptQuestions: { select: { examQuestion: { select: { questionId: true } } } } },
       }),
-      db.answer.findMany({
-        where: { attempt: { examId, submittedAt: { not: null } } },
-        select: { id: true, attemptId: true, questionId: true },
-      }),
+      this.sessions.listAnswers(examId, questions.map((row) => row.questionId), tx),
       db.answerGrade.findMany({
         where: { examId },
         select: { answerId: true, attemptId: true, questionId: true, finalScore: true, confirmedAt: true },
       }),
-      loadIntegrity(db, examId),
+      this.loadIntegrity(examId, tx),
       db.similarityPair.count({ where: { examId, status: 'open' } }),
       db.attemptResult.findMany({
         where: { examId },
@@ -321,7 +301,9 @@ export class ResultsPublicationService {
       },
       {
         id: 'short-answers-confirmed',
-        label: `Short answers reviewed (${confirmedShort}/${shortAnswerCount})`,
+        label: shortAnswerCount === 0
+          ? 'No short answers to review'
+          : `Short answers reviewed (${confirmedShort}/${shortAnswerCount})`,
         complete: confirmedShort === shortAnswerCount,
         blocking: true,
         targetUrl: `${base}/grading/short`,
@@ -333,7 +315,9 @@ export class ResultsPublicationService {
           : `Integrity cases decided (${integrity.openCaseCount} still open)`,
         complete: integrity.openCaseCount === 0,
         blocking: true,
-        targetUrl: '/teacher/integrity',
+        // The exam's grading overview lists its open cases (Integrity panel). There is no teacher integrity index
+        // (decision E20); Member 4 adds the per-student report (US-37).
+        targetUrl: `${base}/grading`,
       },
       {
         id: 'similar-answers-reviewed',
@@ -360,31 +344,32 @@ export class ResultsPublicationService {
     }
   }
 
+  /** Open cases block publishing; decisions change the score (S4). */
+  private async loadIntegrity(
+    examId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ openCaseCount: number; decisions: Map<string, AttemptDecision> }> {
+    const [openCases, decisions] = await Promise.all([
+      this.integrity.listOpenCases(examId),
+      // TODO(Member 4, C7): no IntegrityService method gives the decisions of an exam (e.g. getDecisions(examId, tx)
+      // → { attemptId, decision, penaltyPoints }[]); until then this read of integrity_decisions stays here.
+      (tx ?? this.prisma).integrityDecision.findMany({
+        where: { examId },
+        select: { attemptId: true, decision: true, penaltyPoints: true },
+      }),
+    ])
+    return {
+      openCaseCount: openCases.length,
+      decisions: new Map(decisions.map((row) => [
+        row.attemptId,
+        { decision: row.decision, penaltyPoints: row.penaltyPoints?.toNumber() ?? null },
+      ])),
+    }
+  }
+
   private async teacherName(ownerId: string): Promise<string> {
     const [owner] = await this.users.getSummaries([ownerId])
     return owner?.name ?? 'Your teacher'
-  }
-}
-
-/**
- * TODO(Member 4, C7): integrity_cases and integrity_decisions are Member 4's tables; Grading only reads them.
- * When IntegrityService.getDecisions(examId) and hasOpenCases(examId) exist (docs/architecture.md), replace the
- * body with:
- *   const [decisions, open] = await Promise.all([this.integrity.getDecisions(examId), this.integrity.hasOpenCases(examId)])
- *   return { openCaseCount: open ? 1 : 0, decisions: new Map(decisions.map((d) => [d.attemptId, d])) }
- * (move it into the service, inject IntegrityService and import IntegrityModule in grading.module.ts).
- */
-async function loadIntegrity(db: Db, examId: string): Promise<{ openCaseCount: number; decisions: Map<string, AttemptDecision> }> {
-  const [openCaseCount, decisions] = await Promise.all([
-    db.integrityCase.count({ where: { examId, status: 'open' } }),
-    db.integrityDecision.findMany({ where: { examId }, select: { attemptId: true, decision: true, penaltyPoints: true } }),
-  ])
-  return {
-    openCaseCount,
-    decisions: new Map(decisions.map((row) => [
-      row.attemptId,
-      { decision: row.decision, penaltyPoints: row.penaltyPoints?.toNumber() ?? null },
-    ])),
   }
 }
 

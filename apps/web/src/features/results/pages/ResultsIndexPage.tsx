@@ -37,6 +37,7 @@ export function ResultsIndexPage() {
 
     return (
         <>
+            <title>Results · Evalune</title>
             <PageHeader
                 eyebrow="Review"
                 title="Results"

@@ -47,8 +47,9 @@ export function Dialog({ open, onClose, title, description, children, footer, to
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose() // a click on the backdrop, not inside
       }}
-      onClose={() => {
-        if (open) onClose()
+      onClose={(event) => {
+        // Strict Mode can reopen the dialog before the cleanup's close event arrives.
+        if (open && event.target === event.currentTarget && !event.currentTarget.open) onClose()
       }}
       className={cx(
         'm-auto w-[calc(100%-2rem)] rounded-xl bg-surface p-0 text-ink shadow-[0_24px_64px_-16px_rgba(23,27,26,.35)] open:animate-pop-in',

@@ -4,35 +4,37 @@ import type {
   ExamStatus,
   ExamType,
   GradingChoiceQuestionIssue,
-  GradingExamHeader,
   GradingOverviewResponse,
   QcmQuestionSummary,
   QcmSummaryResponse,
   RegradeQcmResponse,
+  AttemptSimilarityItem,
 } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { AttemptSubmitted } from '../../common/events'
 import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { IntegrityService } from '../integrity/integrity.service'
+import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import { loadIntegrityPreview } from './integrity-preview'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
   assertGradable,
+  GradingDataService,
   invalid,
   isChoiceRow,
   isShortRow,
-  loadExamQuestions,
-  loadExamSummary,
   notFound,
-  STUDENT_INVITATION_STATUSES,
   type ChoiceQuestionRow,
 } from './grading-data'
-import { isChoiceQuestion, parseFrozenQuestion, roundScore, scoreChoice } from './qcm-scoring'
+import { isChoiceQuestion, roundScore, scoreChoice } from './qcm-scoring'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
+import { SimilarAnswersService } from './similar-answers.service'
 
 export interface GradingExamSummary {
   id: string
@@ -48,6 +50,8 @@ export interface GradingExamSummary {
   pendingReviewCount: number
 }
 
+/** The grading index lists exams that can have submissions (design TeacherGradingIndex). */
+const INDEX_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
 /** A wrong option picked by at least this share of submissions suggests a wrong key (features.md). */
 const SUSPECT_KEY_SHARE = 0.5
 /** ...once at least this many students submitted, so one or two answers don't raise a warning. */
@@ -65,38 +69,27 @@ export class GradingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly data: GradingDataService,
     private readonly exams: ExamsService,
+    private readonly sessions: ExamSessionsService,
+    private readonly invitations: InvitationsService,
+    private readonly integrity: IntegrityService,
     private readonly organizations: OrganizationsService,
     private readonly shortAnswers: ShortAnswerGradingService,
+    private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
   ) {}
 
+  /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
   async listExams(teacherId: string): Promise<GradingExamSummary[]> {
-    const exams = await this.prisma.exam.findMany({
-      where: {
-        ownerId: teacherId,
-        archivedAt: null,
-        status: { in: ['published', 'open', 'closed', 'in_review'] },
-        organization: { memberships: { some: { userId: teacherId } } },
-      },
-      orderBy: [{ windowStartsAt: 'desc' }, { createdAt: 'desc' }],
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        type: true,
-        code: true,
-        windowStartsAt: true,
-        windowEndsAt: true,
-        _count: {
-          select: {
-            invitations: { where: { status: { in: [...STUDENT_INVITATION_STATUSES] } } },
-            attempts: { where: { submittedAt: { not: null } } },
-            answerGrades: { where: { aiStatus: { not: null }, confirmedAt: null } },
-          },
-        },
-      },
-    })
+    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+    const exams = await this.exams.listOwnedSummaries(teacherId, organizationIds, INDEX_STATUSES)
+    const examIds = exams.map((exam) => exam.id)
+    const [submitted, eligible, toReview] = await Promise.all([
+      this.sessions.countSubmitted(examIds),
+      this.invitations.countEligible(examIds),
+      this.countShortAnswersToReview(examIds),
+    ])
 
     return exams.map((exam) => ({
       id: exam.id,
@@ -111,22 +104,23 @@ export class GradingService {
             weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
           })
         : 'Not scheduled',
-      submittedCount: exam._count.attempts,
-      studentCount: exam._count.invitations,
-      pendingReviewCount: exam._count.answerGrades,
+      submittedCount: submitted.get(exam.id) ?? 0,
+      studentCount: eligible.get(exam.id) ?? 0,
+      pendingReviewCount: toReview.get(exam.id) ?? 0,
     }))
   }
 
   /** GET /exams/{examId}/grading: counts and the first thing that needs the teacher. */
   async getOverview(examId: string): Promise<GradingOverviewResponse> {
-    const { exam, submittedCount, studentCount } = await loadExamSummary(this.prisma, examId)
-    const questions = await loadExamQuestions(this.prisma, examId)
+    const { exam, submittedCount, studentCount } = await this.data.examSummary(examId)
+    const questions = await this.data.examQuestions(examId)
     const choiceQuestions = questions.filter(isChoiceRow)
     const shortQuestionIds = questions.filter(isShortRow).map((row) => row.questionId)
-    const [summaries, shortAnswers, integrityCases] = await Promise.all([
-      this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount),
+    const [summaries, shortAnswers, similarAnswerCount, integrityCases] = await Promise.all([
+      this.summarizeChoiceQuestions(examId, choiceQuestions),
       this.shortAnswers.overviewCounts(examId, shortQuestionIds),
-      loadIntegrityPreview(this.prisma, this.users, examId),
+      this.similar.countOpen(examId),
+      loadIntegrityPreview(this.integrity, this.sessions, this.users, examId),
     ])
 
     return {
@@ -138,17 +132,26 @@ export class GradingService {
       choiceQuestionIssue: worstIssue(summaries),
       shortAnswerQuestionCount: shortQuestionIds.length,
       ...shortAnswers,
+      similarAnswerCount,
       shortAnswerQuestionNumbers: questions.filter(isShortRow).map((row) => row.number),
       integrityCaseCount: integrityCases.length,
       integrityCases,
     }
   }
 
+  /**
+   * For Member 4's integrity report (US-37, architecture.md "grading" exports): the similar-answer pairs that
+   * involve this attempt, highest score first, with the other student and the decision. No answer texts.
+   */
+  listSimilarityForAttempt(attemptId: string): Promise<AttemptSimilarityItem[]> {
+    return this.similar.listForAttempt(attemptId)
+  }
+
   /** GET /exams/{examId}/grading/qcm: per question, the correct rate and what students picked. */
   async getQcmSummary(examId: string): Promise<QcmSummaryResponse> {
-    const { exam, submittedCount } = await loadExamSummary(this.prisma, examId)
-    const choiceQuestions = (await loadExamQuestions(this.prisma, examId)).filter(isChoiceRow)
-    return { exam, questions: await this.summarizeChoiceQuestions(examId, choiceQuestions, submittedCount) }
+    const exam = await this.data.examHeader(examId)
+    const choiceQuestions = (await this.data.examQuestions(examId)).filter(isChoiceRow)
+    return { exam, questions: await this.summarizeChoiceQuestions(examId, choiceQuestions) }
   }
 
   /**
@@ -158,7 +161,7 @@ export class GradingService {
   async gradeSubmission(event: AttemptSubmitted): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       const questions = new Map(
-        (await loadExamQuestions(tx, event.examId)).filter(isChoiceRow).map((row) => [row.questionId, row.question]),
+        (await this.data.examQuestions(event.examId, tx)).filter(isChoiceRow).map((row) => [row.questionId, row.question]),
       )
       const rows = event.answers.flatMap((answer): GradeRow[] => {
         const question = questions.get(answer.questionId)
@@ -188,11 +191,7 @@ export class GradingService {
     if (!(await this.organizations.getMembership(exam.organizationId, actorId))) throw notFound('Exam not found.')
     await this.organizations.requireWritable(exam.organizationId)
 
-    const row = await this.prisma.examQuestion.findUnique({
-      where: { examId_questionId: { examId: exam.id, questionId } },
-      select: { frozen: true },
-    })
-    const question = row && parseFrozenQuestion(row.frozen)
+    const question = (await this.data.examQuestion(exam.id, questionId))?.question
     if (!question) throw notFound('Question not found in this exam.')
     assertGradable(exam.status)
 
@@ -219,7 +218,7 @@ export class GradingService {
     throw new AppError(
       HttpStatus.NOT_IMPLEMENTED,
       'NOT_IMPLEMENTED',
-      'Answer-key correction is not available yet. Use the question bank, then regrade.',
+      'Answer-key correction is not available yet. Scores keep the key the exam was published with.',
     )
   }
 
@@ -230,15 +229,12 @@ export class GradingService {
     scope: { questionId?: string; reason?: string } = {},
   ): Promise<RegradeQcmResponse> {
     const questions = new Map(
-      (await loadExamQuestions(tx, exam.id))
+      (await this.data.examQuestions(exam.id, tx))
         .filter(isChoiceRow)
         .filter((row) => !scope.questionId || row.questionId === scope.questionId)
         .map((row) => [row.questionId, row.question]),
     )
-    const answers = questions.size === 0 ? [] : await tx.answer.findMany({
-      where: { questionId: { in: [...questions.keys()] }, attempt: { examId: exam.id, submittedAt: { not: null } } },
-      select: { id: true, attemptId: true, questionId: true, selectedOptionIds: true },
-    })
+    const answers = await this.sessions.listAnswers(exam.id, [...questions.keys()], tx)
     const rows = answers.map((answer) => ({
       answerId: answer.id,
       attemptId: answer.attemptId,
@@ -296,26 +292,32 @@ export class GradingService {
     }
   }
 
-  private async summarizeChoiceQuestions(
-    examId: string,
-    questions: ChoiceQuestionRow[],
-    submittedCount: number,
-  ): Promise<QcmQuestionSummary[]> {
+  /** Per exam, short answers with a suggestion row that no teacher has confirmed yet. */
+  private async countShortAnswersToReview(examIds: string[]): Promise<Map<string, number>> {
+    if (examIds.length === 0) return new Map()
+    const rows = await this.prisma.answerGrade.groupBy({
+      by: ['examId'],
+      where: { examId: { in: examIds }, aiStatus: { not: null }, confirmedAt: null },
+      _count: { _all: true },
+    })
+    return new Map(rows.map((row) => [row.examId, row._count._all]))
+  }
+
+  private async summarizeChoiceQuestions(examId: string, questions: ChoiceQuestionRow[]): Promise<QcmQuestionSummary[]> {
     if (questions.length === 0) return []
     const questionIds = questions.map((row) => row.questionId)
-    const [answers, grades] = await Promise.all([
-      this.prisma.answer.findMany({
-        where: { questionId: { in: questionIds }, attempt: { examId, submittedAt: { not: null } } },
-        select: { questionId: true, selectedOptionIds: true },
-      }),
+    const [answers, grades, receivedCounts] = await Promise.all([
+      this.sessions.listAnswers(examId, questionIds),
       this.prisma.answerGrade.findMany({
         where: { examId, questionId: { in: questionIds } },
         select: { questionId: true, finalScore: true },
       }),
+      this.sessions.countReceivedQuestions(examId, questionIds),
     ])
-    const share = (count: number) => (submittedCount === 0 ? 0 : Math.round((count / submittedCount) * 100))
 
     return questions.map(({ questionId, number, question }) => {
+      const receivedCount = receivedCounts.get(questionId) ?? 0
+      const share = (count: number) => (receivedCount === 0 ? 0 : Math.round((count / receivedCount) * 100))
       const picks = new Map<string, number>()
       for (const answer of answers) {
         if (answer.questionId !== questionId) continue
@@ -330,8 +332,8 @@ export class GradingService {
         .filter((option) => !key.has(option.id))
         .map((option) => ({ id: option.id, count: picks.get(option.id) ?? 0 }))
         .sort((a, b) => b.count - a.count)
-      const suggestedOptionId = suspect && submittedCount >= SUSPECT_KEY_MIN_SUBMISSIONS &&
-        suspect.count / submittedCount >= SUSPECT_KEY_SHARE ? suspect.id : null
+      const suggestedOptionId = suspect && receivedCount >= SUSPECT_KEY_MIN_SUBMISSIONS &&
+        suspect.count / receivedCount >= SUSPECT_KEY_SHARE ? suspect.id : null
 
       return {
         id: questionId,
@@ -341,9 +343,9 @@ export class GradingService {
         type: question.type,
         points: question.points,
         partialCredit: question.partialCredit,
-        submittedCount,
+        submittedCount: receivedCount,
         correctRate: share(fullCount),
-        averageScore: submittedCount === 0 ? 0 : roundScore(total / submittedCount),
+        averageScore: receivedCount === 0 ? 0 : roundScore(total / receivedCount),
         suggestedOptionId,
         answerDistribution: question.options.map((option) => ({
           optionId: option.id,

@@ -7,13 +7,11 @@ Owner: Member 3 (oafidi). Last updated: 2026-12-05 (US-39).
 | Story | Branch | State |
 | --- | --- | --- |
 | US-34 QCM grading + US-35 short answers | `feat/m3-grading` | Committed locally, not pushed, no PR yet |
-| US-36 similar answers | `feat/m3-similar-answers` (made from `feat/m3-grading`) | Committed locally, not pushed, no PR yet. Its section 10 is in that branch's copy of this file |
-| US-38 publish results + US-39 student results | `feat/m3-results` (old results screens + `feat/m3-grading` merged in) | US-38 committed locally (ba4dd49), US-39 committed locally after it (see section 12). Not pushed, no PR yet. US-38 + US-39 in one PR is the team's deliberate exception |
-| US-40 statistics and exports | `feat/m3-analytics` (old analytics screens + `feat/m3-results` merged in, 649f4f6) | Committed locally (`feat(analytics): show exam statistics and export PDF / CSV (US-40)`), not pushed, no PR yet. Handoff: [`../analytics/README.md`](../analytics/README.md). Never merge `feat/m3-similar-answers` into it |
+| US-36 similar answers | `feat/m3-similar-answers` | Merged into `main` (#102) |
+| US-38 publish results + US-39 student results | `feat/m3-results` (merged with `main`) | Merged into `main` (#105). US-38 + US-39 in one PR is the team's deliberate exception |
+| US-40 statistics and exports | `feat/m3-analytics` (merged with `main`) | Pushed, PR open. Handoff: [`../analytics/README.md`](../analytics/README.md) |
 
-Each branch is made from `feat/m3-grading`, so until that PR is merged, the US-36 and US-38 PRs also show the
-grading commits. That's expected. Never commit US-36 or US-38 work to `feat/m3-grading`, and never merge
-`feat/m3-similar-answers` into `feat/m3-results` (US-38 and US-39 don't need it).
+`feat/m3-results` contains US-34/35/36 through `main`. Never commit US-38 or US-39 work to another branch.
 
 This file is for the next person (or the next Claude session) who works on grading. It explains what the
 code does in plain words, what is finished, what is waiting on other people, and what to do next.
@@ -22,7 +20,7 @@ code does in plain words, what is finished, what is waiting on other people, and
 - Sections 1–7: **US-34**, automatic QCM grading.
 - Section 8: **US-35**, short answers reviewed with AI suggestions (also the `ai-client` module).
 - Section 9: **who we are waiting for, for US-34 and US-35**, in one list.
-- Section 10: **US-36**, similar answers (only in the `feat/m3-similar-answers` copy of this file).
+- Section 10: **US-36**, similar answers between students, and who we are waiting for.
 - Section 11: **US-38**, publish results, and who we are waiting for.
 - Section 12: **US-39**, a student's own score and corrections, and who we are waiting for.
 - **US-40** (statistics and exports) has its own handoff: [`apps/api/src/modules/analytics/README.md`](../analytics/README.md).
@@ -212,8 +210,8 @@ We are **not allowed** to edit their modules (docs/ownership.md), so ask them fo
 - **Member 2**: `grading.module.ts` now imports `ExamsModule`.
 
 ### Our own work, not started (other issues, same module)
-- ~~US-35 short-answer AI review~~ (done, section 8). Still to do: US-36 similar answers, US-38 publish
-  results, US-39 student results. The overview page still lacks its integrity and "next step" panels.
+- ~~US-35 short-answer AI review~~ (done, section 8). ~~US-36 similar answers~~ (built, section 10). Still to do:
+  US-38 publish results, US-39 student results. The overview page still lacks its integrity and "next step" panels.
 - Tick the Grading line in `docs/ownership.md` only once the PR is **merged** (that doc's rule).
 
 ---
@@ -369,8 +367,8 @@ Member names and GitHub accounts are in the root `README.md` and `docs/ownership
 3. `ExamsService.markInReview(tx, examId)` (L2). There is a `TODO(Member 2, L2)` in
    `ShortAnswerGradingService.setFinalGrade`. When it exists, call it once the exam is Closed and every
    submitted answer has a score (QCM automatic + short answers confirmed).
-4. (Nice to have, C7) `ExamSessionsService.getAnswer(answerId)`, `listAnswers(examId, questionIds)` and
-   attempt → student id. Grading still reads `answers` and `attempts` with Prisma (marked `TODO(Member 2, C7)`).
+4. (C7, done) Grading reads answers and attempts only through `ExamSessionsService`: `listAnswers`,
+   `getSubmittedAnswer`, `getStudentIds`, `getSubmittedAttempts`, `listAnswerIds`, `countReceivedQuestions`.
 
 **Member 4, Tech Lead.** Ask them to:
 1. **Review the contracts changes** (`grading.ts`, `errors.ts`: `AI_UNAVAILABLE`, `NOT_IMPLEMENTED`).
@@ -388,7 +386,144 @@ Member names and GitHub accounts are in the root `README.md` and `docs/ownership
 ### Next steps for us
 1. Push `feat/m3-grading` and open the PR to `main` (US-34 and US-35 are both committed locally).
 2. Ask for the reviews above.
-3. US-36 (similar answers) will reuse `AiJobQueue` and add `AiClientService.similarity()`.
+3. ~~US-36 (similar answers)~~: done on its own branch, see section 10.
+
+---
+
+## 10. US-36: "See answers that are too similar between students"
+
+> As a Teacher, I want to see answers that are too similar between students.
+> **Done when:** pairs are listed side by side.
+
+Branch: **`feat/m3-similar-answers`** (committed locally, not pushed). Decision **G10** (Proposed) in `docs/decisions.md`.
+
+### What was decided (with oafidi, 2026-12-05)
+1. **When:** the teacher presses "Check similar answers", **and** automatically when the exam closes (a listener
+   on `exam.closed`). That event doesn't exist yet (Member 2), so today only the button works.
+2. **What:** short answers only. QCM picks are not text.
+3. **Threshold:** 0.8, a constant (`SIMILARITY_THRESHOLD` in `packages/contracts/src/grading.ts`). It's the AI
+   service's own default.
+4. **Statuses:** a check and every decision are allowed only while the exam is **Closed or In review** (else 409).
+5. **Undo:** `open → dismissed`, `open → escalated`, and `dismissed → escalated` (change of mind).
+   **Escalated is final.** There is no "reopen" route.
+6. **Notification: none from Grading.** Escalating opens a review, not a verdict, and telling students before the
+   review would be unfair. Integrity sends its own notifications when it handles the case (architecture.md).
+
+### Routes (`docs/api/openapi.yaml`, search `US-36`)
+| Route | What it does |
+| --- | --- |
+| `GET /exams/{examId}/similar-answers?status=open\|dismissed\|escalated\|all` | The pairs side by side (names, times, texts), counts per status, the last check, `canCheck`, `aiAvailable` |
+| `POST /exams/{examId}/similar-answers/check` | **New route** (not in the original inventory). Queues a check; 202 |
+| `POST /similarity-pairs/{pairId}/dismiss` | False positive. Optional body `{ reason }` (3–1000 chars) → audit log |
+| `POST /similarity-pairs/{pairId}/escalate` | ⚠️ Every check is real, then **501** until Member 4 adds `openCase` |
+| `GET /exams/{examId}/grading` | (existing) now also gives `similarAnswerCount` (open pairs) |
+
+Screen: `TeacherSimilarAnswers` → `SimilarAnswersPage` (`/teacher/exams/:examId/grading/similar`), now on the
+real API. The overview's "Short answers" panel always links to it.
+
+### How it works, in plain words
+**1. Starting a check.** The teacher presses the button (or the exam closes). We write "running" in Redis
+(`similarity:check:<examId>`) and put the **exam id** on the Redis queue `similarity` (the same `AiJobQueue`
+as US-35). Because the job id is the exam id, pressing twice doesn't start two checks.
+
+**2. The worker compares answers.** `SimilarAnswersService.runCheck()`:
+- takes every **short** question of the frozen exam, and for each one, the submitted answers that aren't blank;
+- **privacy (G7):** before calling the AI, every answer gets a **new random id**, used for that one call only
+  (the question id is random too). The AI sees texts and throwaway ids, never our ids, names or emails. We map
+  the ids back when the result arrives;
+- **big classes:** the AI accepts at most 100 answers and 50,000 characters per call. So answers are cut into
+  blocks of 50 answers / 25,000 characters, and every **two blocks** are sent together. That way every two answers
+  meet in at least one call. If a pair is seen twice, the best score is kept;
+- saves each pair at or above 0.8 **once**, with the smaller answer id first (`answerAId < answerBId`, G5).
+
+**3. Running the check again** creates new pairs and updates the score of **open** pairs only. A dismissed or
+escalated pair is never touched again, so a teacher's decision is never undone.
+
+**4. AI down.** Same as US-35: the job is retried after 10 s, then 60 s. After the 3rd failure the check is
+`failed`. The page says "The similarity check is unavailable… the pairs already found are kept", with "Try
+again". Nothing is lost: pairs live in Postgres, and only the "last check" note is in Redis.
+
+**5. The teacher decides.** Dismiss → `dismissed` + `decidedAt` + audit `grading.similarity_dismissed`.
+Escalate → (when Member 4 is ready) one transaction: pair `escalated`, `IntegrityService.openCase(...)`, audit
+`grading.similarity_escalated`. Until then it answers 501 and **nothing changes**.
+
+**Who may do what.** Teachers only (`RolesGuard`). The exam routes use `ExamOwnerGuard`. The pair routes
+have no exam id in the URL, so `loadOwnedPair()` repeats the guard's checks by hand (like
+`correctAnswerKey()`): an unknown pair or another teacher's exam gives 404, and a suspended organization gives 409.
+
+### For Member 4's integrity report (US-37)
+`GradingService.listSimilarityForAttempt(attemptId)` (already exported; listed in architecture.md) returns
+every pair that involves that attempt, **seen from its side**: `{ pairId, examId, questionId, questionNumber,
+score, status, decidedAt, ownAnswerId, otherAnswerId, otherAttemptId, otherStudent }`, highest score first.
+The type is `AttemptSimilarityItem` in contracts. There are no answer texts in it: the report can link to our page.
+
+### Files added or changed for US-36
+| File | What it does |
+| --- | --- |
+| `grading/similar-answers.service.ts` | All US-36 logic: queue worker, block splitting, list, dismiss, escalate (501), `listForAttempt` |
+| `grading/similar-answers.controller.ts` | `ExamSimilarAnswersController` (GET + check) and `SimilarityPairsController` (dismiss, escalate) |
+| `grading/dto/similar-answers-query.dto.ts`, `dto/similarity-decision.dto.ts` | `status` filter; optional `reason` |
+| `grading/grading.service.ts` | `similarAnswerCount` in the overview; `listSimilarityForAttempt` for Member 4 |
+| `grading/grading.listener.ts` | `exam.closed` → queue a check (dormant until Member 2 emits it) |
+| `grading/grading.module.ts` | The new service and controllers (no new imports) |
+| `ai-client/ai-client.service.ts` | `similarity()`; `post()` now takes any JSON body |
+| `packages/contracts/src/grading.ts` | US-36 types, `SIMILARITY_THRESHOLD`, `similarAnswerCount` |
+| `apps/web/.../SimilarAnswersPage.tsx`, `SimilarAnswerCaseCard.tsx`, `ShortAnswersPanel.tsx`, `GradingOverviewPage.tsx`, `grading-api.ts`, `grading-types.ts` | Real API. `grading-mock-data.ts` **deleted** (nothing used it any more) |
+| Tests | `test/grading/similar-answer-routes.test.ts` (20 tests), `test/ai-client/ai-client.service.test.ts` (+2). The US-34/US-35 tests got a small `SimilarAnswersService` stub |
+| Docs | `openapi.yaml`, `database.md` (pair lifecycle + Redis keys), `decisions.md` (G10), `ai-service.md`, `architecture.md` |
+
+Nothing changed in `apps/ai/`: `/similarity` already does what we need.
+
+### Definition of done
+- [x] Pairs are listed side by side.
+- [x] Success, 422, 401/403/404, 409 and failure (AI down, AI refuses, exam left review) tests.
+- [x] DTOs validated; shared guards (`RolesGuard`, `ExamOwnerGuard`).
+- [x] Notification: none needed. The reason is written in G10 point 7.
+- [x] Docs updated.
+- [ ] Escalate really opens a case (blocked on Member 4, below).
+- [ ] G10 confirmed; committed; PR opened and reviewed.
+
+### How to check
+```bash
+pnpm --filter @evalune/contracts build
+cd apps/api && rm -rf dist/test-build && pnpm test    # 97 tests, all passing on 2026-12-05
+pnpm --filter web build
+```
+By hand (`docker compose up`): you need an exam that is **Closed** with at least two short answers. Nothing in
+the app closes an exam yet (Member 2), so set its status in the database. Then:
+- **without `OPENAI_API_KEY`:** press "Check similar answers" → after ~70 s the "unavailable" notice appears;
+- **with a key:** the pairs appear side by side → Dismiss moves one to the "Dismissed" tab → Escalate shows
+  "Integrity review isn't available yet".
+
+### Who we are waiting for (US-36)
+
+**Member 4, ildaboun (Tech Lead, owns `integrity`).** Ask them:
+1. **Add `IntegrityService.openCase(tx, { attemptId, source, similarityPairId })`** (S5, architecture.md). It
+   doesn't exist on `main` or on any `feat/m4-*` branch (checked 2026-12-05).
+2. **Decide how a pair maps to cases. This is a schema question.** A pair involves **two** students, but
+   `IntegrityCase` has **one** `attemptId`, and `similarityPairId` is `@unique`, so only one case can point to
+   a pair. Options: (a) drop the `@unique` and open one case per student (our TODO code is written for this), or
+   (b) keep one case per pair and decide which student it belongs to, with the other student's report finding
+   it through `listSimilarityForAttempt`.
+3. **Use `GradingService.listSimilarityForAttempt(attemptId)`** in the integrity report (US-37).
+4. **Review** the contracts change (`grading.ts`) and **confirm G10**.
+
+**When `openCase` exists**, in `similar-answers.service.ts` → `escalate()`:
+- uncomment the code under `TODO(Member 4, S5)` and delete the `throw` (and the `void dto` line);
+- adjust the `openCase` loop to whatever they chose in point 2;
+- add `IntegrityModule` to `grading.module.ts` imports and `IntegrityService` to the constructor. Watch for an
+  import cycle: integrity may import Grading for `listSimilarityForAttempt`. If so, use `forwardRef`;
+- in `test/grading/similar-answer-routes.test.ts`, change the "answers 501" test to expect 200 with
+  `status: 'escalated'`, and check `openCase` was called and the audit entry written;
+- in `openapi.yaml`, remove the `'501'` response of the escalate route;
+- in `SimilarAnswersPage.tsx`, the `NOT_IMPLEMENTED` message in `errorText()` can go.
+
+**Member 2, yslami (GitHub `yaasinslami`).** Ask them to:
+1. **Emit `exam.closed`** (`{ examId }`, after the commit) when an exam's window ends, and add an
+   `EXAM_CLOSED` constant to `apps/api/src/common/events.ts`. Our listener already listens for the string
+   `'exam.closed'` (`EXAM_CLOSED_EVENT` in `grading.listener.ts`); switch to their constant when it exists.
+2. (C7, done) `ExamSessionsService.getSubmittedAttempts(attemptIds)` (student and submit time) and
+   `listAnswerIds(attemptId)` were added in the PR #102 review; please check them.
 
 ---
 
@@ -427,7 +562,7 @@ Branch: **`feat/m3-results`**. Decision **G11** (Proposed) in `docs/decisions.md
 | --- | --- |
 | `GET /results/exams` | The teacher's Closed / In review / Results published exams |
 | `GET /exams/{examId}/results/publication` | Checklist, score bands, visibility, notification preview. Writes nothing |
-| `POST /exams/{examId}/results/publish` | Publishes. ⚠️ Answers **501** until Member 2 ships `markResultsPublished` |
+| `POST /exams/{examId}/results/publish` | Publishes (status change through `ExamsService.markResultsPublished`) |
 
 Screens: `TeacherResultsIndex` → `ResultsIndexPage`; `TeacherResultsPublication` and
 `TeacherResultsPublicationBlocked` → `ResultsPublicationPage` (the blocked look comes from the checklist). The
@@ -450,8 +585,7 @@ back and nobody is notified.
 written only by this publish. Grading screens are owner-only.
 
 **The seam for Member 2.** The status change goes through an injected provider, `RESULTS_EXAM_STATUS`. In
-production it's `PendingResultsExamStatus`, which throws 501, so the transaction rolls back and nothing is
-saved. The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
+production it's `ExamsService` (`markResultsPublished`: In review → Results published, 409 otherwise). The tests plug in a working fake, so the whole write path (rows, audit, notification after commit, no
 second publication) is really tested.
 
 ### Files added or changed for US-38
@@ -473,7 +607,8 @@ second publication) is really tested.
   organization), 501 and failure (rollback, no notification) tests.
 - [x] Shared guards (`RolesGuard`, `ExamOwnerGuard`); `AppError`; audit log (G3).
 - [x] Docs: `openapi.yaml`, `database.md`, `decisions.md` (G11).
-- [ ] Really publishes in production: blocked on Member 2 (`markResultsPublished`, and `markInReview` to reach In review).
+- [ ] Really publishes in production: `markResultsPublished` added in the PR #105 review; still blocked on Member 2's
+  `markInReview` (and closing exams, L1) to reach In review.
 - [ ] G11 confirmed by the team; PR reviewed.
 
 ### Who we are waiting for (US-38)
@@ -481,14 +616,8 @@ Checked on 2026-12-05 with `git fetch` and
 `git grep -nE "markResultsPublished|markInReview|getDecisions|hasOpenCases" $(git branch -r) -- apps/api/src`: none exists anywhere.
 
 **Member 2, yslami (GitHub `yaasinslami`).** Ask for:
-1. **`ExamsService.markResultsPublished(tx, examId)`** (L2, `docs/architecture.md`). It should set `status =
-   results_published` and `resultsPublishedAt`, inside our transaction. **When it exists:**
-   - in `grading.module.ts`, replace `{ provide: RESULTS_EXAM_STATUS, useClass: PendingResultsExamStatus }`
-     with `{ provide: RESULTS_EXAM_STATUS, useExisting: ExamsService }`;
-   - delete `PendingResultsExamStatus` in `results-publication.service.ts`;
-   - in `results-routes.test.ts`, the "answers 501" test can go (the others already use a working fake);
-   - in `openapi.yaml`, remove the `'501'` response of `POST /exams/{examId}/results/publish`;
-   - in `ResultsPublicationPage.tsx`, the 501 message in `publishErrorMessage()` can go.
+1. (Done in the PR #105 review) `ExamsService.markResultsPublished(tx, examId)`: In review → Results published,
+   `resultsPublishedAt` set, 409 otherwise. Please check it.
 2. **`ExamsService.markInReview(tx, examId)`** (L2). Without it no exam reaches In review, so publishing is never
    allowed. Same TODO as in US-35 (`ShortAnswerGradingService.setFinalGrade`).
 3. (Nice to have, C7) read methods for exams/attempts/answers. We read them with Prisma (`TODO(Member 2, C7)`).
@@ -654,8 +783,9 @@ kept it. Now on `feat/m3-grading`, matching the screenshots again:
 `integrityCases` (`[{ id, attemptId, studentName, label }]`). The label is `SIMILAR_ANSWERS` for a case opened from
 a similarity pair, else the latest counted violation (`FULLSCREEN_EXIT`, …). `grading/integrity-preview.ts` reads
 Member 4's `integrity_cases` / `integrity_events` **read-only** (the same rule as the US-38 blocker), marked
-`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. "Decide" opens
-`/teacher/integrity`, Member 4's page (US-37).
+`TODO(Member 4, C7)`. **Ask Member 4** for `IntegrityService.listOpenCases(examId)` to replace it. There is no
+"Decide" link: Member 4's per-student report (US-37) has no route yet, and there is no teacher integrity index
+(decision E20). The US-38 checklist's "Fix" for open cases opens this overview.
 
 Not seen in a browser yet: the running Docker stack is built from another branch.
 

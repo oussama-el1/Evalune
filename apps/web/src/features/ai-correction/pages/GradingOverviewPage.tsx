@@ -58,6 +58,7 @@ export function GradingOverviewPage() {
                     pendingSuggestionCount={overview.pendingSuggestionCount}
                     failedSuggestionCount={overview.failedSuggestionCount}
                     aiSuggestionsAvailable={overview.aiAvailable}
+                    similarAnswerCount={overview.similarAnswerCount}
                 />
                 <IntegrityPanel cases={overview.integrityCases} />
                 <GradingNextPanel examId={overview.exam.id} canPublish={canPublish} />

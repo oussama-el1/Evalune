@@ -103,3 +103,41 @@ it('reports health from /health and remembers it for a while', async () => {
   stubFetch(() => { throw new TypeError('fetch failed') })
   assert.equal(await new AiClientService(config).health(), false)
 })
+
+// ---- US-36: POST /similarity ----
+
+it('sends answer texts and ids to /similarity and reads the pairs', async () => {
+  const calls = stubFetch(() => Response.json({
+    pairs: [{ answer_a_id: 'r1', answer_b_id: 'r2', embedding_score: 0.95, tfidf_score: 0.9, score: 0.935 }],
+  }))
+  const pairs = await new AiClientService(config).similarity('q1', [
+    { answerId: 'r1', text: 'Light becomes sugar.' },
+    { answerId: 'r2', text: 'Light turns into sugar.' },
+  ], 0.8)
+  assert.deepEqual(pairs, [{ answerAId: 'r1', answerBId: 'r2', score: 0.935 }])
+  assert.equal(calls[0]!.url, 'http://ai.test:8000/similarity')
+  assert.equal((calls[0]!.init!.headers as Record<string, string>).authorization, 'Bearer secret')
+  assert.deepEqual(JSON.parse(String(calls[0]!.init!.body)), {
+    question_id: 'q1',
+    answers: [{ answer_id: 'r1', text: 'Light becomes sugar.' }, { answer_id: 'r2', text: 'Light turns into sugar.' }],
+    threshold: 0.8,
+  })
+})
+
+it('refuses a malformed similarity result and maps similarity errors like the others', async () => {
+  const bad = [
+    {},
+    { pairs: [{ answer_a_id: 'r1', answer_b_id: 'r1', score: 0.9 }] },
+    { pairs: [{ answer_a_id: 'r1', answer_b_id: 'r2', score: 'high' }] },
+  ]
+  for (const body of bad) {
+    stubFetch(() => Response.json(body))
+    await assert.rejects(new AiClientService(config).similarity('q1', [], 0.8), (error: unknown) =>
+      error instanceof AiServiceError && error.kind === 'invalid_output')
+  }
+  for (const [status, kind] of [[503, 'unavailable'], [422, 'refused']] as const) {
+    stubFetch(() => new Response('{}', { status }))
+    await assert.rejects(new AiClientService(config).similarity('q1', [], 0.8), (error: unknown) =>
+      error instanceof AiServiceError && error.kind === kind)
+  }
+})

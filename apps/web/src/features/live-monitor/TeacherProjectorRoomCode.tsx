@@ -96,7 +96,7 @@ export function TeacherProjectorRoomCode()
     }
 
     return (
-        <div className="min-h-screen bg-surface flex flex-col font-sans">
+        <div className="flex min-h-dvh flex-col bg-surface font-sans">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 sm:h-20 sm:px-10 sm:py-0">
             <div className="flex items-center gap-3">
@@ -214,7 +214,7 @@ export function TeacherProjectorRoomCode()
             </div>
         </header>
         {/* Main Content */}
-        <div className="flex-1 grid place-items-center px-10">
+        <main id="main" tabIndex={-1} className="grid flex-1 place-items-center px-10 outline-none">
             <div className="text-center">
             <p className="text-[22px] text-muted">Enter this room code in Evalune</p>
             {error ? (
@@ -268,7 +268,7 @@ export function TeacherProjectorRoomCode()
                 </>
             )}
             </div>
-        </div>
+        </main>
         {/* Footer */}
         <footer className="flex justify-center gap-10 border-t border-line py-5 text-[18px]">
             <span>
