@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { StudentExam } from '@evalune/contracts'
 import { Button, Chip, Icon, Notice, PageHeader, Panel, Segmented, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
-import { formatMoment, formatWindow } from '@/components/exam/exam-dates'
+import { formatMoment, formatWindow, nominalExamEnding } from '@/components/exam/exam-dates'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { useSession } from '@/lib/session'
 import { useStudentExams } from './student-exams-api'
@@ -77,9 +77,11 @@ function Dashboard({ exams }: { exams: StudentExam[] }) {
 
 function NextExamBanner({ exam }: { exam: StudentExam }) {
   const entry = studentExamAction(exam)
+  const nominalEnd = entry.kind !== 'recovery' && exam.type === 'on_site'
+    ? nominalExamEnding(exam.windowStartsAt, exam.durationMinutes) : null
   const when = entry.kind === 'recovery'
     ? exam.myAttempt?.endsAt && `Time limit ${formatMoment(exam.myAttempt.endsAt)}`
-    : exam.status === 'open' ? `Closes ${formatMoment(exam.windowEndsAt)}` : `Opens ${formatMoment(exam.windowStartsAt)}`
+    : exam.status === 'open' ? `Entry closes ${formatMoment(exam.windowEndsAt)}` : `Opens ${formatMoment(exam.windowStartsAt)}`
 
   return (
     <section aria-label="Next exam" className="mb-8 grid overflow-hidden rounded-xl border border-ever/30 bg-surface md:grid-cols-[1fr_auto]">
@@ -90,8 +92,11 @@ function NextExamBanner({ exam }: { exam: StudentExam }) {
         </div>
         <h2 className="mt-3 text-section font-semibold">{exam.title}</h2>
         <p className="text-[14px] text-muted">
-          {exam.organizationName} · {exam.teacherName} · {countOf(exam.questionCount, 'question')} · {countOf(exam.durationMinutes, 'minute')} · {typeLabel(exam)}
+          {exam.organizationName} · {exam.teacherName} · {countOf(exam.questionCount, 'question')} · {countOf(exam.durationMinutes, 'minute')}{exam.type === 'remote' ? ' from Start' : ' scheduled'} · {typeLabel(exam)}
         </p>
+        {nominalEnd && <p className="mt-1 text-meta text-muted">
+          Scheduled ending {formatMoment(nominalEnd)}. Starting late leaves less time.
+        </p>}
       </div>
       <div className="flex flex-col justify-center gap-2 border-t border-line bg-ever-50 p-6 md:border-l md:border-t-0">
         {entry.kind !== 'disabled' ? (
@@ -129,6 +134,7 @@ function NoExams() {
 }
 
 function ExamRow({ exam, action }: { exam: StudentExam; action: ReactNode }) {
+  const nominalEnd = exam.type === 'on_site' ? nominalExamEnding(exam.windowStartsAt, exam.durationMinutes) : null
   return (
     <li className="flex flex-col gap-3 border-t border-line px-5 py-4 first:border-t-0 sm:flex-row sm:items-center">
       <Link to={detailsPath(exam)} className="group min-w-0 flex-1">
@@ -139,8 +145,9 @@ function ExamRow({ exam, action }: { exam: StudentExam; action: ReactNode }) {
             <Icon name={exam.type === 'remote' ? 'wifi' : 'pin'} size={12} />
             {typeLabel(exam)}
           </span>
-          <span>{formatWindow(exam.windowStartsAt, exam.windowEndsAt)}</span>
-          <span className="font-mono">{exam.durationMinutes} min</span>
+          <span>Entry: {formatWindow(exam.windowStartsAt, exam.windowEndsAt)}</span>
+          <span className="font-mono">{exam.durationMinutes} min{exam.type === 'remote' ? ' from Start' : ' scheduled'}</span>
+          {nominalEnd && <span>Scheduled ending {formatMoment(nominalEnd)}</span>}
         </p>
       </Link>
       <div className="flex items-center gap-3">{action}</div>

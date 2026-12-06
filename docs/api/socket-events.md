@@ -35,7 +35,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `exam:join` | Student to server | US-27 implemented: `{attemptId, resumeToken?}`. Reply: `ExamConnectionAck`; use HTTP Recovery for exam content | Member 2 | US-24, US-27 |
 | `exam:started` | Server to student | Questions in this student's order, `serverNow`, `endsAt` | Member 2 | US-24, US-26 |
 | `answer:save` | Student to server | One answer with a version number. Reply: `{ questionId, version, savedAt }`. Older versions are rejected | Member 2 | US-25, US-27 |
-| `attempt:submit` | Student to server | Final submission. Reply: the submission result, which cannot change afterwards | Member 2 | US-29 |
+| Student submission | HTTP | `POST /api/v1/attempts/:attemptId/submit` returns the persisted terminal receipt. Timeout runs on the API. | Member 2 | US-29 |
 | `heartbeat` | Student to server | US-27 implemented: `{attemptId}` every 10 seconds, reply `ExamConnectionAck`. 30-second grace | Member 2 | US-27 |
 | `integrity:event` | Student to server | One anti-cheating event (codes in [../database.md](../database.md#enumerations)) | Member 4 | US-28, US-31 |
 | `location:check` | Student to server | Location or room code result | Member 4 | US-23 |
@@ -43,7 +43,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `teacher:action` | Teacher to server | Message, add time, lock, unlock, submit, let in. Reply: the result, which is also written to the audit log | Member 2 | US-33 |
 | `attempt:locked` | Server to student | Reason and warnings remaining | Member 2 | US-28, US-33 |
 | `attempt:unlocked` | Server to student | New state | Member 2 | US-33 |
-| `time:changed` | Server to student | The new `endsAt` set by the server | Member 2 | US-26, US-33 |
+| `time:changed` | Server to student | The new persisted `endsAt` set by the server by extending the existing personal deadline (E10) | Member 2 | US-26, US-33 |
 | `notification:new` | Server to user | A new notification: `NotificationItem` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` after the change commits. Not replayed after a reconnect: fetch `GET /notifications/unread-count` on every connect | Member 1 | US-41 |
 | `presence:update` | Server to users | An accepted contact went online or offline: `PresenceUpdate` `{ userId, online, lastSeenAt }` (contracts `ServerToClientEvents`). Sent to the room `user:<id>` of each accepted contact, only when the first socket of `userId` opens or the last one closes (A31). Not replayed after a reconnect: fetch `GET /contacts` on every connect | Member 1 | US-04 |
 

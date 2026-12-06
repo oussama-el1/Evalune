@@ -57,7 +57,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `Question` | Organization, owner, type, text, options (jsonb), correct option ids, partial credit, reference answer, grading notes, points, tags, difficulty, image, archived | `questions` | US-16, US-20 |
 | `Exam` | Organization, owner, title, group, type, status, link code, time window, duration, late join, shuffle, draw count, results visibility, status times, archived | `exams` | US-17, US-19, US-21 |
 | `ExamQuestion` | A question selected in an exam, its position, and its frozen copy taken at publish (E1) | `exams` | US-16, US-17, US-19 |
-| `Attempt` | One student's try: status, start, server end time, extra time, submit time and reason, lock reason, manual admission | `exam-sessions` | US-21–30, US-33 |
+| `Attempt` | One student's try: status, start, persisted personal deadline (E10), extra time, submit time and reason, lock reason, manual admission | `exam-sessions` | US-21–30, US-33 |
 | `AttemptQuestion` | The questions this student got, in their order, with their option order | `exam-sessions` | US-24 |
 | `Answer` | The student's answer (chosen options or text), version, last saved time | `exam-sessions` | US-25, US-27, US-29 |
 
@@ -766,13 +766,13 @@ sequenceDiagram
     ES->>INV: markStarted in the start transaction (I14 interim interface)
     ES-->>S: assignment IDs, option order, serverTime, endsAt
     loop during the exam
-        S->>ES: answer:save
+        S->>ES: PUT /attempts/{id}/answers/{questionId}
         ES-->>S: saved (questionId, version, savedAt)
         S->>INT: integrity:event, heartbeat
         INT->>ES: lock(attemptId) when the rule says so
         ES-->>T: monitor:update
     end
-    S->>ES: attempt:submit (or the timer job at endsAt)
+    S->>ES: POST /attempts/{id}/submit (or API timeout sweep)
     ES-)GR: event attempt.submitted (examId, attemptId, answers)
     GR->>GR: score QCM from the frozen key
     GR->>AI: queue short-answer suggestions

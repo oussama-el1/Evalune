@@ -103,5 +103,16 @@ export function useExamFullscreen() {
     }
   }, [])
 
-  return { active, error, enter }
+  const ownsFullscreen = useCallback(() => {
+    const request = current
+    return Boolean(request && request.lifetime === lifetime.current
+      && request.phase === 'entered' && document.fullscreenElement === request.target)
+  }, [])
+
+  const exit = useCallback(() => {
+    const request = current
+    if (request?.lifetime === lifetime.current && request.phase === 'entered') void release(request)
+  }, [])
+
+  return { active, error, enter, exit, ownsFullscreen }
 }

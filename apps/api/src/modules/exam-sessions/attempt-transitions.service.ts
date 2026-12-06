@@ -96,12 +96,12 @@ export class AttemptTransitionsService {
   }
 
   async submit(
-    tx: Prisma.TransactionClient, attemptId: string, reason: SubmitReason, actorId: string | null = null,
+    tx: Prisma.TransactionClient, attemptId: string, reason: SubmitReason, actorId: string | null = null, decisionTime?: Date,
   ): Promise<AttemptSubmission> {
     const status = reason === 'violation_rule' ? 'flagged' : 'submitted'
     const allowed: AttemptStatus[] = reason === 'student' ? ['in_progress']
       : reason === 'violation_rule' ? ['in_progress', 'locked'] : ['in_progress', 'disconnected', 'locked']
-    const submittedAt = await databaseNow(tx)
+    const submittedAt = decisionTime ?? await databaseNow(tx)
     const [changed] = await tx.attempt.updateManyAndReturn({
       where: { id: attemptId, status: { in: allowed }, submittedAt: null },
       data: { status, submittedAt, submitReason: reason },

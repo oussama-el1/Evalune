@@ -41,11 +41,18 @@ export function buildDraftSettingsUpdate(
   }
 
   if (merged.type === 'on_site') {
-    if (patch.windowEndsAt !== undefined) invalidSetting('windowEndsAt', 'On-site exam end is set by the server.')
+    const allowance = merged.lateJoinMinutes ?? DEFAULT_LATE_JOIN_MINUTES
+    if (merged.durationMinutes !== null && allowance > merged.durationMinutes) {
+      if (current.type === 'remote' && merged.lateJoinMinutes === null) {
+        invalidSetting('type', 'The default on-site late-entry allowance is 15 minutes. Set the duration to at least 15 minutes before switching, then set a shorter duration and allowance together in Schedule.')
+      }
+      invalidSetting('lateJoinMinutes', 'Late joining cannot exceed the exam duration.')
+    }
+    if (patch.windowEndsAt !== undefined) invalidSetting('windowEndsAt', 'On-site entry closing is set by the server.')
     merged.windowEndsAt = merged.windowStartsAt === null
       ? null
       : checkedTimestamp('windowEndsAt', new Date(
-        merged.windowStartsAt.getTime() + (merged.lateJoinMinutes ?? DEFAULT_LATE_JOIN_MINUTES) * MINUTES_TO_MS,
+        merged.windowStartsAt.getTime() + allowance * MINUTES_TO_MS,
       ))
   } else {
     if (patch.lateJoinMinutes != null || (current.type === 'remote' && merged.lateJoinMinutes !== null)) {

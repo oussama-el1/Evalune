@@ -642,3 +642,57 @@ explicit fullscreen re-entry. Dashboard Resume in the same document can use a
 short-lived in-memory handoff while a prior socket close is still in flight.
 Unsent edits, flags and Question position are in-memory only. A refresh overlapping a still-healthy previous transport can
 receive SECOND_SESSION and can Resume again once that lease retires.
+
+The student exam list reports a shared database clock, each scheduled Lobby
+opening, and the current entry availability. Remote and on-site preparation
+use the interval from 15 minutes before the start window through its exclusive
+end. Start opens at the inclusive start boundary, even if the Exam opening
+worker has yet to update Published to Open. On-site late join is already
+reflected in the stored end of the entry window. Under E10, Start uses the
+database clock for actual `startedAt` and sets `endsAt` once. New remote Attempts
+receive duration from actual Start. New on-site Attempts receive duration from
+scheduled opening. Both include explicit extra seconds. A Start at or beyond
+the personal deadline is rejected before Question assignment. Manual admission
+can satisfy the on-site Location gate within the ordinary entry window.
+Recovery, Answer writes, and timeout use the persisted deadline, including for
+Attempts started before this change. A future Add time action must extend that
+deadline directly. Entry closure, nominal on-site ending and active Attempt
+deadlines are separate inputs to future Exam closure and monitoring. US-30
+must preserve active Attempts and their supervision until their personal
+deadlines, including Attempts with extra time.
+
+Dashboard, Details and Waiting Room refresh at schedule
+boundaries and on return to the page. The listing grants no permission to
+prepare, check in, or start.
+
+### Student submission and timeout (US-29)
+
+Student submission is a bodyless HTTP command. Authentication, Exam and invitation
+eligibility, and the current exam connection credential authorize a new submission.
+The persisted Attempt is the idempotency boundary. An optional Idempotency-Key is
+accepted, but neither a changed key nor a retry creates another submission. An
+authenticated student with continued access can read the terminal receipt with
+or without their former credential. The receipt preserves the submission time and
+reason, and reports the current terminal status. It contains no Questions, Answers
+or grading data.
+
+After locking Exam, Organization, Invitation and Attempt, the API samples the
+database clock. An eligible in-progress Attempt submitted before its deadline uses
+student. At or after the deadline, a started in-progress, disconnected or locked
+Attempt uses time_up. That sample is the persisted submission timestamp.
+The canonical transition records the audit and reads final persisted Answers in
+the same transaction. Answer writes serialize with that transaction, and an
+exact-version Answer retry stays read-only. The existing grading listener receives
+attempt.submitted on the application event bus after commit. This in-process
+delivery has no durable retry guarantee. Submission sends no separate student
+notification. The separate results publication workflow owns those notifications.
+
+The API scans persisted deadlines at startup and every five seconds. A scan
+handles at most 25 candidates and never overlaps another local scan. Its rotating
+cursor lets later Attempts progress even when a particular Attempt fails. Under
+light load an overdue Attempt is normally detected within five seconds, plus
+queueing and transaction time. A backlog, lock contention or retries can extend
+that delay. Answer writes stop at the deadline even while finalization is pending.
+The worker rereads the deadline and status under the same locks, so committed
+extensions and concurrent finalizations are respected. Parent Exam closure is a
+separate lifecycle operation and remains part of US-30.

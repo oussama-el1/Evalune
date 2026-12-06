@@ -1,3 +1,4 @@
+import { examEntryAvailability, lobbyOpensAt } from '../../common/exam-entry-window'
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { AttemptStatus, ExamStatus, IntegrityEvent, IntegrityEventType, Prisma, SecurityLevel } from "../../generated/prisma/client";
@@ -19,7 +20,6 @@ import type { IntegrityEventResponse } from '@evalune/contracts'
 import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
 
-const LOBBY_LEAD_TIME_MS = 15 * 60 * 1000
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
 const examPath = (examId: string) => `/teacher/exams/${examId}`
@@ -193,8 +193,6 @@ export class IntegrityService
 			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
 			if (!attempt.exam?.windowStartsAt || !attempt.exam?.windowEndsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.');
-			if (Date.now() < attempt.exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is not open yet. Try again later.');
-			if (Date.now() > attempt.exam.windowEndsAt.getTime()) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.');
 			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
 			const requirements: Record<SystemCheckType, boolean> =
@@ -270,15 +268,15 @@ export class IntegrityService
 			if (!exam.windowStartsAt || !exam.windowEndsAt)
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.')
 
-			const now = Date.now()
-			const lobbyOpensAt = exam.windowStartsAt.getTime() - LOBBY_LEAD_TIME_MS
-			if (now < lobbyOpensAt) {
+			const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+			const entry = examEntryAvailability(exam, now)
+			if (entry === 'before_lobby') {
 				const openingTime = new Intl.DateTimeFormat('en-GB', {
 					dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-				}).format(lobbyOpensAt)
+				}).format(lobbyOpensAt(exam.windowStartsAt))
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', `The exam lobby opens on ${openingTime} UTC. Try again then.`)
 			}
-			if (now > exam.windowEndsAt.getTime())
+			if (entry !== 'lobby' && entry !== 'start')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The time to join this exam has passed. Contact your teacher if you need help.')
 
 			const savedChecks = await tx.systemCheck.count({ where: { attemptId } })

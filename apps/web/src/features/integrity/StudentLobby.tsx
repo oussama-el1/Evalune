@@ -78,7 +78,7 @@ function Lobby({ examId }: { examId: string }) // get system check policy and di
         const data = await getSystemCheckLobby(examId, controller.signal)
         if (!current()) return
         if (data.examId !== examId) throw new Error('The lobby did not match this exam.')
-        if (data.attempt) {
+        if (attemptEntry(examId, data.attempt)) {
           setPolicy(data)
           return
         }

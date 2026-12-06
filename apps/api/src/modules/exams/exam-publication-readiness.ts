@@ -39,9 +39,12 @@ export function assertExamPublicationReady(exam: {
   } else if (exam.type === 'on_site') {
     const allowance = exam.lateJoinMinutes ?? DEFAULT_LATE_JOIN_MINUTES
     if (!Number.isInteger(allowance) || allowance < 1) invalid('lateJoinMinutes', 'Late joining must be a positive integer.')
+    else if (exam.durationMinutes !== null && allowance > exam.durationMinutes) {
+      invalid('lateJoinMinutes', 'Late joining cannot exceed the exam duration.')
+    }
     if (!validDate(exam.windowStartsAt) || !validDate(exam.windowEndsAt)
       || exam.windowEndsAt.getTime() !== exam.windowStartsAt.getTime() + allowance * MINUTE_MS) {
-      invalid('windowEndsAt', 'On-site end must be derived from start and late joining.')
+      invalid('windowEndsAt', 'On-site entry closing must be derived from start and late joining.')
     }
   } else {
     invalid('type', 'Choose a valid exam type.')

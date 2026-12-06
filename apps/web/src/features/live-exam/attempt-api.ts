@@ -1,4 +1,4 @@
-import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse } from '@evalune/contracts'
+import type { AcceptExamRulesResponse, PrepareAttemptResponse, RecoverAttemptHttpResponse, SaveAttemptAnswerRequest, SaveAttemptAnswerResponse, StartAttemptResponse, SubmitAttemptResponse } from '@evalune/contracts'
 import { EXAM_CONNECTION_HEADER } from '@evalune/contracts'
 import { ApiError, api } from '@/lib/api'
 
@@ -13,6 +13,9 @@ export const attemptApi = {
     api<RecoverAttemptHttpResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal }),
   recover: (attemptId: string, signal: AbortSignal, token: string) =>
     api<RecoverAttemptHttpResponse>(`/attempts/${encodeURIComponent(attemptId)}`, { signal, headers: connectionHeaders(token) }),
+  submit: (attemptId: string, signal: AbortSignal, token: string) =>
+    api<SubmitAttemptResponse>(`/attempts/${encodeURIComponent(attemptId)}/submit`,
+      { method: 'POST', signal, headers: connectionHeaders(token) }),
   saveAnswer: (attemptId: string, questionId: string, body: SaveAttemptAnswerRequest, signal: AbortSignal, token: string) =>
     api<SaveAttemptAnswerResponse>(`/attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,
       { method: 'PUT', body, signal, headers: connectionHeaders(token) }),
