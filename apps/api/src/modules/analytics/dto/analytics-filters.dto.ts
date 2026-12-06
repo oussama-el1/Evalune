@@ -2,6 +2,7 @@
 import { Transform } from 'class-transformer'
 import {
   IsIn,
+  IsUUID,
   IsOptional,
   IsString,
   MaxLength,
@@ -59,6 +60,13 @@ export class AnalyticsIndexFiltersDto implements AnalyticsIndexFilters {
   @Validate(CalendarDate)
   @Validate(NotBeforeFrom)
   to?: string
+}
+
+/** GET /analytics/exams: the filters plus the organization the list is limited to. */
+export class AnalyticsIndexQueryDto extends AnalyticsIndexFiltersDto {
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string
 }
 
 /** GET /exams/{examId}/analytics, and the `filters` of an export. */

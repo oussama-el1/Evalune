@@ -16,8 +16,8 @@ import type {
 import { ApiError, api, errorFromAnswer, networkError, parseJson } from '@/lib/api'
 import type { GradingExamSummary } from './grading-types'
 
-export function getGradingExams(): Promise<GradingExamSummary[]> {
-    return api<GradingExamSummary[]>('/grading/exams')
+export function getGradingExams(organizationId: string): Promise<GradingExamSummary[]> {
+    return api<GradingExamSummary[]>(`/grading/exams?organizationId=${encodeURIComponent(organizationId)}`)
 }
 
 export function getGradingOverview(examId: string): Promise<GradingOverviewResponse> {

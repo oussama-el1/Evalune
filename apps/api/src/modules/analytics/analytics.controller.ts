@@ -12,7 +12,7 @@ import { CurrentExam } from '../exams/decorators/current-exam.decorator'
 import type { ExamAccessInfo } from '../exams/exams.service'
 import { invalid } from '../grading/grading-data'
 import { AnalyticsService } from './analytics.service'
-import { AnalyticsIndexFiltersDto, ExamAnalyticsFiltersDto } from './dto/analytics-filters.dto'
+import { AnalyticsIndexQueryDto, ExamAnalyticsFiltersDto } from './dto/analytics-filters.dto'
 import { CreateExportDto } from './dto/create-export.dto'
 import { ExportsService } from './exports.service'
 
@@ -26,8 +26,9 @@ export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 
   @Get('exams')
-  listExams(@CurrentUser() user: SessionUser, @Query() filters: AnalyticsIndexFiltersDto): Promise<AnalyticsExamSummary[]> {
-    return this.analytics.listExams(user.userId, filters)
+  listExams(@CurrentUser() user: SessionUser, @Query() query: AnalyticsIndexQueryDto): Promise<AnalyticsExamSummary[]> {
+    const { organizationId, ...filters } = query
+    return this.analytics.listExams(user.userId, filters, organizationId)
   }
 }
 

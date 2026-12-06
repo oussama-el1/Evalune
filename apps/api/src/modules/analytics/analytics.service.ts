@@ -78,8 +78,8 @@ export class AnalyticsService {
    * GET /analytics/exams: the teacher's closed, in review and published exams, newest first. Like the grading
    * index: only schools the teacher still belongs to, and no archived exam.
    */
-  async listExams(teacherId: string, filters: AnalyticsIndexFilters): Promise<AnalyticsExamSummary[]> {
-    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+  async listExams(teacherId: string, filters: AnalyticsIndexFilters, organizationId?: string): Promise<AnalyticsExamSummary[]> {
+    const organizationIds = await this.organizations.scopeForUser(teacherId, organizationId)
     if (organizationIds.length === 0) return []
     // TODO(Member 2, C7): ExamsService.listOwnedSummaries has no `group` (filter and column), so the exam rows
     // are still read here. Student counts come from InvitationsService.

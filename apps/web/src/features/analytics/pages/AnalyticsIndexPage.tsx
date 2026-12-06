@@ -3,6 +3,7 @@ import { Chip, EmptyState, PageHeader, Panel } from '@evalune/ui'
 import type { AnalyticsExamSummary, AnalyticsIndexFilters } from '@evalune/contracts'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { LinkButton } from '@/components/LinkButton'
+import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { ApiError } from '@/lib/api'
 import { getAnalyticsExams } from '../analytics-api'
 import { formatDay, formatPercent } from '../analytics-format'
@@ -15,18 +16,20 @@ export function AnalyticsIndexPage() {
     const [filters, setFilters] = useUrlFilters<AnalyticsIndexFilters>()
     const [exams, setExams] = useState<AnalyticsExamSummary[] | null>(null)
     const [error, setError] = useState<unknown>(null)
+    const organizationId = useCurrentOrganization()?.id
 
     useEffect(() => {
+        if (!organizationId) return
         let cancelled = false
         setExams(null)
-        getAnalyticsExams(filters).then(
+        getAnalyticsExams(organizationId, filters).then(
             (rows) => { if (!cancelled) { setExams(rows); setError(null) } },
             (cause: unknown) => {
                 if (!cancelled) setError(cause)
             },
         )
         return () => { cancelled = true }
-    }, [filters])
+    }, [filters, organizationId])
 
     const filtered = Boolean(filters.group || filters.from || filters.to)
     const filterErrors = error instanceof ApiError && error.status === 422 ? error.fieldErrors : undefined

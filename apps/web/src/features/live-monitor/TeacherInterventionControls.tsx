@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Button, Dialog, Notice } from '@evalune/ui'
+import { Button, Dialog, IconButton, Menu, Notice, type IconName } from '@evalune/ui'
 import {
   MAX_TEACHER_EXTENSION_SECONDS, MAX_TEACHER_MESSAGE_LENGTH, MAX_TEACHER_REASON_LENGTH,
   type LiveMonitorAttempt, type LiveSessionResponse, type TeacherAttemptAction, type TeacherAttemptCommand,
@@ -29,6 +29,10 @@ export function availableInterventions(row: LiveMonitorAttempt, session: LiveSes
   return ['message', 'add-time', row.status === 'locked' ? 'unlock' : 'lock', 'force-submit']
 }
 
+const icons: Record<TeacherAttemptAction, IconName> = {
+  message: 'message', 'add-time': 'clock', lock: 'lock', unlock: 'unlock', 'force-submit': 'send', admit: 'check',
+}
+
 export function TeacherInterventionActions({ row, session, onSite, disabled, select }: {
   row: LiveMonitorAttempt
   session: LiveSessionResponse
@@ -38,14 +42,21 @@ export function TeacherInterventionActions({ row, session, onSite, disabled, sel
 }) {
   const actions = availableInterventions(row, session, onSite)
   if (!actions.length) return null
-  return <select aria-label={`Actions for ${row.studentName}`} className="rounded-md border border-line p-2 text-body"
-    value="" disabled={disabled} onChange={event => {
-      const action = actions.find(value => value === event.target.value)
-      if (action) select({ action, student: { attemptId: row.attemptId, studentName: row.studentName } })
-    }}>
-    <option value="" disabled>Choose action</option>
-    {actions.map(action => <option key={action} value={action}>{labels[action]}</option>)}
-  </select>
+  const student = { attemptId: row.attemptId, studentName: row.studentName }
+  const primary = actions.find(action => action === 'unlock' || action === 'admit')
+  const others = actions.filter(action => action !== primary)
+  const label = `Actions for ${row.studentName}`
+  return <div className="inline-flex items-center gap-1">
+    {primary && <Button size="sm" variant="primary" icon={icons[primary]} disabled={disabled}
+      onClick={() => select({ action: primary, student })}>{labels[primary]}</Button>}
+    {others.length > 0 && <Menu label={label} items={others.map(action => ({
+      label: labels[action],
+      icon: icons[action],
+      danger: action === 'force-submit' || action === 'lock',
+      disabled,
+      onSelect: () => select({ action, student }),
+    }))} trigger={props => <IconButton {...props} icon="more" label={label} />} />}
+  </div>
 }
 
 export function TeacherInterventionDialog({ selection, examId, disabled, close, refresh, onSuccess }: {

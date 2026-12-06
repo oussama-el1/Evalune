@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PageHeader, Panel } from '@evalune/ui'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { LinkButton } from '@/components/LinkButton'
+import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { getGradingExams } from '../grading-api'
 import type { GradingExamSummary } from '../grading-types'
 import '../styles/grading.css'
@@ -10,11 +11,15 @@ export function GradingIndexPage() {
     const [exams, setExams] = useState<GradingExamSummary[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(false)
+    const organizationId = useCurrentOrganization()?.id
 
     useEffect(() => {
+        if (!organizationId) return
         let cancelled = false
+        setLoading(true)
+        setError(false)
 
-        getGradingExams()
+        getGradingExams(organizationId)
             .then((data) => {
                 if (!cancelled) setExams(data)
             })
@@ -26,7 +31,7 @@ export function GradingIndexPage() {
             })
 
         return () => { cancelled = true }
-    }, [])
+    }, [organizationId])
 
     const pendingReviewCount = exams.reduce((total, exam) => {
         return total + exam.pendingReviewCount

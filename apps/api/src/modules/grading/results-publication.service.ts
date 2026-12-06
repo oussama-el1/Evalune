@@ -76,8 +76,8 @@ export class ResultsPublicationService {
   ) {}
 
   /** GET /results/exams: the teacher's own exams that are closed, in review or published. */
-  async listExams(teacherId: string): Promise<ResultsExamSummary[]> {
-    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+  async listExams(teacherId: string, organizationId?: string): Promise<ResultsExamSummary[]> {
+    const organizationIds = await this.organizations.scopeForUser(teacherId, organizationId)
     const exams = await this.exams.listOwnedSummaries(teacherId, organizationIds, RESULTS_LIST_STATUSES)
     const examIds = exams.map((exam) => exam.id)
     const [submitted, eligible, published] = await Promise.all([

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { EmptyState, PageHeader, Panel } from '@evalune/ui'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { LinkButton } from '@/components/LinkButton'
+import { useCurrentOrganization } from '@/features/organizations/current-organization'
 import { getResultsExams } from '../results-api'
 import type { ResultsExamSummary } from '../results-types'
 import '../styles/results.css'
@@ -17,11 +18,15 @@ export function ResultsIndexPage() {
     const [exams, setExams] = useState<ResultsExamSummary[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(false)
+    const organizationId = useCurrentOrganization()?.id
 
     useEffect(() => {
+        if (!organizationId) return
         let cancelled = false
+        setLoading(true)
+        setError(false)
 
-        getResultsExams()
+        getResultsExams(organizationId)
             .then((data) => {
                 if (!cancelled) setExams(data)
             })
@@ -33,7 +38,7 @@ export function ResultsIndexPage() {
             })
 
         return () => { cancelled = true }
-    }, [])
+    }, [organizationId])
 
     return (
         <>

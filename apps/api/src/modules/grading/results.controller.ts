@@ -1,6 +1,6 @@
 // Owner: Member 3
 // US-38: publish results (authorization-matrix: exam owner only).
-import { Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common'
+import { Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common'
 import type { PublishResultsResponse, ResultsExamSummary, ResultsPublicationResponse } from '@evalune/contracts'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
@@ -8,6 +8,7 @@ import { ExamOwnerGuard } from '../access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import { CurrentUser } from '../auth/session/current-user.decorator'
 import type { SessionUser } from '../auth/session/session.types'
+import { OrganizationScopeDto } from '../organizations/dto/organization-scope.dto'
 import { CurrentExam } from '../exams/decorators/current-exam.decorator'
 import type { ExamAccessInfo } from '../exams/exams.service'
 import { invalid } from './grading-data'
@@ -23,8 +24,8 @@ export class ResultsController {
   constructor(private readonly results: ResultsPublicationService) {}
 
   @Get('exams')
-  listExams(@CurrentUser() user: SessionUser): Promise<ResultsExamSummary[]> {
-    return this.results.listExams(user.userId)
+  listExams(@CurrentUser() user: SessionUser, @Query() scope: OrganizationScopeDto): Promise<ResultsExamSummary[]> {
+    return this.results.listExams(user.userId, scope.organizationId)
   }
 }
 
