@@ -19,6 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { GradingDataService, notFound } from '../grading/grading-data'
 import { InvitationsService } from '../invitations/invitations.service'
+import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import { loadExamScores, selectAttempts, type ExamScores, type ScoredAttempt } from './analytics-data'
 import { discrimination, distribution, maybe, mean, median, passed, round1, round2 } from './analytics-math'
@@ -65,6 +66,7 @@ export class AnalyticsService {
     private readonly data: GradingDataService,
     private readonly sessions: ExamSessionsService,
     private readonly invitations: InvitationsService,
+    private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
   ) {}
 
@@ -72,12 +74,23 @@ export class AnalyticsService {
     return loadExamScores({ prisma: this.prisma, data: this.data, sessions: this.sessions }, examIds)
   }
 
-  /** GET /analytics/exams: the teacher's closed, in review and published exams, newest first. */
+  /**
+   * GET /analytics/exams: the teacher's closed, in review and published exams, newest first. Like the grading
+   * index: only schools the teacher still belongs to, and no archived exam.
+   */
   async listExams(teacherId: string, filters: AnalyticsIndexFilters): Promise<AnalyticsExamSummary[]> {
+    const organizationIds = (await this.organizations.listForUser(teacherId)).map((organization) => organization.id)
+    if (organizationIds.length === 0) return []
     // TODO(Member 2, C7): ExamsService.listOwnedSummaries has no `group` (filter and column), so the exam rows
     // are still read here. Student counts come from InvitationsService.
     const exams = await this.prisma.exam.findMany({
-      where: { ownerId: teacherId, status: { in: [...ANALYZABLE_STATUSES] }, ...examFilterWhere(filters) },
+      where: {
+        ownerId: teacherId,
+        organizationId: { in: organizationIds },
+        archivedAt: null,
+        status: { in: [...ANALYZABLE_STATUSES] },
+        ...examFilterWhere(filters),
+      },
       orderBy: [{ windowStartsAt: 'desc' }, { id: 'asc' }],
       select: examSelect,
     })

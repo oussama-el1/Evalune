@@ -13,6 +13,7 @@ import {
   questionIds,
   startApi,
   studentId,
+  teacherId,
 } from './analytics-test-app'
 
 async function analytics(response: Response): Promise<ExamAnalyticsResponse> {
@@ -35,6 +36,15 @@ it('lists the teacher\'s closed exams with live (provisional) averages, newest f
     'the draft exam and the other teacher\'s exam are not listed',
   )
   assert.deepEqual(await (await api.index('', otherTeacherId)).json().then((rows: AnalyticsExamSummary[]) => rows.map((row) => row.id)), [otherTeacherExamId])
+})
+
+it('leaves out archived exams and the schools the teacher left', async (test) => {
+  const api = await startApi(test)
+  const ids = async () => ((await (await api.index()).json()) as AnalyticsExamSummary[]).map((exam) => exam.id)
+  api.state.exams.find((exam) => exam.id === earlierExamId)!.archivedAt = new Date()
+  assert.deepEqual(await ids(), [examId])
+  api.state.leftSchool.add(teacherId)
+  assert.deepEqual(await ids(), [])
 })
 
 it('filters the index by group (any case) and date', async (test) => {

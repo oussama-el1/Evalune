@@ -54,7 +54,7 @@ const decimal = (value: number) => ({ toNumber: () => value })
 interface ExamRow {
   id: string; organizationId: string; ownerId: string; title: string; group: string | null; status: string
   type: string; code: string | null; windowStartsAt: Date | null; windowEndsAt: Date | null
-  durationMinutes: number; lateJoinMinutes: number; createdAt: Date
+  durationMinutes: number; lateJoinMinutes: number; createdAt: Date; archivedAt?: Date | null
 }
 interface JobRow {
   id: string; examId: string; requestedById: string; format: string; filters: unknown; status: string
@@ -143,6 +143,8 @@ export async function startApi(test: TestContext, options: Options = {}) {
 
   const state = {
     exams,
+    /** Teachers removed from the school (OrganizationsService.listForUser returns nothing). */
+    leftSchool: new Set<string>(),
     jobs: [] as JobRow[],
     audits: [] as Record<string, unknown>[],
     enqueued: [] as { name: string; id: string }[],
@@ -161,6 +163,8 @@ export async function startApi(test: TestContext, options: Options = {}) {
   const matchesExam = (row: ExamRow, where: Record<string, any> = {}) =>
     (!where.id || inIds(where.id, row.id))
     && (!where.ownerId || row.ownerId === where.ownerId)
+    && (!where.organizationId || where.organizationId.in.includes(row.organizationId))
+    && (where.archivedAt !== null || !row.archivedAt)
     && (!where.status || where.status.in.includes(row.status))
     && (where.group === undefined || (where.group === null ? row.group === null : row.group?.toLowerCase() === where.group.equals.toLowerCase()))
     && matchesDate(row.windowStartsAt, where.windowStartsAt)
@@ -334,6 +338,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
+        listForUser: async (userId: string) => (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]),
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && !students.includes(userId) ? { role: 'member' } : null,
         requireWritable: async () => {
