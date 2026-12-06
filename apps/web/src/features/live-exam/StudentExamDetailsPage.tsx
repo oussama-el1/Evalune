@@ -2,12 +2,12 @@ import { Link, useParams } from 'react-router'
 import type { StudentExam } from '@evalune/contracts'
 import { Button, Icon, Notice, PageHeader, Panel, Spinner, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
-import { formatWindow } from '@/components/exam/exam-dates'
+import { formatMoment } from '@/components/exam/exam-dates'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { NotFoundPage } from '@/features/public/SystemPages'
 import { LoadError } from './StudentDashboardPage'
 import { useStudentExams } from './student-exams-api'
-import { countOf, studentExamAction } from './student-exam-view'
+import { countOf, studentExamAction, typeLabel } from './student-exam-view'
 
 const RULES: [IconName, string][] = [
   ['monitor', 'Check your teacher’s instructions for browser requirements and permitted materials.'],
@@ -115,7 +115,12 @@ function When({ exam }: { exam: StudentExam }) {
   return (
     <Panel title="When">
       <dl className="space-y-2 text-[14px]">
-        <Fact label="Window" value={formatWindow(exam.windowStartsAt, exam.windowEndsAt)} />
+        <Fact label="Opens" value={formatMoment(exam.windowStartsAt)} />
+        <Fact label="Entry closes" value={formatMoment(exam.windowEndsAt)} />
+        {exam.myStatus === 'joined' && exam.entryAvailability === 'before_lobby' &&
+          <Fact label="Lobby opens" value={formatMoment(exam.lobbyOpensAt)} />}
+        {action.kind === 'lobby' && <Fact label="Lobby" value="Available now" />}
+        <Fact label="Type" value={typeLabel(exam)} />
         <Fact label="Duration" value={`${exam.durationMinutes} min`} mono />
         <Fact label="Questions" value={String(exam.questionCount)} mono />
       </dl>

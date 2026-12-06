@@ -76,6 +76,7 @@ export interface StudentExamRow {
   ownerId: string
   title: string
   type: ExamType
+  archivedAt: Date | null
   status: Exclude<ExamStatus, 'draft'>
   windowStartsAt: Date
   windowEndsAt: Date
@@ -91,6 +92,7 @@ const studentExamSelect = {
   title: true,
   type: true,
   status: true,
+  archivedAt: true,
   windowStartsAt: true,
   windowEndsAt: true,
   durationMinutes: true,
@@ -427,6 +429,7 @@ function toStudentExamRow(row: StudentExamSelected): StudentExamRow | null {
     title: row.title,
     type: row.type,
     status,
+    archivedAt: row.archivedAt,
     windowStartsAt,
     windowEndsAt,
     durationMinutes,

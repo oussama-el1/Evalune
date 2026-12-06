@@ -8,6 +8,7 @@ import { NotFoundPage } from '@/features/public/SystemPages'
 import { LoadError } from './StudentDashboardPage'
 import { useStudentExams } from './student-exams-api'
 import { secureExamPath, useExamSession } from './StudentExamSession'
+import { attemptEntry } from './student-exam-view'
 import { useExamClock } from './useExamClock'
 
 export function StudentWaitingRoom() {
@@ -19,7 +20,12 @@ export function StudentWaitingRoom() {
   if (load.kind === 'error') return <LoadError onRetry={retry} />
   const exam = load.exams.find((item) => item.id === examId)
   if (!exam) return <NotFoundPage />
-  if (exam.myStatus !== 'joined' || !['published', 'open'].includes(exam.status)) {
+  const existing = exam.myStatus === 'joined' && exam.entryAvailability !== 'unavailable'
+    ? attemptEntry(exam.id, exam.myAttempt) : null
+  if (existing) return <Notice title={existing.statusLabel}>
+    <Link className="underline" to={existing.to} state={{ examTitle: exam.title }}>{existing.label}</Link>
+  </Notice>
+  if (exam.myStatus !== 'joined' || !['lobby', 'start'].includes(exam.entryAvailability)) {
     return <Unavailable title="Waiting room unavailable" message="This exam is not currently available to start." examId={examId} />
   }
   const studentId = state.status === 'signed-in' ? state.session.user.id : ''
@@ -37,7 +43,7 @@ export function Waiting({ exam }: { exam: StudentExam }) {
   const opensAt = Date.parse(exam.windowStartsAt)
   const closesAt = Date.parse(exam.windowEndsAt)
   const secondsUntilOpen = Math.max(0, Math.ceil((opensAt - estimatedServerTime) / 1000))
-  const startWindowOpen = estimatedServerTime >= opensAt && estimatedServerTime < closesAt
+  const startWindowOpen = exam.entryAvailability === 'start' && estimatedServerTime >= opensAt && estimatedServerTime < closesAt
   const feedback = attempt.feedback?.attemptId === prepared?.attemptId ? attempt.feedback : null
   const prepareError = attempt.feedback?.kind === 'prepare-error' ? attempt.feedback.message : null
   const { prepare, confirmRules, pending } = attempt
@@ -67,7 +73,7 @@ export function Waiting({ exam }: { exam: StudentExam }) {
       )}
       {prepared && (
         <div className="mt-6 space-y-6">
-          {prepared.gates.ready && estimatedServerTime < closesAt && Number.isFinite(secondsUntilOpen) && (
+          {prepared.gates.ready && estimatedServerTime < opensAt && Number.isFinite(secondsUntilOpen) && (
             <p role="timer" aria-label="Time until exam opens" className="font-mono text-[56px] font-medium leading-none tabular-nums">
               {String(Math.floor(secondsUntilOpen / 60)).padStart(2, '0')}:{String(secondsUntilOpen % 60).padStart(2, '0')}
             </p>
