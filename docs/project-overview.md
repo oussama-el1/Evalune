@@ -144,8 +144,8 @@ Cancelled is final.
 
 ## Evaluation modules and points
 
-We need 14 points to pass. We plan 21: 14 core points plus 7 bonus points. The subject counts at
-most 5 bonus points, so the best score is 19 and the 2 extra points are a safety net. A module that
+We need 14 points to pass. We plan 23: 14 core points plus 9 bonus points. The subject counts at
+most 5 bonus points, so the best score is 19 and the 4 extra points are a safety net. A module that
 does not fully work counts 0.
 
 ### Core modules (14 points, all must work)
@@ -162,16 +162,26 @@ does not fully work counts 0.
 | Web | Notification system | Minor | 1 | Member 1 | A notification for every create, update and delete that concerns another user, live (toast and bell) and in the notification center (decision N9) |
 |  | Total |  | 14 |  |  |
 
-### Bonus modules (7 planned, 5 counted)
+### Bonus modules (9 planned, 5 counted)
 
 | Category | Module | Type | Points | Lead | What we show at evaluation |
 | --- | --- | --- | --- | --- | --- |
-| AI | LLM system interface | Major | 2 | Member 3 | AI suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user |
+| AI | LLM system interface | Major | 2 | Member 3 | AI suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user. The teacher help assistant (G14) shows the same: answers streamed word by word, errors handled, 5 questions per teacher per minute |
+| AI | RAG system (proposed, see below) | Major | 2 | Member 3 | The teacher help assistant (G14): a teacher asks how to use Evalune; the AI service retrieves the best help passages (embeddings + TF-IDF, top 3 above a minimum score) and answers only from them, or says the help does not cover it |
 | Data and Analytics | Advanced analytics dashboard | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, date and group filters |
 | Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as CSV, JSON and XML |
 | Web | File upload and management | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; progress; delete |
 | Web | Advanced search | Minor | 1 | Member 2 | Filters, sorting, pages on exams and questions |
-|  | Total |  | 7 |  |  |
+|  | Total |  | 9 |  |  |
+
+**RAG module: open questions (added 2026-12-06, not yet agreed by the team).**
+- **One feature, two majors?** The help assistant is the demo for RAG and also a second demo for the LLM
+  interface. Ask the team, and check the subject, whether one feature may count for both. If not, the LLM
+  module keeps the short-answer suggestions as its demo and RAG keeps the assistant.
+- **"Large dataset" may still be too small.** `apps/ai/knowledge/` holds about 7,000 words (12 files, 110
+  sections, written from the app and checked in the code). The subject asks for a large dataset: the team decides
+  whether this is enough or grows it further (without developer-only material), with test questions and the
+  passages they should find.
 
 If we run late, we drop Advanced search first, then Data export and import. We never drop a core module.
 

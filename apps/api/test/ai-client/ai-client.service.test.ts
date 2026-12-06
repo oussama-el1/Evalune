@@ -141,3 +141,39 @@ it('refuses a malformed similarity result and maps similarity errors like the ot
       error instanceof AiServiceError && error.kind === kind)
   }
 })
+
+it('streams a help answer from /ask with only the question, and keeps the source headings', async () => {
+  const calls = stubFetch(() => sse(
+    'event: sources\ndata: {"sources": [{"id": "a", "file": "f.md", "heading": "Grading", "score": 0.5}]}\n\n',
+    'event: delta\ndata: {"text": "Open "}\n\n',
+    'event: delta\ndata: {"text": "Grading."}\n\n',
+    'event: done\ndata: {"answer": " Open Grading. ", "sources": [' +
+      '{"id": "a", "file": "f.md", "heading": "Grading", "score": 0.5},' +
+      '{"id": "b", "file": "f.md", "heading": "Grading", "score": 0.4},' +
+      '{"id": "c", "file": "g.md", "heading": "Results", "score": 0.3}]}\n\n',
+  ))
+  const events = []
+  for await (const event of new AiClientService(config).streamAsk('How do I grade?')) events.push(event)
+  assert.deepEqual(events, [
+    { event: 'delta', text: 'Open ' },
+    { event: 'delta', text: 'Grading.' },
+    { event: 'done', result: { answer: 'Open Grading.', sources: ['Grading', 'Results'] } },
+  ])
+  assert.equal(calls[0]!.url, 'http://ai.test:8000/ask')
+  assert.deepEqual(JSON.parse(String(calls[0]!.init!.body)), { question: 'How do I grade?' })
+  assert.equal((calls[0]!.init!.headers as Record<string, string>).accept, 'text/event-stream')
+})
+
+it('fails a help answer on an error event, an early end or an invalid result', async () => {
+  const bodies: [string, string][] = [
+    ['event: error\ndata: {"detail": "x"}\n\n', 'unavailable'],
+    ['event: delta\ndata: {"text": "a"}\n\n', 'unavailable'],
+    ['event: done\ndata: {"answer": "  ", "sources": []}\n\n', 'invalid_output'],
+  ]
+  for (const [body, kind] of bodies) {
+    stubFetch(() => sse(body))
+    await assert.rejects(async () => {
+      for await (const _ of new AiClientService(config).streamAsk('How?')) { /* drain */ }
+    }, (error: AiServiceError) => error.kind === kind)
+  }
+})
