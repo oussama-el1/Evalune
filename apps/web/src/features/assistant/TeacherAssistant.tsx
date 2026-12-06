@@ -135,7 +135,7 @@ export function TeacherAssistant() {
         open={open}
         onClose={() => setOpen(false)}
         title="Help assistant"
-        description="Ask how to do something in Evalune. Answers come from the help pages and can be wrong, so check before acting."
+        description="Ask how to do something in Evalune."
         footer={
           <form onSubmit={submit} className="flex w-full flex-col gap-2">
             {limited && (
