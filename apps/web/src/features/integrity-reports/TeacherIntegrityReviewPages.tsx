@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import type { PageMeta, TeacherExamIntegrityResponse, TeacherIntegrityIndexResponse } from '@evalune/contracts'
-import { Button, Chip, EmptyState, Icon, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
+import type { TeacherExamIntegrityResponse, TeacherIntegrityIndexResponse } from '@evalune/contracts'
+import { Button, Chip, EmptyState, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import {
-  attemptIntegrityReportPath, examIntegrityPath, formatIntegrityLabel, IntegrityBreadcrumb, IntegritySeverityChip,
+  attemptIntegrityReportPath, examIntegrityPath, formatIntegrityLabel, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip,
 } from './integrity-review-ui'
 
 type ListState<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; data: T }
@@ -63,25 +63,6 @@ function ListError({ title, error, retry }: { title: string; error: string; retr
   return <Notice tone="error" title={title} action={<Button onClick={retry} size="sm">Retry</Button>}>{error}</Notice>
 }
 
-function Pagination({ meta, onPage }: { meta: PageMeta; onPage: (page: number) => void }) {
-  const { page, pageCount } = meta
-  if (pageCount <= 1 && page <= 1) return null
-  return (
-    <nav aria-label="Integrity results pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-meta text-muted">
-      <p aria-live="polite">Page {page} of {Math.max(pageCount, 1)}</p>
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" aria-label="Previous page" disabled={page <= 1}
-          onClick={() => onPage(Math.min(page - 1, Math.max(pageCount, 1)))}>
-          <Icon name="chevronL" size={15} />
-        </Button>
-        <Button size="sm" variant="secondary" aria-label="Next page" disabled={page >= pageCount} onClick={() => onPage(page + 1)}>
-          <Icon name="chevronR" size={15} />
-        </Button>
-      </div>
-    </nav>
-  )
-}
-
 export function TeacherIntegrityIndex() {
   const { state, retry, setPage } = useIntegrityList<TeacherIntegrityIndexResponse>('/teacher/integrity')
   return (
@@ -112,7 +93,7 @@ export function TeacherIntegrityIndex() {
                   ))}
                 </ul>
               )}
-              <Pagination meta={state.data.meta} onPage={setPage} />
+              <IntegrityPagination meta={state.data.meta} onPage={setPage} />
             </>
           )}
         </Panel>
@@ -169,7 +150,7 @@ export function TeacherExamIntegrity() {
             </table>
           </div>
         )}
-        <Pagination meta={meta} onPage={setPage} />
+        <IntegrityPagination meta={meta} onPage={setPage} />
       </Panel>
     </>
   )

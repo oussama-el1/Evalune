@@ -191,6 +191,37 @@ describe('Recording an integrity decision from the report', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record' }))
   }
 
+  it('pages through the evidence timeline and returns to the first page when the refreshed timeline shrinks', async () => {
+    const entry = report.timeline[0]!
+    let timeline = Array.from({ length: 11 }, (_, index) => ({
+      ...entry, id: `event-${index + 1}`, detail: `Evidence ${index + 1}`,
+    }))
+    mockApi((url) => {
+      if (url.pathname === reportPath) return Response.json({ ...reviewable, timeline })
+      throw new Error(`Unexpected API request: ${url.pathname}`)
+    })
+    renderRoute(`${examPath}/${attemptId}`)
+
+    const pages = within(await screen.findByRole('navigation', { name: 'Integrity timeline pages' }))
+    expect(pages.getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+    expect(screen.getByText('Evidence 10')).toBeInTheDocument()
+    expect(screen.queryByText('Evidence 11')).not.toBeInTheDocument()
+    fireEvent.click(pages.getByRole('button', { name: 'Next page' }))
+    expect(pages.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    expect(screen.getByText('Evidence 11')).toBeInTheDocument()
+    expect(screen.queryByText('Evidence 10')).not.toBeInTheDocument()
+    fireEvent.click(pages.getByRole('button', { name: 'Previous page' }))
+    expect(screen.getByText('Evidence 10')).toBeInTheDocument()
+    fireEvent.click(pages.getByRole('button', { name: 'Next page' }))
+
+    timeline = timeline.slice(0, 1)
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh report' }))
+    expect(await screen.findByText('Evidence 1')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Integrity timeline pages' })).not.toBeInTheDocument()
+  })
+
   it('confirms an existing case escalation and displays the saved state', async () => {
     const entry = { id: caseOnlyAttemptId, source: 'manual', status: 'open', escalatedToAdminAt: null } as const
     const escalationPath = `/api/v1/attempts/${attemptId}/integrity-cases/${entry.id}/escalate`

@@ -8,9 +8,10 @@ import { ExamHeader } from '@/components/exam/ExamHeader'
 import { useToast } from '@/components/toast/ToastProvider'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { formatIntegrityLabel as label, IntegrityBreadcrumb, IntegritySeverityChip } from './integrity-review-ui'
+import { formatIntegrityLabel as label, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip } from './integrity-review-ui'
 
 const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
+const TIMELINE_PAGE_SIZE = 10
 const choices = [
   ['accept', 'Accept attempt', 'No penalty. Events stay in the record.'],
   ['penalty', 'Apply a penalty', 'Deduct points from the final score.'],
@@ -35,6 +36,7 @@ export function TeacherIntegrityReportPage() {
 
 function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   const [report, setReport] = useState<TeacherIntegrityReport>()
+  const [timelinePage, setTimelinePage] = useState(1)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState('')
   const [request, setRequest] = useState(0)
@@ -58,6 +60,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
           return
         }
         setReport(data)
+        setTimelinePage((page) => Math.min(page, Math.max(1, Math.ceil(data.timeline.length / TIMELINE_PAGE_SIZE))))
       } catch (err) {
         if (controller.signal.aborted) return
         setReport(undefined)
@@ -76,6 +79,9 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   if (!report) return <div role="status" className="flex items-center gap-2 p-5 text-muted"><Spinner /> Loading integrity report…</div>
 
   const { student, timeline, decision, status, policy, score, violationCount } = report
+  const timelinePageCount = Math.ceil(timeline.length / TIMELINE_PAGE_SIZE)
+  const firstTimelineEntry = (timelinePage - 1) * TIMELINE_PAGE_SIZE
+  const visibleTimeline = timeline.slice(firstTimelineEntry, firstTimelineEntry + TIMELINE_PAGE_SIZE)
   const policyText = policy.violationRule === 'warn_only'
     ? 'Warn only'
     : `${policy.violationRule === 'lock_after' ? 'Lock' : 'Auto-submit'} after ${policy.violationThreshold}`
@@ -92,11 +98,11 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
             <div role="region" aria-label="Integrity evidence timeline" tabIndex={0} className="overflow-x-auto">
               <table className="w-full text-left text-[14px]">
                 <thead className="text-muted">
-                  <tr>{['Time', 'Event', 'Severity', 'Duration', 'Detail'].map((column) => (
+                  <tr>{['Time', 'Event', 'Severity', 'Counts as violation', 'Duration', 'Detail'].map((column) => (
                     <th key={column} scope="col" className="px-4 py-3 font-medium">{column}</th>
                   ))}</tr>
                 </thead>
-                <tbody>{timeline.map((entry) => (
+                <tbody>{visibleTimeline.map((entry) => (
                   <tr key={entry.id} className="border-t border-line">
                     <td className="whitespace-nowrap px-4 py-3 font-mono">
                       <time dateTime={entry.occurredAt} title={new Date(entry.occurredAt).toLocaleString()}>
@@ -107,6 +113,11 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                     <td className="px-4 py-3">{entry.severity ? (
                       <IntegritySeverityChip severity={entry.severity} />
                     ) : <Chip tone="neutral">No severity</Chip>}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {entry.countsAsViolation === true
+                        ? <Chip tone="warning">Violation</Chip>
+                        : <Chip tone="neutral">Not counted</Chip>}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono">{entry.durationMs === null ? '—' : `${entry.durationMs / 1000} s`}</td>
                     <td className="px-4 py-3 text-ink-2">{entry.detail}</td>
                   </tr>
@@ -114,6 +125,8 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
               </table>
             </div>
           )}
+          <IntegrityPagination label="Integrity timeline pages"
+            meta={{ page: timelinePage, pageCount: timelinePageCount }} onPage={setTimelinePage} />
         </Panel>
         <aside className="space-y-6">
           <Panel title="Context">

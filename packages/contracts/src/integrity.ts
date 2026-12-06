@@ -102,6 +102,8 @@ export interface TeacherIntegrityReport {
     severity: IntegritySeverity | null
     durationMs: number | null
     detail: string
+    countsAsViolation?: boolean;
+
   }[]
   score: { total: number; max: number } | null
   policy: IntegrityPolicyDefaultsResponse

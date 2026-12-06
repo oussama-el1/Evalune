@@ -94,6 +94,7 @@ export class IntegrityReportService {
           type: event.type,
           severity: event.severity,
           durationMs: event.durationMs,
+          countsAsViolation: event.countsAsViolation,
           detail: TEACHER_NOTIFICATION_MESSAGES[event.type] ?? WARNING_MESSAGES[event.type]
             ?? (event.countsAsViolation ? 'Counted violation' : 'Recorded exam event'),
         })),

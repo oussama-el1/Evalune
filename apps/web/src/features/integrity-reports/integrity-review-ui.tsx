@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
-import type { IntegritySeverity } from '@evalune/contracts'
-import { Chip, Icon, type ChipTone } from '@evalune/ui'
+import type { IntegritySeverity, PageMeta } from '@evalune/contracts'
+import { Button, Chip, Icon, type ChipTone } from '@evalune/ui'
 import { examOverviewPath, integrityReviewPath } from '@/components/exam/exam-tabs'
 
 export function examIntegrityPath(examId: string) {
@@ -20,6 +20,30 @@ const severityTone: Record<IntegritySeverity, ChipTone> = { high: 'error', mediu
 
 export function IntegritySeverityChip({ severity }: { severity: IntegritySeverity }) {
   return <Chip tone={severityTone[severity]} icon={severity === 'high' ? 'alert' : 'info'}>{formatIntegrityLabel(severity)}</Chip>
+}
+
+export function IntegrityPagination({ meta, onPage, label = 'Integrity results pages' }: {
+  meta: Pick<PageMeta, 'page' | 'pageCount'>
+  onPage: (page: number) => void
+  label?: string
+}) {
+  const { page, pageCount } = meta
+  const lastPage = Math.max(pageCount, 1)
+  if (lastPage === 1 && page <= 1) return null
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-meta text-muted">
+      <p aria-live="polite">Page {page} of {lastPage}</p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" aria-label="Previous page" disabled={page <= 1}
+          onClick={() => onPage(Math.min(page - 1, lastPage))}>
+          <Icon name="chevronL" size={15} />
+        </Button>
+        <Button size="sm" variant="secondary" aria-label="Next page" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>
+          <Icon name="chevronR" size={15} />
+        </Button>
+      </div>
+    </nav>
+  )
 }
 
 export function IntegrityBreadcrumb({ exam, student, currentPage }: {
