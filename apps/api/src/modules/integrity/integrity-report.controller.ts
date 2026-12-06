@@ -48,4 +48,14 @@ export class IntegrityReportController
   ) {
     return this.reports.record(id, auth.userId, body)
   }
+
+  @Post(':attemptId/integrity-cases/:caseId/escalate')
+  @HttpCode(200)
+  escalate(
+    @Param('attemptId', ParseUuidPipe) attemptId: string,
+    @Param('caseId', ParseUuidPipe) caseId: string,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.reports.escalate(attemptId, caseId, auth.userId)
+  }
 }

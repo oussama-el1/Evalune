@@ -139,6 +139,7 @@ at once, and every link stops working when the exam window closes.
 | Review short answers, accept or change the AI score | Yes | No | No | No |
 | Similar answers: view, dismiss, escalate | Yes | No | No | No |
 | Integrity report: read and decide (accept, penalty or cancel, with a comment) | Yes | No | Read the escalated cases (`/admin/integrity-cases`) | No |
+| Escalate an integrity case to the platform admin (S5) | Yes, for the exam owner | No | Read the escalated cases | No |
 | Publish results | Yes | No | No | No |
 | See own results and PDF report | n/a | n/a | n/a | Own, only after publication (before: the state only; another student's exam: `404`) |
 | Exam statistics and exports (G13). An export's status and download link: only the teacher who asked (`404` for anyone else) | Yes | No (`404`) | Platform statistics only | No |

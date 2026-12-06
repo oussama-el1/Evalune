@@ -73,7 +73,15 @@ export type IntegrityDecisionUnavailableReason =
   | 'results_published'
   | 'decision_already_recorded'
 
+export interface TeacherIntegrityCase {
+  id: string
+  source: 'manual' | 'similarity'
+  status: 'open' | 'resolved'
+  escalatedToAdminAt: string | null
+}
+
 export interface TeacherIntegrityReport {
+  cases: TeacherIntegrityCase[]
   exam: {
     id: string
     title: string

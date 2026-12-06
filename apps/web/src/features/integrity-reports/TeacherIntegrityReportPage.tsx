@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import type {
-  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityReport,
+  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase, TeacherIntegrityReport,
 } from '@evalune/contracts'
 import { Button, Chip, ConfirmDialog, EmptyState, Field, Input, Notice, Panel, Radio, Spinner, Textarea } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
@@ -127,6 +127,17 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
               <div className="flex justify-between gap-3"><dt className="text-muted">Policy</dt><dd>{label(policy.securityLevel)} · {policyText}</dd></div>
             </dl>
           </Panel>
+          {report.cases.length > 0 && <Panel title="Integrity cases">
+            <ul className="space-y-4">
+              {report.cases.map((entry) => <li key={entry.id}>
+                <CaseEscalation entry={entry} attemptId={attemptId} onSaved={(saved) => {
+                  setReport((current) => current && {
+                    ...current, cases: current.cases.map((item) => item.id === saved.id ? saved : item),
+                  })
+                }} />
+              </li>)}
+            </ul>
+          </Panel>}
           <Panel title="Decision">
             {conflict && <div className="mb-3"><Notice tone="warning" title="Decision could not be recorded">{conflict}</Notice></div>}
             {decision ? <RecordedDecision value={decision} published={report.exam.status === 'results_published'} />
@@ -147,6 +158,45 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
         </aside>
       </div>
     </>
+  )
+}
+
+function CaseEscalation({ entry, attemptId, onSaved }: {
+  entry: TeacherIntegrityCase
+  attemptId: string
+  onSaved: (entry: TeacherIntegrityCase) => void
+}) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function escalate() {
+    setConfirm(false)
+    setBusy(true)
+    setError('')
+    try {
+      const path = `/attempts/${encodeURIComponent(attemptId)}/integrity-cases/${encodeURIComponent(entry.id)}/escalate`
+      onSaved(await api<TeacherIntegrityCase>(path, { method: 'POST' }))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Try escalating the case again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <p>{entry.source === 'similarity' ? 'Similar Answers case' : 'Manual case'} · {label(entry.status)}</p>
+      {entry.escalatedToAdminAt ? (
+        <p className="text-sm text-muted">Escalated to admin · <time dateTime={entry.escalatedToAdminAt}>
+          {time.format(new Date(entry.escalatedToAdminAt))}
+        </time></p>
+      ) : <Button size="sm" loading={busy} onClick={() => setConfirm(true)}>Escalate to admin</Button>}
+      {error && <Notice tone="error" title="Could not escalate case">{error}</Notice>}
+      <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={escalate}
+        title="Escalate this case to the platform admin?" confirmLabel="Escalate"
+        body="The case will appear in the admin integrity queue." />
+    </div>
   )
 }
 

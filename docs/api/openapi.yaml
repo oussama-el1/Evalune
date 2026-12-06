@@ -6099,6 +6099,41 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/integrity-cases/{caseId}/escalate:
+    post:
+      tags: [Integrity]
+      operationId: escalateIntegrityCaseToAdmin
+      summary: Escalate an existing integrity case to the platform admin
+      description: The exam owner with membership in an active organization can escalate a case on this attempt. The saved case appears in the admin integrity queue. Retrying preserves the first escalation time.
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories: [US-37]
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: caseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The saved escalation state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherIntegrityCase'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/integrity-decision:
     post:
       tags:
@@ -10966,10 +11001,22 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+    TeacherIntegrityCase:
+      type: object
+      required: [id, source, status, escalatedToAdminAt]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [manual, similarity] }
+        status: { type: string, enum: [open, resolved] }
+        escalatedToAdminAt: { type: [string, 'null'], format: date-time }
     TeacherIntegrityReport:
       type: object
-      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision, decisionUnavailableReason]
+      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision, decisionUnavailableReason, cases]
       properties:
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherIntegrityCase'
         exam:
           $ref: '#/components/schemas/TeacherIntegrityExamContext'
         student:

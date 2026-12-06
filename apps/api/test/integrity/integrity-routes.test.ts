@@ -109,6 +109,7 @@ async function startApi(
     notifications: [] as StoredNotification[],
     decision: null as StoredDecision | null,
     openCases: 1,
+    escalatedToAdminAt: null as Date | null,
     failCommit: false,
     inTransaction: false,
   }
@@ -131,6 +132,7 @@ async function startApi(
     invitations: [{ status: 'joined' }],
   }
   const endsAt = new Date(Date.now() + (options.expired ? -60_000 : 60_000))
+  const caseId = randomUUID()
   const attempt = {
     id: attemptId,
     examId,
@@ -165,6 +167,8 @@ async function startApi(
       const notifications = [...state.notifications]
       let decision = state.decision
       let openCases = state.openCases
+      let escalatedToAdminAt = state.escalatedToAdminAt
+      const integrityCase = () => ({ id: caseId, source: 'manual', status: 'open', escalatedToAdminAt })
       const transaction = {
         $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
           const sql = strings.join('?').replace(/"/g, '').replace(/\s+/g, ' ').trim()
@@ -227,7 +231,6 @@ async function startApi(
             return [{ ...attempt, ...nextAttempt }]
           },
         },
-        integrityPolicy: { findUnique: async () => exam.integrityPolicy },
         exam: {
           findUnique: prisma.exam.findUnique,
           findUniqueOrThrow: async () => exam,
@@ -261,6 +264,19 @@ async function startApi(
           },
         },
         integrityCase: {
+          findMany: async () => [integrityCase()],
+          findFirst: async ({ where }: { where: Prisma.IntegrityCaseWhereInput }) =>
+            where.id === caseId && where.attemptId === attemptId && where.examId === examId ? integrityCase() : null,
+          updateManyAndReturn: async ({ where, data }: {
+            where: Prisma.IntegrityCaseWhereInput
+            data: { escalatedToAdminAt: Date }
+          }) => {
+            assert.equal(state.inTransaction, true)
+            assert.equal(where.escalatedToAdminAt, null)
+            if (where.id !== caseId || where.attemptId !== attemptId || where.examId !== examId || escalatedToAdminAt) return []
+            escalatedToAdminAt = data.escalatedToAdminAt
+            return [integrityCase()]
+          },
           updateMany: async ({ where }: { where: { attemptId: string; status: string } }) => {
             assert.deepEqual(where, { attemptId, status: 'open' })
             const count = openCases
@@ -322,6 +338,7 @@ async function startApi(
         state.notifications = notifications
         state.decision = decision
         state.openCases = openCases
+        state.escalatedToAdminAt = escalatedToAdminAt
         return result
       } finally {
         activeTransaction = undefined
@@ -360,7 +377,6 @@ async function startApi(
       } },
       { provide: InvitationsService, useValue: {
         lockForAttempt: InvitationsService.prototype.lockForAttempt,
-        assertEligibleAndLock: async () => {},
         findForStudent: async () => options.invitation === false ? null : { id: randomUUID(), status: 'joined' },
         assertEligibleAndLock: async (tx: unknown, actualExamId: string, actualStudentId: string) => {
           assert.equal(state.inTransaction, true)
@@ -436,6 +452,8 @@ async function startApi(
     alerts,
     submissions,
     notificationRecipients,
+    escalate: (userId: string | null = teacherId, id: string = caseId) =>
+      post(`integrity-cases/${id}/escalate`, {}, userId),
     getReport: (userId: string | null = teacherId, id: string = attemptId) =>
       fetch(`${url}/api/v1/attempts/${id}/integrity-report`, { headers: authHeaders(userId) }),
     recordDecision: (body: unknown, userId: string | null = teacherId, id: string = attemptId) =>
@@ -541,6 +559,24 @@ for (const input of [
     assert.equal(api.state.notifications.length, 1)
   })
 }
+
+it('escalates an owned case once and rejects unauthorized or invalid requests', async (test) => {
+  const api = await startApi(test, { inReview: true })
+  await assertError(await api.escalate(null), 401, 'UNAUTHENTICATED')
+  await assertError(await api.escalate(studentId), 403, 'FORBIDDEN')
+  await assertError(await api.escalate(otherTeacherId), 404, 'NOT_FOUND')
+  await assertError(await api.escalate(teacherId, 'invalid'), 422, 'VALIDATION_FAILED')
+  await assertError(await api.escalate(teacherId, randomUUID()), 404, 'NOT_FOUND')
+  const response = await api.escalate()
+  const saved = await response.json()
+  assert.equal(response.status, 200, JSON.stringify(saved))
+  assert.equal(saved.escalatedToAdminAt, api.state.escalatedToAdminAt?.toISOString())
+  assert.ok(saved.escalatedToAdminAt)
+  const retry = await api.escalate()
+  assert.equal(retry.status, 200)
+  assert.deepEqual(await retry.json(), saved)
+  assert.equal(api.state.audits.filter((item) => item.action === 'integrity.case_escalated').length, 1)
+})
 
 it('requires authentication, a teacher role, and exam ownership on both report routes', async (test) => {
   const api = await startApi(test, { inReview: true })

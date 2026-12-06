@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityReport } from '@evalune/contracts'
+import type { IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase, TeacherIntegrityReport } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -24,6 +24,12 @@ const reportContext = {
   } },
   integrityDecision: { select: { decision: true, penaltyPoints: true, comment: true } },
 } satisfies Prisma.AttemptSelect
+
+const caseSelect = { id: true, source: true, status: true, escalatedToAdminAt: true } satisfies Prisma.IntegrityCaseSelect
+
+function caseResponse(row: Prisma.IntegrityCaseGetPayload<{ select: typeof caseSelect }>): TeacherIntegrityCase {
+  return { ...row, escalatedToAdminAt: row.escalatedToAdminAt?.toISOString() ?? null }
+}
 
 type ReportContext = Prisma.AttemptGetPayload<{ select: typeof reportContext }>
 
@@ -65,6 +71,11 @@ export class IntegrityReportService {
 
       const attempt = await this.context(tx, attemptId, teacherId)
       const examId = attempt.exam.id
+      const cases = await tx.integrityCase.findMany({
+        where: { attemptId, examId },
+        select: caseSelect,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      })
       const events = await tx.integrityEvent.findMany({
         where: { attemptId, examId },
         select: { id: true, type: true, severity: true, occurredAt: true, durationMs: true, countsAsViolation: true },
@@ -109,13 +120,40 @@ export class IntegrityReportService {
         exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
         student: attempt.student, status: attempt.status,
         violationCount: events.filter((event) => event.countsAsViolation).length,
-        timeline, score,
+        timeline, score, cases: cases.map(caseResponse),
         policy: integrityPolicy ?? { examId, securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null },
         decision: attempt.integrityDecision ? decisionResponse(attempt.integrityDecision) : null,
         canRecordDecision: decisionUnavailableReason === null,
         decisionUnavailableReason,
       }
     }, { isolationLevel: 'RepeatableRead' })
+  }
+
+  async escalate(attemptId: string, caseId: string, teacherId: string): Promise<TeacherIntegrityCase> {
+    return this.prisma.$transaction(async (tx) => {
+      const attempt = await this.context(tx, attemptId, teacherId)
+      const exam = await this.exams.lockForSession(tx, attempt.exam.id)
+      if (!exam || exam.archivedAt !== null || exam.ownerId !== teacherId) {
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Integrity case not found.')
+      }
+      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      const where = { id: caseId, attemptId, examId: exam.id }
+      const [updated] = await tx.integrityCase.updateManyAndReturn({
+        where: { ...where, escalatedToAdminAt: null },
+        data: { escalatedToAdminAt: new Date() },
+        select: caseSelect,
+      })
+      if (updated) {
+        await this.audit.record(tx, {
+          actorId: teacherId, action: 'integrity.case_escalated', targetType: 'integrity_case',
+          targetId: caseId, organizationId: exam.organizationId, details: { attemptId, examId: exam.id },
+        })
+        return caseResponse(updated)
+      }
+      const existing = await tx.integrityCase.findFirst({ where, select: caseSelect })
+      if (!existing) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Integrity case not found.')
+      return caseResponse(existing)
+    })
   }
 
   async record(attemptId: string, teacherId: string, input: RecordIntegrityDecisionRequest): Promise<RecordedIntegrityDecision> {

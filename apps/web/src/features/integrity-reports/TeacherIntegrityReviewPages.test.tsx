@@ -50,6 +50,7 @@ const report = {
   policy: { examId, securityLevel: 'strict', violationRule: 'lock_after', violationThreshold: 3 },
   violationCount: 2,
   timeline: [{ id: 'event-1', occurredAt: moment, type: 'TAB_HIDDEN', severity: 'high', durationMs: null, detail: 'The exam tab became hidden.' }],
+  cases: [],
 } satisfies TeacherIntegrityReport
 
 function mockApi(handle: (url: URL, init: RequestInit) => Response | Promise<Response>) {
@@ -188,6 +189,24 @@ describe('Recording an integrity decision from the report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record decision' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record' }))
   }
+
+  it('confirms an existing case escalation and displays the saved state', async () => {
+    const entry = { id: caseOnlyAttemptId, source: 'manual', status: 'open', escalatedToAdminAt: null } as const
+    const escalationPath = `/api/v1/attempts/${attemptId}/integrity-cases/${entry.id}/escalate`
+    const escalate = vi.fn(() => Response.json({ ...entry, escalatedToAdminAt: moment }))
+    mockApi((url, init) => {
+      if (url.pathname === reportPath) return Response.json({ ...reviewable, cases: [entry] })
+      if (url.pathname === escalationPath && init.method === 'POST') return escalate()
+      throw new Error(`Unexpected API request: ${url.pathname}`)
+    })
+    renderRoute(`${examPath}/${attemptId}`)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Escalate to admin' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Escalate' }))
+    expect(await screen.findByText(/Escalated to admin/)).toBeInTheDocument()
+    expect(escalate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Escalate to admin' })).not.toBeInTheDocument()
+  })
 
   it('sends an explicitly entered penalty and shows the saved response and refreshed report', async () => {
     let stored: TeacherIntegrityReport = reviewable
