@@ -77,6 +77,9 @@ Screens: `TeacherGradingIndex` → `GradingIndexPage`, `TeacherGradingOverview` 
 3. `gradeSubmission()` loads the exam's questions **from the frozen copy** (see below), scores each QCM answer
    with `scoreChoice()`, and saves one row per answer in the `answer_grades` table (`AnswerGrade`):
    `autoScore` = the computed score, `finalScore` = the same, `aiStatus` = null.
+   Before writing, it locks the exam row (`ExamsService.lockForSession`), the same order as every save
+   and submit (exam first, then attempt). Without it, grades written while students submit or save
+   deadlock in Postgres, and the QCM scores are lost. Short-answer grades are written the same way.
 4. If anything fails, the listener only **logs** the error. It never breaks the student's submit. The teacher
    can always fix missing scores with "Regrade all QCM".
 

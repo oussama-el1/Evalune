@@ -268,6 +268,17 @@ export class AnswerAutosave {
     return { state: 'saved', message: 'All changes saved', retry: false }
   }
 
+  /** Flush edit debounce timers. In-flight operations keep their retry backoff. */
+  flushDebounced() {
+    for (const entry of this.entries.values()) {
+      if (!entry.operation && entry.timer) {
+        clearTimeout(entry.timer)
+        entry.timer = null
+      }
+    }
+    this.pump()
+  }
+
   hasUnresolved() { return this.summary().state !== 'saved' }
 
   retry(questionId?: string) {

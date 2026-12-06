@@ -265,6 +265,8 @@ export class GradingService {
    */
   private async writeGrades(tx: Prisma.TransactionClient, examId: string, rows: GradeRow[]): Promise<void> {
     if (rows.length === 0) return
+    // Exam row first, like every attempt write, so grading never deadlocks with a save or a submit.
+    await this.exams.lockForSession(tx, examId)
     const created = await tx.answerGrade.createMany({
       data: rows.map((row) => ({
         answerId: row.answerId,

@@ -35,7 +35,7 @@ Access rules for each action are in [../authorization-matrix.md](../authorizatio
 | `exam:join` | Student to server | US-27 implemented: `{attemptId, resumeToken?}`. Reply: `ExamConnectionAck`; use HTTP Recovery for exam content | Member 2 | US-24, US-27 |
 | `exam:started` | Server to student | Questions in this student's order, `serverNow`, `endsAt` | Member 2 | US-24, US-26 |
 | `answer:save` | Student to server | One answer with a version number. Reply: `{ questionId, version, savedAt }`. Older versions are rejected | Member 2 | US-25, US-27 |
-| `attempt:submit` | Student to server | Final submission. Reply: the submission result, which cannot change afterwards | Member 2 | US-29 |
+| Student submission | HTTP | `POST /api/v1/attempts/:attemptId/submit` returns the persisted terminal receipt. Timeout runs on the API. | Member 2 | US-29 |
 | `heartbeat` | Student to server | US-27 implemented: `{attemptId}` every 10 seconds, reply `ExamConnectionAck`. 30-second grace | Member 2 | US-27 |
 | `integrity:event` | Student to server | One anti-cheating event (codes in [../database.md](../database.md#enumerations)) | Member 4 | US-28, US-31 |
 | `location:check` | Student to server | Location or room code result | Member 4 | US-23 |
