@@ -5,6 +5,7 @@ import { Button, Icon, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { LinkButton } from '@/components/LinkButton'
+import { useExamSession } from '../live-exam/StudentExamSession'
 import { attemptApi } from '../live-exam/attempt-api'
 import { attemptEntry } from '../live-exam/student-exam-view'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
@@ -23,18 +24,6 @@ function readSetup()
     singleDisplay: typeof extended === 'boolean'
       ? !extended
       : undefined,
-    fullscreen: Boolean(document.fullscreenElement),
-  }
-}
-
-async function enterFullscreen()
-{
-  if (document.fullscreenElement || !document.fullscreenEnabled) // Check if the document is already in fullscreen mode or if fullscreen is not enabled
-      return
-  try {
-    await document.documentElement.requestFullscreen()
-  } catch {
-    // Submit the observed fullscreen state even when the browser declines the request.
   }
 }
 
@@ -125,6 +114,8 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
   const [error, setError] = useState('')
   const [result, setResult] = useState<SystemCheckResponse>()
   const [device, setDevice] = useState(readSetup)
+  const { fullscreen } = useExamSession()
+  const { active: fullscreenActive, enter: enterFullscreen, ownsFullscreen } = fullscreen
   const [connected, setConnected] = useState(navigator.onLine)
   const [routing, setRouting] = useState(false)
   const [routingError, setRoutingError] = useState('')
@@ -197,7 +188,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
           results: [
             { check: 'browser', passed: true },
             { check: 'screens', passed: setup.singleDisplay === true },
-            { check: 'fullscreen', passed: setup.fullscreen },
+            { check: 'fullscreen', passed: ownsFullscreen() },
           ],
         }))
         setConnected(true)
@@ -211,7 +202,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
       submitting.current = false
       setRunning(false)
     }
-  }, [attempt, policy.requireFullscreen])
+  }, [attempt, policy.requireFullscreen, enterFullscreen, ownsFullscreen])
 
 
   useEffect(() => // Run checks on arrival if the attempt is still in the lobby and the fullscreen requirement is not needed or already satisfied
@@ -219,19 +210,14 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
     if (attempt?.status !== 'invited' || started.current)
         return
     // Entering fullscreen requires a click. The other checks can run on arrival.
-    if (!policy.requireFullscreen || device.fullscreen || !document.fullscreenEnabled)
+    if (!policy.requireFullscreen || fullscreenActive || !document.fullscreenEnabled)
         void runChecks(false)
 
-  }, [attempt, device.fullscreen, policy.requireFullscreen, runChecks])
+  }, [attempt, fullscreenActive, policy.requireFullscreen, runChecks])
 
-  // Listen for fullscreen changes to update the state
+  // Track connection changes while the lobby is open.
 useEffect(() =>
 {
-    function updateFullscreen()
-    {
-      setDevice(current => ({...current, fullscreen: Boolean(document.fullscreenElement)  }))
-    }
-
     function goOffline()
     {
       setConnected(false)
@@ -251,13 +237,11 @@ useEffect(() =>
   }
 
     // Register listeners
-    document.addEventListener('fullscreenchange', updateFullscreen)
     window.addEventListener('offline', goOffline)
     window.addEventListener('online', checkConnection)
 
     // Cleanup
     return () => {
-      document.removeEventListener('fullscreenchange', updateFullscreen)
       window.removeEventListener('offline', goOffline)
       window.removeEventListener('online', checkConnection)
     }
@@ -282,7 +266,7 @@ useEffect(() =>
     fullscreen: policy.requireFullscreen,
   }
 
-  const needsFullscreen = policy.requireFullscreen && !device.fullscreen
+  const needsFullscreen = policy.requireFullscreen && !fullscreenActive
 
   const promptFullscreen =  needsFullscreen && document.fullscreenEnabled && !running
 
@@ -325,9 +309,12 @@ useEffect(() =>
               <CheckRow label="Screen size at least 1280 × 720" status={device.largeScreen ? 'Passed' : 'Recommended'} />
               {checkRow('screens', 'Single display detected', device.singleDisplay)}
               <CheckRow label="Stable connection to Evalune" status={connected ? 'Passed' : 'Failed'} fix="Reconnect to the internet and try again."/>
-              {checkRow('fullscreen', 'Fullscreen permission', device.fullscreen)}
+              {checkRow('fullscreen', 'Fullscreen permission', fullscreenActive)}
             </ul>
           </Panel>
+          {fullscreen.error && !fullscreenActive && (
+            <Notice tone="error" title="Fullscreen unavailable">{fullscreen.error}</Notice>
+          )}
           {(error || (result && !result.passed)) && (
             <div className="mt-4">
               {error ? (

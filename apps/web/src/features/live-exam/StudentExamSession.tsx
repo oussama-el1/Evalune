@@ -1,4 +1,5 @@
-import { Outlet, useLocation, useOutletContext, useParams } from 'react-router'
+import { createContext, useContext } from 'react'
+import { Outlet, useLocation, useMatch, useParams } from 'react-router'
 import { getAuthenticationGeneration } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { useAttemptSession } from './useAttemptSession'
@@ -10,18 +11,20 @@ export function StudentExamSession() {
   const { state } = useSession()
   if (!examId || state.status !== 'signed-in') return null
   const auth = getAuthenticationGeneration()
-  return <ExamScope key={JSON.stringify([state.session.user.id, auth.id, auth.ended, examId])} examId={examId} />
+  if (auth.ended) return null
+  return <ExamScope key={JSON.stringify([state.session.user.id, auth.id, examId])} examId={examId} />
 }
 
 function ExamScope({ examId }: { examId: string }) {
   const { pathname } = useLocation()
-  const { attemptId } = useParams()
+  // Location also has an attemptId parameter. Only Secure Exam can own an active connection.
+  const attemptId = useMatch('/student/exams/:examId/secure/:attemptId?')?.params.attemptId
   const attempt = useAttemptSession(examId, pathname)
   const fullscreen = useExamFullscreen()
   const observed = attempt.snapshot?.kind === 'session' && attempt.snapshot.value.attemptId === attemptId
     ? attempt.snapshot.value : null
   const connection = useExamConnection(attemptId, observed?.status, attempt.reconcileAnswers)
-  return <Outlet context={{ attempt, fullscreen, connection } satisfies ExamSessionContext} />
+  return <ExamSession.Provider value={{ attempt, fullscreen, connection }}><Outlet /></ExamSession.Provider>
 }
 
 type ExamSessionContext = {
@@ -30,8 +33,12 @@ type ExamSessionContext = {
   fullscreen: ReturnType<typeof useExamFullscreen>
 }
 
+const ExamSession = createContext<ExamSessionContext | null>(null)
+
 export function useExamSession() {
-  return useOutletContext<ExamSessionContext>()
+  const session = useContext(ExamSession)
+  if (!session) throw new Error('StudentExamSession is required.')
+  return session
 }
 
 export function secureExamPath(examId: string, attemptId: string) {
