@@ -1,28 +1,40 @@
 import { Panel } from '@evalune/ui'
 import type { GradingIntegrityCasePreview } from '../grading-types'
 import { LinkButton } from '@/components/LinkButton'
-import { attemptIntegrityReportPath } from '@/features/integrity-reports/integrity-review-ui'
+import { attemptIntegrityReportPath, IntegrityEventChip } from '@/features/integrity-reports/integrity-review-ui'
 
 interface IntegrityPanelProps {
     examId : string
     cases: GradingIntegrityCasePreview[]
 }
 
-/** Open integrity cases: each needs a decision in the student's integrity report before publishing. */
+/** One student's open cases. A single decision on the report resolves all of them. */
+interface StudentCases {
+    attemptId: string
+    studentName: string
+    labels: string[]
+    caseCount: number
+}
+
+/** Open integrity cases, one row per student: each student needs one decision in their report before publishing. */
 export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
+    const students = groupByStudent(cases)
     return (
-        <Panel title="Integrity" sub="Decisions needed before publishing">
-            {cases.length > 0 ? (
+        <Panel title="Integrity" sub="Decisions needed before publishing"
+            className="grading-integrity-panel" bodyClassName="grading-integrity-panel__body">
+            {students.length > 0 ? (
                 <ul className="grading-integrity-list">
-                    {cases.map((integrityCase) => (
-                        <li key={integrityCase.id} className="grading-integrity-list__item">
+                    {students.map((student) => (
+                        <li key={student.attemptId} className="grading-integrity-list__item">
                             <p className="grading-integrity-list__student">
-                                <strong>{integrityCase.studentName}</strong>
-                                {integrityCase.label && (
-                                    <span className="grading-integrity-list__event">{integrityCase.label}</span>
+                                <strong>{student.studentName}</strong>
+                                {student.labels.map((label) => <IntegrityEventChip key={label} type={label} />)}
+                                {student.caseCount > 1 && (
+                                    <span className="grading-integrity-list__count">{student.caseCount} cases</span>
                                 )}
                             </p>
-                            <LinkButton size="sm" to={attemptIntegrityReportPath(examId, integrityCase.attemptId)}>
+                            <LinkButton size="sm" to={attemptIntegrityReportPath(examId, student.attemptId)}
+                                aria-label={`Decide for ${student.studentName}`}>
                                 Decide
                             </LinkButton>
                         </li>
@@ -33,4 +45,19 @@ export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
             )}
         </Panel>
     )
+}
+
+/** Keeps the order of each student's oldest case; each label is listed once. */
+function groupByStudent(cases: GradingIntegrityCasePreview[]): StudentCases[] {
+    const byAttempt = new Map<string, StudentCases>()
+    for (const integrityCase of cases) {
+        let student = byAttempt.get(integrityCase.attemptId)
+        if (!student) {
+            student = { attemptId: integrityCase.attemptId, studentName: integrityCase.studentName, labels: [], caseCount: 0 }
+            byAttempt.set(integrityCase.attemptId, student)
+        }
+        student.caseCount += 1
+        if (integrityCase.label && !student.labels.includes(integrityCase.label)) student.labels.push(integrityCase.label)
+    }
+    return [...byAttempt.values()]
 }

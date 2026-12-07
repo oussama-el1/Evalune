@@ -123,7 +123,7 @@ function GrowthLineChart({labels, series, label, height = 200, loading = false,}
   labels: string[] // periods (e.g. "W1", "W2", "W3") or monthly (e.g. "Jan", "Feb", "Mar") ...
   series: LineSeries[]
   label: string // (e.g. "Platform growth")
-  height?: number 
+  height?: number
   loading?: boolean
 }) {
 
@@ -163,7 +163,7 @@ function GrowthLineChart({labels, series, label, height = 200, loading = false,}
   })
 
   return (
-    
+
     <figure>
       {/* ResponsiveContainer: fills parent width, fixed height.*/}
       <ResponsiveContainer width="100%" height={height}>
@@ -184,7 +184,7 @@ function GrowthLineChart({labels, series, label, height = 200, loading = false,}
             axisLine={{ stroke: 'var(--line)' }}
             tickLine={false}
           />
-          
+
           {/* YAxis: auto-calculates nice tick values (0, 500, 1000...) and
               draws them on the left. We didn't have this before — free upgrade. */}
           <YAxis
@@ -623,7 +623,7 @@ export function AdminDashboard() {
       {/* ── Recent Activity & Organizations Needing Attention ───────────── */}
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <DashboardPanel
-          title="Recent admin activity"
+          title="Recent activity"
           pad={false}
           actions={
             <LinkButton size="sm" variant="tertiary" to="/admin/audit">

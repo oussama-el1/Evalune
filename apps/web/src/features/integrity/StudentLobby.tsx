@@ -13,26 +13,16 @@ import { getStudentLocationRule } from '../location/api'
 function readSetup()
 {
 
-  const browser = navigator as Navigator &
-  {
-    userAgentData?: { mobile: boolean; brands: { brand: string; version: string }[] }
-  }
-
-  const chrome = browser.userAgentData?.brands.find(({ brand }) => brand === 'Google Chrome')
-
-  const version = chrome?.version ?? browser.userAgent.match(/Chrome\/(\d+)/)?.[1]
-
-  const desktopChrome = browser.userAgentData ? !browser.userAgentData.mobile && Boolean(chrome)
-    : Boolean(version) && !/Mobile|Android|Edg\/|OPR\/|SamsungBrowser\/|YaBrowser\//.test(browser.userAgent)
-
-  //indicates whether the display environment is extended across multiple screens
-  const extended = (window.screen as Screen & { isExtended?: boolean }).isExtended 
+  const extended = (window.screen as Screen & {
+    isExtended?: boolean
+  }).isExtended
 
   return {
-    desktopChrome,
-    browserLabel: desktopChrome ? `Browser: Chrome ${version ?? ''} on desktop` : 'Desktop Google Chrome not detected',
-    largeScreen: window.screen.width >= 1280 && window.screen.height >= 720,
-    singleDisplay: typeof extended === 'boolean' ? !extended : undefined,
+    largeScreen: window.screen.width >= 1280
+      && window.screen.height >= 720,
+    singleDisplay: typeof extended === 'boolean'
+      ? !extended
+      : undefined,
     fullscreen: Boolean(document.fullscreenElement),
   }
 }
@@ -145,7 +135,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
 
   const { attempt, examId, examType } = policy
   const ready = attempt?.status === 'ready'
- 
+
 
   function continueLabel(): string {
     if (routing) return 'Loading...'
@@ -205,7 +195,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
         setDevice(setup)
         setResult(await submitSystemCheck(attempt.id, {
           results: [
-            { check: 'browser', passed: setup.desktopChrome },
+            { check: 'browser', passed: true },
             { check: 'screens', passed: setup.singleDisplay === true },
             { check: 'fullscreen', passed: setup.fullscreen },
           ],
@@ -253,7 +243,7 @@ useEffect(() =>
       {
         await getSystemCheckLobby(examId)
         setConnected(navigator.onLine)
-      } 
+      }
     catch (cause)
       {
         setConnected(navigator.onLine && (cause instanceof ApiError && cause.code !== 'NETWORK_ERROR'))
@@ -299,7 +289,7 @@ useEffect(() =>
   const canContinue = rulesAccepted && connected &&  (ready || (result?.passed && !needsFullscreen))
 
   const failedCount = result?.results.filter((item) => required[item.check] && !item.passed).length ?? 0
-  
+
   const retry = <Button size="sm" onClick={() => void runChecks(true)}>Check again</Button>
 
   function checkRow(check: SystemCheckType, label: string, observed: boolean | undefined)
@@ -309,8 +299,10 @@ useEffect(() =>
 
     if (check === 'fullscreen' && promptFullscreen)
       return <CheckRow label={label} status="Action needed" action={<Button size="sm" onClick={() => void runChecks(true)}>Enable fullscreen</Button>} />
-
     if (running) return <CheckRow label={label} status="Checking" />
+    if (check === 'browser' && !item)
+      return <CheckRow label={label} status={required.browser ? 'Action needed' : 'Not required'}/>
+
 
     if (!passed && !required[check]) return <CheckRow label={label} status="Not required" />
 
@@ -329,7 +321,7 @@ useEffect(() =>
         <>
           <Panel padded={false}>
             <ul className="divide-y divide-line" aria-label="System checks" aria-busy={running}>
-              {checkRow('browser', device.browserLabel, device.desktopChrome)}
+              {checkRow('browser', 'Desktop Google Chrome or Chromium', undefined)}
               <CheckRow label="Screen size at least 1280 × 720" status={device.largeScreen ? 'Passed' : 'Recommended'} />
               {checkRow('screens', 'Single display detected', device.singleDisplay)}
               <CheckRow label="Stable connection to Evalune" status={connected ? 'Passed' : 'Failed'} fix="Reconnect to the internet and try again."/>
@@ -394,7 +386,7 @@ type CheckStatus = 'Passed' | 'Failed' | 'Checking' | 'Not required' | 'Recommen
 function CheckRow({ label, status, fix, action }: { label: string; status: CheckStatus; fix?: string | null; action?: ReactNode })
 {
   const tone = status === 'Passed' ? 'text-leaf' : status === 'Failed' ? 'text-oxide' : 'text-muted'
-  
+
   return (
     <li className="flex items-start gap-3 px-5 py-3.5">
       { status === 'Checking' ? (
@@ -413,7 +405,7 @@ function CheckRow({ label, status, fix, action }: { label: string; status: Check
 }
 
 const fallbackFixes: Record<SystemCheckType, string> = {
-  browser: 'Open the exam using desktop Google Chrome.',
+  browser: 'Open the exam in desktop Google Chrome or Chromium.',
   screens: 'Disconnect additional displays and try again.',
   fullscreen: 'Enable fullscreen and try again.',
 }

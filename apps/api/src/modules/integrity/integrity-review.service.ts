@@ -16,9 +16,9 @@ type AttemptAggregate = { id: string; alertCount: number; highestSeverity: Integ
 
 const alertTypes = Prisma.join(ALERT_WITHOUT_VIOLATION_TYPES.map((type) => Prisma.sql`${type}::"IntegrityEventType"`))
 
-// One row per affected attempt. Similarity cases qualify an attempt without adding an alert.
+// One row per affected attempt. Integrity cases qualify an attempt without adding an alert.
 function affectedAttempts(examIds: Prisma.Sql)
-{ 
+{
   return Prisma.sql`
     eligible_exams AS (${examIds}),
     alert_totals AS (
@@ -28,19 +28,18 @@ function affectedAttempts(examIds: Prisma.Sql)
       WHERE event.counts_as_violation OR event.type IN (${alertTypes})
       GROUP BY event.exam_id, event.attempt_id
     ),
-    similarity_attempts AS (
+    case_attempts AS (
       SELECT DISTINCT review.exam_id, review.attempt_id
       FROM integrity_cases review
       JOIN eligible_exams exam ON exam.id = review.exam_id
-      WHERE review.source = 'similarity'
     ),
     affected_attempts AS (
       SELECT exam_id, attempt_id,
         COALESCE(alert_totals.alert_count, 0) AS alert_count, alert_totals.highest_severity
-      FROM alert_totals FULL JOIN similarity_attempts USING (exam_id, attempt_id)
+      FROM alert_totals FULL JOIN case_attempts USING (exam_id, attempt_id)
     )
   `
-} 
+}
 
 async function readAggregatePage<T extends { id: string }>(
   tx: Prisma.TransactionClient, summaries: Prisma.Sql, orderBy: Prisma.Sql, { page, pageSize }: Page,
@@ -93,7 +92,7 @@ export class IntegrityReviewService {
         }),
         meta,
       }
-    }, { isolationLevel: 'RepeatableRead' }) 
+    }, { isolationLevel: 'RepeatableRead' })
   }
 
   listAttempts(examId: string, teacherId: string, query: Page): Promise<TeacherExamIntegrityResponse> {

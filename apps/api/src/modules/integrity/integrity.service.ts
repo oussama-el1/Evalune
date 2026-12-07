@@ -249,7 +249,7 @@ export class IntegrityService
 
 		const failedChecks: Record<SystemCheckType, string> =
 		{
-			browser: 'Please use Google Chrome.',
+			browser: 'Please use desktop Google Chrome or Chromium.',
 			fullscreen: 'Please enable fullscreen mode.',
 			screens: 'Please ensure only one display is connected.'
 		}

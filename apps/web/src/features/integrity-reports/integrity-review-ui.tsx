@@ -22,6 +22,11 @@ export function IntegritySeverityChip({ severity }: { severity: IntegritySeverit
   return <Chip tone={severityTone[severity]} icon={severity === 'high' ? 'alert' : 'info'}>{formatIntegrityLabel(severity)}</Chip>
 }
 
+/** An event or case type such as SIMILAR_ANSWERS, shown as "Similar answers". */
+export function IntegrityEventChip({ type }: { type: string }) {
+  return <Chip tone="neutral">{formatIntegrityLabel(type.toLowerCase())}</Chip>
+}
+
 export function IntegrityPagination({ meta, onPage, label = 'Integrity results pages' }: {
   meta: Pick<PageMeta, 'page' | 'pageCount'>
   onPage: (page: number) => void
