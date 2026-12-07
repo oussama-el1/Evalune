@@ -1,6 +1,7 @@
 // Owner: Member 3
 // US-38: the teacher publishes results (decisions G2, S4, L2, G11).
-import { HttpStatus, Inject, Injectable } from '@nestjs/common'
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common'
+import { EventEmitter2 } from '@nestjs/event-emitter'
 import type {
   ExamStatus,
   PublicationCheck,
@@ -22,6 +23,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
 import { GradingDataService, notFound } from './grading-data'
+import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { computeAttemptResult, scoreBands, type AttemptDecision, type ComputedResult } from './results-scoring'
 
 /** Exam statuses shown in the results queue. */
@@ -73,6 +75,7 @@ export class ResultsPublicationService {
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
     @Inject(RESULTS_EXAM_STATUS) private readonly examStatus: ResultsExamStatus,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** GET /results/exams: the teacher's own exams that are closed, in review or published. */
@@ -198,6 +201,7 @@ export class ResultsPublicationService {
       }
     })
     sendNotifications()
+    if (!response.alreadyPublished) this.events?.emit(SCORES_CHANGED, { examId: exam.id } satisfies ScoresChanged)
     return response
   }
 

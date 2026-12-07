@@ -96,17 +96,23 @@
     gap: 24px;
 }
 
-/* Chart series colours (US-40). Validated with the dataviz palette checks (lightness, chroma, colour-blind
-   and normal-vision separation, contrast) on the light and dark surfaces. The brand evergreen/ocean pair
-   failed them (too dark and too close), and oxide/signal are status colours. */
+/* Chart colours, shared by every analytics and admin chart: the platform's own brand tokens (chosen by the team,
+   2026-12-06). 1 evergreen and 2 leaf for series (dark/light green, easy to tell apart), 3 signal for alerts,
+   4 oxide for "below the pass mark". Red/green is weak for colour-blind readers, so every chart also names its
+   series in a legend and has a table view. Dark mode uses the theme's dark evergreen and lighter leaf/oxide steps,
+   which keep 3:1 contrast on the dark surface. */
 :root {
-    --chart-1: #257de0;
-    --chart-2: #f47230;
+    --chart-1: var(--evergreen);
+    --chart-2: var(--leaf);
+    --chart-3: var(--signal);
+    --chart-4: var(--oxide);
 }
 
 .dark {
-    --chart-1: #338ced;
-    --chart-2: #e76624;
+    --chart-1: #7fc2ae;
+    --chart-2: #2e8060;
+    --chart-3: #f2b705;
+    --chart-4: #e06a5c;
 }
 
 .analytics-filters {
@@ -319,4 +325,151 @@
         border-left: 0;
     }
 
+}
+
+/* ── Live updates, donut, presets, index chart (Advanced analytics dashboard) ── */
+
+.exam-analytics-layout__sidebar {
+    display: grid;
+    gap: 24px;
+}
+
+.analytics-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0 0 12px;
+}
+
+.analytics-index-chart {
+    margin: 0 0 24px;
+}
+
+.analytics-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 10px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: nowrap;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+}
+
+.analytics-live__label {
+    color: var(--graphite);
+    font-weight: 600;
+}
+
+.analytics-live__time {
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-live__dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--muted);
+}
+
+.analytics-live--live .analytics-live__dot {
+    background: var(--leaf);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 60%, transparent);
+    animation: analytics-live-pulse 2s ease-out infinite;
+}
+
+.analytics-live--connecting .analytics-live__dot {
+    background: var(--signal);
+}
+
+@keyframes analytics-live-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 55%, transparent); }
+    70% { box-shadow: 0 0 0 7px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .analytics-live--live .analytics-live__dot {
+        animation: none;
+    }
+}
+
+
+.analytics-donut {
+    margin: 0;
+}
+
+.analytics-donut__chart {
+    position: relative;
+}
+
+.analytics-donut__center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    pointer-events: none;
+}
+
+.analytics-donut__center strong {
+    color: var(--graphite);
+    font-size: 22px;
+    line-height: 26px;
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-donut__center span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.analytics-donut__legend {
+    display: grid;
+    gap: 2px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.analytics-donut__legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    font-size: 13px;
+    border-radius: 6px;
+    transition: opacity 120ms;
+}
+
+.analytics-donut__legend li:focus-visible {
+    outline: 2px solid var(--focus, var(--ocean));
+    outline-offset: 1px;
+}
+
+.analytics-donut__legend li.is-dimmed {
+    opacity: 0.45;
+}
+
+.analytics-donut__swatch {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 3px;
+}
+
+.analytics-donut__name {
+    flex: 1;
+    color: var(--graphite);
+}
+
+.analytics-donut__value {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
 }

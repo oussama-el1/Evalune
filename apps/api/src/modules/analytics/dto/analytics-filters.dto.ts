@@ -11,7 +11,7 @@ import {
   type ValidationArguments,
   type ValidatorConstraintInterface,
 } from 'class-validator'
-import type { AnalyticsAttemptScope, AnalyticsIndexFilters, ExamAnalyticsFilters } from '@evalune/contracts'
+import type { AnalyticsAttemptScope, AnalyticsIndexFilters, ExamAnalyticsFilters, PlatformStatisticsFilters } from '@evalune/contracts'
 
 const SCOPES = ['all', 'exclude_flagged', 'include_cancelled'] satisfies AnalyticsAttemptScope[]
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -75,4 +75,18 @@ export class ExamAnalyticsFiltersDto extends AnalyticsIndexFiltersDto implements
   @IsOptional()
   @IsIn(SCOPES, { message: `Use one of: ${SCOPES.join(', ')}.` })
   attempts?: AnalyticsAttemptScope
+}
+
+/** GET /admin/statistics: an inclusive date range (default: the last 6 months). */
+export class PlatformStatisticsFiltersDto implements PlatformStatisticsFilters {
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @Validate(CalendarDate)
+  from?: string
+
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @Validate(CalendarDate)
+  @Validate(NotBeforeFrom)
+  to?: string
 }

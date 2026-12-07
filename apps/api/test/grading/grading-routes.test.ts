@@ -32,6 +32,7 @@ import { SimilarAnswersService } from '../../src/modules/grading/similar-answers
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service'
 import { QuestionsService } from '../../src/modules/questions/questions.service'
+import { FilesService } from '../../src/modules/files/files.service'
 import { UsersService } from '../../src/modules/users/users.service'
 import type { Request } from 'express'
 
@@ -301,6 +302,7 @@ async function startApi(test: TestContext, options: ApiOptions = {}) {
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: organizations },
+      { provide: FilesService, useValue: { getDownloadUrl: (fileId: string) => `/files/${fileId}/content` } },
       { provide: QuestionsService, useFactory: (audit: AuditService) => Object.assign(
         onFakePrisma(QuestionsService), { organizations, audit },
       ), inject: [AuditService] },

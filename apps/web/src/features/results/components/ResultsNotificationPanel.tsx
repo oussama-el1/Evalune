@@ -1,9 +1,12 @@
 import { Button, Panel } from '@evalune/ui'
+import type { ResultsVisibility } from '@evalune/contracts'
 import type { ResultsNotificationPreview } from '../results-types'
+import { ResultsVisibilityNote } from './ResultsVisibilityNote'
 
 interface ResultsNotificationPanelProps {
     preview: ResultsNotificationPreview
     canPublish: boolean
+    visibility: ResultsVisibility
     published: boolean
     publishing: boolean
     onPublish: () => void
@@ -12,6 +15,7 @@ interface ResultsNotificationPanelProps {
 export function ResultsNotificationPanel({
     preview,
     canPublish,
+    visibility,
     published,
     publishing,
     onPublish,
@@ -35,6 +39,8 @@ export function ResultsNotificationPanel({
                     View my result
                 </p>
             </div>
+
+            <ResultsVisibilityNote visibility={visibility} />
 
             <Button
                 type="button"

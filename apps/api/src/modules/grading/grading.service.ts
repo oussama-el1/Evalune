@@ -1,5 +1,6 @@
 // Owner: Member 3
-import { Injectable } from '@nestjs/common'
+import { Injectable, Optional } from '@nestjs/common'
+import { EventEmitter2 } from '@nestjs/event-emitter'
 import type {
   ExamStatus,
   ExamType,
@@ -16,11 +17,13 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { FilesService } from '../files/files.service'
 import { IntegrityService } from '../integrity/integrity.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { QuestionsService } from '../questions/questions.service'
 import { UsersService } from '../users/users.service'
+import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { loadIntegrityPreview } from './integrity-preview'
 import type { CorrectAnswerKeyDto } from './dto/correct-answer-key.dto'
 import {
@@ -79,6 +82,8 @@ export class GradingService {
     private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
     private readonly questions: QuestionsService,
+    private readonly files: FilesService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
@@ -180,10 +185,12 @@ export class GradingService {
 
   /** POST /exams/{examId}/grading/qcm/regrade: recomputes every submitted choice answer from the frozen key. */
   async regradeQcm(exam: ExamAccessInfo, actorId: string): Promise<RegradeQcmResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const response = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockGradingAccess(tx, exam.id, actorId)
       return this.regradeInTransaction(tx, locked, actorId)
     })
+    this.events?.emit(SCORES_CHANGED, { examId: exam.id } satisfies ScoresChanged)
+    return response
   }
 
   /**
@@ -191,7 +198,7 @@ export class GradingService {
    * regrade its answers in the same transaction, so a score never uses an old key.
    */
   async correctAnswerKey(questionId: string, dto: CorrectAnswerKeyDto, actorId: string): Promise<RegradeQcmResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const response = await this.prisma.$transaction(async (tx) => {
       const exam = await this.lockGradingAccess(tx, dto.examId, actorId)
       await this.exams.assertQuestionAssociation(tx, exam.id, questionId)
       const key = { correctOptionIds: dto.correctOptionIds }
@@ -199,6 +206,9 @@ export class GradingService {
       await this.exams.updateFrozenAnswerKey(tx, exam.id, questionId, key)
       return this.regradeInTransaction(tx, exam, actorId, { questionId, reason: dto.reason })
     })
+    // After the commit: the corrected key changed the scores (live statistics refresh).
+    this.events?.emit(SCORES_CHANGED, { examId: dto.examId } satisfies ScoresChanged)
+    return response
   }
 
   private async lockGradingAccess(tx: Prisma.TransactionClient, examId: string, actorId: string) {
@@ -303,7 +313,7 @@ export class GradingService {
       this.sessions.countReceivedQuestions(examId, questionIds),
     ])
 
-    return questions.map(({ questionId, number, question }) => {
+    return questions.map(({ questionId, number, question, imageFileId }) => {
       const receivedCount = receivedCounts.get(questionId) ?? 0
       const share = (count: number) => (receivedCount === 0 ? 0 : Math.round((count / receivedCount) * 100))
       const picks = new Map<string, number>()
@@ -341,6 +351,7 @@ export class GradingService {
           chosenPercentage: share(picks.get(option.id) ?? 0),
           isAnswerKey: key.has(option.id),
         })),
+        imageUrl: imageFileId ? this.files.getDownloadUrl(imageFileId) : null,
       }
     })
   }

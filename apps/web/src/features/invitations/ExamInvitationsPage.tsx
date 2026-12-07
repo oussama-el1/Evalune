@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useParams } from 'react-router'
 import type { ExamInvitation, ExamInvitationList, ExamJoinLink, UpdateExamJoinLinkRequest } from '@evalune/contracts'
 import { Button, ConfirmDialog, Notice, Spinner } from '@evalune/ui'
@@ -11,6 +11,7 @@ import { NotFoundPage } from '@/features/public/SystemPages'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { MAX_PER_SEND } from './email-paste'
 import { examAcceptsChanges } from './invitation-rows'
 import { invitationsApi } from './invitations-api'
@@ -173,11 +174,13 @@ function Invitations({ examId }: { examId: string }) {
       <title>{`Invitations · ${list.exam.title} · Evalune`}</title>
       <ExamHeader exam={list.exam} active="invitations" />
       <StateNotice isDraft={isDraft} suspended={suspended} locked={locked} />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        {!locked && <InviteByEmailPanel rows={list.items} onSend={send} onFromContacts={() => setPicking(true)} />}
-        <OpenLinkPanel key={JSON.stringify(link)} link={link} locked={locked} onSave={saveLink} />
-      </div>
-      <StudentsPanel rows={list.items} isDraft={isDraft} actions={locked ? null : actions} />
+      <InvitationsLayout
+        tools={<>
+          {!locked && <InviteByEmailPanel rows={list.items} onSend={send} onFromContacts={() => setPicking(true)} />}
+          <OpenLinkPanel key={JSON.stringify(link)} link={link} locked={locked} onSave={saveLink} />
+        </>}
+        students={<StudentsPanel rows={list.items} isDraft={isDraft} actions={locked ? null : actions} />}
+      />
       <ContactPickerDialog
         open={picking && !locked}
         onClose={() => setPicking(false)}
@@ -200,6 +203,21 @@ function Invitations({ examId }: { examId: string }) {
           await runMany(rows, (row) => invitationsApi.revoke(examId, row.id), 'Revoked', "Couldn't revoke")
         }}
       />
+    </div>
+  )
+}
+
+/** Wide screens: the students table fills the window on the left, the invite tools scroll in a column on the right. */
+function InvitationsLayout({ tools, students }: { tools: ReactNode; students: ReactNode }) {
+  const grid = useFitToWindow<HTMLDivElement>({ minHeight: 420, property: 'height' })
+  return (
+    <div ref={grid} className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px] xl:grid-rows-[minmax(0,1fr)]">
+      <div className="contents xl:col-start-2 xl:row-start-1 xl:-mr-4 xl:flex xl:min-h-0 xl:flex-col xl:gap-6 xl:overflow-y-auto xl:pr-4">
+        {tools}
+      </div>
+      <div className="min-w-0 lg:col-span-2 xl:col-span-1 xl:col-start-1 xl:row-start-1 xl:flex xl:min-h-0 xl:flex-col">
+        {students}
+      </div>
     </div>
   )
 }

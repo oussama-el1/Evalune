@@ -7,6 +7,7 @@ import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
 import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
 import { isMonitorableStatus } from '@/features/live-monitor/api'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { getIntegrityPolicy } from './api'
 import { questionTypeLabels } from './exam-question-selection'
 import {
@@ -17,15 +18,17 @@ type Exam = PublishedExamOverviewResponse
 
 /** The Overview tab of a published exam: stat tiles, the frozen questions, progress and settings. */
 export function PublishedExamOverview({ exam }: { exam: Exam }) {
+  const grid = useFitToWindow<HTMLDivElement>({ minHeight: 420 })
   return (
     <div className="w-full min-w-0">
       <ExamHeader exam={exam} active="overview" actions={isMonitorableStatus(exam.status)
         ? <OpenMonitorButton examId={exam.id} organizationId={exam.organizationId} />
         : undefined} />
       <OverviewStats exam={exam} />
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_340px]">
+      {/* Wide screens: the page fits the window; the questions list and the right column scroll on their own. */}
+      <div ref={grid} className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_340px] xl:grid-rows-[minmax(0,1fr)]">
         <QuestionsPanel exam={exam} />
-        <div className="space-y-6">
+        <div className="space-y-6 xl:-mr-4 xl:max-h-full xl:min-h-0 xl:overflow-y-auto xl:pr-4">
           <ProgressPanel exam={exam} />
           <SettingsPanel exam={exam} />
         </div>
@@ -66,7 +69,13 @@ function questionsSubtitle(exam: Exam): string {
 
 function QuestionsPanel({ exam }: { exam: Exam }) {
   return (
-    <Panel title="Questions" sub={questionsSubtitle(exam)} padded={false}>
+    <Panel
+      title="Questions"
+      sub={questionsSubtitle(exam)}
+      padded={false}
+      className="xl:flex xl:max-h-full xl:min-h-0 xl:flex-col xl:[&>div:first-child]:shrink-0"
+      bodyClassName="xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+    >
       <ol className="divide-y divide-line">
         {exam.questions.map((question, index) => (
           <li key={question.position} className="flex items-start gap-3 px-5 py-3">

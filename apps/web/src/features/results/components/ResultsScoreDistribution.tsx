@@ -12,7 +12,7 @@ export function ResultsScoreDistribution({bands}: ResultsScoreDistributionProps)
     )
 
     return (
-        <Panel title="Score distribution">
+        <Panel title="Score distribution" className="results-score-panel" bodyClassName="results-score-panel__body">
             <div className="results-score-distribution">
                 {bands.map((band) => (
                     <div

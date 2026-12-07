@@ -33,6 +33,7 @@ import { ExamGradingController } from '../../src/modules/grading/exam-grading.co
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { EXAM_CLOSED_EVENT, GradingListener } from '../../src/modules/grading/grading.listener'
 import { QuestionsService } from '../../src/modules/questions/questions.service'
+import { FilesService } from '../../src/modules/files/files.service'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { ExamSimilarAnswersController, SimilarityPairsController } from '../../src/modules/grading/similar-answers.controller'
@@ -289,6 +290,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingDataService,
       GradingService,
+      { provide: FilesService, useValue: { getDownloadUrl: (fileId: string) => `/files/${fileId}/content` } },
       { provide: QuestionsService, useValue: {} },
       SimilarAnswersService,
       GradingListener,

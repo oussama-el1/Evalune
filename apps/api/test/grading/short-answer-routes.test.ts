@@ -35,6 +35,7 @@ import { ExamGradingController } from '../../src/modules/grading/exam-grading.co
 import { GradingDataService } from '../../src/modules/grading/grading-data'
 import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { QuestionsService } from '../../src/modules/questions/questions.service'
+import { FilesService } from '../../src/modules/files/files.service'
 import { GradingService } from '../../src/modules/grading/grading.service'
 import { ShortAnswerGradingService } from '../../src/modules/grading/short-answer-grading.service'
 import { IntegrityService } from '../../src/modules/integrity/integrity.service'
@@ -332,6 +333,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     providers: [
       GradingDataService,
       GradingService,
+      { provide: FilesService, useValue: { getDownloadUrl: (fileId: string) => `/files/${fileId}/content` } },
       { provide: QuestionsService, useValue: {} },
       ShortAnswerGradingService,
       GradingListener,

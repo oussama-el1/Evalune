@@ -165,6 +165,8 @@ export interface LiveSessionResponse {
 export interface LiveMonitorAttempt {
   attemptId: string
   studentName: string
+  /** A signed link to the student's avatar (valid 10 to 20 minutes), or null. */
+  studentAvatarUrl: string | null
   status: AttemptStatus
   answeredCount: number
   questionCount: number

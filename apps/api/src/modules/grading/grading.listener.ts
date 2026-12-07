@@ -1,7 +1,8 @@
 // Owner: Member 3
-import { Injectable, Logger } from '@nestjs/common'
-import { OnEvent } from '@nestjs/event-emitter'
+import { Injectable, Logger, Optional } from '@nestjs/common'
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter'
 import { ATTEMPT_SUBMITTED, type AttemptSubmitted } from '../../common/events'
+import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { GradingService } from './grading.service'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
 import { SimilarAnswersService } from './similar-answers.service'
@@ -28,6 +29,7 @@ export class GradingListener {
     private readonly grading: GradingService,
     private readonly shortAnswers: ShortAnswerGradingService,
     private readonly similar: SimilarAnswersService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   @OnEvent(ATTEMPT_SUBMITTED, { async: true })
@@ -48,6 +50,8 @@ export class GradingListener {
         error instanceof Error ? error.stack : String(error),
       )
     }
+    // The QCM scores now exist: live statistics can refresh (Analytics).
+    this.events?.emit(SCORES_CHANGED, { examId: event.examId } satisfies ScoresChanged)
   }
 
   @OnEvent(EXAM_CLOSED_EVENT, { async: true })

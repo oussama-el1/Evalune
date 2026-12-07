@@ -159,15 +159,64 @@ it('has no statistics before the exam is closed (409)', async (test) => {
   await assertError(await api.examAnalytics('', undefined, draftExamId), 409, 'CONFLICT')
 })
 
-it('gives Member 4 platform-wide counts without names', async (test) => {
+it('gives the admin platform-wide counts and series without names', async (test) => {
   const api = await startApi(test, { published: true })
-  const stats = await api.analytics.platformStatistics()
+  const stats = await api.analytics.platformStatistics({ from: '2026-09-01', to: '2026-10-31' })
   assert.deepEqual(stats.examCountByStatus, { closed: 2, results_published: 1, draft: 1 })
   assert.equal(stats.submittedAttemptCount, 7)
   assert.equal(stats.publishedResultCount, 6)
   // Not cancelled: 6, 4, 7, 3, 5 out of 7 → mean 71.4%.
   assert.equal(stats.averagePublishedPercent, 71.4)
   assert.ok(!JSON.stringify(stats).includes('Genetics'))
+
+  // 61 days: one point per week, Monday start (31 Aug 2026 is a Monday).
+  assert.equal(stats.bucket, 'week')
+  assert.equal(stats.from, '2026-09-01')
+  assert.equal(stats.to, '2026-10-31')
+  assert.equal(stats.series[0]!.period, '2026-08-31')
+  assert.equal(stats.series.at(-1)!.period, '2026-10-26')
+  const week = (period: string) => stats.series.find((point) => point.period === period)!
+  // Accounts: 1 teacher before the range; 2 students in the first week; a teacher on 20 Sep; a deleted student is left out.
+  assert.deepEqual([week('2026-08-31').newStudents, week('2026-08-31').totalAccounts], [2, 3])
+  assert.deepEqual([week('2026-09-14').newTeachers, week('2026-09-14').totalAccounts], [1, 4])
+  assert.equal(stats.series.at(-1)!.totalAccounts, 4)
+  // Organizations: 1 before, 1 on 10 Sep. Exams: the 4 test exams were created on 1 Sep.
+  assert.equal(week('2026-09-07').totalOrganizations, 2)
+  assert.equal(week('2026-08-31').examsCreated, 4)
+  // Attempts started on 20 Oct (week of 19 Oct): 6 submitted; the in-progress one started today, outside the range.
+  // The earlier exam's attempt started on 1 Oct (week of 28 Sep).
+  assert.deepEqual([week('2026-10-19').attemptsStarted, week('2026-10-19').attemptsSubmitted, week('2026-10-19').completionRate], [6, 6, 100])
+  assert.equal(week('2026-09-28').attemptsStarted, 1)
+  assert.equal(week('2026-09-07').completionRate, null)
+  assert.deepEqual(stats.alertsByType, [{ type: 'fullscreen_exit', count: 3 }, { type: 'tab_hidden', count: 1 }])
+})
+
+it('serves GET /admin/statistics to admins only, with a validated date range', async (test) => {
+  const api = await startApi(test)
+  const response = await api.request('/admin/statistics?from=2026-09-01&to=2026-09-30', adminId)
+  assert.equal(response.status, 200)
+  const body = await response.json() as { bucket: string; series: unknown[] }
+  assert.equal(body.bucket, 'day')
+  assert.equal(body.series.length, 30)
+  await assertError(await api.request('/admin/statistics', teacherId), 403, 'FORBIDDEN')
+  await assertError(await api.request('/admin/statistics', null), 401, 'UNAUTHENTICATED')
+  const field = async (query: string, name: string) => {
+    const error = await assertError(await api.request(`/admin/statistics${query}`, adminId), 422, 'VALIDATION_FAILED')
+    assert.ok(error.fieldErrors?.[name], JSON.stringify(error))
+  }
+  await field('?from=2026-02-30', 'from')
+  await field('?from=2026-10-20&to=2026-10-01', 'to')
+  await field('?from=2016-01-01&to=2026-10-01', 'from')
+})
+
+it('splits the submitted attempts into passed, failed and not counted (donut)', async (test) => {
+  const api = await startApi(test)
+  // All (cancelled left out): 5 counted, 3 pass (85.7, 100, 71.4), 2 fail; the cancelled one is not counted.
+  assert.deepEqual((await analytics(await api.examAnalytics())).outcomes, { passed: 3, failed: 2, excluded: 1 })
+  // Without flagged: attempt 2 (100%, flagged) is left out too.
+  assert.deepEqual((await analytics(await api.examAnalytics('?attempts=exclude_flagged'))).outcomes, { passed: 2, failed: 2, excluded: 2 })
+  // With cancelled: the cancelled one counts as failed.
+  assert.deepEqual((await analytics(await api.examAnalytics('?attempts=include_cancelled'))).outcomes, { passed: 3, failed: 3, excluded: 0 })
 })
 
 it('answers a plain 500 when the database fails', async (test) => {

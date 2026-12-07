@@ -50,7 +50,8 @@ export function StudentsPanel({ rows, isDraft, actions }: {
 
   return (
     <Panel
-      className="mt-6"
+      className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col"
+      bodyClassName="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col"
       padded={false}
       title={`Students · ${rows.length}`}
       actions={<Filters query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} />}
@@ -142,7 +143,7 @@ function Table({ rows, isDraft, actions, selectedIds, onToggle, onToggleAll }: {
   const allSelected = rows.length > 0 && rows.every((row) => selectedIds.includes(row.id))
   const cell = 'px-3 py-3 sm:px-5'
   return (
-    <div className="relative max-h-[640px] overflow-auto">
+    <div className="relative max-h-[640px] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1">
       <table className="w-full text-left text-[14px]">
         <caption className="sr-only">Students invited to this exam, and requests to join</caption>
         <thead className="sticky top-0 z-10 border-b border-line bg-surface text-meta uppercase tracking-wide text-muted shadow-[0_1px_0_var(--line)]">
@@ -170,7 +171,7 @@ function Table({ rows, isDraft, actions, selectedIds, onToggle, onToggleAll }: {
                   <Checkbox checked={selectedIds.includes(row.id)} onChange={(on) => onToggle(row, on)} label={<span className="sr-only">Select {row.email}</span>} />
                 </td>
               )}
-              <td className={`${cell} max-w-[300px]`}><StudentCell row={row} /></td>
+              <td className={`${cell} w-full max-w-0`}><StudentCell row={row} /></td>
               <td className={`${cell} whitespace-nowrap`}><StatusChip row={row} /></td>
               <td className={`${cell} hidden text-muted md:table-cell`}>{row.source === 'link' ? 'Link' : 'Email'}</td>
               <td className={`${cell} hidden whitespace-nowrap font-mono text-[12px] text-muted md:table-cell`}>{sentText(row, isDraft)}</td>
