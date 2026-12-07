@@ -164,6 +164,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
             {decision ? <RecordedDecision value={decision} published={report.exam.status === 'results_published'} />
               : report.canRecordDecision ? (
                 <DecisionForm attemptId={attemptId} student={student.name} disabled={refreshing}
+                  openCaseCount={report.cases.filter((entry) => entry.status === 'open').length}
                   onSaved={(saved) => {
                     setConflict('')
                     setReport((current) => current && {
@@ -278,10 +279,12 @@ function RecordedDecision({ value, published }: { value: RecordedIntegrityDecisi
   )
 }
 
-function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
+function DecisionForm({ student, attemptId, disabled, openCaseCount, onSaved, onConflict }: {
   student: string
   attemptId: string
   disabled: boolean
+  /** Every open case is resolved by this one decision. */
+  openCaseCount: number
   onSaved: (decision: RecordedIntegrityDecision) => void
   onConflict: (message: string) => void
 }) {
@@ -323,6 +326,11 @@ function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
 
   return (
     <>
+      {openCaseCount > 1 && <div className="mb-4">
+        <Notice tone="warning" title={`${student} has ${openCaseCount} open cases`}>
+          One decision resolves all of them. For a penalty, enter the total points for every case together.
+        </Notice>
+      </div>}
       {error && <Notice tone="error" title="Could not record decision">{error.message}</Notice>}
       <fieldset disabled={disabled} className="space-y-3">
         <legend className="sr-only">Integrity decision</legend>
@@ -330,8 +338,8 @@ function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
           <Radio key={value} name="integrity-decision" checked={value === decision}
             onChange={() => { setError(null); select(value) }} label={title} desc={desc} />
         ))}
-        {decision === 'penalty' && <div className="w-32">
-          <Field label="Points" error={fieldErrors.penaltyPoints ?? (points && !validPenalty ? 'Enter 0.01 to 9999.99 points with up to two decimal places.' : undefined)}>
+        {decision === 'penalty' && <div className={openCaseCount > 1 ? 'w-48' : 'w-32'}>
+          <Field label="Points" hint={openCaseCount > 1 ? `Total for all ${openCaseCount} cases.` : undefined} error={fieldErrors.penaltyPoints ?? (points && !validPenalty ? 'Enter 0.01 to 9999.99 points with up to two decimal places.' : undefined)}>
             <Input type="number" min="0.01" max="9999.99" step="0.01"
               className="font-mono" value={points} onChange={(event) => setPoints(event.target.value)} />
           </Field>
