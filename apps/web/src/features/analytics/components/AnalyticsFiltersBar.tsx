@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Field, Input, Segmented } from '@evalune/ui'
 import type { AnalyticsAttemptScope, ExamAnalyticsFilters } from '@evalune/contracts'
 
@@ -18,13 +18,15 @@ interface AnalyticsFiltersBarProps {
     variant: 'index' | 'exam'
     /** `fieldErrors` of a 422, keyed by filter name. */
     errors?: Record<string, string[]>
+    /** Shown at the right end of the row, centred on the inputs (the live status). */
+    live?: ReactNode
 }
 
 /**
  * One row of filters above the charts, applied as they change (no Apply button): a date as soon as it is picked
  * or cleared, the group shortly after typing stops, the attempts switch at once.
  */
-export function AnalyticsFiltersBar({ value, onChange, variant, errors = {} }: AnalyticsFiltersBarProps) {
+export function AnalyticsFiltersBar({ value, onChange, variant, errors = {}, live }: AnalyticsFiltersBarProps) {
     const [group, setGroup] = useState(value.group ?? '')
     useEffect(() => setGroup(value.group ?? ''), [value.group])
 
@@ -62,6 +64,7 @@ export function AnalyticsFiltersBar({ value, onChange, variant, errors = {} }: A
             <Field label="To" optional error={errors.to}>
                 <Input type="date" value={value.to ?? ''} min={value.from || undefined} onChange={(event) => setDate('to', event.target.value)} />
             </Field>
+            {live && <div className="analytics-filters__live">{live}</div>}
         </form>
     )
 }
