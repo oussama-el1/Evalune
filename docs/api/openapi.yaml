@@ -10970,6 +10970,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+    TeacherIntegrityRelatedAttempt:
+      type: object
+      additionalProperties: false
+      required: [attemptId, studentName, hasDecision]
+      properties:
+        attemptId: { type: string, format: uuid }
+        studentName: { type: string }
+        hasDecision: { type: boolean }
     TeacherIntegrityCase:
       type: object
       required: [id, source, status, escalatedToAdminAt]
@@ -10980,12 +10988,19 @@ components:
         escalatedToAdminAt: { type: [string, 'null'], format: date-time }
     TeacherIntegrityReport:
       type: object
-      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision, decisionUnavailableReason, cases]
+      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision, decisionUnavailableReason, cases, relatedAttempts]
       properties:
         cases:
           type: array
           items:
             $ref: '#/components/schemas/TeacherIntegrityCase'
+        relatedAttempts:
+          description: Other attempts of the same exam that share an escalated similarity pair with this attempt
+            (direct pairs only, open or resolved cases), each needing its own decision. Attempts awaiting a
+            decision come first, then by student name, then by attempt id.
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherIntegrityRelatedAttempt'
         exam:
           $ref: '#/components/schemas/TeacherIntegrityExamContext'
         student:

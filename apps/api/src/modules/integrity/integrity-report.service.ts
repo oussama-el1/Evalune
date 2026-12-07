@@ -1,5 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import type { IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase, TeacherIntegrityReport } from '@evalune/contracts'
+import type {
+  IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase,
+  TeacherIntegrityRelatedAttempt, TeacherIntegrityReport,
+} from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -81,6 +84,7 @@ export class IntegrityReportService {
         this.organizations.requireExisting(attempt.exam.organizationId, tx),
         this.users.getSummaries([attempt.studentId], tx),
       ])
+      const relatedAttempts = await this.relatedAttempts(tx, examId, attemptId, matches)
       const timeline: TeacherIntegrityReport['timeline'] = [
         ...events.map((event) => ({
           id: event.id,
@@ -115,13 +119,42 @@ export class IntegrityReportService {
         exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
         student: { id: attempt.studentId, name: students[0]?.name ?? 'Unknown student' }, status: attempt.status,
         violationCount: events.filter((event) => event.countsAsViolation).length,
-        timeline, score, cases: cases.map(caseResponse),
+        timeline, score, cases: cases.map(caseResponse), relatedAttempts,
         policy: policy ?? { examId, securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null },
         decision: decision ? decisionResponse(decision) : null,
         canRecordDecision: decisionUnavailableReason === null,
         decisionUnavailableReason,
       }
     }, { isolationLevel: 'RepeatableRead' })
+  }
+
+  /**
+   * Attempts that share an escalated similarity pair with this one. Escalating a pair opens a case for both of its
+   * attempts in one transaction, so the other attempt is found through the cases of the same pair.
+   */
+  private async relatedAttempts(
+    tx: Prisma.TransactionClient, examId: string, attemptId: string, pairs: { id: string; status: string }[],
+  ): Promise<TeacherIntegrityRelatedAttempt[]> {
+    const pairIds = pairs.filter((pair) => pair.status === 'escalated').map((pair) => pair.id)
+    if (pairIds.length === 0) return []
+    const cases = await tx.integrityCase.findMany({
+      where: { examId, similarityPairId: { in: pairIds }, attemptId: { not: attemptId } },
+      select: { attemptId: true },
+    })
+    const attemptIds = [...new Set(cases.map((row) => row.attemptId))]
+    if (attemptIds.length === 0) return []
+
+    const sessions = this.modules.get(ExamSessionsService, { strict: false })
+    const [attempts, decisions] = await Promise.all([
+      sessions.listIntegrityAttempts(tx, examId, attemptIds),
+      tx.integrityDecision.findMany({ where: { examId, attemptId: { in: attemptIds } }, select: { attemptId: true } }),
+    ])
+    const students = await this.users.getSummaries([...new Set(attempts.map((row) => row.studentId))], tx)
+    const names = new Map(students.map((student) => [student.id, student.name]))
+    const decided = new Set(decisions.map((row) => row.attemptId))
+    return attempts
+      .map((row) => ({ attemptId: row.id, studentName: names.get(row.studentId) ?? 'Unknown student', hasDecision: decided.has(row.id) }))
+      .sort(byReviewOrder)
   }
 
   async escalate(attemptId: string, caseId: string, teacherId: string): Promise<TeacherIntegrityCase> {
@@ -204,4 +237,11 @@ export class IntegrityReportService {
     send?.()
     return decision
   }
+}
+
+/** Awaiting a decision first, then by name, then by attempt id. */
+function byReviewOrder(a: TeacherIntegrityRelatedAttempt, b: TeacherIntegrityRelatedAttempt): number {
+  return Number(a.hasDecision) - Number(b.hasDecision)
+    || a.studentName.localeCompare(b.studentName)
+    || a.attemptId.localeCompare(b.attemptId)
 }

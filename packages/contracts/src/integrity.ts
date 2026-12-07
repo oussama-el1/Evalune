@@ -80,8 +80,17 @@ export interface TeacherIntegrityCase {
   escalatedToAdminAt: string | null
 }
 
+/** Another attempt of the same exam that shares an escalated similarity pair with this one. */
+export interface TeacherIntegrityRelatedAttempt {
+  attemptId: string
+  studentName: string
+  hasDecision: boolean
+}
+
 export interface TeacherIntegrityReport {
   cases: TeacherIntegrityCase[]
+  /** Awaiting a decision first, then by student name and attempt id. */
+  relatedAttempts: TeacherIntegrityRelatedAttempt[]
   exam: {
     id: string
     title: string

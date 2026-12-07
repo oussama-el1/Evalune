@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import type {
-  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase, TeacherIntegrityReport,
+  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase,
+  TeacherIntegrityRelatedAttempt, TeacherIntegrityReport,
 } from '@evalune/contracts'
 import { Button, Chip, ConfirmDialog, EmptyState, Field, Input, Notice, Panel, Radio, Spinner, Textarea } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { LinkButton } from '@/components/LinkButton'
 import { useToast } from '@/components/toast/ToastProvider'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { formatIntegrityLabel as label, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip } from './integrity-review-ui'
+import {
+  attemptIntegrityReportPath, formatIntegrityLabel as label, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip,
+} from './integrity-review-ui'
 
 const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
 const TIMELINE_PAGE_SIZE = 10
+const RELATED_PAGE_SIZE = 5
 const choices = [
   ['accept', 'Accept attempt', 'No penalty. Events stay in the record.'],
   ['penalty', 'Apply a penalty', 'Deduct points from the final score.'],
@@ -37,6 +42,7 @@ export function TeacherIntegrityReportPage() {
 function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   const [report, setReport] = useState<TeacherIntegrityReport>()
   const [timelinePage, setTimelinePage] = useState(1)
+  const [relatedPage, setRelatedPage] = useState(1)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState('')
   const [request, setRequest] = useState(0)
@@ -61,6 +67,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
         }
         setReport(data)
         setTimelinePage((page) => Math.min(page, Math.max(1, Math.ceil(data.timeline.length / TIMELINE_PAGE_SIZE))))
+        setRelatedPage((page) => Math.min(page, Math.max(1, Math.ceil(data.relatedAttempts.length / RELATED_PAGE_SIZE))))
       } catch (err) {
         if (controller.signal.aborted) return
         setReport(undefined)
@@ -168,9 +175,46 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                   : 'Decisions require a submitted attempt in a closed exam or an exam in review, and an active organization.'}
               </Notice>}
           </Panel>
+          <RelatedStudents examId={examId} attempts={report.relatedAttempts} page={relatedPage} onPage={setRelatedPage} />
         </aside>
       </div>
     </>
+  )
+}
+
+/** Students who share an escalated similarity pair with this one. Each needs their own decision. */
+function RelatedStudents({ examId, attempts, page, onPage }: {
+  examId: string
+  attempts: TeacherIntegrityRelatedAttempt[]
+  page: number
+  onPage: (page: number) => void
+}) {
+  if (attempts.length === 0) return null
+  const pageCount = Math.ceil(attempts.length / RELATED_PAGE_SIZE)
+  const first = (page - 1) * RELATED_PAGE_SIZE
+  const visible = attempts.slice(first, first + RELATED_PAGE_SIZE)
+
+  return (
+    <Panel title="Related students" sub="Shared escalated similar answers. Each student needs their own decision." padded={false}>
+      <ul aria-label="Related students">
+        {visible.map((related) => (
+          <li key={related.attemptId} className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 first:border-t-0">
+            <div className="min-w-0">
+              <p className="break-words text-[14px]">{related.studentName}</p>
+              {related.hasDecision
+                ? <Chip tone="success">Decision recorded</Chip>
+                : <Chip tone="warning">Awaiting decision</Chip>}
+            </div>
+            <LinkButton to={attemptIntegrityReportPath(examId, related.attemptId)} size="sm"
+              variant={related.hasDecision ? 'secondary' : 'primary'}
+              aria-label={`${related.hasDecision ? 'View decision for' : 'Review'} ${related.studentName}`}>
+              {related.hasDecision ? 'View decision' : 'Review'}
+            </LinkButton>
+          </li>
+        ))}
+      </ul>
+      <IntegrityPagination label="Related students pages" meta={{ page, pageCount }} onPage={onPage} />
+    </Panel>
   )
 }
 
