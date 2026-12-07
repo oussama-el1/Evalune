@@ -80,8 +80,9 @@ export function AdminIntegrity()
         </div>
       )}
       <Notice tone="info" title="Evidence, not proof">
-        Admins can escalate abnormal patterns (for example, a spike of
-        OUT_OF_AREA at one site) but cannot change attempt decisions.
+        Exam owners escalate integrity cases here from a student's integrity
+        report. This list is read only: the exam owner makes every decision on
+        the attempt.
       </Notice>
       <Panel className="mt-6 overflow-hidden" title="Escalations" padded={false}>
         {isLoading ? (
