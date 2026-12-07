@@ -65,7 +65,7 @@ services:
 
   mail:             # Mailpit: test SMTP + inbox UI
     image: axllent/mailpit:latest
-    ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]   # this machine only: the inbox shows reset links
+    # ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]
     restart: unless-stopped
 
 volumes:
