@@ -27,6 +27,7 @@ export function ForgotPasswordPage() {
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
       if (e.code === 'VALIDATION_FAILED') setError(e.fieldErrors.email?.[0] ?? e.message)
+      else if (e.code === 'TOO_MANY_REQUESTS') setError(e.message)
       else setNetwork(true)
     } finally {
       setSending(false)

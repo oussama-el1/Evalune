@@ -60,8 +60,10 @@ export class ExamJoinService {
     const organization = await this.requireOrganization(exam)
     const link = await this.findJoinLink(this.prisma, exam.id)
     const placesTaken = await this.countPlacesTaken(this.prisma, exam.id)
-    const invitedEmail = await this.markOpened(exam.id, invitationId)
-    const me = viewerId ? await this.viewerStatus(exam.id, viewerId) : null
+    const viewer = viewerId ? await this.users.getCurrentUser(viewerId) : null
+    const viewerEmail = viewerId ? viewer?.email ?? '' : null // '' : a session whose account is gone sees no address
+    const invitedEmail = await this.markOpened(exam.id, invitationId, viewerEmail)
+    const me = viewer ? await this.viewerStatus(exam.id, viewer) : null
 
     const linkState = linkStateOf({
       joinOpen: isJoinOpen(exam, organization.active, new Date()),
@@ -220,13 +222,18 @@ export class ExamJoinService {
 
   // "Opened" and the viewer
 
-  private async markOpened(examId: string, invitationId: unknown): Promise<string | null> {
+  /**
+   * Marks a pending invitation opened and returns its address for the sign-up form. Nothing once the invitation is no
+   * longer pending (revoked, joined...), and nothing for a signed-in viewer with another address.
+   */
+  private async markOpened(examId: string, invitationId: unknown, viewerEmail: string | null): Promise<string | null> {
     if (typeof invitationId !== 'string' || !isUUID(invitationId)) return null
     const invitation = await this.prisma.examInvitation.findFirst({
-      where: { id: invitationId, examId },
+      where: { id: invitationId, examId, status: { in: [...JOINABLE_INVITATION_STATUSES] } },
       select: { email: true },
     })
     if (!invitation) return null
+    if (viewerEmail !== null && !sameEmail(viewerEmail, invitation.email)) return null
 
     await this.prisma.examInvitation.updateMany({
       where: { id: invitationId, status: 'invited' },
@@ -235,12 +242,10 @@ export class ExamJoinService {
     return invitation.email
   }
 
-  private async viewerStatus(examId: string, viewerId: string): Promise<ExamInvitationStatus | null> {
-    const viewer = await this.users.getCurrentUser(viewerId)
-    if (!viewer) return null
+  private async viewerStatus(examId: string, viewer: { id: string; email: string }): Promise<ExamInvitationStatus | null> {
     const invitation = await this.findInvitation(this.prisma, examId, viewer.email)
     if (!invitation) return null
-    if (await this.isLeftByDeletedAccount(invitation, viewerId)) return 'invited'
+    if (await this.isLeftByDeletedAccount(invitation, viewer.id)) return 'invited'
     return invitation.status
   }
 
@@ -301,4 +306,8 @@ function resultForSettledStatus(status: ExamInvitationStatus): JoinExamResult | 
     default:
       return null
   }
+}
+
+function sameEmail(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
 }

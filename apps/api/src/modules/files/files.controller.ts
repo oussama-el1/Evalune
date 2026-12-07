@@ -10,19 +10,24 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   Res,
   StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import { FileInterceptor } from '@nestjs/platform-express'
-import type { Response } from 'express'
+import type { Request, Response } from 'express'
 import type { FileInfo } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
 import type { AuthContext } from '../access-control/auth-context'
 import { Public } from '../access-control/decorators/public.decorator'
 import { CurrentAuth, CurrentUser } from '../auth/session/current-user.decorator'
+import { checkSession } from '../auth/session/check-session'
+import { SessionService } from '../auth/session/session.service'
 import type { SessionUser } from '../auth/session/session.types'
+import { UsersService } from '../users/users.service'
 import { UploadFileDto } from './dto/upload-file.dto'
 import { MAX_UPLOAD_BYTES } from './file-rules'
 import { FilesService } from './files.service'
@@ -39,7 +44,10 @@ const FileId = new ParseUUIDPipe({ exceptionFactory: () => new AppError(HttpStat
 export class FilesController {
   private readonly logger = new Logger(FilesController.name)
 
-  constructor(private readonly files: FilesService) {}
+  constructor(
+    private readonly files: FilesService,
+    private readonly moduleRef: ModuleRef,
+  ) {}
 
   @Post()
   @UseInterceptors(UploadErrorsInterceptor, uploadInterceptor)
@@ -73,9 +81,10 @@ export class FilesController {
     @Param('fileId', FileId) fileId: string,
     @Query('exp') exp: string | undefined,
     @Query('sig') sig: string | undefined,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
-    const file = await this.files.content(fileId, exp, sig)
+    const file = await this.files.content(fileId, exp, sig, () => this.signedInUserId(req, res))
     const inline = file.mimeType.startsWith('image/')
     res.set({
       'Cache-Control': `private, max-age=${file.cacheSeconds}`,
@@ -91,6 +100,14 @@ export class FilesController {
       this.logger.error(`Reading file ${fileId} failed while sending it`, error.stack)
       response.end()
     })
+  }
+
+  // The auth module imports this one through users, so its services are looked up at request time.
+  private async signedInUserId(req: Request, res: Response): Promise<string | null> {
+    const sessions = this.moduleRef.get(SessionService, { strict: false })
+    const users = this.moduleRef.get(UsersService, { strict: false })
+    const check = await checkSession(req, res, sessions, users)
+    return 'auth' in check ? check.auth.userId : null
   }
 }
 

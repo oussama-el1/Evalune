@@ -26,6 +26,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
 import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { IntegrityRequestLimit } from './integrity-request-limit.service'
 
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
@@ -44,6 +45,7 @@ export class IntegrityService
 					private readonly events: EventEmitter2,
 					private readonly attemptTransitions: AttemptTransitionsService,
 					private readonly invitations: InvitationsService,
+					private readonly requestLimit: IntegrityRequestLimit,
 					private readonly moduleRef: ModuleRef) {}
 
 	/** ExamSessionsModule imports this module, so its service is resolved when it is used. */
@@ -332,6 +334,7 @@ async submitIntegrityEvents(
   ): Promise<IntegrityEventResponse> {
     const locator = await this.sessions.getAttemptAccess(attemptId, auth.userId)
     if (!locator) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    await this.requestLimit.assertAllowed(attemptId)
     const events = new Map<string, IntegrityEventInput>()
     for (const event of dto.events) {
       validateEvents(event)

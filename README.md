@@ -128,7 +128,8 @@ docker compose down        # stop; add -v only to delete the database, uploads a
 The API applies committed migrations when it starts. The browser warns about the self-signed
 certificate; that is expected.
 
-In both flows, test emails land in Mailpit at `http://localhost:<MAILPIT_UI_PORT>` (8025 by default).
+Test emails land in Mailpit at `http://localhost:<MAILPIT_UI_PORT>` (8025 by default). `docker-compose.yml`
+alone publishes only the proxy, so in the production-style flow add `-f docker-compose.dev.yml` to open the inbox.
 
 ### Before opening a pull request
 

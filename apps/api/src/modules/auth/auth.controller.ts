@@ -4,6 +4,7 @@ import type { AuthSessionState, CurrentUser } from '@evalune/contracts'
 import { Public } from '../access-control/decorators/public.decorator'
 import { AuthService } from './auth.service'
 import { ConfirmEmailDto, ResendVerificationDto } from './dto/email-verification.dto'
+import { EmailSendLimitService } from './email-send-limit.service'
 import { LoginDto } from './dto/login.dto'
 import { OnboardingDto } from './dto/onboarding.dto'
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto'
@@ -20,13 +21,15 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly registration: RegistrationService,
     private readonly passwordReset: PasswordResetService,
+    private readonly sendLimit: EmailSendLimitService,
   ) {}
 
-  /** postAuthPasswordForgot: 202, 422 for invalid email */
+  /** postAuthPasswordForgot: 202, 422 for invalid email, 429 when this network asked for too many emails */
   @Public()
   @Post('password/forgot')
   @HttpCode(HttpStatus.ACCEPTED)
-  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request): Promise<void> {
+    await this.sendLimit.assertIpAllowed(req.ip)
     return this.passwordReset.forgot(dto)
   }
 
@@ -54,11 +57,12 @@ export class AuthController {
     return this.registration.confirm(dto, req)
   }
 
-  /** postAuthEmailVerificationRequest: always 202. */
+  /** postAuthEmailVerificationRequest: 202, 429 when this network asked for too many emails. */
   @Public()
   @Post('email-verification/request')
   @HttpCode(HttpStatus.ACCEPTED)
-  resendVerification(@Body() dto: ResendVerificationDto): Promise<void> {
+  async resendVerification(@Body() dto: ResendVerificationDto, @Req() req: Request): Promise<void> {
+    await this.sendLimit.assertIpAllowed(req.ip)
     return this.registration.resend(dto)
   }
 

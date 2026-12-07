@@ -607,10 +607,11 @@ There are two ways to run Evalune. Both use the same code and the same root `.en
 | In Docker | `db`, `cache`, `ai`, `mail` | all six containers |
 | On your machine | NestJS (`:3000`) and Vite (`:5173`), reload on save | nothing |
 | API settings | `apps/api/.env` (`localhost` addresses) | root `.env` (Docker names: `db`, `cache`, `ai`, `mail`) |
-| Mail inbox | <http://localhost:8025> (`MAILPIT_UI_PORT`) | same |
+| Mail inbox | <http://localhost:8025> (`MAILPIT_UI_PORT`) | not published: only `proxy` is reachable from outside. To read test emails, start with `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` |
 
 `docker-compose.dev.yml` only adds port mappings (bound to `127.0.0.1`) so programs on your machine
-can reach Postgres `5432`, Redis `6379`, the AI service `8000` and Mailpit SMTP `1025`.
+can reach Postgres `5432`, Redis `6379`, the AI service `8000`, Mailpit SMTP `1025` and the Mailpit inbox
+`MAILPIT_UI_PORT`. `docker-compose.yml` alone publishes only the proxy's HTTP and HTTPS ports.
 
 ### First-time setup
 

@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import type { AuthContext } from '../access-control/auth-context'
 import { FileInspector, type InspectedFile } from './file-inspector.service'
 import { FileLinks } from './file-links.service'
-import { canUpload, extensionOf, isAllowedExtension, isGeneratedExtension, UploadRules, type GeneratedPurpose } from './file-rules'
+import { canUpload, extensionOf, isAllowedExtension, isGeneratedExtension, needsOwnerSession, UploadRules, type GeneratedPurpose } from './file-rules'
 import { FileStorage } from './file-storage.service'
 import { fileInfoSelect, toFileInfo } from './files.mapper'
 
@@ -149,17 +149,25 @@ export class FilesService {
     await this.storage.remove(file.storageKey)
   }
 
-  async content(fileId: string, exp: string | undefined, sig: string | undefined): Promise<FileContent> {
+  /** `viewer` is read only for owner-only files (exports): their link alone is not enough. */
+  async content(
+    fileId: string,
+    exp: string | undefined,
+    sig: string | undefined,
+    viewer: () => Promise<string | null>,
+  ): Promise<FileContent> {
     const cacheSeconds = this.links.verify(fileId, exp, sig)
     if (cacheSeconds === null) {
       throw new AppError(HttpStatus.FORBIDDEN, 'FILE_LINK_INVALID', 'This file link has expired. Reload the page to get a new one.')
     }
     const file = await this.prisma.file.findUnique({
       where: { id: fileId },
-      select: { storageKey: true, mimeType: true, sizeBytes: true, originalName: true },
+      select: { storageKey: true, mimeType: true, sizeBytes: true, originalName: true, purpose: true, ownerId: true },
     })
     if (!file) throw fileNotFound()
-    const { storageKey, ...rest } = file
+    if (needsOwnerSession(file.purpose)) assertOwner(file.ownerId, await viewer())
+
+    const { storageKey, purpose: _purpose, ownerId: _ownerId, ...rest } = file
     return { stream: await this.openBytes(fileId, storageKey), cacheSeconds, ...rest }
   }
 
@@ -204,6 +212,11 @@ function unusable(message: string): AppError {
 
 function fileNotFound(): AppError {
   return new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'File not found.')
+}
+
+function assertOwner(ownerId: string, viewerId: string | null): void {
+  if (viewerId === null) throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to download this file.')
+  if (viewerId !== ownerId) throw fileNotFound()
 }
 
 function megabytes(bytes: number): string {

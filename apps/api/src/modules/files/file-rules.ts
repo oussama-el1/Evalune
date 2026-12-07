@@ -55,3 +55,10 @@ export type GeneratedExtension = (typeof GENERATED_EXTENSIONS)[number]
 export function isGeneratedExtension(extension: string | null): extension is GeneratedExtension {
   return extension !== null && (GENERATED_EXTENSIONS as readonly string[]).includes(extension)
 }
+
+/** Files holding other people's data: the signed link also needs the owner's session. */
+const OWNER_ONLY_PURPOSES: readonly string[] = ['export'] satisfies GeneratedPurpose[]
+
+export function needsOwnerSession(purpose: string): boolean {
+  return OWNER_ONLY_PURPOSES.includes(purpose)
+}
