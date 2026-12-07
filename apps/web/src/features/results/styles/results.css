@@ -50,8 +50,10 @@
     align-items: start;
 }
 
-.results-publication-layout__main {
+.results-publication-layout__main,
+.results-publication-layout__sidebar {
     display: grid;
+    align-content: start;
     gap: 24px;
 }
 
@@ -92,16 +94,31 @@
     margin-top: 16px;
 }
 
+/* The fix link sits in the panel header on wide screens and under the list otherwise. */
+.publication-checklist__header-action {
+    display: none;
+}
+
+@media (min-width: 1280px) {
+    .publication-checklist__header-action {
+        display: inline-flex;
+    }
+
+    .publication-checklist__action {
+        display: none;
+    }
+}
+
 .results-score-distribution {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 18px;
-    min-height: 190px;
+    height: 190px;
 }
 
 .results-score-distribution__item {
     display: grid;
-    grid-template-rows: auto 145px auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 6px;
     min-width: 0;
     text-align: center;
@@ -125,6 +142,10 @@
     min-height: 4px;
     background-color: var(--evergreen-700);
     border-radius: 4px 4px 0 0;
+}
+
+.results-visibility {
+    margin-top: 16px;
 }
 
 .results-visibility__value {
@@ -177,6 +198,56 @@
 .results-notification-preview__publish {
     width: 100%;
     margin-top: 16px;
+}
+
+/* Wide screens: the page fits the window (height set by useFitToWindow); the chart gives up height first. */
+@media (min-width: 1280px) {
+    .results-publication-layout {
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    .results-publication-layout__main,
+    .results-publication-layout__sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        min-height: 0;
+        max-height: 100%;
+        overflow-y: auto;
+    }
+
+    .results-publication-layout__main > *,
+    .results-publication-layout__sidebar > * {
+        flex-shrink: 0;
+    }
+
+    .results-publication-layout__sidebar {
+        margin-right: -16px;
+        padding-right: 16px;
+    }
+
+    .publication-checklist {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 24px;
+    }
+
+    .results-publication-layout__main > .results-score-panel,
+    .results-score-panel__body {
+        display: flex;
+        flex: 0 1 auto;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .results-score-panel > :first-child {
+        flex-shrink: 0;
+    }
+
+    .results-score-distribution {
+        flex: 0 1 190px;
+        height: auto;
+        min-height: 120px;
+    }
 }
 
 @media (max-width: 900px) {

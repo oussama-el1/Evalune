@@ -16,6 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
+import { FilesService } from '../files/files.service'
 import { IntegrityService } from '../integrity/integrity.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
@@ -79,6 +80,7 @@ export class GradingService {
     private readonly similar: SimilarAnswersService,
     private readonly users: UsersService,
     private readonly questions: QuestionsService,
+    private readonly files: FilesService,
   ) {}
 
   /** GET /grading/exams: the teacher's own exams, in organizations they still belong to. */
@@ -303,7 +305,7 @@ export class GradingService {
       this.sessions.countReceivedQuestions(examId, questionIds),
     ])
 
-    return questions.map(({ questionId, number, question }) => {
+    return questions.map(({ questionId, number, question, imageFileId }) => {
       const receivedCount = receivedCounts.get(questionId) ?? 0
       const share = (count: number) => (receivedCount === 0 ? 0 : Math.round((count / receivedCount) * 100))
       const picks = new Map<string, number>()
@@ -341,6 +343,7 @@ export class GradingService {
           chosenPercentage: share(picks.get(option.id) ?? 0),
           isAnswerKey: key.has(option.id),
         })),
+        imageUrl: imageFileId ? this.files.getDownloadUrl(imageFileId) : null,
       }
     })
   }

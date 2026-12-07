@@ -4,6 +4,7 @@ import { AccessControlModule } from '../access-control/access-control.module'
 import { AiClientModule } from '../ai-client/ai-client.module'
 import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module'
 import { ExamsModule } from '../exams/exams.module'
+import { FilesModule } from '../files/files.module'
 import { IntegrityModule } from '../integrity/integrity.module'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { NotificationsModule } from '../notifications/notifications.module'
@@ -40,6 +41,7 @@ import { StudentResultsService } from './student-results.service'
     AiClientModule,
     NotificationsModule,
     QuestionsModule,
+    FilesModule,
   ],
   controllers: [
     GradingController,
