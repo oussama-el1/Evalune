@@ -4731,8 +4731,8 @@ paths:
       summary: Checklist, blockers and notification preview
       description: 'Screens: TeacherResultsPublication, TeacherResultsPublicationBlocked (the blocked look comes
         from the checklist). Exam owner only (404 otherwise). Writes nothing. Blocking checks (decision G11):
-        the exam is In review, at least one submission, every submitted answer has a grade, every short answer
-        is confirmed, no open integrity case. Open similar-answer pairs are a warning only. Before publication
+        the exam is In review or Closed and ready for review, at least one submission, every submitted answer
+        has a final score, every short answer is confirmed, and no open integrity case. Open similar-answer pairs are a warning only. Before publication
         the score bands are computed live from the current grades; after, from the frozen `AttemptResult` rows.'
       x-owner: Member 3
       x-module: grading
@@ -4767,13 +4767,14 @@ paths:
       operationId: postExamsByExamIdResultsPublish
       summary: Freeze/publish results and notify students
       description: 'Screens: TeacherResultsPublication. Exam owner only (404 otherwise). One transaction (G2,
-        G11): the exam row is locked, every check of the publication page runs again, the exam becomes Results
+        G11): the exam row is locked, every check of the publication page runs again, a fully graded Closed
+        exam moves through In review if needed, and the exam becomes Results
         published (through Exams, L2), one `AttemptResult` is written per submitted attempt (total, maximum,
         penalty, final score, cancelled), the audit log records `grading.results_published`, and every student
         with a result gets a `result` notification (`results.published`) linking to `/student/results/{examId}`.
         The socket push happens after the commit (N3). Publishing again changes nothing and returns the first
         publication with `alreadyPublished: true`, so `Idempotency-Key` is optional (1–128 characters, else 422).
-        409 `CONFLICT` while a blocking check fails (the message lists them) or the exam is not In review; 409
+        409 `CONFLICT` while a blocking check fails (the message lists them) or the exam is neither In review nor ready to enter review; 409
         `ORGANIZATION_SUSPENDED` in a suspended organization.'
       x-owner: Member 3
       x-module: grading

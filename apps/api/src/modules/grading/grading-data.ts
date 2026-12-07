@@ -27,6 +27,29 @@ export interface ChoiceQuestionRow extends ExamQuestionRow {
   question: FrozenChoiceQuestion
 }
 
+type ReadinessGrade = { answerId: string; finalScore: unknown; confirmedAt: Date | null }
+
+/** Unanswered questions have no Answer row and continue to score zero. */
+export function gradingReadiness(
+  questions: ExamQuestionRow[], answers: { id: string; questionId: string }[], grades: ReadinessGrade[],
+) {
+  const types = new Map(questions.map(({ questionId, question }) => [questionId, question.type]))
+  const byAnswer = new Map(grades.map((grade) => [grade.answerId, grade]))
+  let missingGrades = 0
+  let shortAnswerCount = 0
+  let confirmedShort = 0
+  for (const answer of answers) {
+    const grade = byAnswer.get(answer.id)
+    const scored = grade?.finalScore != null
+    if (!scored) missingGrades++
+    if (types.get(answer.questionId) === 'short') {
+      shortAnswerCount++
+      if (scored && grade.confirmedAt !== null) confirmedShort++
+    }
+  }
+  return { missingGrades, shortAnswerCount, confirmedShort, ready: missingGrades === 0 && shortAnswerCount === confirmedShort }
+}
+
 export interface ExamGradingSummary {
   exam: GradingExamHeader
   submittedCount: number
@@ -70,6 +93,20 @@ export class GradingDataService {
     private readonly sessions: ExamSessionsService,
     private readonly invitations: InvitationsService,
   ) {}
+
+  /** Caller holds the Exam row lock. Closed is the only state this operation can advance. */
+  async reconcileReviewLocked(tx: Prisma.TransactionClient, exam: { id: string; status: string; archivedAt: Date | null }): Promise<void> {
+    if (exam.status !== 'closed' || exam.archivedAt) return
+    const submitted = await this.sessions.countSubmitted([exam.id], tx)
+    if (!submitted.get(exam.id)) return
+    const questions = await this.examQuestions(exam.id, tx)
+    if (questions.length === 0) return
+    const answers = await this.sessions.listAnswers(exam.id, questions.map((row) => row.questionId), tx)
+    const grades = await tx.answerGrade.findMany({
+      where: { examId: exam.id }, select: { answerId: true, finalScore: true, confirmedAt: true },
+    })
+    if (gradingReadiness(questions, answers, grades).ready) await this.exams.markInReview(tx, exam.id)
+  }
 
   /** The exam's questions in order, from the copy frozen at publish (E1); never from the bank. */
   async examQuestions(examId: string, tx?: Prisma.TransactionClient): Promise<ExamQuestionRow[]> {

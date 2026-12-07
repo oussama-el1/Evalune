@@ -179,6 +179,7 @@ export class GradingService {
           : []
       })
       await this.writeGrades(tx, event.examId, rows)
+      await this.data.reconcileReviewLocked(tx, exam)
       return rows.length
     })
   }
@@ -221,7 +222,7 @@ export class GradingService {
 
   private async regradeInTransaction(
     tx: Prisma.TransactionClient,
-    exam: Pick<ExamAccessInfo, 'id' | 'organizationId'>,
+    exam: Pick<ExamAccessInfo, 'id' | 'organizationId' | 'status'> & { archivedAt: Date | null },
     actorId: string,
     scope: { questionId?: string; reason?: string } = {},
   ): Promise<RegradeQcmResponse> {
@@ -239,6 +240,7 @@ export class GradingService {
       score: scoreChoice(questions.get(answer.questionId)!, answer.selectedOptionIds),
     }))
     await this.writeGrades(tx, exam.id, rows)
+    await this.data.reconcileReviewLocked(tx, exam)
 
     // Grade history comes from the audit log (G3).
     await this.audit.record(tx, {
@@ -254,6 +256,14 @@ export class GradingService {
       },
     })
     return { regradedCount: rows.length }
+  }
+
+  /** Closure can occur after the final grade has already been written. */
+  async reconcileClosedExam(examId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, examId)
+      if (exam) await this.data.reconcileReviewLocked(tx, exam)
+    })
   }
 
   /**

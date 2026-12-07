@@ -260,6 +260,7 @@ async function startApi(test: TestContext, options: Options = {}) {
         },
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
+        async assertPublicationAccess() { await this.requireWritable() },
         requireWritable: async () => {
           if (options.suspended) throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')
           return { id: organizationId, name: 'Lycée' }
@@ -369,7 +370,7 @@ it('lists every blocker, and keeps open similar answers as a warning only', asyn
     ],
   )
   // The teacher can't move a Closed exam to In review (Member 2's markInReview), so: plain label, no "Fix" link.
-  assert.equal(checkOf(body, 'exam-in-review').label, 'Exam in review (moving a closed exam to review is not available yet)')
+  assert.equal(checkOf(body, 'exam-in-review').label, 'Exam enters review when grading is complete')
   assert.equal(checkOf(body, 'exam-in-review').targetUrl, null)
   assert.equal(checkOf(body, 'short-answers-confirmed').label, 'Short answers reviewed (2/4)')
   assert.equal(checkOf(body, 'similar-answers-reviewed').label, 'Similar answers reviewed (2 pairs still open)')
@@ -432,7 +433,7 @@ it('publishing twice keeps the first results and notifies nobody again', async (
 
 it('refuses to publish while something blocks it, and writes nothing', async (test) => {
   for (const options of [
-    { status: 'closed' as const },
+    { status: 'closed' as const, missingGrade: true },
     { unconfirmedShort: true },
     { missingGrade: true },
     { openCases: 1 },
