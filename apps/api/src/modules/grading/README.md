@@ -62,8 +62,3 @@ services: `ExamsService` (exam, frozen questions, lifecycle), `ExamSessionsServi
 `InvitationsService` (eligible students), `IntegrityService` (open cases), `UsersService` and
 `OrganizationsService` (names). The integrity decisions used when publishing are still read from
 `integrity_decisions` until the integrity module exposes them.
-
-## Tests
-
-`pnpm --filter @evalune/api test` runs `apps/api/test/grading/` (scoring rules, routes, authorization and
-failure cases).

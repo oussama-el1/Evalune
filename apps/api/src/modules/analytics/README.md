@@ -62,8 +62,7 @@ them as methods.
 | `platform-series.ts` | Platform series and account growth |
 | `exports.service.ts`, `export-csv.ts`, `export-pdf.ts`, `export-file-store.ts`, `export-cleanup.service.ts` | Export jobs, rendering, storage and cleanup |
 
-## Checking it
+## Sample data
 
-`pnpm --filter @evalune/api test` runs `apps/api/test/analytics/`. For data to look at,
 `pnpm --filter @evalune/api exec tsx prisma/seed-analytics-qa.ts` adds a QA school with a teacher, an admin,
 six students and two closed exams (safe to run twice).
