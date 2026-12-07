@@ -1,4 +1,5 @@
 // Analytics and exports (Member 3). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
+import type { IntegrityEventType } from './integrity'
 
 export const ExportFormat = {
   pdf: 'pdf',
@@ -124,6 +125,17 @@ export interface AnalyticsTrendPoint {
   current: boolean
 }
 
+/**
+ * Every submitted attempt in one of three slices (the donut chart): passed and failed are the counted attempts,
+ * `excluded` the ones the `attempts` filter leaves out (cancelled, or flagged with `exclude_flagged`).
+ * passed + failed + excluded = submittedCount.
+ */
+export interface AnalyticsOutcomes {
+  passed: number
+  failed: number
+  excluded: number
+}
+
 export interface ExamAnalyticsResponse {
   exam: {
     id: string
@@ -139,19 +151,75 @@ export interface ExamAnalyticsResponse {
   provisional: boolean
   passRatio: number
   kpis: AnalyticsKpis
+  outcomes: AnalyticsOutcomes
   distribution: AnalyticsScoreBand[]
   /** In exam order. */
   questions: AnalyticsQuestionStat[]
   trend: AnalyticsTrendPoint[]
 }
 
-/** `AnalyticsService.platformStatistics()` for Member 4's `GET /admin/statistics` (not an HTTP route of ours). */
+// ---- Live updates (Advanced analytics dashboard module) ----
+
+/** Why the numbers of an exam may have changed. */
+export type AnalyticsChangeReason =
+  | 'attempt_submitted'
+  | 'scores_changed'
+  | 'integrity_alert'
+  | 'exam_closed'
+
+/**
+ * One `changed` event of the `GET /analytics/live` stream (Server-Sent Events). A teacher receives the changes of
+ * their own exams; an admin receives every change (the platform numbers). The page refetches what it shows.
+ */
+export interface AnalyticsLiveEvent {
+  examId: string
+  reason: AnalyticsChangeReason
+  /** ISO time the change was sent. */
+  at: string
+}
+
+// ---- Platform statistics (GET /admin/statistics) ----
+
+/** One point per day, week (Monday start) or month, chosen from the length of the date range. */
+export type PlatformSeriesBucket = 'day' | 'week' | 'month'
+
+export interface PlatformSeriesPoint {
+  /** First day of the bucket, `YYYY-MM-DD` (UTC). */
+  period: string
+  newStudents: number
+  newTeachers: number
+  /** Every account (students, teachers, admins) at the end of the bucket. */
+  totalAccounts: number
+  newOrganizations: number
+  totalOrganizations: number
+  examsCreated: number
+  attemptsStarted: number
+  /** Attempts started in this bucket that were submitted. */
+  attemptsSubmitted: number
+  /** attemptsSubmitted / attemptsStarted in %, 1 decimal; null when none started. */
+  completionRate: number | null
+}
+
+/** Query of `GET /admin/statistics`. `YYYY-MM-DD`, inclusive; default: the last 6 months. */
+export interface PlatformStatisticsFilters {
+  from?: string
+  to?: string
+}
+
+/** `GET /admin/statistics` (AdminPlatformStatistics, US-40): platform-wide numbers only, no names. */
 export interface AnalyticsPlatformStatistics {
+  from: string
+  to: string
+  bucket: PlatformSeriesBucket
+  /** Exams created in the range, by status now. */
   examCountByStatus: Partial<Record<'draft' | 'published' | 'open' | 'closed' | 'in_review' | 'results_published' | 'cancelled', number>>
   submittedAttemptCount: number
   publishedResultCount: number
   /** Over every published, not cancelled result. */
   averagePublishedPercent: number | null
+  series: PlatformSeriesPoint[]
+  /** Integrity events received in the range, most frequent first. */
+  alertsByType: { type: IntegrityEventType; count: number }[]
 }
 
 // ---- US-40: exports (decisions G6, G13) ----

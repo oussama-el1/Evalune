@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ResponsiveContainer,
   LineChart,
@@ -15,6 +15,9 @@ import {
 import { Link } from 'react-router'
 import { Chip, Icon, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
+import { LiveStatus } from '@/features/analytics/components/LiveStatus'
+import { useAnalyticsLive } from '@/features/analytics/useAnalyticsLive'
+import '@/features/analytics/styles/analytics.css'
 import {
   getAdminAuditEvents,
   getAdminDashboardStats,
@@ -38,9 +41,10 @@ interface KpiCardProps {
   delta?: string
   tone?: 'up' | 'down' | 'warn'
   icon?: IconName
+  className?: string
 }
 
-function KpiCard({ label, value, delta, tone = 'up', icon }: KpiCardProps) {
+function KpiCard({ label, value, delta, tone = 'up', icon, className = '' }: KpiCardProps) {
   const deltaToneClass =
     tone === 'down'
       ? 'text-[var(--oxide)]'
@@ -49,7 +53,7 @@ function KpiCard({ label, value, delta, tone = 'up', icon }: KpiCardProps) {
         : 'text-[var(--leaf)]'
 
   return (
-    <article className="bg-[var(--surface)] px-5 py-4">
+    <article className={`bg-[var(--surface)] px-5 py-4 ${className}`}>
       <p className="flex items-center gap-1.5 text-[13px] leading-[18px] text-[var(--muted)]">
         {icon && <Icon name={icon} size={14} />}
         <span>{label}</span>
@@ -262,7 +266,6 @@ function AlertsBarChart({
       </p>
     )
   }
-  const maxValue = Math.max(...data.map((point) => point.v))
   return (
     <figure>
       <ResponsiveContainer width="100%" height={height + 22}>
@@ -301,7 +304,7 @@ function AlertsBarChart({
             {data.map((point) => (
               <Cell
                 key={point.k}
-                fill={point.v > maxValue / 2 ? 'var(--evergreen)' : 'var(--signal-ink)'}
+                fill="var(--chart-3)"
               />
             ))}
           </Bar>
@@ -366,6 +369,20 @@ export function AdminDashboard() {
   const [statsError, setStatsError] = useState<string | null>(null)
   const [listsError, setListsError] = useState<string | null>(null)
   const [currentDate, setCurrentDate] = useState(new Date())
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const [reload, setReload] = useState(0)
+  /** The next load is a live refresh: keep the numbers on screen, no loading state, no error banner. */
+  const silentStats = useRef(false)
+  const silentLists = useRef(false)
+
+  // Live: attempts submitted, grades and integrity alerts arrive on the stream; sign-ups and attempts started
+  // have no event, so the page also refreshes every 5 seconds.
+  const onLiveChange = useCallback(() => {
+    silentStats.current = true
+    silentLists.current = true
+    setReload((count) => count + 1)
+  }, [])
+  const live = useAnalyticsLive(onLiveChange, { alwaysPoll: true, pollMs: 5_000 })
 
   const errorMessage = [statsError, listsError].filter(Boolean).join(' · ')
 
@@ -382,9 +399,12 @@ export function AdminDashboard() {
   useEffect(() => {
     let cancelled = false
 
+    const refresh = silentLists.current
+    silentLists.current = false
+
     async function loadLists() {
       try {
-        setListsError(null)
+        if (!refresh) setListsError(null)
         const [auditEvents, organizations] = await Promise.all([
           getAdminAuditEvents({ page: 1, pageSize: 4 }),
           getAdminOrganizations({page : 1 , pageSize : 4 , status : 'suspended' }),
@@ -392,8 +412,9 @@ export function AdminDashboard() {
         if (cancelled) return
         setRecentAudit(auditEvents)
         setAttentionOrgs(organizations)
+        setListsError(null)
       } catch {
-        if (!cancelled) {
+        if (!cancelled && !refresh) {
           setListsError('Unable to load recent admin lists.')
         }
       }
@@ -404,21 +425,28 @@ export function AdminDashboard() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reload])
 
   useEffect(() => {
     let cancelled = false
 
+    const refresh = silentStats.current
+    silentStats.current = false
+
     async function loadStats() {
       try {
-        setIsStatsLoading(true)
-        setStatsError(null)
+        if (!refresh) {
+          setIsStatsLoading(true)
+          setStatsError(null)
+        }
         const dashboardStats = await getAdminDashboardStats(range)
         if (!cancelled) {
           setStats(dashboardStats)
+          setStatsError(null)
+          setUpdatedAt(new Date())
         }
       } catch {
-        if (!cancelled) {
+        if (!cancelled && !refresh) {
           setStatsError('Unable to load dashboard metrics.')
         }
       } finally {
@@ -433,7 +461,7 @@ export function AdminDashboard() {
     return () => {
       cancelled = true
     }
-  }, [range])
+  }, [range, reload])
 
   return (
     <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
@@ -452,6 +480,8 @@ export function AdminDashboard() {
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-3">
+          <LiveStatus state={live} updatedAt={updatedAt} />
           <div
             role="radiogroup"
             aria-label="Time range"
@@ -476,6 +506,7 @@ export function AdminDashboard() {
                 </button>
               )
             })}
+          </div>
           </div>
         </div>
       </header>
@@ -544,16 +575,13 @@ export function AdminDashboard() {
           icon="check"
         />
         <KpiCard
-          label="Avg. autosave latency"
-          value={stats?.autosaveLatency ?? '—'}
-          icon="clock"
-        />
-        <KpiCard
           label="Suspended accounts"
           value={stats?.suspendedAccounts ?? '—'}
           tone="down"
           delta={stats?.suspendedDelta}
           icon="lock"
+          // 9 cards in a 5-column grid: the last one is two wide, so the grid has no gap.
+          className="col-span-2 lg:col-span-2"
         />
       </section>
 
@@ -571,19 +599,19 @@ export function AdminDashboard() {
               {
                 name: 'Students',
                 values: stats?.growth.students ?? [],
-                color: 'var(--evergreen)',
+                color: 'var(--chart-1)',
               },
               {
                 name: 'Teachers',
                 values: stats?.growth.teachers ?? [],
-                color: 'var(--ocean)',
+                color: 'var(--chart-2)',
                 dashed: true,
               },
             ]}
           />
         </DashboardPanel>
 
-        <DashboardPanel title="Alerts by type" subtitle="Today">
+        <DashboardPanel title="Alerts by type" subtitle={`Last ${range}`}>
           <AlertsBarChart
             label="Alerts by type"
             loading={isStatsLoading && stats === null}

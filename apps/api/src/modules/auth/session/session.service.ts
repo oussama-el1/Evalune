@@ -93,6 +93,14 @@ export class SessionService {
     return sessionIds.length
   }
 
+  /** True while the session still belongs to this user: not signed out, revoked or expired. Long-lived streams re-check it. */
+  async isActive(sessionId: string, userId: string): Promise<boolean> {
+    const stored = await this.redis.get(SESSION_KEY_PREFIX + sessionId)
+    if (!stored) return false
+    const session = JSON.parse(stored) as { userId?: string; revoked?: boolean; absoluteExpiresAt?: number }
+    return session.userId === userId && !session.revoked && (session.absoluteExpiresAt ?? 0) > Date.now()
+  }
+
   /** True when this session was ended by an admin; ends it for good. */
   async endIfRevoked(req: Request, res: Response): Promise<boolean> {
     if (!req.session.revoked) return false

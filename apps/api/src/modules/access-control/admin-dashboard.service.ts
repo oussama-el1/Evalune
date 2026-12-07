@@ -2,36 +2,33 @@ import { Injectable } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { ExamsService } from '../exams/exams.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
-import type { AdminDashboardResponse } from '@evalune/contracts'
+import type { AdminDashboardRange, AdminDashboardResponse } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
+// Member 3's helpers (plain functions, no module import): the same buckets as GET /admin/statistics.
+import { accountGrowth, bucketStart, type SeriesWindow } from '../analytics/platform-series'
 
-// Baseline curves for the SVG chart component:
-const CHART_CONFIG = {
-  '7d': {
-    growth: {
-      subtitle: 'Daily active accounts',
-      labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-      students: [420, 510, 480, 620, 710, 390, 440],
-      teachers: [38, 44, 41, 52, 59, 28, 31],
-    },
-  },
-  '30d': {
-    growth: {
-      subtitle: 'Weekly active accounts',
-      labels: ['W1', 'W2', 'W3', 'W4'],
-      students: [1200, 1450, 1380, 1620],
-      teachers: [85, 96, 92, 110],
-    },
-  },
-  '6m': {
-    growth: {
-      subtitle: 'Monthly active accounts',
-      labels: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-      students: [2100, 2400, 1900, 2800, 3400, 4100],
-      teachers: [140, 160, 130, 190, 230, 280],
-    },
-  },
+/** The growth chart of each range: one point per day (7 and 30 days) or per month (6 months), ending today. */
+const GROWTH_WINDOWS: Record<AdminDashboardRange, { bucket: 'day' | 'month'; points: number; subtitle: string }> = {
+  '7d': { bucket: 'day', points: 7, subtitle: 'Total accounts per day' },
+  '30d': { bucket: 'day', points: 30, subtitle: 'Total accounts per day' },
+  '6m': { bucket: 'month', points: 6, subtitle: 'Total accounts per month' },
+}
+
+function growthWindow(range: AdminDashboardRange, now = new Date()): SeriesWindow {
+  const { bucket, points } = GROWTH_WINDOWS[range]
+  const today = bucketStart(now, 'day')
+  const since = bucket === 'day'
+    ? new Date(today.getTime() - (points - 1) * 24 * 60 * 60 * 1000)
+    : new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - (points - 1), 1))
+  return { since, until: new Date(today.getTime() + 24 * 60 * 60 * 1000), bucket }
+}
+
+function growthLabel(period: string, bucket: 'day' | 'month'): string {
+  const date = new Date(`${period}T00:00:00.000Z`)
+  return bucket === 'day'
+    ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : date.toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
 }
 
 @Injectable()
@@ -45,7 +42,8 @@ export class AdminDashboardService {
   async getStats(query: QueryAdminDashboardDto): Promise<AdminDashboardResponse> {
 
     const range = query.range ?? '30d'
-    const chart = CHART_CONFIG[range] ?? CHART_CONFIG['30d']
+    const growthConfig = GROWTH_WINDOWS[range] ?? GROWTH_WINDOWS['30d']
+    const window = growthWindow(range in GROWTH_WINDOWS ? range : '30d')
 
     // 1. Time boundaries for today and for the chosen range:
     const startOfToday = new Date()
@@ -72,6 +70,7 @@ export class AdminDashboardService {
       newUsersSince,
       newOrgsSince,
       newSuspendedSince,
+      growthPoints,
     ] = await Promise.all([
       // Platform totals
       this.prisma.user.count({ where: { deletedAt: null } }),
@@ -88,6 +87,7 @@ export class AdminDashboardService {
       this.prisma.integrityCase.count({ where: { escalatedToAdminAt: { not: null }, status: 'open' } }),
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
+        where: { receivedAt: { gte: sinceDate } },
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 4,
@@ -97,6 +97,9 @@ export class AdminDashboardService {
       this.prisma.user.count({ where: { createdAt: { gte: sinceDate }, deletedAt: null } }),
       this.prisma.organization.count({ where: { createdAt: { gte: sinceDate }, deletedAt: null } }),
       this.prisma.user.count({ where: { suspendedAt: { gte: sinceDate }, deletedAt: null } }),
+
+      // Real growth curve: students and teachers on the platform at the end of each day or month
+      this.growth(window),
     ])
 
     // 3. Compute real percentage and strings:
@@ -129,11 +132,33 @@ export class AdminDashboardService {
       suspendedAccounts: suspendedAccounts.toLocaleString(),
       suspendedDelta: `+${newSuspendedSince}`,
       uptimePct: null,
-      growth: chart.growth,
-      alertsByType: alertsByType.length > 0 ? alertsByType : [
-        { k: 'fullscreen exit', v: 0, tone: 'warn' },
-        { k: 'tab hidden', v: 0, tone: 'warn' },
-      ],
+      growth: {
+        subtitle: growthConfig.subtitle,
+        labels: growthPoints.map((point) => growthLabel(point.period, window.bucket as 'day' | 'month')),
+        students: growthPoints.map((point) => point.students),
+        teachers: growthPoints.map((point) => point.teachers),
+      },
+      // Empty when there was no alert in the range: the chart shows its empty state instead of fake zeros.
+      alertsByType,
     }
+  }
+
+  /**
+   * Students and teachers on the platform at the end of each bucket: the accounts created before the window,
+   * plus the new ones of each bucket (deleted accounts left out).
+   */
+  private async growth(window: SeriesWindow): Promise<{ period: string; students: number; teachers: number }[]> {
+    const [points, studentsBefore, teachersBefore] = await Promise.all([
+      accountGrowth(this.prisma, window),
+      this.prisma.user.count({ where: { role: 'student', deletedAt: null, createdAt: { lt: window.since } } }),
+      this.prisma.user.count({ where: { role: 'teacher', deletedAt: null, createdAt: { lt: window.since } } }),
+    ])
+    let students = studentsBefore
+    let teachers = teachersBefore
+    return points.map((point) => {
+      students += point.newStudents
+      teachers += point.newTeachers
+      return { period: point.period, students, teachers }
+    })
   }
 }
