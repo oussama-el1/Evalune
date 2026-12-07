@@ -70,10 +70,9 @@ tables directly.
 
 In your feature folder (`apps/web/src/features/<your-feature>/`):
 
-- Copy the screen from the prototype in `reference/figma-make/` and adapt it. Never edit the
-  prototype itself.
+- Follow the look of the existing pages.
 - Use the shared components and tokens from `packages/ui` rather than copying colors and styles.
-- Call the real API instead of the prototype's demo data.
+- Call the real API.
 - Handle the loading, empty, error and success states.
 
 If the route isn't ready yet, build the page on mock data:
@@ -84,8 +83,6 @@ If the route isn't ready yet, build the page on mock data:
   means changing that file only.
 - If the page needs a different shape, update `openapi.yaml` first and tell the route's owner.
 - Until sessions are merged, fake the logged-in user in that same file.
-
-`docs/design-handoff.md` has the details.
 
 ### 5. Commit as you go
 

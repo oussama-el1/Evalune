@@ -39,7 +39,6 @@ function useActiveSection(sections: readonly LegalSection[]) {
 
 /**
  * A long legal text: title, date, numbered sections and an "On this page" menu of anchor links.
- * Based on `Legal` in reference/figma-make/src/features/public-auth/screens.tsx.
  */
 export function LegalDocument({ title, intro, sections }: { title: string; intro: ReactNode; sections: readonly LegalSection[] }) {
   const active = useActiveSection(sections)

@@ -2,14 +2,13 @@
 
 Owner: Member 2
 
-Pages, components and hooks for this feature. Port the screens from
-`reference/figma-make/src` (see `docs/ownership.md` and `docs/design-handoff.md`).
+Pages, components and hooks for this feature (see `docs/ownership.md`).
 
 Built:
 
 - `/teacher/exams` (`exams-index/`): the teacher's exams index (US-20B).
 - `/teacher/questions` (`question-bank/`): the question bank.
-- `/teacher` (`teacher-dashboard/`): the teacher dashboard (design `TeacherDashboard` in
-  `reference/figma-make/src/features/teacher-organization/workspace.tsx`, decision E18). `teacher-dashboard-data.ts` reads the exams list (Open and Published through the invitations index
+- `/teacher` (`teacher-dashboard/`): the teacher dashboard (design `TeacherDashboard`,
+  decision E18). `teacher-dashboard-data.ts` reads the exams list (Open and Published through the invitations index
   loader, then the newest drafts), the total exam count, the grading queue (Awaiting review) and the
   live monitor's alerts of each open exam (Live alerts).

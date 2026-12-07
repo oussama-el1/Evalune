@@ -1,4 +1,4 @@
-/* Evalune logo (owner: Member 1), copied from reference/figma-make/src/foundations/Logo.tsx.
+/* Evalune logo (owner: Member 1).
  * The mark: an open doorway arch and a checking stroke that passes through it. */
 
 type Tone = 'brand' | 'mono' | 'inverse'

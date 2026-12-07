@@ -5,7 +5,7 @@ and the backend. The "Done when" column is what the reviewer checks before mergi
 
 - Behaviour details are in [features.md](features.md).
 - To find the API routes of a story, search `x-user-stories` in [api/openapi.yaml](api/openapi.yaml).
-- Screen IDs come from the prototype (`reference/figma-make/docs/screen-manifest.json`).
+- Screen IDs are the screen names of the design prototype the pages were built from.
 - "Owner" is the story owner from the specification. "Screens" lists the screens that cover the
   story, with their owners in brackets. When the two differ, the story owner builds the API and the
   business rules, and the screen owner builds the page on top of that API.

@@ -11,8 +11,7 @@ import { cx } from './cx'
 import { Icon } from './Icon'
 
 /*
- * Form controls (prototype: src/components/ui.tsx). Owner: Member 1 ("Inputs & form validation" in
- * reference/figma-make/docs/SHARED_COMPONENTS.md); used by every member's forms.
+ * Form controls. Owner: Member 1; used by every member's forms.
  *
  * Accessibility: a <Field> gives its control an id and links its hint or error to it
  * (aria-describedby, aria-invalid), so a screen reader reading the input also reads the problem.

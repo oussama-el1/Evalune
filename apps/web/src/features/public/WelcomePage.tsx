@@ -5,7 +5,7 @@ import { useSession } from '@/lib/session'
 import { landingPath } from '@/features/auth/landing'
 import { ExamPreview } from './ExamPreview'
 
-/* PublicWelcome, route / (US-43). From reference/figma-make/src/features/public-auth/screens.tsx.
+/* PublicWelcome, route / (US-43).
    Every promise on this page must match docs/features.md. */
 
 const audiences = [
