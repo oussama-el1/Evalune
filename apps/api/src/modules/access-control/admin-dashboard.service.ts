@@ -7,6 +7,23 @@ import type { AdminDashboardResponse } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
 
+
+function getLastSixMonthLabels(now = new Date()): string[] {
+  const formatter = new Intl.DateTimeFormat('en', {
+    month: 'short',
+    timeZone: 'UTC',
+  })
+
+  return Array.from({ length: 6 }, (_, index) => {
+    const month = new Date(Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth() - 5 + index,
+      1,
+    ))
+
+    return formatter.format(month)
+  })
+}
 // Baseline curves for the SVG chart component:
 const CHART_CONFIG = {
   '7d': {
@@ -28,7 +45,7 @@ const CHART_CONFIG = {
   '6m': {
     growth: {
       subtitle: 'Monthly active accounts',
-      labels: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
+      labels: getLastSixMonthLabels(),
       students: [2100, 2400, 1900, 2800, 3400, 4100],
       teachers: [140, 160, 130, 190, 230, 280],
     },
