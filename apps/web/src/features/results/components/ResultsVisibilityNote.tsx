@@ -1,14 +1,13 @@
-import { Panel } from '@evalune/ui'
 import type { ResultsVisibility } from '@evalune/contracts'
 
-interface ResultsVisibilityPanelProps {
+interface ResultsVisibilityNoteProps {
     visibility: ResultsVisibility
 }
 
 /** Read only: results visibility is an exam setting, chosen when the exam is created (decision E12). */
-export function ResultsVisibilityPanel({ visibility }: ResultsVisibilityPanelProps) {
+export function ResultsVisibilityNote({ visibility }: ResultsVisibilityNoteProps) {
     return (
-        <Panel title="Visibility">
+        <div className="results-visibility">
             <p className="results-visibility__value">
                 {visibility === 'score_and_corrections'
                     ? 'Students see their score and the per-question correction.'
@@ -17,6 +16,6 @@ export function ResultsVisibilityPanel({ visibility }: ResultsVisibilityPanelPro
             <p className="results-visibility__hint">
                 Set in the exam settings. Students see nothing before you publish.
             </p>
-        </Panel>
+        </div>
     )
 }

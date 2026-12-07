@@ -6733,10 +6733,11 @@ components:
           maxItems: 50
           items:
             type: object
-            required: [attemptId, studentName, status, answeredCount, questionCount, endsAt, violationCount, latestAlert]
+            required: [attemptId, studentName, studentAvatarUrl, status, answeredCount, questionCount, endsAt, violationCount, latestAlert]
             properties:
               attemptId: {type: string, format: uuid}
               studentName: {type: string}
+              studentAvatarUrl: {type: [string, "null"], description: 'Signed link to the student avatar, valid 10 to 20 minutes.'}
               status:
                 $ref: '#/components/schemas/LiveMonitorAttemptStatus'
               answeredCount: {type: integer, minimum: 0}
@@ -9711,7 +9712,7 @@ components:
     QcmQuestionSummary:
       type: object
       additionalProperties: false
-      required: [id, examId, questionNumber, questionText, type, points, partialCredit, submittedCount, correctRate, averageScore, suggestedOptionId, answerDistribution]
+      required: [id, examId, questionNumber, questionText, type, points, partialCredit, submittedCount, correctRate, averageScore, suggestedOptionId, answerDistribution, imageUrl]
       properties:
         id: { type: string, format: uuid, description: The bank question id (the answer-key route target). }
         examId: { type: string, format: uuid }
@@ -9727,6 +9728,7 @@ components:
         answerDistribution:
           type: array
           items: { $ref: '#/components/schemas/QcmAnswerDistribution' }
+        imageUrl: { type: [string, 'null'], description: 'Signed link to the published question image, valid 10 to 20 minutes.' }
     QcmSummaryResponse:
       type: object
       additionalProperties: false

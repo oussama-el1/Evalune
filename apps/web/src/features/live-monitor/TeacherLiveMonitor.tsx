@@ -1,13 +1,14 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { AttemptStatus, type LiveSessionResponse, type LiveMonitorPage } from '@evalune/contracts'
-import { Button, Chip, Dialog, Icon, Notice, Spinner, cx, type ChipTone, type IconName } from '@evalune/ui'
+import { Avatar, Button, Chip, Dialog, Icon, Notice, Spinner, cx, type ChipTone, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examStatusLabel } from '@/components/exam/ExamStatusChip'
 import { getOwnedExam } from '@/features/exam-settings/draft-exam-api'
 import { useLocationRule } from '@/features/exam-settings/use-location-rule'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { endLiveSession, readLiveAttempts } from './api'
 import { useMonitorRealtime } from './use-monitor-realtime'
 import { TeacherInterventionActions, TeacherInterventionDialog, type InterventionSelection } from './TeacherInterventionControls'
@@ -291,7 +292,8 @@ function OpenStudent({ attemptId, attempts, examId, session, onSite, disabled, s
 
 function LiveIndicator({ state }: { state: LiveState }) {
   const paused = state === 'paused'
-  return <span className={cx('flex items-center gap-1 text-meta font-normal', paused ? 'text-oxide' : 'text-leaf')}>
+  // Raised 2px so the dot and label share the visual centre of the larger "Students" title.
+  return <span className={cx('flex -translate-y-0.5 items-center gap-1 text-meta font-normal', paused ? 'text-oxide' : 'text-leaf')}>
     <span aria-hidden="true" className={cx('h-2 w-2 translate-y-px rounded-full', paused ? 'bg-oxide' : 'animate-pulse bg-leaf')} />
     {paused ? 'Paused' : state === 'live' ? 'Live' : 'Refreshing'}
   </span>
@@ -338,9 +340,10 @@ function AttemptTable({ attempts, session, onSite, disabled, select, open }: {
   select: (value: InterventionSelection) => void
   open: (attemptId: string) => void
 }) {
-  return <div className="overflow-x-auto">
+  const area = useFitToWindow<HTMLDivElement>()
+  return <div ref={area} className="max-h-[max(20rem,calc(100dvh-9rem))] overflow-auto">
     <table aria-label="Student attempts" className="w-full border-collapse">
-      <thead><tr>
+      <thead className="sticky top-0 z-10 shadow-[0_1px_0_var(--line)]"><tr>
         {['Student', 'Status', 'Progress', 'Time left', 'Connection', 'Violations', 'Last alert'].map(label =>
           <th key={label} scope="col" className={headClasses}>{label}</th>)}
         <th scope="col" className={cx(headClasses, 'text-right')}>Actions</th>
@@ -348,7 +351,12 @@ function AttemptTable({ attempts, session, onSite, disabled, select, open }: {
       <tbody>{attempts.map(attempt => (
         <tr key={attempt.attemptId} onClick={() => open(attempt.attemptId)}
           className={cx('cursor-pointer hover:bg-surface-2', attempt.status === 'locked' && 'bg-oxide-100/40')}>
-          <th scope="row" className={cx(cellClasses, 'font-medium text-ink')}>{attempt.studentName}</th>
+          <th scope="row" className={cx(cellClasses, 'text-left font-medium text-ink')}>
+            <span className="flex items-center gap-3">
+              <Avatar name={attempt.studentName} src={attempt.studentAvatarUrl} size={28} />
+              {attempt.studentName}
+            </span>
+          </th>
           <td className={cellClasses}><AttemptStatusChip status={attempt.status} /></td>
           <td className={cellClasses}><ProgressCell answered={attempt.answeredCount} total={attempt.questionCount} /></td>
           <td className={cx(cellClasses, 'tnum font-mono text-[13px]')}>{timeLeft(attempt, session)}</td>

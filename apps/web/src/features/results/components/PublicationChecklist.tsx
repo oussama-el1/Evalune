@@ -23,8 +23,17 @@ export function PublicationChecklist({ checks }: PublicationChecklistProps) {
         checks.find((check) => !check.complete && check.blocking && check.targetUrl) ??
         checks.find((check) => !check.complete && check.targetUrl)
 
+    const fixLabel = firstAction ? `Fix: ${firstAction.label}` : ''
+
     return (
-        <Panel title="Before publishing">
+        <Panel
+            title="Before publishing"
+            actions={firstAction?.targetUrl && (
+                <LinkButton size="sm" to={firstAction.targetUrl} className="publication-checklist__header-action">
+                    {fixLabel}
+                </LinkButton>
+            )}
+        >
             <ul className="publication-checklist">
                 {checks.map((check) => (
                     <li
@@ -49,7 +58,7 @@ export function PublicationChecklist({ checks }: PublicationChecklistProps) {
                         size="sm"
                         to={firstAction.targetUrl}
                     >
-                        Fix: {firstAction.label}
+                        {fixLabel}
                     </LinkButton>
                 </div>
             )}

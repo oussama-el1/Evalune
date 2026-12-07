@@ -122,6 +122,8 @@ Details (decisions I6 to I34):
   denied, and when their invitation is revoked.
 - The teacher's page shows the paste box with a live check, the open link settings and the list of
   students with search, a status filter, approve, deny, resend, revoke and invite again (I33).
+  On wide screens the students list sits on the left and fills the screen height, scrolling inside its
+  panel; the paste box and open link settings are stacked in a column on the right.
 - **From contacts** opens a list of my contacts who are students, with a name search. I tick the
   ones I want and invite them in one step; they get the same email and notification as a pasted
   address, and their address then shows in my list (I35).
@@ -207,6 +209,8 @@ Stories: US-24 to US-27, US-29, US-30, US-33. Owner: Member 2.
 - Reconnect: if the connection drops, the page keeps unsent answers and sends them again when it reconnects. The server keeps the newest version of each answer.
 - One session: only one live connection per attempt. A second tab or device is refused.
 - Live monitor (teacher): every student's status, number of answered questions, time left, and alerts, updated live.
+  Each row starts with the student's avatar (initials without one). The table fills the screen height and
+  scrolls inside its panel with a sticky header.
 - Teacher actions: message one student or all, add time, lock or unlock a student, force-submit, let a student in manually (on-site), end the exam for everyone.
 
 Event names are in [api/socket-events.md](api/socket-events.md).
@@ -332,6 +336,9 @@ question, the reference answer, the grading notes and the answer text are sent: 
    the affected automatic scores change together. The key must be valid for both copies. Confirmed final
    scores and published results are preserved.
 3. The AI also flags questions where many students chose the same wrong answer, which can mean a mistake in the key.
+   The QCM page lists every flagged question at once, each with **Show** and, for a single-answer question,
+   **Change key to** the most chosen option. The selected question shows its text, a preview (eye button) with
+   its published image and options, and **Make key** on every other option of a single-answer question.
 
 ### Short answers
 
