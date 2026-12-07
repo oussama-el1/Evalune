@@ -8,7 +8,8 @@ export type StoredImport = {
   saveId: string
 }
 
-const key = (examId: string) => `evalune-import:v2:${examId}`
+const PREFIX = 'evalune-import:'
+const key = (examId: string) => `${PREFIX}v2:${examId}`
 
 export function loadImport(examId: string): StoredImport | null {
   try {
@@ -34,6 +35,17 @@ export function clearImport(examId: string): void {
     sessionStorage.removeItem(key(examId))
   } catch {
     // Nothing stored, nothing to clear.
+  }
+}
+
+/** On sign-out: one account's rows must not stay in the tab for the next one. */
+export function clearAllImports(): void {
+  try {
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(PREFIX)) sessionStorage.removeItem(name)
+    }
+  } catch {
+    // Storage unavailable, nothing to clear.
   }
 }
 

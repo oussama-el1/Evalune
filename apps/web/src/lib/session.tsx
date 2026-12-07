@@ -4,6 +4,7 @@ import {
   advanceAuthenticationGeneration, api, ApiError, beginAuthenticationOperation, endAuthenticationGeneration, getAuthenticationGeneration,
   onSessionEnded, type ApiErrorCode,
 } from './api'
+import { clearAllImports } from '@/features/import/import-storage'
 
 export type SignedOutReason = 'never' | 'expired' | 'signed-out'
 type SignOutOutcome = { status: 'signed-out'; isCurrent: () => boolean } | { status: 'superseded' }
@@ -32,6 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const lastAuthoritativeRefresh = useRef(0)
 
   const publish = useCallback((next: SessionState) => {
+    if (endsSignedInData(currentState.current, next)) clearAllImports()
     currentState.current = next
     setState(next)
   }, [])
@@ -115,6 +117,11 @@ export function useSession(): SessionContextValue {
   const value = useContext(SessionContext)
   if (!value) throw new Error('useSession() must be used inside <SessionProvider>.')
   return value
+}
+
+function endsSignedInData(current: SessionState, next: SessionState): boolean {
+  if (next.status === 'signed-out') return true
+  return current.status === 'signed-in' && next.status === 'signed-in' && current.session.user.id !== next.session.user.id
 }
 
 async function loadSession(): Promise<SessionState> {
