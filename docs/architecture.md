@@ -267,7 +267,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `appendQuestions(tx, examId, ownerId, questionIds[])` | nothing | import (commit) | Imported questions join the owned draft |
 | `updateFrozenAnswerKey(tx, examId, questionId, key)` | nothing | grading | G4. Under the caller’s parent Exam lock, validates against the target frozen copy and writes only its key. |
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
-| `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2 |
+| `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2, in the caller transaction under the parent Exam lock |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
 | `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
 
@@ -437,7 +437,7 @@ in `apps/api/src/common/events.ts`.
 | `exam.published` | exams | `{ examId, ownerId, code }` | invitations |
 | `exam.cancelled` | exams | `{ examId, reason? }` | invitations |
 | `exam.opened` | exams | `{ examId }` | exam-sessions (notify ready students "exam is open") |
-| `exam.closed` | exams | `{ examId }` | grading (check whether it can move to In review; queue the similar-answers check, G10) |
+| `exam.closed` | exams | `{ examId }` | emitted after committed closure; grading checks readiness and queues the similar-answers check (G10) |
 | `attempt.started` | exam-sessions | `{ attemptId, examId, studentId, startedAt, endsAt }` | invitations, location |
 | `attempt.submitted` | exam-sessions | `{ attemptId, examId, studentId, submittedAt, reason, answers: [{ answerId, questionId, selectedOptionIds, text }] }` | grading, integrity, location |
 | `integrity.alert` | integrity | `{ attemptId, examId, type, severity, occurredAt, violationCount }` | exam-sessions |

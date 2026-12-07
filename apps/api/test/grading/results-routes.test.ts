@@ -52,7 +52,7 @@ const frozen = {
   [q3]: { type: 'short', text: 'Explain photosynthesis.', options: [], correctOptionIds: [], partialCredit: false, points: 4 },
 }
 
-interface Grade { answerId: string; attemptId: string; questionId: string; finalScore: number; confirmedAt: Date | null }
+interface Grade { answerId: string; attemptId: string; questionId: string; finalScore: number | null; confirmedAt: Date | null }
 interface StoredResult {
   attemptId: string; examId: string; studentId: string; totalScore: number; maxScore: number
   penaltyPoints: number; finalScore: number; cancelled: boolean; publishedAt: Date
@@ -64,6 +64,8 @@ interface Options {
   status?: ExamStatus
   suspended?: boolean
   unconfirmedShort?: boolean
+  /** A short answer still waiting for the teacher: no final score yet. */
+  pendingShort?: boolean
   missingGrade?: boolean
   openCases?: number
   openPairs?: number
@@ -96,6 +98,7 @@ async function startApi(test: TestContext, options: Options = {}) {
   answer(4, q1, 1) // not submitted: ignored
   if (options.unconfirmedShort) grades.find((grade) => grade.questionId === q3)!.confirmedAt = null
   if (options.missingGrade) answer(3, q3, null)
+  if (options.pendingShort) Object.assign(grades.find((grade) => grade.questionId === q3)!, { finalScore: null, confirmedAt: null })
 
   const state = {
     exam: {
@@ -156,7 +159,7 @@ async function startApi(test: TestContext, options: Options = {}) {
       findMany: async () => answers.filter((row) => submitted.includes(row.attemptId)),
     },
     answerGrade: {
-      findMany: async () => grades.map((grade) => ({ ...grade, finalScore: decimal(grade.finalScore) })),
+      findMany: async () => grades.map((grade) => ({ ...grade, finalScore: grade.finalScore === null ? null : decimal(grade.finalScore) })),
     },
     // Member 4's tables, read through IntegrityService.listOpenCases.
     integrityCase: {
@@ -260,6 +263,7 @@ async function startApi(test: TestContext, options: Options = {}) {
         },
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
+        async assertPublicationAccess() { await this.requireWritable() },
         requireWritable: async () => {
           if (options.suspended) throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')
           return { id: organizationId, name: 'Lycée' }
@@ -368,8 +372,8 @@ it('lists every blocker, and keeps open similar answers as a warning only', asyn
       ['similar-answers-reviewed', false],
     ],
   )
-  // The teacher can't move a Closed exam to In review (Member 2's markInReview), so: plain label, no "Fix" link.
-  assert.equal(checkOf(body, 'exam-in-review').label, 'Exam in review (moving a closed exam to review is not available yet)')
+  // A Closed exam enters review by itself once grading is complete, so: plain label, no "Fix" link.
+  assert.equal(checkOf(body, 'exam-in-review').label, 'Exam enters review when grading is complete')
   assert.equal(checkOf(body, 'exam-in-review').targetUrl, null)
   assert.equal(checkOf(body, 'short-answers-confirmed').label, 'Short answers reviewed (2/4)')
   assert.equal(checkOf(body, 'similar-answers-reviewed').label, 'Similar answers reviewed (2 pairs still open)')
@@ -378,6 +382,15 @@ it('lists every blocker, and keeps open similar answers as a warning only', asyn
 
   const warningOnly = await startApi(test, { openPairs: 1 })
   assert.equal(((await (await warningOnly.publication()).json()) as ResultsPublicationResponse).canPublish, true)
+})
+
+it('counts a short answer waiting for the teacher as unconfirmed, not as missing a score', async (test) => {
+  const api = await startApi(test, { status: 'closed', pendingShort: true })
+  const body: ResultsPublicationResponse = await (await api.publication()).json()
+  assert.equal(body.canPublish, false)
+  assert.deepEqual(body.checks.filter((check) => !check.complete).map((check) => check.id), ['exam-in-review', 'short-answers-confirmed'])
+  assert.equal(checkOf(body, 'grades-complete').label, 'Every answer has a score')
+  assert.equal(checkOf(body, 'short-answers-confirmed').label, 'Short answers reviewed (2/3)')
 })
 
 it('publishes one frozen result per submitted attempt, audits it and notifies after the commit', async (test) => {
@@ -432,7 +445,7 @@ it('publishing twice keeps the first results and notifies nobody again', async (
 
 it('refuses to publish while something blocks it, and writes nothing', async (test) => {
   for (const options of [
-    { status: 'closed' as const },
+    { status: 'closed' as const, missingGrade: true },
     { unconfirmedShort: true },
     { missingGrade: true },
     { openCases: 1 },

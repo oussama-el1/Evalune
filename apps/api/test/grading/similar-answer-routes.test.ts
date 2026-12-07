@@ -31,7 +31,8 @@ import { ExamSessionsService } from '../../src/modules/exam-sessions/exam-sessio
 import { ExamsService } from '../../src/modules/exams/exams.service'
 import { ExamGradingController } from '../../src/modules/grading/exam-grading.controller'
 import { GradingDataService } from '../../src/modules/grading/grading-data'
-import { EXAM_CLOSED_EVENT, GradingListener } from '../../src/modules/grading/grading.listener'
+import { EXAM_CLOSED } from '../../src/common/events'
+import { GradingListener } from '../../src/modules/grading/grading.listener'
 import { QuestionsService } from '../../src/modules/questions/questions.service'
 import { FilesService } from '../../src/modules/files/files.service'
 import { GradingService } from '../../src/modules/grading/grading.service'
@@ -726,13 +727,13 @@ it('lists an attempt\'s pairs from its own side for the integrity report', async
 it('queues a check when the exam closes, and only then', async (test) => {
   const api = await startApi(test)
   const emitter = api.app.get(EventEmitter2)
-  await emitter.emitAsync(EXAM_CLOSED_EVENT, { examId })
+  await emitter.emitAsync(EXAM_CLOSED, { examId })
   await waitFor(() => api.queue.enqueued.length === 1)
   assert.equal((await json<SimilarAnswersResponse>(await api.list())).check.status, 'running')
 
   const early = await startApi(test, { status: 'open' })
-  await early.app.get(EventEmitter2).emitAsync(EXAM_CLOSED_EVENT, { examId })
-  await early.app.get(EventEmitter2).emitAsync(EXAM_CLOSED_EVENT, { examId: randomUUID() })
+  await early.app.get(EventEmitter2).emitAsync(EXAM_CLOSED, { examId })
+  await early.app.get(EventEmitter2).emitAsync(EXAM_CLOSED, { examId: randomUUID() })
   await delay(20)
   assert.deepEqual(early.queue.enqueued, [])
 })
