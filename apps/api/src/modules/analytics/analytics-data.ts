@@ -67,27 +67,13 @@ export async function loadExamScores(sources: ScoreSources, examIds: readonly st
   const out = new Map<string, ExamScores>()
   if (ids.length === 0) return out
 
-  // Questions through GradingDataService (ExamsService.frozenSelection), answers through ExamSessionsService.
-  // TODO(Member 2, C7): submitted attempts with the questions each one received are still read here, as in
-  // ResultsPublicationService.loadSnapshot, until an ExamSessionsService method returns them.
+  // Questions through GradingDataService (ExamsService.frozenSelection), attempts and answers through ExamSessionsService.
   // TODO(Member 4, C7): integrity decisions and events are Member 4's. Swap for IntegrityService.getDecisions(examId)
   // and IntegrityService.countAlerts(attemptIds, tx) (on origin/feat/m4-integrity-alerts, not merged yet).
   const questionLists = await Promise.all(ids.map((id) => data.examQuestions(id)))
   const [answerLists, attempts, grades, results, decisions] = await Promise.all([
     Promise.all(ids.map((id, index) => sessions.listAnswers(id, questionLists[index]!.map((row) => row.questionId)))),
-    db.attempt.findMany({
-      where: { examId: { in: ids }, submittedAt: { not: null } },
-      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        examId: true,
-        studentId: true,
-        status: true,
-        startedAt: true,
-        submittedAt: true,
-        attemptQuestions: { select: { examQuestion: { select: { questionId: true } } } },
-      },
-    }),
+    sessions.listSubmittedAttempts(ids),
     db.answerGrade.findMany({
       where: { examId: { in: ids } },
       select: { attemptId: true, questionId: true, finalScore: true },
@@ -129,7 +115,7 @@ export async function loadExamScores(sources: ScoreSources, examIds: readonly st
     let published = 0
 
     const scored = attempts.filter((attempt) => attempt.examId === examId).map((attempt): ScoredAttempt => {
-      const given = attempt.attemptQuestions.map((row) => row.examQuestion.questionId).filter((id) => order.has(id))
+      const given = attempt.questionIds.filter((id) => order.has(id))
       const questionIds = given.length > 0 ? given.sort((a, b) => order.get(a)! - order.get(b)!) : allQuestionIds
       const attemptScores = scores.get(attempt.id) ?? new Map<string, number>()
       const frozen = resultByAttempt.get(attempt.id)

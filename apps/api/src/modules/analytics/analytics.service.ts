@@ -16,9 +16,10 @@ import {
   type ExamAnalyticsResponse,
 } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
-import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import type { ExamReportInfo } from '../exams/exam-reports'
+import { ExamsService } from '../exams/exams.service'
 import { GradingDataService, invalid, notFound } from '../grading/grading-data'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
@@ -33,20 +34,7 @@ type AnalyzableStatus = (typeof ANALYZABLE_STATUSES)[number]
 /** At most this many exams on the trend line. */
 export const TREND_MAX_POINTS = 12
 
-const examSelect = {
-  id: true,
-  ownerId: true,
-  organizationId: true,
-  title: true,
-  group: true,
-  status: true,
-  type: true,
-  code: true,
-  windowStartsAt: true,
-  windowEndsAt: true,
-} satisfies Prisma.ExamSelect
-
-type ExamRow = Prisma.ExamGetPayload<{ select: typeof examSelect }>
+type ExamRow = ExamReportInfo
 
 /** One student line of an export (CSV row, PDF table row). Names and emails are personal data (G13). */
 export interface ExportStudentRow {
@@ -74,6 +62,7 @@ export class AnalyticsService {
     private readonly prisma: PrismaService,
     private readonly data: GradingDataService,
     private readonly sessions: ExamSessionsService,
+    private readonly exams: ExamsService,
     private readonly invitations: InvitationsService,
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
@@ -90,18 +79,14 @@ export class AnalyticsService {
   async listExams(teacherId: string, filters: AnalyticsIndexFilters, organizationId?: string): Promise<AnalyticsExamSummary[]> {
     const organizationIds = await this.organizations.scopeForUser(teacherId, organizationId)
     if (organizationIds.length === 0) return []
-    // TODO(Member 2, C7): ExamsService.listOwnedSummaries has no `group` (filter and column), so the exam rows
-    // are still read here. Student counts come from InvitationsService.
-    const exams = await this.prisma.exam.findMany({
-      where: {
-        ownerId: teacherId,
-        organizationId: { in: organizationIds },
-        archivedAt: null,
-        status: { in: [...ANALYZABLE_STATUSES] },
-        ...examFilterWhere(filters),
-      },
-      orderBy: [{ windowStartsAt: 'desc' }, { id: 'asc' }],
-      select: examSelect,
+    const exams = await this.exams.listForReports({
+      ownerId: teacherId,
+      organizationIds,
+      excludeArchived: true,
+      statuses: ANALYZABLE_STATUSES,
+      group: filters.group?.trim() || undefined,
+      ...windowRange(filters),
+      order: 'newest',
     })
     const examIds = exams.map((exam) => exam.id)
     const [scores, eligible] = await Promise.all([this.loadScores(examIds), this.invitations.countEligible(examIds)])
@@ -207,13 +192,13 @@ export class AnalyticsService {
   async platformStatistics(filters: PlatformStatisticsFilters = {}): Promise<AnalyticsPlatformStatistics> {
     const range = platformRange(filters)
     const window: SeriesWindow = { since: range.from, until: range.toExclusive, bucket: chooseBucket(range.from, range.toExclusive) }
-    // TODO(Member 2, C7): platform-wide exam and attempt counts have no Exams / ExamSessions method yet.
-    const examWhere: Prisma.ExamWhereInput = { createdAt: { gte: range.from, lt: range.toExclusive } }
-    const [byStatus, submittedAttemptCount, results, series, alertGroups] = await Promise.all([
-      this.prisma.exam.groupBy({ by: ['status'], where: examWhere, _count: { _all: true } }),
-      this.prisma.attempt.count({ where: { submittedAt: { not: null }, exam: examWhere } }),
-      this.prisma.attemptResult.findMany({ where: { exam: examWhere }, select: { finalScore: true, maxScore: true, cancelled: true } }),
-      platformSeries(this.prisma, window),
+    const createdExams = await this.exams.listCreatedBetween({ from: range.from, until: range.toExclusive })
+    const examIds = createdExams.map((exam) => exam.id)
+    const sources = { users: this.users, organizations: this.organizations, exams: this.exams, sessions: this.sessions }
+    const [submittedByExam, results, series, alertGroups] = await Promise.all([
+      this.sessions.countSubmitted(examIds),
+      this.prisma.attemptResult.findMany({ where: { examId: { in: examIds } }, select: { finalScore: true, maxScore: true, cancelled: true } }),
+      platformSeries(sources, window),
       // TODO(Member 4, C7): no IntegrityService method counts events per type for a period yet.
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
@@ -228,8 +213,8 @@ export class AnalyticsService {
       from: isoDay(range.from),
       to: isoDay(new Date(range.toExclusive.getTime() - 1)),
       bucket: window.bucket,
-      examCountByStatus: Object.fromEntries(byStatus.map((row) => [row.status, row._count._all])),
-      submittedAttemptCount,
+      examCountByStatus: countByStatus(createdExams),
+      submittedAttemptCount: [...submittedByExam.values()].reduce((sum, count) => sum + count, 0),
       publishedResultCount: results.length,
       averagePublishedPercent: maybe(mean(percents)),
       series,
@@ -241,8 +226,7 @@ export class AnalyticsService {
 
   /** The exam header; 409 when the exam cannot have statistics yet. */
   async loadExam(examId: string): Promise<ExamRow & { status: AnalyzableStatus }> {
-    // TODO(Member 2, C7): read through an ExamsService method when one returns owner and group (getSummary has neither).
-    const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: examSelect })
+    const exam = await this.exams.getReportInfo(examId)
     if (!exam) throw notFound('Exam not found.')
     if (!isAnalyzable(exam.status)) {
       throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Statistics are available once the exam is closed.')
@@ -255,15 +239,12 @@ export class AnalyticsService {
    * inside the date filter, oldest first. Always contains this exam; at most TREND_MAX_POINTS, ending at it.
    */
   private async trendExams(exam: ExamRow, filters: AnalyticsIndexFilters): Promise<ExamRow[]> {
-    const rows = await this.prisma.exam.findMany({
-      where: {
-        ownerId: exam.ownerId,
-        status: { in: [...ANALYZABLE_STATUSES] },
-        group: exam.group === null ? null : { equals: exam.group, mode: 'insensitive' },
-        ...examFilterWhere({ from: filters.from, to: filters.to }),
-      },
-      orderBy: [{ windowStartsAt: 'asc' }, { id: 'asc' }],
-      select: examSelect,
+    const rows = await this.exams.listForReports({
+      ownerId: exam.ownerId,
+      statuses: ANALYZABLE_STATUSES,
+      group: exam.group,
+      ...windowRange(filters),
+      order: 'oldest',
     })
     if (!rows.some((row) => row.id === exam.id)) {
       rows.push(exam)
@@ -339,7 +320,6 @@ function buildTrend(exams: readonly ExamRow[], scores: Map<string, ExamScores>, 
   })
 }
 
-/** `YYYY-MM-DD` dates, inclusive, in UTC (validated by the DTO). */
 /** Default and widest platform range. */
 const PLATFORM_DEFAULT_MONTHS = 6
 const PLATFORM_MAX_DAYS = 5 * 366
@@ -358,20 +338,18 @@ export function platformRange(filters: PlatformStatisticsFilters, now = new Date
   return { from, toExclusive }
 }
 
-function dateRange(filters: Pick<AnalyticsIndexFilters, 'from' | 'to'>): Prisma.DateTimeFilter | null {
-  if (!filters.from && !filters.to) return null
+/** The `from`/`to` day filters as inclusive bounds on the exam's window start (UTC). */
+function windowRange(filters: Pick<AnalyticsIndexFilters, 'from' | 'to'>): { windowFrom?: Date; windowTo?: Date } {
   return {
-    ...(filters.from && { gte: new Date(`${filters.from}T00:00:00.000Z`) }),
-    ...(filters.to && { lte: new Date(`${filters.to}T23:59:59.999Z`) }),
+    ...(filters.from && { windowFrom: new Date(`${filters.from}T00:00:00.000Z`) }),
+    ...(filters.to && { windowTo: new Date(`${filters.to}T23:59:59.999Z`) }),
   }
 }
 
-function examFilterWhere(filters: AnalyticsIndexFilters): Prisma.ExamWhereInput {
-  const range = dateRange(filters)
-  return {
-    ...(filters.group && { group: { equals: filters.group.trim(), mode: 'insensitive' } }),
-    ...(range && { windowStartsAt: range }),
-  }
+function countByStatus(exams: readonly { status: string }[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const exam of exams) counts[exam.status] = (counts[exam.status] ?? 0) + 1
+  return counts
 }
 
 /** The filters as echoed back and stored on an export: no empty values. */

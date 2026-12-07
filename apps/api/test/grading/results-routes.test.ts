@@ -146,12 +146,16 @@ async function startApi(test: TestContext, options: Options = {}) {
     examInvitation: { groupBy: async () => [{ examId, _count: { _all: 6 } }] },
     attempt: {
       groupBy: async () => [{ examId, _count: { _all: submitted.length } }],
-      findMany: async ({ where }: { where: { examId: string } }) =>
+      findMany: async ({ where }: { where: { examId: { in: string[] } } }) =>
         attemptRows
-          .filter((row) => row.examId === where.examId && row.submittedAt !== null)
+          .filter((row) => where.examId.in.includes(row.examId) && row.submittedAt !== null)
           .map((row) => ({
             id: row.id,
+            examId: row.examId,
             studentId: row.studentId,
+            status: 'submitted',
+            startedAt: null,
+            submittedAt: row.submittedAt,
             attemptQuestions: row.questionIds.map((questionId) => ({ examQuestion: { questionId } })),
           })),
     },

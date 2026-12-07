@@ -53,7 +53,7 @@ interface Options {
 
 async function startApi(test: TestContext, options: Options = {}) {
   const exam = (id: string, title: string, status: ExamStatus, resultsVisibility = 'score_and_corrections') => ({
-    id, title, status, resultsVisibility, type: 'remote', ownerId: teacherId,
+    id, title, status, resultsVisibility, type: 'remote', ownerId: teacherId, organizationId: randomUUID(), group: null,
     windowStartsAt: new Date('2026-10-01T09:00:00.000Z'), windowEndsAt: new Date('2026-10-01T11:00:00.000Z'),
   })
   const examRows = new Map([
@@ -119,19 +119,24 @@ async function startApi(test: TestContext, options: Options = {}) {
     if (options.databaseDown) return Promise.reject(new Error('database unavailable'))
     return Promise.resolve(value)
   }
-  const withRelations = (row: (typeof attempts)[keyof typeof attempts]) => ({
-    ...row, exam: examRows.get(row.examId)!, result: results.get(row.id) ?? null,
-  })
 
   const prisma = {
     attempt: {
       findMany: ({ where }: { where: { studentId: string } }) =>
-        read('attempt', Object.values(attempts).filter((row) => row.studentId === where.studentId && row.submittedAt !== null).map(withRelations)),
+        read('attempt', Object.values(attempts).filter((row) => row.studentId === where.studentId && row.submittedAt !== null)),
       findUnique: ({ where }: { where: { examId_studentId: { examId: string; studentId: string } } }) => {
         const { examId, studentId: student } = where.examId_studentId
-        const row = Object.values(attempts).find((item) => item.examId === examId && item.studentId === student)
-        return read('attempt', row ? withRelations(row) : null)
+        return read('attempt', Object.values(attempts).find((item) => item.examId === examId && item.studentId === student) ?? null)
       },
+    },
+    exam: {
+      findUnique: ({ where }: { where: { id: string } }) => read('exam', examRows.get(where.id) ?? null),
+      findMany: ({ where }: { where: { id: { in: string[] } } }) =>
+        read('exam', where.id.in.flatMap((id) => (examRows.has(id) ? [examRows.get(id)!] : []))),
+    },
+    attemptResult: {
+      findMany: ({ where }: { where: { attemptId: { in: string[] } } }) =>
+        read('attemptResult', [...results].filter(([id]) => where.attemptId.in.includes(id)).map(([attemptId, row]) => ({ attemptId, ...row }))),
     },
     examQuestion: {
       findMany: ({ where }: { where: { examId: string } }) =>
@@ -312,7 +317,7 @@ it('shows a state only before publication, and reads no grade, question or key',
     assert.deepEqual(Object.keys(body).sort(), ['exam', 'state', 'submittedAt'])
     assert.equal(body.state, state)
   }
-  assert.deepEqual([...new Set(api.reads.map((item) => item.table))], ['attempt'])
+  assert.deepEqual([...new Set(api.reads.map((item) => item.table))].sort(), ['attempt', 'attemptResult', 'exam'])
 })
 
 it('shows a cancelled attempt as final 0 with no per-question list', async (test) => {

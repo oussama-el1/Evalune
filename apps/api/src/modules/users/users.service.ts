@@ -186,6 +186,15 @@ export class UsersService {
     return rows.map((row) => this.toSummary(row))
   }
 
+  /** Platform statistics: accounts created in the range, and how many existed before it. Deleted ones left out. */
+  async listCreatedBetween(range: { from: Date; until: Date }): Promise<{ created: { createdAt: Date; role: PlatformRole }[]; before: number }> {
+    const [created, before] = await Promise.all([
+      this.prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: range.from, lt: range.until } }, select: { createdAt: true, role: true } }),
+      this.prisma.user.count({ where: { deletedAt: null, createdAt: { lt: range.from } } }),
+    ])
+    return { created, before }
+  }
+
   /** Owner-name matches for administrative Exam search. Includes historical owners. */
   async findIdsByName(search: string): Promise<string[]> {
     const name = search.trim()

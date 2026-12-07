@@ -211,7 +211,11 @@ export async function startApi(test: TestContext, options: Options = {}) {
       findMany: async ({ where }: any) => where?.startedAt
         ? attempts.filter((row) => matchesDate(row.startedAt, where.startedAt)).map((row) => ({ startedAt: row.startedAt, submittedAt: row.submittedAt }))
         : submittedIn(where),
-      count: async () => attempts.filter((row) => row.submittedAt).length,
+      groupBy: async ({ where }: any) => {
+        const counts = new Map<string, number>()
+        for (const row of submittedIn(where)) counts.set(row.examId, (counts.get(row.examId) ?? 0) + 1)
+        return [...counts].map(([id, count]) => ({ examId: id, _count: { _all: count } }))
+      },
     },
     user: {
       findMany: async ({ where }: any) => kept(users, where).map((row) => ({ createdAt: row.createdAt, role: row.role })),
@@ -370,6 +374,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
       RolesGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: OrganizationsService, useValue: {
+        listCreatedBetween: OrganizationsService.prototype.listCreatedBetween.bind({ prisma }),
         getNames: async (ids: string[]) => new Map(ids.map((id) => [id, 'Lycée'])),
         listForUser: async (userId: string) => (state.leftSchool.has(userId) || students.includes(userId) ? [] : [{ id: organizationId }]),
         scopeForUser: async (userId: string, only?: string) => {
@@ -396,6 +401,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
       } },
       { provide: UsersService, useValue: {
+        listCreatedBetween: UsersService.prototype.listCreatedBetween.bind({ prisma }),
         getAccessProfile: async (userId: string) => ({
           role: userId === adminId ? 'admin' : students.includes(userId) ? 'student' : 'teacher',
           status: 'active', emailVerified: true, onboarded: true, deleted: false,
