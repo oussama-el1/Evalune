@@ -2,7 +2,7 @@
 
 Owner: Member 3
 
-Teacher (US-38) and student (US-39) results pages. Design: `reference/figma-make/src` (see `docs/ownership.md`).
+Teacher (US-38) and student (US-39) results pages.
 How they work and what's left: `apps/api/src/modules/grading/README.md`, sections 11 and 12.
 
 | Page | Route | Design screens |

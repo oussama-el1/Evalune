@@ -3,5 +3,4 @@
 **/__pycache__
 .git
 .env
-reference
 infra/nginx/certs

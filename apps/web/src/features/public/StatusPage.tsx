@@ -12,7 +12,6 @@ const toneClasses: Record<Tone, string> = {
 /**
  * One centred message with an icon, an optional code, a title, a sentence and actions.
  * Every system page (403, 404, 500, maintenance) is this component with different props.
- * From `StatusPage` in reference/figma-make/src/features/public-auth/screens.tsx.
  */
 export function StatusPage({ code, title, body, icon, actions, tone = 'neutral' }: {
   code?: string

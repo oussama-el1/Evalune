@@ -1,4 +1,4 @@
-/* Evalune icon family: 20px grid, 1.75 stroke, square caps. Paths copied from reference/figma-make/src/foundations/Icons.tsx. */
+/* Evalune icon family: 20px grid, 1.75 stroke, square caps. */
 const paths = {
   home: 'M3.5 9.5L10 4l6.5 5.5V16a.5.5 0 0 1-.5.5h-4v-4h-4v4H4a.5.5 0 0 1-.5-.5z',
   exams: 'M5 3.5h10v13H5zM8 7.5h4M8 10.5h4M8 13.5h2',

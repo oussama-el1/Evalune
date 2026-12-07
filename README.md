@@ -287,7 +287,7 @@ We need 14 points. We aim for 14 core points plus bonus modules.
 | AI | RAG system (bonus) | Major | 2 | Member 3 | Teacher help assistant that answers only from the retrieved help passages |
 | Data and Analytics | Advanced analytics dashboard (bonus) | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, filters |
 | Data and Analytics | Data export and import (bonus) | Minor | 1 | Member 3 | Import .csv and .docx with validation and bulk save; export results as PDF and CSV |
-| Web | File upload and management (bonus) | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; delete |
+| Web | File upload and management (bonus) | Minor | 1 | Member 1 | Images (PNG, JPEG, WebP), .docx and .csv; checks on both sides; preview; progress; delete |
 | Web | Advanced search (bonus) | Minor | 1 | Member 2 | Filters, sorting and pages on exams and questions |
 
 Core: 14 points. Bonus: 9 planned, at most 5 counted.

@@ -29,19 +29,15 @@ Tones `success` · `info` · `warning` · `error`. At most 3 at once; 5 s (8 s f
 paused while hovered or focused (W5). Use a toast to confirm what the user just did; for a change that
 concerns **another** user, send a notification instead (below).
 
-### Upload a file in a form: `FileUploadField`
+### Upload a file: `@/lib/upload` with `FileUploader`
 
 ![file uploader](images/ui/fileuploader.png)
 
-```tsx
-import { FileUploadField } from '@/components/FileUploadField'
+`checkFile(file, purpose)` checks type and size **before** sending (the same `UploadRules` as the API),
+`uploadFile(...)` sends it with progress, `deleteFile(fileId)` removes it, and `acceptFor` /
+`describeRules` give the `accept` and `hint` of the `FileUploader` that displays it. Examples:
+`features/question-editor/QuestionImageField.tsx` and `features/account/AvatarUploader.tsx`.
 
-const [imageFileId, setImageFileId] = useState<string | null>(null)
-<FileUploadField purpose="question_image" label="question image" onChange={(file) => setImageFileId(file?.id ?? null)} />
-```
-
-- It checks type and size **before** sending (the same `UploadRules` as the API), shows progress,
-  Cancel, Retry (only when it can help) and Delete. `compact` and `disabled` props.
 - Send only the **id** with your form. In your API module:
   `await this.files.assertUsable(fileId, userId, 'question_image')` before saving, and
   `this.files.getDownloadUrl(fileId)` to show it (a signed link; **you** decide who may see it).
@@ -224,9 +220,8 @@ monitor's student, the admin's user, a question from the question bank.
 
 ### FileUploader
 
-The drop zone and file row in the picture above (FileUploadField). It only **displays**: you give it an
-`item` and it calls `onSelect`, `onCancel`, `onRetry`, `onDelete`. In the web app, use
-`FileUploadField`, which connects it to the API.
+The drop zone and file row in the picture above. It only **displays**: you give it an `item` and it
+calls `onSelect`, `onCancel`, `onRetry`, `onDelete`. Connect it to the API with `@/lib/upload` (above).
 
 ## Already there (sign-in pages)
 
