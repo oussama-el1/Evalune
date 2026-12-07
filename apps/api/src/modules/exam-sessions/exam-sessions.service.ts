@@ -105,7 +105,7 @@ export class ExamSessionsService {
       const attempt = await tx.attempt.findFirst({
         where: { id: attemptId, studentId, examId: exam.id },
         select: { id: true, status: true, submittedAt: true, startedAt: true,
-          admittedAt: true, rulesAcceptedAt: true },
+          admittedAt: true, rulesAcceptedAt: true , student : { select : { name : true } } },
       })
       if (!attempt) throw attemptNotFound()
       if (attempt.submittedAt !== null || ['submitted', 'flagged', 'graded'].includes(attempt.status)) {
@@ -127,7 +127,7 @@ export class ExamSessionsService {
         rulesAcceptedAt = now
         await this.audit.record(tx, {
           actorId: studentId, action: 'attempt.rules_accepted', targetType: 'attempt', targetId: attemptId,
-          organizationId: exam.organizationId,
+          organizationId: exam.organizationId, details: { targetName : attempt?.student?.name ?? null },
         })
       }
       const gates = await this.gates(tx, exam, attemptId, attempt.admittedAt, rulesAcceptedAt)
@@ -154,7 +154,7 @@ export class ExamSessionsService {
       const attempt = await tx.attempt.findFirst({
         where: { id: attemptId, studentId, examId: exam.id },
         select: { status: true, startedAt: true, endsAt: true, admittedAt: true,
-          rulesAcceptedAt: true, extraSeconds: true },
+          rulesAcceptedAt: true, extraSeconds: true , student : { select : { name : true } } },
       })
       if (!attempt) throw attemptNotFound()
       const now = await databaseNow(tx)
@@ -195,7 +195,7 @@ export class ExamSessionsService {
       await this.invitations.markStarted(exam.id, studentId, startedAt, tx)
       await this.audit.record(tx, {
         actorId: studentId, action: 'attempt.started', targetType: 'attempt', targetId: attemptId,
-        organizationId: exam.organizationId, details: { questionCount: chosen.length },
+        organizationId: exam.organizationId, details: { questionCount: chosen.length, targetName : attempt?.student?.name ?? null },
       })
       return startedResponse(attemptId, exam.id, 'in_progress', startedAt, endsAt, startedAt)
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
@@ -397,6 +397,36 @@ export class ExamSessionsService {
     })
   }
 
+  readIntegrityAttempt(tx: Prisma.TransactionClient, attemptId: string) {
+    return tx.attempt.findUnique({
+      where: { id: attemptId }, select: { id: true, examId: true, studentId: true, status: true, submittedAt: true },
+    })
+  }
+
+  async lockAttemptForIntegrityDecision(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    const [attempt] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND exam_id = ${examId}::uuid FOR UPDATE
+    `
+    return attempt ?? null
+  }
+
+  readSubmittedAttemptScoreInputs(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    return tx.attempt.findFirst({
+      where: { id: attemptId, examId, submittedAt: { not: null } },
+      select: {
+        studentId: true, attemptQuestions: { select: { examQuestionId: true } },
+        answers: { select: { id: true, questionId: true } },
+      },
+    })
+  }
+
+  listIntegrityAttempts(tx: Prisma.TransactionClient, examId: string, attemptIds: string[]) {
+    return tx.attempt.findMany({
+      where: { examId, id: { in: attemptIds } },
+      select: { id: true, studentId: true, status: true },
+    })
+  }
+
   /** Same counting semantics as the existing admin dashboard, from Attempt-owned rows. */
   async adminAttemptStats(startOfToday: Date): Promise<{
     totalAttempts: number; attemptsToday: number; liveAttempts: number; submittedAttempts: number
@@ -472,8 +502,8 @@ export class ExamSessionsService {
   }
 
   /** Grading: one answer of a submitted attempt, with its exam and student; null otherwise. */
-  async getSubmittedAnswer(answerId: string): Promise<SubmittedAnswerDetail | null> {
-    const answer = await this.prisma.answer.findUnique({
+  async getSubmittedAnswer(answerId: string, tx?: Prisma.TransactionClient): Promise<SubmittedAnswerDetail | null> {
+    const answer = await (tx ?? this.prisma).answer.findUnique({
       where: { id: answerId },
       select: {
         id: true, attemptId: true, questionId: true, selectedOptionIds: true, text: true,

@@ -191,7 +191,7 @@ export class UsersService {
     const name = search.trim()
     if (!name) return []
     const users = await this.prisma.user.findMany({
-      where: { name: { contains: name, mode: 'insensitive' } }, select: { id: true },
+      where: { name: { contains: name.replace(/[\\%_]/g, character => '\\' + character), mode: 'insensitive' } }, select: { id: true },
     })
     return users.map(user => user.id)
   }
@@ -255,5 +255,4 @@ async delete(userId: string): Promise<AdminDeleteUserResponse>
     if (previousAvatar) await this.discardFile(userId, previousAvatar)
     return { id : userId , deletedAt : now.toISOString() }
   }
-
 }

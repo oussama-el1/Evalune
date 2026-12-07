@@ -3,6 +3,13 @@ import type { Prisma } from '../../generated/prisma/client'
 
 @Injectable()
 export class LocationGateReadService {
+  readIntegrityEvidence(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    return tx.locationCheck.findMany({
+      where: { examId, attemptId },
+      select: { id: true, method: true, kind: true, passed: true, checkedAt: true, distanceM: true, failureReason: true },
+    })
+  }
+
   /** Active evidence only. Initial checks and manual admission do not move the recheck schedule. */
   async latestRecheckAt(tx: Prisma.TransactionClient, examId: string, attemptId: string): Promise<Date | null> {
     const row = await tx.locationCheck.findFirst({

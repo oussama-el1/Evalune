@@ -205,7 +205,7 @@ export class LocationService {
 
         if (!rule)
             throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Location rule not found.',)
-            
+
         if (!rule.roomCodeEnabled || !rule.roomCodeSecret)
             throw new AppError(HttpStatus.CONFLICT, 'CONFLICT','Room code verification is not enabled for this exam.',)
 
@@ -270,13 +270,13 @@ export class LocationService {
         if (attempt.status !==  'invited') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the attempt is in the lobby.')
 
         if (attempt.exam.status !== 'open' &&  attempt.exam.status !== 'published') throw new AppError(HttpStatus.CONFLICT , 'CONFLICT' , 'The initial location check is only available while the exam is open or published.')
-      
+
         // Read the authoritative time before the non-writing Remote compatibility response.
         if (attempt.exam.type === 'remote') {
             return this.prisma.$transaction(async tx => {
                 const exam = await this.lockEligibleExam(tx, attempt.examId, auth.userId)
                 const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
-                assertInitialLocationWindow(exam, now)
+                assertInitialLocationWindow(exam, now) // this asserts that the exam is still in the lobby window, and throws if not
                 return { passed: true, checks: [] }
             })
         }
@@ -335,48 +335,72 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
     const attempt = await this.prisma.attempt.findUnique(
             {
                 where : {id : attemptId , studentId : auth.userId},
-                include : {exam : {select : {id : true , locationRule : true , type : true , status : true , windowEndsAt: true} } } ,
+                select : {examId : true},
             },)
 
-    if (!attempt || attempt.studentId !== auth.userId)  throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
-    if (attempt.exam.status !== 'open') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found !',)
-
-    if (attempt.status !== 'in_progress')   throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location verification is unavailable because your exam is not currently active.',)
-
-    const rule = attempt.exam.locationRule
-    if (!rule && attempt.exam.type === 'on_site') throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
-
-    if (rule  &&  (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
-        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
-    const howManyChecks = (rule?.mapEnabled ? 1 : 0) + (rule?.networkEnabled ? 1 : 0) + (rule?.roomCodeEnabled ? 1 : 0)
-    const checks  = buildLocationChecks(attempt , dto , clientIp, 'recheck')
-    const mapCheck = checks.find((c) => c.method === 'map_area')
-    const confirmedOutside = rule?.mapEnabled === true && rule.radiusM != null && mapCheck !== undefined && !mapCheck.passed &&  isConfirmedOutside(mapCheck.distanceM ?? null, dto.accuracyM ?? null, rule.radiusM)
-
-    if (checks.length !== howManyChecks - (rule?.roomCodeEnabled ? 1 : 0)) // room code is not checked on recheck
-        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam’s map verification is misconfigured.',)
-
-       const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
+    if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found!')
+    const ownership = this.moduleRef.get<ExamConnectionOwnership>(EXAM_CONNECTION_OWNERSHIP, { strict: false })
+    const {createdChecks, outOfAreaResult} = await this.prisma.$transaction(async (tx) =>
         {
             const exam = await this.lockEligibleExam(tx, attempt.examId, auth.userId)
             if (exam.status !== 'open')
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam is no longer open.')
+
             const [locked] = await tx.$queryRaw<{ status: AttemptStatus; endsAt: Date | null; submittedAt: Date | null }[]>`
                 SELECT status, ends_at AS "endsAt", submitted_at AS "submittedAt"
-                FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE
+                FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid AND exam_id = ${exam.id}::uuid FOR UPDATE
             `
-            if (!locked) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-            const ownership = this.moduleRef.get<ExamConnectionOwnership>(EXAM_CONNECTION_OWNERSHIP, { strict: false })
-            ownership.assertOwnership(attemptId, auth.userId, proof)
+
+            if (!locked)
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.',)
+
             if (locked.status !== 'in_progress' || locked.submittedAt || !locked.endsAt)
-                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location verification is unavailable because your exam is not currently active.')
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Location verification is unavailable because your exam is not currently active.',)
+
+            ownership.assertOwnership(attemptId, auth.userId, proof)
+
+            if (exam.type === 'remote') {
+                const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
+                ownership.assertOwnership(attemptId, auth.userId, proof)
+                if (now >= locked.endsAt)
+                    throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
+                return {createdChecks : [] , outOfAreaResult : null}
+            }
+
+            const rule = await tx.locationRule.findUnique(
+                {
+                    where : {examId : exam.id}
+                })
+
+            if (!rule || (!rule.mapEnabled && !rule.networkEnabled && !rule.roomCodeEnabled))
+                throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The exam’s location verification is misconfigured.',)
+
+            // Room code is not checked on recheck
+            const howManyChecks = (rule.mapEnabled ? 1 : 0) + (rule.networkEnabled ? 1 : 0)
+
+            const checks = buildLocationChecks(
+                {
+                    id : attemptId,
+                    examId : exam.id,
+                    exam : {locationRule : rule}
+                },
+                dto , clientIp , 'recheck'
+            )
+
+            const mapCheck = checks.find((c) => c.method === 'map_area')
+
+            const confirmedOutside = rule.mapEnabled === true && rule.radiusM != null && mapCheck !== undefined && !mapCheck.passed && isConfirmedOutside(mapCheck.distanceM ?? null, dto.accuracyM ?? null, rule.radiusM)
+
+            if (checks.length !== howManyChecks)
+                throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam’s map verification is misconfigured.',)
+
             const savedChecks = checks.length === 0 ? 0 : await tx.locationCheck.count({ where: { attemptId, kind: 'recheck' } })
             const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
-            // The socket can retire or be replaced while the database reads are in flight.
             ownership.assertOwnership(attemptId, auth.userId, proof)
             if (now >= locked.endsAt)
                 throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
-            if (checks.length === 0) return { createdChecks: [], outOfAreaResult: null }
+            if (checks.length === 0)
+                return {createdChecks : [] , outOfAreaResult : null}
             if (savedChecks + checks.length > MAX_LOCATION_RECHECK_ROWS_PER_ATTEMPT)
                 throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many location rechecks for this attempt.')
 
@@ -384,9 +408,12 @@ async recheckAttemptLocation(attemptId: string, dto: LocationRecheckRequestDto, 
             if (!confirmedOutside) return {createdChecks , outOfAreaResult : null}
 
             await this.attemptTransitions.lock(tx, attemptId, 'OUT_OF_AREA', null)
+
             const outOfAreaResult = await this.integrityService.recordOutOfArea(tx, attemptId)
+
             return {createdChecks , outOfAreaResult}
         })
+
         const overallPassed = createdChecks.every((c) => c.passed)
         const failedReasons = createdChecks
             .filter((c) => !c.passed && c.failureReason)

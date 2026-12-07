@@ -56,11 +56,11 @@ export class AttemptTransitionsService {
     const [changed] = await tx.attempt.updateManyAndReturn({
       where: { id: attemptId, status: { in: allowed }, submittedAt: null },
       data: { status: 'locked', lockedAt: now, lockReason: reason },
-      select: { examId: true },
+      select: { examId: true , student : { select : { name : true } } },
     })
     if (!changed) {
       const current = await tx.attempt.findUnique({
-        where: { id: attemptId }, select: { status: true, submittedAt: true, lockReason: true },
+        where: { id: attemptId }, select: { status: true, submittedAt: true, lockReason: true , student : { select : { name : true } } },
       })
       if (!current) throw attemptNotFound()
       if (current.status === 'locked' && current.submittedAt === null && current.lockReason === reason) return 'locked'
@@ -69,7 +69,7 @@ export class AttemptTransitionsService {
     const organizationId = await this.exams.sessionOrganizationId(tx, changed.examId)
     await this.audit.record(tx, {
       action: 'attempt.locked', actorId, targetType: 'attempt', targetId: attemptId,
-      organizationId, details: { reason },
+      organizationId, details: { reason , targetName : changed?.student?.name ?? null },
     })
     return 'locked'
   }
@@ -78,7 +78,7 @@ export class AttemptTransitionsService {
     const [changed] = await tx.attempt.updateManyAndReturn({
       where: { id: attemptId, status: 'locked', submittedAt: null },
       data: { status, lockedAt: null, lockReason: null },
-      select: { examId: true },
+      select: { examId: true , student : { select : { name : true } } },
     })
     if (!changed) {
       const current = await tx.attempt.findUnique({
@@ -90,7 +90,7 @@ export class AttemptTransitionsService {
     }
     const organizationId = await this.exams.sessionOrganizationId(tx, changed.examId)
     await this.audit.record(tx, {
-      action: 'attempt.unlocked', actorId, targetType: 'attempt', targetId: attemptId, organizationId,
+      action: 'attempt.unlocked', actorId, targetType: 'attempt', targetId: attemptId, organizationId, details: { targetName : changed?.student?.name ?? null },
     })
     return status
   }
@@ -105,7 +105,7 @@ export class AttemptTransitionsService {
     const [changed] = await tx.attempt.updateManyAndReturn({
       where: { id: attemptId, status: { in: allowed }, submittedAt: null },
       data: { status, submittedAt, submitReason: reason },
-      select: { examId: true, studentId: true },
+      select: { examId: true, studentId: true , student : { select : { name : true } } },
     })
     if (!changed) {
       const current = await tx.attempt.findUnique({
@@ -129,7 +129,7 @@ export class AttemptTransitionsService {
     const organizationId = await this.exams.sessionOrganizationId(tx, changed.examId)
     await this.audit.record(tx, {
       action: 'attempt.submitted', actorId: reason === 'student' ? changed.studentId : actorId,
-      targetType: 'attempt', targetId: attemptId, organizationId, details: { reason },
+      targetType: 'attempt', targetId: attemptId, organizationId, details: { reason , targetName : changed?.student?.name ?? null},
     })
     return { status, afterCommit: (emit) => emit('attempt.submitted', event) }
   }

@@ -1,7 +1,8 @@
 // Integrity (Secure Exam Mode) (Member 4). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
-import type { ExamType } from './exams'
+import type { ExamStatus, ExamType } from './exams'
 import type { AttemptStatus } from './sessions'
+import type { PageMeta } from './admin'
 
 export const SecurityLevel = {
   standard: 'standard',
@@ -52,6 +53,93 @@ export const IntegrityDecisionType = {
   cancel: 'cancel',
 } as const
 export type IntegrityDecisionType = (typeof IntegrityDecisionType)[keyof typeof IntegrityDecisionType]
+
+export interface RecordIntegrityDecisionRequest {
+  decision: IntegrityDecisionType
+  penaltyPoints?: number
+  comment?: string
+}
+
+export interface RecordedIntegrityDecision {
+  decision: IntegrityDecisionType
+  penaltyPoints: number | null
+  comment: string
+}
+
+export type IntegrityDecisionUnavailableReason =
+  | 'exam_not_in_review'
+  | 'attempt_not_submitted'
+  | 'organization_suspended'
+  | 'results_published'
+  | 'decision_already_recorded'
+
+export interface TeacherIntegrityCase {
+  id: string
+  source: 'manual' | 'similarity'
+  status: 'open' | 'resolved'
+  escalatedToAdminAt: string | null
+}
+
+export interface TeacherIntegrityReport {
+  cases: TeacherIntegrityCase[]
+  exam: {
+    id: string
+    title: string
+    organizationId: string
+    status: ExamStatus
+    type: ExamType
+    code: string | null
+    windowStartsAt: string | null
+    windowEndsAt: string | null
+  }
+  student: { id: string; name: string }
+  status: AttemptStatus
+  violationCount: number
+  timeline: {
+    id: string
+    occurredAt: string
+    type: string
+    severity: IntegritySeverity | null
+    durationMs: number | null
+    detail: string
+    countsAsViolation?: boolean;
+
+  }[]
+  score: { total: number; max: number } | null
+  policy: IntegrityPolicyDefaultsResponse
+  decision: RecordedIntegrityDecision | null
+  canRecordDecision: boolean
+  decisionUnavailableReason: IntegrityDecisionUnavailableReason | null
+}
+
+export interface TeacherIntegrityExamSummary {
+  id: string
+  title: string
+  status: ExamStatus
+  type: ExamType
+  alertCount: number
+  affectedAttemptCount: number
+}
+
+export interface TeacherIntegrityAttemptSummary {
+  attemptId: string
+  student: TeacherIntegrityReport['student']
+  status: AttemptStatus
+  alertCount: number
+  highestSeverity: IntegritySeverity | null
+  decision: RecordedIntegrityDecision | null
+}
+
+export interface TeacherIntegrityIndexResponse {
+  items: TeacherIntegrityExamSummary[]
+  meta: PageMeta
+}
+
+export interface TeacherExamIntegrityResponse {
+  exam: TeacherIntegrityReport['exam']
+  items: TeacherIntegrityAttemptSummary[]
+  meta: PageMeta
+}
 
 export const IntegrityCaseSource = {
   similarity: 'similarity',

@@ -401,6 +401,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
           status: 'active', emailVerified: true, onboarded: true, deleted: false,
         }),
         getSummaries: async (ids: string[]) => ids.map((id) => {
+          if (id === teacherId) return { id, name: 'Analytics teacher', email: 'teacher@example.com', avatarUrl: null }
           const index = students.indexOf(id)
           const name = index === 0 ? 'Élodie Benali' : index === 1 ? '=HYPERLINK("http://evil")' : `Student ${index}`
           return { id, name, email: `student${index}@example.com`, avatarUrl: null }

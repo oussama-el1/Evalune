@@ -1,6 +1,7 @@
-import { Navigate, useParams, type RouteObject } from 'react-router'
+import { Navigate, replace, useParams, type RouteObject } from 'react-router'
 import { examStepPath } from '@/features/exam-settings/exam-builder-steps'
 import { PublicLayout } from '@/components/PublicLayout'
+import { integrityReviewPath } from '@/components/exam/exam-tabs'
 import { AppLayout } from '@/components/shell/AppLayout'
 import { ComingSoonPage } from '@/components/shell/ComingSoonPage'
 import { comingSoonRoutes } from '@/components/shell/navigation'
@@ -54,6 +55,8 @@ import { AdminOrganizationsList } from '../features/admin/AdminOrganizationsList
 import { RequireRole } from './RequireRole'
 import { StudentLocationCheck } from '@/features/location/StudentLocationCheck'
 import { StudentLobby } from '@/features/integrity/StudentLobby'
+import { TeacherIntegrityReportPage } from '@/features/integrity-reports/TeacherIntegrityReportPage'
+import { TeacherExamIntegrity, TeacherIntegrityIndex } from '@/features/integrity-reports/TeacherIntegrityReviewPages'
 import { AdminOrganizationDetail } from '@/features/admin/AdminOrganizationDetail'
 import { AdminExamsList } from '@/features/admin/AdminExamsList'
 import { AdminActiveSessions } from '@/features/admin/AdminActiveSessions'
@@ -80,7 +83,7 @@ import { StudentResultPage } from '@/features/results/pages/StudentResultPage'
 import { StudentResultsPage } from '@/features/results/pages/StudentResultsPage'
 import { AnalyticsIndexPage } from '@/features/analytics/pages/AnalyticsIndexPage'
 import { ExamAnalyticsPage } from '@/features/analytics/pages/ExamAnalyticsPage'
-const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics', '/admin/statistics']
+const BUILT_PATHS = ['/teacher', '/student', '/student/in-progress', '/admin', '/help', '/profile', '/notifications', '/contacts', '/teacher/onboarding', '/teacher/organization/members', '/teacher/organization', '/teacher/exams', '/teacher/exams/new', '/teacher/questions', '/teacher/invitations', '/teacher/live', '/teacher/grading', '/teacher/results', '/student/results', '/teacher/analytics', '/admin/statistics', '/teacher/integrity', integrityReviewPath]
 
 export const routes: RouteObject[] = [
   {
@@ -198,6 +201,10 @@ export const routes: RouteObject[] = [
                   { path: 'teacher/exams/:examId/grading/similar', element: <SimilarAnswersPage />},
                   { path: 'teacher/exams/:examId/grading/qcm', element: <ChoiceQuestionReviewPage />},
                   { path: 'teacher/exams', element: <TeacherExamsIndex /> },
+                  { path: integrityReviewPath.slice(1), element: <TeacherIntegrityIndex /> },
+                  { path: 'teacher/integrity', loader: () => replace(integrityReviewPath) },
+                  { path: 'teacher/exams/:examId/integrity', element: <TeacherExamIntegrity /> },
+                  { path: 'teacher/exams/:examId/integrity/:attemptId', element: <TeacherIntegrityReportPage /> },
                   { path: 'teacher/exams/:examId', element: <ExamOverviewPage /> },
                   { path: 'teacher/exams/:examId/published', element: <ExamPublicationSuccessPage /> },
                   {

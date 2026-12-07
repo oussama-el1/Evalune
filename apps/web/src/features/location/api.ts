@@ -9,7 +9,7 @@ export function getStudentLocationRule(examId: string, signal?: AbortSignal): Pr
 
 
 // teacher asks for an exam room code
-export async function getRoomCode(examId: string): Promise<RoomCodeResponse> { 
+export async function getRoomCode(examId: string): Promise<RoomCodeResponse> {
   return await api(`/exams/${examId}/room-code`)
 }
 

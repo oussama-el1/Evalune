@@ -14,7 +14,6 @@ import { AuthContext } from "../access-control/auth-context";
 import { UpdateIntegrityPolicyRequestDto } from "./dto/update-integrity-policy.dto";
 import { AuditService } from "../access-control/audit.service";
 import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
-import { AttemptTransitionsService } from "../exam-sessions/attempt-transitions.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityEventInput, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
@@ -22,8 +21,10 @@ import { isDesktopChrome } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
-import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
+import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, getEventSeverity, MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT, SessionIntegrityEventType, TEACHER_NOTIFICATION_MESSAGES, validateEvents, WARNING_MESSAGES } from "./utils/integrity-event-rules";
 import { NotificationsService } from '../notifications/notifications.service'
+import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
+import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
 
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
@@ -41,10 +42,17 @@ export class IntegrityService
 					private readonly notifications: NotificationsService,
 					private readonly events: EventEmitter2,
 					private readonly attemptTransitions: AttemptTransitionsService,
-                    private readonly invitations: InvitationsService,
-                    private readonly moduleRef: ModuleRef ) {}
-	
-		/** The caller holds the parent Exam lock; no row is the valid S1 default. */
+					private readonly invitations: InvitationsService,
+					private readonly moduleRef: ModuleRef) {}
+					/** Published policy is immutable; the latest persisted lobby result is authoritative. */
+	async hasPassedSystemGate(tx: Prisma.TransactionClient, attemptId: string): Promise<boolean> {
+		const latest = await tx.systemCheck.findFirst({
+			where: { attemptId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+			select: { passed: true },
+		})
+		return latest?.passed === true
+	}
+	/** The caller holds the parent Exam lock; no row is the valid S1 default. */
 	async assertReadyForPublication(tx: Prisma.TransactionClient, examId: string): Promise<void> {
 		const policy = await tx.integrityPolicy.findUnique({
 			where: { examId },
@@ -316,10 +324,10 @@ export class IntegrityService
 		}
 	}
 
-  async submitIntegrityEvents(
+async submitIntegrityEvents(
     attemptId: string, dto: SubmitIntegrityEventsDto, auth: AuthContext, req: Request,
   ): Promise<IntegrityEventResponse> {
-    const locator = await this.prisma.attempt.findFirst({
+    const locator = await this.prisma.attempt.findUnique({
       where: { id: attemptId, studentId: auth.userId }, select: { examId: true },
     })
     if (!locator) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
@@ -339,8 +347,11 @@ export class IntegrityService
     const { result, alerts, send, afterSubmit } = await this.prisma.$transaction(async tx => {
       const exam = await this.examsService.lockForSession(tx, locator.examId)
       if (!exam || exam.archivedAt !== null) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
-      if (exam.status !== 'open' || !exam.windowStartsAt || !exam.windowEndsAt) {
-        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam is not open and scheduled.')
+      if (exam.status !== 'open') {
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This exam is no longer open.')
+      }
+      if (!exam.windowStartsAt || !exam.windowEndsAt) {
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam has no opening schedule.')
       }
       await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
       await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId)
@@ -357,16 +368,17 @@ export class IntegrityService
         ?? { securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null } as const
       const threshold = policy.violationRule === 'warn_only' ? null : policy.violationThreshold
       const existing = await tx.integrityEvent.findMany({
-        where: { attemptId, clientEventId: { in: [...events.keys()] } },
+        where: { attemptId, clientEventId: { in: [...events.keys()], mode: 'insensitive' } },
         select: { id: true, type: true, clientEventId: true, countsAsViolation: true,
           occurredAt: true, durationMs: true, details: true },
       })
       const unseen = new Map(events)
       for (const event of existing) {
         if (!event.clientEventId) continue
-        const requested = unseen.get(event.clientEventId)
+        const id = event.clientEventId.toLowerCase()
+        const requested = events.get(id)
         if (!requested || !sameBrowserEvent(event, requested)) throw eventIdentityConflict()
-        unseen.delete(event.clientEventId)
+        unseen.delete(id)
       }
       const counted = await this.countViolations(tx, attemptId)
       const logged = await tx.integrityEvent.count({
@@ -374,30 +386,34 @@ export class IntegrityService
       })
       const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
       ownership.assertOwnership(attemptId, auth.userId, proof)
-      const active = attempt.status === 'in_progress' && attempt.submittedAt === null
-        && attempt.endsAt !== null && now < attempt.endsAt
+      const inProgress = attempt.status === 'in_progress' && attempt.submittedAt === null
+      const withinDeadline = attempt.endsAt !== null && now < attempt.endsAt
       // An inactive Attempt can recover saved warnings with the same live
       // credential. Unseen IDs cannot write events or trigger a transition.
-      if (!active && unseen.size !== 0) {
-        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
+      if (unseen.size !== 0) {
+        if (!inProgress) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam is not currently active.')
+        if (!withinDeadline) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Your exam time has ended.')
       }
       const newCounted: IntegrityEventInput[] = []
       const newLogged: IntegrityEventInput[] = []
       for (const event of unseen.values()) {
-        const target = countsAsViolation(event, policy.securityLevel) ? newCounted : newLogged
-        target.push(event)
+        if (countsAsViolation(event, policy.securityLevel)) newCounted.push(event)
+        else newLogged.push(event)
       }
       if (counted + newCounted.length > MAX_COUNTED_EVENTS_PER_ATTEMPT) {
         throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Too many integrity events for this attempt.')
       }
       const keptLogged = newLogged.slice(0, Math.max(0, MAX_LOGGED_EVENTS_PER_ATTEMPT - logged))
-      const pending = [...newCounted, ...keptLogged]
+      const pending = [
+        ...newCounted.map(event => ({ event, counted: true })),
+        ...keptLogged.map(event => ({ event, counted: false })),
+      ]
       const inserted = pending.length ? await tx.integrityEvent.createManyAndReturn({
-        data: pending.map(event => ({
+        data: pending.map(({ event, counted }) => ({
           attemptId, examId: exam.id, clientEventId: event.clientEventId, type: event.type,
-          severity: EVENT_SEVERITY[event.type], occurredAt: new Date(event.occurredAt),
+          severity: getEventSeverity(event.type, counted), occurredAt: new Date(event.occurredAt),
           durationMs: event.durationMs ?? null, details: event.details as Prisma.InputJsonObject | undefined,
-          countsAsViolation: countsAsViolation(event, policy.securityLevel),
+          countsAsViolation: counted,
         })),
         skipDuplicates: true,
       }) : []
@@ -405,13 +421,13 @@ export class IntegrityService
       const violationCount = counted + newViolations.length
       const consequence = newViolations.length > 0 && threshold !== null && violationCount >= threshold
       let status = attempt.status
-      let afterSubmit: (() => void) | undefined
+      let afterSubmit: AttemptSubmission['afterCommit'] | undefined
       if (consequence && policy.violationRule === 'lock_after') {
         status = await this.attemptTransitions.lock(tx, attemptId, 'violation_rule', null)
       } else if (consequence && policy.violationRule === 'auto_submit_after') {
         const submission = await this.attemptTransitions.submit(tx, attemptId, 'violation_rule', null, now)
         status = submission.status
-        afterSubmit = () => submission.afterCommit((name, event) => this.events.emit(name, event))
+        afterSubmit = submission.afterCommit
       }
 
       const alerts: IntegrityAlert[] = newViolations.map(event => ({
@@ -438,7 +454,7 @@ export class IntegrityService
         alerts, send, afterSubmit,
       }
     })
-    afterSubmit?.()
+    afterSubmit?.((name, event) => this.events.emit(name, event))
     send?.()
     for (const alert of alerts) this.events.emit(INTEGRITY_ALERT, alert)
     return result
@@ -449,17 +465,28 @@ async countViolations(tx: Prisma.TransactionClient, attemptId: string): Promise<
 	return tx.integrityEvent.count({ where: { attemptId, countsAsViolation: true } })
 }
 
-/** Grading overview: the exam's open cases, oldest first, with the attempt's latest counted violation. */
-async listOpenCases(examId: string): Promise<OpenIntegrityCase[]>
+async countAlerts(attemptIds: string[], tx: Prisma.TransactionClient): Promise<Map<string, number>>
 {
-	const cases = await this.prisma.integrityCase.findMany({
+	if (attemptIds.length === 0) return new Map()
+	const alerts = await tx.integrityEvent.groupBy({
+		by: ['attemptId'],
+		where: { attemptId: { in: attemptIds }, ...ALERT_EVENT_FILTER },
+		_count: { _all: true },
+	})
+	return new Map(alerts.map(({ attemptId, _count }) => [attemptId, _count._all]))
+}
+/** Grading overview: the exam's open cases, oldest first, with the attempt's latest counted violation. */
+async listOpenCases(examId: string, tx?: Prisma.TransactionClient): Promise<OpenIntegrityCase[]>
+{
+	const client = tx ?? this.prisma
+	const cases = await client.integrityCase.findMany({
 		where: { examId, status: 'open' },
 		orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
 		select: { id: true, attemptId: true, source: true },
 	})
 	if (cases.length === 0)
 		return []
-	const events = await this.prisma.integrityEvent.findMany({
+	const events = await client.integrityEvent.findMany({
 		where: { attemptId: { in: [...new Set(cases.map((row) => row.attemptId))] }, countsAsViolation: true },
 		orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
 		select: { attemptId: true, type: true },
@@ -565,8 +592,98 @@ async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
   })
 }
 
+async getDecisions(
+    examId: string,
+    tx?: Prisma.TransactionClient
+)
+{
+    const client = tx ?? this.prisma
 
+    return client.integrityDecision.findMany({
+        where: { examId },
+        select: {
+            attemptId: true,
+            decision: true,
+            penaltyPoints: true
+        }
+    })
+}
 
+async hasOpenCases( // Check if there are any open integrity cases for a given exam (we may use it to determine if the exam can be closed or published , we cant publish an exam if there are open integrity cases)
+    examId: string,
+    tx?: Prisma.TransactionClient
+): Promise<boolean>
+{
+    const client = tx ?? this.prisma
+
+    const integrityCase = await client.integrityCase.findFirst({
+        where: {
+            examId,
+            status: 'open'
+        },
+        select: {
+            id: true
+        }
+    })
+
+    return integrityCase !== null
+}
+
+async openCase(tx: Prisma.TransactionClient, input: OpenCaseInput): Promise<string>
+{
+    const { attemptId, source, similarityPairId } = input
+
+    if ((source === 'similarity') !== Boolean(similarityPairId))
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid integrity case source.')
+
+    const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        select: { examId: true, submittedAt: true }
+    })
+
+    if (!attempt)
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+
+    const exam = await this.examsService.lockForSession(tx, attempt.examId)
+
+    if (!exam)
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
+
+    if (!attempt.submittedAt || (exam.status !== 'closed' && exam.status !== 'in_review'))
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'This attempt is not available for integrity review.')
+
+    if (similarityPairId)
+    {
+        const existing = await tx.integrityCase.findUnique({
+            where: { attemptId_similarityPairId: { attemptId, similarityPairId } },
+            select: { id: true }
+        })
+
+        if (existing)
+            return existing.id
+    }
+
+    const decision = await tx.integrityDecision.findUnique({
+        where: { attemptId },
+        select: { id: true }
+    })
+
+    if (decision)
+        throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'An integrity decision has already been recorded.')
+
+    const integrityCase = await tx.integrityCase.create({
+        data: {
+            attemptId,
+            examId: attempt.examId,
+            source,
+            similarityPairId: similarityPairId ?? null,
+            status: 'open'
+        },
+        select: { id: true }
+    })
+
+    return integrityCase.id
+}
 
 }
 
@@ -577,6 +694,11 @@ export interface OpenIntegrityCase {
 	latestViolationType: string | null
 }
 
+interface OpenCaseInput {
+  attemptId: string
+  source: 'similarity' | 'manual'
+  similarityPairId?: string
+}
 
 type ComparableBrowserEvent = {
   type: IntegrityEventType
@@ -585,13 +707,13 @@ type ComparableBrowserEvent = {
   details?: unknown
 }
 
-function sameBrowserEvent(previous: ComparableBrowserEvent, next: IntegrityEventInput) {
+function sameBrowserEvent(previous: ComparableBrowserEvent, next: IntegrityEventInput): boolean {
   return previous.type === next.type
     && new Date(previous.occurredAt).getTime() === new Date(next.occurredAt).getTime()
     && (previous.durationMs ?? null) === (next.durationMs ?? null)
     && isDeepStrictEqual(previous.details ?? null, next.details ?? null)
 }
 
-function eventIdentityConflict() {
+function eventIdentityConflict(): AppError {
   return new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'An integrity event ID was reused with different content.')
 }

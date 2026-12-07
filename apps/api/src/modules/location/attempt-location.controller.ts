@@ -23,12 +23,6 @@ import {
 import { AttemptOwnerGuard } from '../access-control/guards/attempt-owner.guard'
 import { TypeOfExam } from '../access-control/decorators/exam-types.decorator'
 import { ExamTypeGuard } from '../access-control/guards/exam-type.guard'
-
-
-
-
-
-
 /** Express always knows the caller's address; without one the server is misconfigured (500). */
 function clientIpOf(req: Request): string
 {
@@ -62,7 +56,7 @@ export class AttemptLocationController
 
   @Post(':attemptId/location-recheck')
   @HttpCode(HttpStatus.OK)
-  async recheckLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationRecheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext,): Promise<LocationVerificationResult>
+  async recheckLocation(@Param('attemptId', ParseUuidPipe) attemptId: string, @Body() dto: LocationRecheckRequestDto, @Req() req: Request, @CurrentAuth() auth: AuthContext, ): Promise<LocationVerificationResult>
   {
     const clientIp = clientIpOf(req)
 

@@ -84,6 +84,8 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `AuditEvent` | Actor, action, target, organization, details, IP, time. Append-only (S9) | `access-control` | US-11, US-41 |
 | `PlatformSetting` | Key and value (jsonb) of a platform setting (stretch) | `access-control` | none |
 
+For S5, the `manual` source supports optional teacher-created cases beyond the original specification. The first teacher escalation of an existing case sets `IntegrityCase.escalatedToAdminAt` and writes an audit entry in the same transaction. The admin queue reads cases whose timestamp is set. A retry returns the saved timestamp.
+
 ### Kept in Redis, not in tables
 
 | Data | Owner | Why not a table |
@@ -609,6 +611,12 @@ saved rows where the column is `true`, so unlocking an attempt preserves its cou
 
 The unique index on `(attempt_id, client_event_id)` lets a browser retry recover the saved event ID
 without adding a row. Per attempt, at most 200 log-only events and 200 counted violations are saved (S18).
+
+For US-37, the teacher's review lists derive alert totals from the shared `ALERT_EVENT_FILTER`.
+An event qualifies when `countsAsViolation` is true or its type is `SECOND_SESSION` or
+`OUT_OF_AREA`. An attempt with a qualifying alert or a similarity case referred for review is
+counted once per exam. The similarity case contributes to the affected-attempt count. Alert
+severity comes only from qualifying events. The lists use existing records and columns.
 
 ## Lifecycles
 

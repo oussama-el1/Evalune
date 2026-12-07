@@ -21,6 +21,7 @@ import { AiJobQueue } from '../ai-client/ai-job-queue'
 import { ExamSessionsService, type SubmittedAnswer } from '../exam-sessions/exam-sessions.service'
 import { ExamsService, type ExamAccessInfo } from '../exams/exams.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { IntegrityService } from '../integrity/integrity.service'
 import { UsersService } from '../users/users.service'
 import type { SimilarAnswersQueryDto } from './dto/similar-answers-query.dto'
 import type { SimilarityDecisionDto } from './dto/similarity-decision.dto'
@@ -110,6 +111,7 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
     private readonly ai: AiClientService,
     private readonly queue: AiJobQueue,
     @Inject(REDIS_CLIENT) private readonly redis: RedisClient,
+    private readonly integrity: IntegrityService,
   ) {}
 
   /** Starts the worker. A check left half-done by a restart is recovered by AiJobQueue itself. */
@@ -249,47 +251,42 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
     return this.loadPair(pair.id)
   }
 
-  /**
-   * POST /similarity-pairs/{pairId}/escalate: opens an integrity case for Member 4's review (S5, US-37).
-   * Every check is real; the last step waits for IntegrityService.openCase, so this answers 501 until then.
-   */
+  /** Opens one Integrity case per submitted Attempt under the same Exam lock used for publishing. */
   async escalate(pairId: string, dto: SimilarityDecisionDto, actorId: string): Promise<SimilarAnswerPair> {
-    const { exam, pair } = await this.loadOwnedPair(pairId, actorId)
-    assertDecidable(exam.status)
-    if (pair.status === 'escalated') throw conflict('This pair is already escalated.')
+    const { exam: locator } = await this.loadOwnedPair(pairId, actorId)
+    await this.prisma.$transaction(async (tx) => {
+      const exam = await this.exams.lockForSession(tx, locator.id)
+      if (!exam || exam.archivedAt !== null || exam.ownerId !== actorId) throw notFound('Pair not found.')
+      await this.organizations.assertPublicationAccess(tx, exam.organizationId, actorId)
+      const pair = await tx.similarityPair.findUnique({ where: { id: pairId, examId: exam.id }, select: pairSelect })
+      if (!pair) throw notFound('Pair not found.')
+      if (pair.status === 'escalated') return
+      assertDecidable(exam.status)
+      const [left, right] = await Promise.all([
+        this.sessions.getSubmittedAnswer(pair.answerAId, tx),
+        this.sessions.getSubmittedAnswer(pair.answerBId, tx),
+      ])
+      if (!left || !right || left.examId !== exam.id || right.examId !== exam.id
+        || left.questionId !== pair.questionId || right.questionId !== pair.questionId
+        || left.attemptId === right.attemptId || left.studentId === right.studentId) {
+        throw conflict('Both answers must belong to different submitted attempts for this exam question.')
+      }
 
-    // TODO(Member 4, S5): IntegrityCase rows belong to the integrity module, so Grading may not write them.
-    // When IntegrityService.openCase(tx, { attemptId, source, similarityPairId }) exists (docs/architecture.md):
-    //   1. add IntegrityModule to grading.module.ts imports and `private readonly integrity: IntegrityService` here;
-    //   2. replace the throw below with:
-    //   const answers = await Promise.all([pair.answerAId, pair.answerBId].map((id) => this.sessions.getSubmittedAnswer(id)))
-    //   await this.prisma.$transaction(async (tx) => {
-    //     const { count } = await tx.similarityPair.updateMany({
-    //       where: { id: pair.id, status: { in: ['open', 'dismissed'] } },
-    //       data: { status: 'escalated', decidedAt: new Date() },
-    //     })
-    //     if (count === 0) throw conflict('This pair was decided meanwhile.')
-    //     // A pair involves two students but IntegrityCase.similarityPairId is unique: see README §10 "Member 4".
-    //     // With one case per student (unique dropped), call openCase once per attempt:
-    //     for (const attemptId of answers.flatMap((answer) => (answer ? [answer.attemptId] : []))) {
-    //       await this.integrity.openCase(tx, { attemptId, source: 'similarity', similarityPairId: pair.id })
-    //     }
-    //     await this.audit.record(tx, {
-    //       action: 'grading.similarity_escalated',
-    //       actorId,
-    //       targetType: 'similarity_pair',
-    //       targetId: pair.id,
-    //       organizationId: exam.organizationId,
-    //       details: { examId: exam.id, questionId: pair.questionId, score: pair.score.toNumber(), reason: dto.reason ?? null },
-    //     })
-    //   })
-    //   return this.loadPair(pair.id)
-    void dto
-    throw new AppError(
-      HttpStatus.NOT_IMPLEMENTED,
-      'NOT_IMPLEMENTED',
-      'Escalating to an integrity review is not available yet. The pair stays open.',
-    )
+      const { count } = await tx.similarityPair.updateMany({
+        where: { id: pair.id, examId: exam.id, status: { in: ['open', 'dismissed'] } },
+        data: { status: 'escalated', decidedAt: new Date() },
+      })
+      if (!count) throw conflict('This pair was decided meanwhile.')
+      for (const attemptId of [left.attemptId, right.attemptId].sort()) {
+        await this.integrity.openCase(tx, { attemptId, source: 'similarity', similarityPairId: pair.id })
+      }
+      await this.audit.record(tx, {
+        action: 'grading.similarity_escalated', actorId, targetType: 'similarity_pair', targetId: pair.id,
+        organizationId: exam.organizationId,
+        details: { examId: exam.id, questionId: pair.questionId, score: pair.score.toNumber(), reason: dto.reason ?? null },
+      })
+    })
+    return this.loadPair(pairId)
   }
 
   /**

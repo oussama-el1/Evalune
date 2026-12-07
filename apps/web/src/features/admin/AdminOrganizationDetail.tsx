@@ -536,9 +536,12 @@ export function AdminOrganizationDetail() {
         <section className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] xl:col-span-2">
           <div className="flex h-14 items-center justify-between border-b border-[var(--line)] px-5">
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Usage</h2>
+             <p className="text-sm text-muted">
+                Exam attempts in this organization over the last six weeks.
+              </p>
           </div>
           <div className="p-5">
-            <BarChart label="Attempts per week" data={org.usage} height={120} />
+            <BarChart label="Attempts per week · Last 6 weeks" data={org.usage} height={120} />
           </div>
         </section>
       </div>

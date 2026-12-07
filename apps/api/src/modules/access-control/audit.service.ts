@@ -3,6 +3,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { Prisma } from '../../generated/prisma/client'
 
 import { QueryAuditEventsDto } from "./dto/query-audit-events.dto";
+import { isUUID } from "class-validator";
 
 
 
@@ -42,7 +43,6 @@ export class AuditService
             ])
             details = {...(input.details as any), "actorName" : actor?.name , "targetName" : target?.name , "targetRole" : target?.role }
         }
-
         return await client.auditEvent.create(
             {
                 data : {
@@ -94,12 +94,31 @@ export class AuditService
                     action : {contains : search , mode : 'insensitive'}
                 },
                 {
-                     targetType : {contains : search , mode : 'insensitive'}
+                    targetType : {contains : search , mode : 'insensitive'}
                 },
                 {
                      targetId : {contains : search , mode : 'insensitive'}
+                },
+                {
+                    actor : {name : {contains : search , mode : 'insensitive'}}
+                },
+                {
+                     details: {
+                                    path: ['targetName'],
+                                    string_contains: search,
+                                    mode: 'insensitive'
+                            }
                 }
             ]
+            if (isUUID(search))
+                {
+                    where.OR.push(
+                        { id: { equals: search } },
+                        { actorId: { equals: search } },
+                        { targetId: { equals: search } },
+                        { organizationId: { equals: search } },
+                    )
+                }
         }
 
         const [rows , total] = await Promise.all(
@@ -107,7 +126,7 @@ export class AuditService
                 this.prisma.auditEvent.findMany(
                     {
                        where ,
-                       orderBy : {createdAt : 'desc'},
+                       orderBy :  [{ createdAt: 'desc' },{ id: 'desc' }],
                        skip,
                        take,
                        include :

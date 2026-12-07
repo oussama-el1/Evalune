@@ -20,12 +20,12 @@ import { ExamsModule } from '../exams/exams.module';
 import { AttemptOwnerGuard } from './guards/attempt-owner.guard';
 import { ExamTypeGuard } from './guards/exam-type.guard';
 import { ExamInvitationGuard } from './guards/exam-invitations.guard';
-
+import { RateLimiterService } from './rate-limiter.service'
 
 @Module({
   imports: [AuditModule, UsersModule, OrganizationsModule, AuthModule , ExamsModule, NotificationsModule],
   controllers: [AdminController],
-  providers: [ ExamInvitationGuard , ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
-  exports: [ ExamInvitationGuard , OrganizationsModule, ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
+  providers: [ RateLimiterService , ExamInvitationGuard , ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard ,  AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsRolesGuard, WsOrganizationRolesGuard, WsAuthGuard],
+  exports: [ RateLimiterService, ExamInvitationGuard , OrganizationsModule, ExamTypeGuard, AttemptOwnerGuard, ExamOwnerGuard , AdminService, AdminDashboardService, RolesGuard, OrganizationRolesGuard, WsOrganizationRolesGuard, WsRolesGuard, WsAuthGuard],
 })
 export class AccessControlModule { }

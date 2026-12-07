@@ -4647,7 +4647,7 @@ paths:
       operationId: postSimilarityPairsByPairIdEscalate
       summary: Create Member 4 integrity review item
       description: 'Screens: TeacherSimilarAnswers. Exam owner only. `open` or `dismissed` → `escalated`, final;
-        an escalated pair is 409. Only while the exam is Closed or In review (409). Opens an `IntegrityCase` through
+        retries return the escalated pair. New decisions require Closed or In review (409). Opens one `IntegrityCase` per Attempt through
         `IntegrityService.openCase` (S5) and is recorded in the audit log. No notification from Grading (G10).'
       x-owner: Member 3
       x-module: grading
@@ -4669,7 +4669,7 @@ paths:
               $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          description: The pair, now escalated, with its integrity case opened in the same transaction.
+          description: The pair, now escalated, with both integrity cases opened in the same transaction.
           content:
             application/json:
               schema:
@@ -4684,14 +4684,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '501':
-          description: 'Temporary: integrity cases are Member 4''s tables (S5), so a valid request answers
-            `NOT_IMPLEMENTED` until `IntegrityService.openCase` exists. All checks above still run first, and the
-            pair is not changed.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /results/exams:
     get:
       tags:
@@ -6150,13 +6142,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /teacher/integrity:
+    get:
+      tags:
+      - Integrity
+      operationId: getTeacherIntegrity
+      summary: List the teacher's exams with integrity activity
+      description: |
+        Returns owned exams with qualifying alerts or similarity cases referred for review.
+        The teacher must still be a member of the exam's organization. Each qualifying event
+        contributes one alert. Each attempt with alerts or a qualifying case contributes once
+        to the affected-attempt count, regardless of its number of alerts or cases.
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories:
+      - US-37
+      parameters:
+      - $ref: '#/components/parameters/IntegrityReviewPage'
+      - $ref: '#/components/parameters/IntegrityReviewPageSize'
+      responses:
+        '200':
+          description: Page of exams with integrity activity. The page may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherIntegrityIndexResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/integrity:
     get:
       tags:
       - Integrity
       operationId: getExamsByExamIdIntegrity
-      summary: Teacher integrity case list
-      description: 'Screens: TeacherIntegrityIndex.'
+      summary: List affected attempts for an exam
+      description: |
+        The teacher must own the exam and be a member of its organization. Returns attempts
+        with recorded alerts or similarity cases referred for review. Qualifying alerts are
+        counted violations, SECOND_SESSION events, and OUT_OF_AREA events. An attempt with
+        only similarity evidence has zero alerts and null highestSeverity. Rows sort by highest
+        alert severity (high, medium, low, info, then null), alert count descending, and attempt
+        ID ascending. A null decision means no decision has been recorded.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -6168,22 +6197,30 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/IntegrityReviewPage'
+      - $ref: '#/components/parameters/IntegrityReviewPageSize'
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Exam context and a page of affected attempts. The page may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherExamIntegrityResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/integrity-report:
     get:
       tags:
       - Integrity
       operationId: getAttemptsByAttemptIdIntegrityReport
       summary: Timeline, evidence and current decision
-      description: 'Screens: TeacherIntegrityReport.'
+      description: The exam owner with organization membership can read the saved timeline, location checks, similarity summaries and decision. The pre-decision score is null until grade data is available.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -6197,20 +6234,66 @@ paths:
           format: uuid
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: Teacher integrity report for this attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherIntegrityReport'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /attempts/{attemptId}/integrity-cases/{caseId}/escalate:
+    post:
+      tags: [Integrity]
+      operationId: escalateIntegrityCaseToAdmin
+      summary: Escalate an existing integrity case to the platform admin
+      description: The exam owner with membership in an active organization can escalate a case on this attempt. The saved case appears in the admin integrity queue. Retrying preserves the first escalation time.
+      x-owner: Member 4
+      x-module: integrity
+      x-user-stories: [US-37]
+      parameters:
+      - name: attemptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: caseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The saved escalation state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherIntegrityCase'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /attempts/{attemptId}/integrity-decision:
     post:
       tags:
       - Integrity
       operationId: postAttemptsByAttemptIdIntegrityDecision
-      summary: Accept, penalize or cancel with required comment
-      description: 'Screens: TeacherIntegrityReport.'
+      summary: Record an accept, penalty or cancel decision
+      description: |
+        The exam owner with membership in the active organization can record a decision for a
+        submitted attempt in a closed exam or an exam in review. An identical retry returns the
+        saved decision. Decisions resolve open cases for the attempt and are audited. The student
+        receives a generic exam-review update after commit. The notification omits the outcome,
+        penalty, score and comment. Results publication is responsible for applying the decision.
       x-owner: Member 4
       x-module: integrity
       x-user-stories:
@@ -6222,9 +6305,33 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  $ref: '#/components/schemas/IntegrityDecisionType'
+                penaltyPoints:
+                  type: number
+                  minimum: 0.01
+                  maximum: 9999.99
+                  multipleOf: 0.01
+                  description: Required only for a penalty.
+                comment:
+                  type: string
+                  maxLength: 2000
+                  description: A nonblank comment is required for penalties and cancellation.
       responses:
         '200':
-          $ref: '#/components/responses/PendingSchema'
+          description: The recorded decision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordedIntegrityDecision'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -6417,7 +6524,8 @@ paths:
       summary: Required five-minute recheck during on-site attempt
       description: >-
         Rechecks the enabled map and school-network rules for an in-progress on-site attempt
-        before its personal deadline. School-network verification uses the request IP. Missing
+        before its personal deadline. Requires the current exam connection credential.
+        School-network verification uses the request IP. Missing
         browser coordinates leave the map check unverified without locking the Attempt. Room
         codes and manual admission apply to lobby entry. A confirmed out-of-area map result
         locks the Attempt. A malformed map rule can return 409.
@@ -6449,7 +6557,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Forbidden, or EXAM_CONNECTION_REQUIRED if the credential is missing or no longer current.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -6648,6 +6760,22 @@ components:
       description: Field name, prefixed with `-` for descending, e.g. `-createdAt`.
       schema:
         type: string
+    IntegrityReviewPage:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000000
+        default: 1
+    IntegrityReviewPageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
   schemas:
     TeacherMessageRequest:
       type: object
@@ -10990,6 +11118,146 @@ components:
               properties:
                 fix: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
+    RecordedIntegrityDecision:
+      type: object
+      required: [decision, penaltyPoints, comment]
+      properties:
+        decision:
+          $ref: '#/components/schemas/IntegrityDecisionType'
+        penaltyPoints:
+          type: [number, 'null']
+        comment:
+          type: string
+    TeacherIntegrityExamSummary:
+      type: object
+      required: [id, title, status, type, alertCount, affectedAttemptCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        alertCount: { type: integer, minimum: 0 }
+        affectedAttemptCount: { type: integer, minimum: 1 }
+    TeacherIntegrityAttemptSummary:
+      type: object
+      required: [attemptId, student, status, alertCount, highestSeverity, decision]
+      properties:
+        attemptId: { type: string, format: uuid }
+        student:
+          $ref: '#/components/schemas/TeacherIntegrityStudent'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        alertCount: { type: integer, minimum: 0 }
+        highestSeverity:
+          anyOf:
+          - $ref: '#/components/schemas/IntegritySeverity'
+          - type: 'null'
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/RecordedIntegrityDecision'
+          - type: 'null'
+    TeacherIntegrityIndexResponse:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherIntegrityExamSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TeacherExamIntegrityResponse:
+      type: object
+      required: [exam, items, meta]
+      properties:
+        exam:
+          $ref: '#/components/schemas/TeacherIntegrityExamContext'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherIntegrityAttemptSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TeacherIntegrityExamContext:
+      type: object
+      required: [id, title, organizationId, status, type, code, windowStartsAt, windowEndsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        organizationId: { type: string, format: uuid }
+        status:
+          $ref: '#/components/schemas/ExamStatus'
+        type:
+          $ref: '#/components/schemas/ExamType'
+        code: { type: [string, 'null'] }
+        windowStartsAt: { type: [string, 'null'], format: date-time }
+        windowEndsAt: { type: [string, 'null'], format: date-time }
+    TeacherIntegrityStudent:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    TeacherIntegrityCase:
+      type: object
+      required: [id, source, status, escalatedToAdminAt]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [manual, similarity] }
+        status: { type: string, enum: [open, resolved] }
+        escalatedToAdminAt: { type: [string, 'null'], format: date-time }
+    TeacherIntegrityReport:
+      type: object
+      required: [exam, student, status, violationCount, timeline, score, policy, decision, canRecordDecision, decisionUnavailableReason, cases]
+      properties:
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherIntegrityCase'
+        exam:
+          $ref: '#/components/schemas/TeacherIntegrityExamContext'
+        student:
+          $ref: '#/components/schemas/TeacherIntegrityStudent'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        violationCount: { type: integer, minimum: 0 }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [id, occurredAt, type, severity, durationMs, detail]
+            properties:
+              id: { type: string, format: uuid }
+              occurredAt: { type: string, format: date-time }
+              type: { type: string }
+              severity:
+                anyOf:
+                - $ref: '#/components/schemas/IntegritySeverity'
+                - type: 'null'
+              durationMs: { type: [integer, 'null'], minimum: 0 }
+              detail: { type: string }
+              countsAsViolation:
+                type: boolean
+                description: Whether the integrity event counted as a violation.
+        score:
+          type: [object, 'null']
+          required: [total, max]
+          properties:
+            total: { type: number }
+            max: { type: number }
+        policy:
+          $ref: '#/components/schemas/IntegrityPolicyDefaults'
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/RecordedIntegrityDecision'
+          - type: 'null'
+        canRecordDecision: { type: boolean }
+        decisionUnavailableReason:
+          description: Why the report is read-only for this attempt. Null when a decision can be recorded.
+          type: [string, 'null']
+          enum: [exam_not_in_review, attempt_not_submitted, organization_suspended, results_published, decision_already_recorded, null]
     IntegrityPolicyDefaults:
       type: object
       not:

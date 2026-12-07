@@ -1,6 +1,16 @@
 import { IntegrityEventInput, IntegrityEventType, IntegritySeverity, SecurityLevel } from "@evalune/contracts"
 import { AppError } from "../../../common/errors/app-error"
 import { HttpStatus } from "@nestjs/common/enums/http-status.enum"
+import type { Prisma } from "../../../generated/prisma/client"
+
+export const ALERT_WITHOUT_VIOLATION_TYPES = [IntegrityEventType.SECOND_SESSION, IntegrityEventType.OUT_OF_AREA] as const
+
+export const ALERT_EVENT_FILTER: Prisma.IntegrityEventWhereInput = {
+  OR: [
+    { countsAsViolation: true },
+    { type: { in: [...ALERT_WITHOUT_VIOLATION_TYPES] } },
+  ],
+}
 
 
 
@@ -33,20 +43,30 @@ export const CLIENT_EVENT_TYPES = new Set<IntegrityEventType>([
   'WINDOW_TOO_SMALL',
 ])
 
-export const WARNING_MESSAGES: Partial<Record<IntegrityEventType, string>> =
-{
-  FULLSCREEN_EXIT: 'You exited fullscreen mode.',
-  TAB_HIDDEN: 'You switched away from the exam tab.',
-  COPY_ATTEMPT: 'Copying is not permitted.',
-  PASTE_ATTEMPT: 'Pasting is not permitted.',
-  CUT_ATTEMPT: 'Cutting is not permitted.',
-  CONTEXT_MENU: 'Right-clicking is not permitted.',
-  SELECT_ATTEMPT: 'Text selection is not permitted.',
-  PRINT_ATTEMPT: 'Printing is not permitted.',
-  SHORTCUT_BLOCKED: 'You used a restricted shortcut.',
-  SECOND_SCREEN: 'An additional display was detected.',
-  WINDOW_TOO_SMALL: 'Your exam window is too small.',
-  WINDOW_BLUR: 'The exam window lost focus for more than 10 seconds.'
+export const WARNING_MESSAGES: Partial<Record<IntegrityEventType, string>> = {
+  FULLSCREEN_EXIT: 'You exited fullscreen mode. Return to fullscreen to continue the exam.',
+
+  TAB_HIDDEN: 'You switched away from the exam tab. Stay on the exam tab.',
+
+  COPY_ATTEMPT: 'Copying is not permitted. Complete your answers without copying content.',
+
+  PASTE_ATTEMPT: 'Pasting is not permitted. Type your answers directly.',
+
+  CUT_ATTEMPT: 'Cutting is not permitted. Edit your answers directly.',
+
+  CONTEXT_MENU: 'Right-clicking is not permitted. Avoid opening the context menu.',
+
+  SELECT_ATTEMPT: 'Text selection is restricted. Avoid selecting protected exam content.',
+
+  PRINT_ATTEMPT: 'Printing is not permitted. Continue the exam without printing.',
+
+  SHORTCUT_BLOCKED: 'You used a restricted shortcut. Avoid using restricted keyboard shortcuts.',
+
+  SECOND_SCREEN: 'An additional display was detected. Disconnect the additional display.',
+
+  WINDOW_TOO_SMALL: 'Your exam window is too small. Enlarge your browser window.',
+
+  WINDOW_BLUR: 'The exam window lost focus for more than 10 seconds. Keep the exam window focused.',
 }
 
 export function getIntegrityAction(type: IntegrityEventType, level: SecurityLevel,): IntegrityAction
@@ -194,6 +214,17 @@ export const EVENT_SEVERITY: Record<IntegrityEventType, IntegritySeverity> = {
   SIMILAR_ANSWERS: 'high',
 }
 
+export function getEventSeverity(
+  type: IntegrityEventType,
+  counted: boolean,
+): IntegritySeverity {
+  if (type === 'WINDOW_BLUR' && counted)
+  {
+    return 'medium'
+  }
+
+  return EVENT_SEVERITY[type]
+}
 export type SessionIntegrityEventType =
   | 'SECOND_SESSION'
   | 'DISCONNECTED'

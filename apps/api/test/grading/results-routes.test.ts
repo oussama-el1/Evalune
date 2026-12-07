@@ -132,6 +132,10 @@ async function startApi(test: TestContext, options: Options = {}) {
   const submitted = attemptRows.filter((row) => row.submittedAt !== null).map((row) => row.id)
 
   const prisma = {
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        where.id === teacherId ? { name: 'Dr. Amara Okafor' } : null,
+    },
     exam: {
       findUnique: async ({ where }: { where: { id: string } }) => (where.id === examId ? { ...state.exam } : null),
       findMany: async ({ where }: { where: { ownerId: string; status: { in: ExamStatus[] } } }) =>

@@ -23,7 +23,10 @@ it('queues an export job with its filters and writes the audit log', async (test
   assert.equal(api.state.jobs[0]!.requestedById, teacherId)
   assert.equal(api.state.audits.length, 1)
   assert.equal(api.state.audits[0]!.action, 'analytics.export_requested')
-  assert.deepEqual(api.state.audits[0]!.details, { exportId: job.id, format: 'csv', filters: { attempts: 'exclude_flagged' } })
+  assert.deepEqual(api.state.audits[0]!.details, {
+    exportId: job.id, format: 'csv', filters: { attempts: 'exclude_flagged' },
+    actorName: 'Analytics teacher', targetName: 'Genetics quiz 2',
+  })
 })
 
 it('returns the same waiting job for a double click', async (test) => {

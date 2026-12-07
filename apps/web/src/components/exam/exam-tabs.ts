@@ -20,6 +20,8 @@ export const EXAM_TABS: ExamTab[] = [
 
 const BEFORE_RESULTS: ExamStatus[] = ['draft', 'published', 'open']
 
+export const integrityReviewPath = '/teacher/exams/integrity'
+
 export function examOverviewPath(examId: string): string {
   return `/teacher/exams/${encodeURIComponent(examId)}`
 }
@@ -31,6 +33,7 @@ export function examMonitorPath(examId: string): string {
 export function examPublicationSuccessPath(examId: string): string {
   return `${examOverviewPath(examId)}/published`
 }
+
 
 export function examTabPath(examId: string, tab: ExamTab): string {
   return `${examOverviewPath(examId)}${tab.path}`

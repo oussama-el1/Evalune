@@ -48,6 +48,7 @@ export class DraftExamsService {
         targetType: 'exam',
         targetId: exam.id,
         organizationId,
+        details: { title: exam.title, type: exam.type , targetName : exam.title },
       })
       return exam
     })
@@ -100,7 +101,7 @@ export class DraftExamsService {
         targetType: 'exam',
         targetId: examId,
         organizationId: current.organizationId,
-        details: { changedFields },
+        details: { changedFields , targetName : current.title },
       })
       return response
     })
