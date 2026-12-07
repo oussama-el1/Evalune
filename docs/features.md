@@ -319,8 +319,8 @@ for the requested page. The lists show exams owned by the signed-in teacher in o
 where they still have membership.
 
 An attempt appears when it has a counted violation, a `SECOND_SESSION` or `OUT_OF_AREA` alert,
-or a similarity case referred for integrity review. Alert totals include qualifying events only.
-A similarity case on its own yields zero alerts and no alert severity. The attempt list sorts by
+or an integrity case of any source, including manual and similarity cases. Alert totals include
+qualifying events only. A case on its own yields zero alerts and no alert severity. The attempt list sorts by
 highest alert severity, then alert count, with attempt ID as the tie-breaker. **No decision** means
 the teacher can choose whether to take action.
 
