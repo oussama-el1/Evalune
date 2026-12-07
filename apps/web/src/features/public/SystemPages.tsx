@@ -41,12 +41,7 @@ export function ServerErrorPage() {
       code="500"
       title="Something went wrong"
       body="The request failed on our side. Your work was not lost. Try again in a moment."
-      actions={
-        <>
-          <Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>
-          <LinkButton to="/status">System status</LinkButton>
-        </>
-      }
+      actions={<Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>}
     />
   )
 }
@@ -57,7 +52,7 @@ export function MaintenancePage() {
       icon="settings"
       title="Scheduled maintenance"
       body="Evalune is briefly unavailable while we update it. Your saved work is safe. Try again in a few minutes."
-      actions={<LinkButton to="/status">System status</LinkButton>}
+      actions={<Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>}
     />
   )
 }

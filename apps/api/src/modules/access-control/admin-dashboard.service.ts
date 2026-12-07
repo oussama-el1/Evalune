@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { ExamsService } from '../exams/exams.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { UsersService } from '../users/users.service'
 import type { AdminDashboardRange, AdminDashboardResponse } from '@evalune/contracts'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
@@ -150,7 +151,7 @@ export class AdminDashboardService {
    */
   private async growth(window: SeriesWindow): Promise<{ period: string; students: number; teachers: number }[]> {
     const [points, studentsBefore, teachersBefore] = await Promise.all([
-      accountGrowth(this.prisma, window),
+      accountGrowth(this.moduleRef.get(UsersService, { strict: false }), window),
       this.prisma.user.count({ where: { role: 'student', deletedAt: null, createdAt: { lt: window.since } } }),
       this.prisma.user.count({ where: { role: 'teacher', deletedAt: null, createdAt: { lt: window.since } } }),
     ])

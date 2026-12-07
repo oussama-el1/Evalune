@@ -8,13 +8,19 @@ import { AuditService } from '../access-control/audit.service'
 import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
 import type { AdminUserDetailResponse, AdminUsersPageResponse, PlatformRole, AdminDeleteUserResponse } from '@evalune/contracts'
 import { UsersService } from './users.service'
+import { ExamsService } from '../exams/exams.service'
 
 
 /** Service for users */
 @Injectable()
 export class AdminUsersService
 {
-  constructor(private readonly prisma: PrismaService , private readonly auditservice : AuditService, private readonly userService: UsersService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditservice: AuditService,
+    private readonly userService: UsersService,
+    private readonly exams: ExamsService,
+  ) {}
 
 async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
   {
@@ -148,6 +154,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
       {
         throw new AppError(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND', 'User not found.')
       }
+      const examCounts = await this.exams.countOwnedByOrganization(user.id, user.memberships.map((m) => m.organizationId))
 
       return {
       id: user.id,
@@ -168,7 +175,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         organizationId: m.organizationId,
         organizationName: m.organization.name,
         role: m.role,
-        examsCount: 0, // 0 for now
+        examsCount: examCounts.get(m.organizationId) ?? 0,
         since: m.createdAt.toISOString(),
       })),
       activity: []

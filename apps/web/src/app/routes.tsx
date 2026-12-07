@@ -37,7 +37,6 @@ import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
-import { SystemStatusPage } from '@/features/public/SystemStatusPage'
 import {
   ForbiddenPage,
   MaintenancePage,
@@ -97,7 +96,6 @@ export const routes: RouteObject[] = [
           { path: 'privacy', element: <PrivacyPolicyPage /> },
           { path: 'terms', element: <TermsOfServicePage /> },
           { path: 'help', element: <HelpPage /> },
-          { path: 'status', element: <SystemStatusPage /> },
           { path: '403', element: <ForbiddenPage /> },
           { path: '404', element: <NotFoundPage /> },
           { path: '500', element: <ServerErrorPage /> },
@@ -212,13 +210,13 @@ export const routes: RouteObject[] = [
                     children: examBuilderRoutes,
                   },
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
+                  { path: 'teacher/questions/new', element: <Navigate to="/teacher/questions" replace /> },
                   { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
                   { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [
-                      { path: 'teacher/questions/new', element: null },
                       { path: 'teacher/questions/:questionId/edit', element: null },
                     ],
                   },

@@ -9,6 +9,10 @@ interface GradingSuggestionPanelProps {
     answerId: string
     suggestion: AiSuggestion
     aiAvailable: boolean
+    /** False when the server would refuse a new suggestion (exam no longer graded, or the AI refused the answer). */
+    canRequest: boolean
+    /** The exam is no longer graded: the suggestion can't be accepted. */
+    scoresLocked: boolean
     maxPoints: number
     /** The reason as it arrives while a suggestion streams; null otherwise. */
     streamingText: string | null
@@ -44,6 +48,8 @@ export function GradingSuggestionPanel({
     answerId,
     suggestion,
     aiAvailable,
+    canRequest,
+    scoresLocked,
     maxPoints,
     streamingText,
     failure,
@@ -72,6 +78,18 @@ export function GradingSuggestionPanel({
     }
 
     const ready = suggestion.status === 'ready' && suggestion.score !== null
+
+    // No suggestion will come: say why instead of "Preparing…" or "will return automatically".
+    if (!ready && !canRequest && !failure) {
+        return (
+            <Panel title="Suggestion">
+                <p className="grading-suggestion__status">
+                    {suggestion.reason
+                        ?? (scoresLocked ? 'No suggestion for this answer.' : 'No suggestion for this answer. Grade it by hand: nothing is lost.')}
+                </p>
+            </Panel>
+        )
+    }
 
     if (!ready && !aiAvailable) {
         return (
@@ -137,13 +155,17 @@ export function GradingSuggestionPanel({
 
             <p className="grading-suggestion__disclaimer">A suggestion only. You make the final decision.</p>
 
-            <Button type="button" variant="primary" className="grading-suggestion__accept" disabled={busy} onClick={onAccept}>
-                Accept {suggestion.score}/{maxPoints}
-                <kbd className="grading-kbd" aria-hidden="true">A</kbd>
-            </Button>
-            <Button type="button" size="sm" variant="tertiary" className="grading-suggestion__retry" disabled={busy} onClick={onRetry}>
-                Ask the AI again
-            </Button>
+            {!scoresLocked && (
+                <Button type="button" variant="primary" className="grading-suggestion__accept" disabled={busy} onClick={onAccept}>
+                    Accept {suggestion.score}/{maxPoints}
+                    <kbd className="grading-kbd" aria-hidden="true">A</kbd>
+                </Button>
+            )}
+            {canRequest && (
+                <Button type="button" size="sm" variant="tertiary" className="grading-suggestion__retry" disabled={busy} onClick={onRetry}>
+                    Ask the AI again
+                </Button>
+            )}
         </Panel>
     )
 }

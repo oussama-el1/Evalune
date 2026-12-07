@@ -15,6 +15,7 @@ import { OAuthConfirmService } from './oauth/oauth-confirm.service'
 import { OAuthPictureService } from './oauth/oauth-picture.service'
 import { OAuthProvidersService } from './oauth/oauth-providers.service'
 import { OAuthSignInService } from './oauth/oauth-sign-in.service'
+import { FirstAdminService } from './first-admin.service'
 import { PasswordResetService } from './password-reset.service'
 import { PasswordService } from './password/password.service'
 import { RegistrationService } from './registration.service'
@@ -26,6 +27,7 @@ import { AuthTokenService } from './tokens/auth-token.service'
   controllers: [AuthController, OAuthController, SignInMethodsController],
   providers: [
     AuthService,
+    FirstAdminService,
     RegistrationService,
     PasswordService,
     SessionService,

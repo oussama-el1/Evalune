@@ -14,10 +14,10 @@ How to turn the design prototype into production pages.
 - Its `src/features/*` folders (`public-auth`, `teacher-organization`, `exam-session`,
   `review-analytics`, `student`, `admin`) are grouped by screen family. Production code goes into the
   per-owner folders of `apps/web/src/features/` ([ownership.md](ownership.md#code-ownership)).
-- The `/files` screen is a demo of the upload component and its states, not a separate product area.
+- The prototype's `/files` screen is a demo of the upload component and its states, not a page of the app.
   Its API is used inside the profile, question and import pages.
 - Public, legal and system pages (welcome, privacy, terms, 403, 404, 500, maintenance, help) are
-  mostly static. `/status` calls `GET /api/v1/status`.
+  static. The design's system status page is dropped.
 - To browse every screen, run the prototype and open `#/developer-handoff`. Each "Open screen"
   button switches to a demo role that may see the screen and opens it with demo data.
 

@@ -9,6 +9,14 @@ import { AuthContext } from '../access-control/auth-context'
 import { AuditService } from '../access-control/audit.service'
 import { validateAnswerKeyCorrection, validateQuestionContent, type AnswerKeyCorrection } from '../questions/question-validation'
 import type { DraftSettings } from './draft-exam-settings'
+import {
+  EXAM_REPORT_SELECT,
+  examReportOrder,
+  examReportWhere,
+  type ExamReportFilter,
+  type ExamReportInfo,
+  type TimeRange,
+} from './exam-reports'
 
 export const GRADABLE_EXAM_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
 
@@ -500,9 +508,8 @@ export class ExamsService {
 
 
 
-   // added By Delyassss
-  async getAccessInfo(examId: string): Promise<ExamAccessInfo | null> {
-    return await this.prisma.exam.findUnique({
+  async getAccessInfo(examId: string, tx?: Prisma.TransactionClient): Promise<ExamAccessInfo | null> {
+    return (tx ?? this.prisma).exam.findUnique({
       where: { id: examId },
       select: {
         id: true,
@@ -521,6 +528,46 @@ export class ExamsService {
 
   async getSummary(examId: string): Promise<ExamSummary | null> {
     return this.prisma.exam.findUnique({ where: { id: examId }, select: EXAM_SUMMARY_SELECT })
+  }
+
+  /** How many exams this teacher owns in each of these organizations (admin user detail). */
+  async countOwnedByOrganization(ownerId: string, organizationIds: readonly string[]): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map()
+    const rows = await this.prisma.exam.groupBy({
+      by: ['organizationId'],
+      where: { ownerId, organizationId: { in: [...organizationIds] } },
+      _count: { _all: true },
+    })
+    return new Map(rows.map((row) => [row.organizationId, row._count._all]))
+  }
+
+  /** Report header of one exam (results, statistics, student results); null when it does not exist. */
+  async getReportInfo(examId: string, tx?: Prisma.TransactionClient): Promise<ExamReportInfo | null> {
+    return (tx ?? this.prisma).exam.findUnique({ where: { id: examId }, select: EXAM_REPORT_SELECT })
+  }
+
+  async getReportInfos(examIds: readonly string[]): Promise<Map<string, ExamReportInfo>> {
+    if (examIds.length === 0) return new Map()
+    const rows = await this.prisma.exam.findMany({ where: { id: { in: [...examIds] } }, select: EXAM_REPORT_SELECT })
+    return new Map(rows.map((row) => [row.id, row]))
+  }
+
+  /** An owner's exams for statistics: the analytics index and the trend line. */
+  async listForReports(filter: ExamReportFilter): Promise<ExamReportInfo[]> {
+    if (filter.statuses.length === 0 || filter.organizationIds?.length === 0) return []
+    return this.prisma.exam.findMany({
+      where: examReportWhere(filter),
+      orderBy: examReportOrder(filter.order),
+      select: EXAM_REPORT_SELECT,
+    })
+  }
+
+  /** Platform statistics: exams created in the range, with their status and creation time. */
+  async listCreatedBetween(range: TimeRange): Promise<{ id: string; status: ExamStatus; createdAt: Date }[]> {
+    return this.prisma.exam.findMany({
+      where: { createdAt: { gte: range.from, lt: range.until } },
+      select: { id: true, status: true, createdAt: true },
+    })
   }
 
   /** The owner's unarchived exams in these statuses and organizations, latest window first (grading index). */

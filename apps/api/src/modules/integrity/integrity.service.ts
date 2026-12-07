@@ -6,7 +6,7 @@ import { EXAM_CONNECTION_OWNERSHIP, type ExamConnectionOwnership } from '../exam
 import { InvitationsService } from '../invitations/invitations.service'
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import { AttemptStatus, ExamStatus, IntegrityEvent, IntegrityEventType, Prisma, SecurityLevel } from "../../generated/prisma/client";
+import { IntegrityEvent, IntegrityEventType, Prisma, SecurityLevel } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AppError } from "../../common/errors/app-error";
 import { INTEGRITY_ALERT, type IntegrityAlert } from "../../common/events";
@@ -25,6 +25,7 @@ import { CLIENT_EVENT_TYPES, countsAsViolation, EVENT_SEVERITY, getEventSeverity
 import { NotificationsService } from '../notifications/notifications.service'
 import { ALERT_EVENT_FILTER } from './utils/integrity-event-rules'
 import { AttemptTransitionsService, type AttemptSubmission } from '../exam-sessions/attempt-transitions.service'
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 
 const MAX_SYSTEM_CHECKS_PER_ATTEMPT = 50
 
@@ -44,6 +45,13 @@ export class IntegrityService
 					private readonly attemptTransitions: AttemptTransitionsService,
 					private readonly invitations: InvitationsService,
 					private readonly moduleRef: ModuleRef) {}
+
+	/** ExamSessionsModule imports this module, so its service is resolved when it is used. */
+	private get sessions(): ExamSessionsService
+	{
+		return this.moduleRef.get(ExamSessionsService, { strict: false })
+	}
+
 					/** Published policy is immutable; the latest persisted lobby result is authoritative. */
 	async hasPassedSystemGate(tx: Prisma.TransactionClient, attemptId: string): Promise<boolean> {
 		const latest = await tx.systemCheck.findFirst({
@@ -124,10 +132,7 @@ export class IntegrityService
 			
 			const policy = await this.prisma.$transaction(async (tx) => {
 
-				const [lockedExam] = await tx.$queryRaw<{ id: string; status: ExamStatus; archivedAt: Date | null }[]>`
-					SELECT id, status, archived_at AS "archivedAt"
-					FROM "exams" WHERE id = ${examId}::uuid FOR UPDATE
-				`
+				const lockedExam = await this.examsService.lockForSession(tx, examId)
 				if (!lockedExam)
 					throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found');
 				if (lockedExam.status !== 'draft')
@@ -196,18 +201,16 @@ export class IntegrityService
 
 		async submitSystemCheck(attemptId: string, dto: SubmitSystemCheckDto, auth: AuthContext, req: Request) : Promise<SystemCheckResponse>
 		{
-			const attempt = await this.prisma.attempt.findUnique({
-				where: { id: attemptId, studentId: auth.userId },
-				select: { examId: true, status: true , exam: { select: { status: true , windowStartsAt: true, windowEndsAt: true } } },})
-			
+			const attempt = await this.sessions.getAttemptAccess(attemptId, auth.userId)
 			if (!attempt)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.');
 
 			if (attempt.status !== 'invited')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Attempt is not in a valid state for system checks.');
-			if (attempt.exam?.status && (attempt?.exam?.status !== 'open' && attempt?.exam?.status !== 'published'))
+			const lobbyExam = await this.examsService.getAccessInfo(attempt.examId)
+			if (lobbyExam && lobbyExam.status !== 'open' && lobbyExam.status !== 'published')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.');
-			if (!attempt.exam?.windowStartsAt || !attempt.exam?.windowEndsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.');
+			if (!lobbyExam?.windowStartsAt || !lobbyExam?.windowEndsAt) throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby has no opening schedule yet. Ask your teacher when to join.');
 			const policy = await this.getSystemCheckPolicy(attempt.examId, auth) // get system policy eg (requireFullscreen, requireSingleDisplay, requireChrome)
 
 			const requirements: Record<SystemCheckType, boolean> =
@@ -268,7 +271,7 @@ export class IntegrityService
 			if (exam.status !== 'open' && exam.status !== 'published')
 				throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'The exam lobby is closed. Contact your teacher if you expected to join.')
 
-			const [attemptForUpdate] = await tx.$queryRaw<{ status: AttemptStatus }[]>`SELECT status FROM "attempts" WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid FOR UPDATE`
+			const attemptForUpdate = await this.sessions.lockStudentAttempt(tx, exam.id, attemptId, auth.userId)
 				if (!attemptForUpdate)
 				throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 				
@@ -327,9 +330,7 @@ export class IntegrityService
 async submitIntegrityEvents(
     attemptId: string, dto: SubmitIntegrityEventsDto, auth: AuthContext, req: Request,
   ): Promise<IntegrityEventResponse> {
-    const locator = await this.prisma.attempt.findUnique({
-      where: { id: attemptId, studentId: auth.userId }, select: { examId: true },
-    })
+    const locator = await this.sessions.getAttemptAccess(attemptId, auth.userId)
     if (!locator) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
     const events = new Map<string, IntegrityEventInput>()
     for (const event of dto.events) {
@@ -355,13 +356,7 @@ async submitIntegrityEvents(
       }
       await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
       await this.invitations.assertEligibleAndLock(tx, exam.id, auth.userId)
-      const [attempt] = await tx.$queryRaw<{
-        status: AttemptStatus; endsAt: Date | null; submittedAt: Date | null
-      }[]>`
-        SELECT status, ends_at AS "endsAt", submitted_at AS "submittedAt"
-        FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${auth.userId}::uuid
-          AND exam_id = ${exam.id}::uuid FOR UPDATE
-      `
+      const attempt = await this.sessions.lockStudentAttempt(tx, exam.id, attemptId, auth.userId)
       if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
       ownership.assertOwnership(attemptId, auth.userId, proof)
       const policy = await tx.integrityPolicy.findUnique({ where: { examId: exam.id } })
@@ -475,6 +470,17 @@ async countAlerts(attemptIds: string[], tx: Prisma.TransactionClient): Promise<M
 	})
 	return new Map(alerts.map(({ attemptId, _count }) => [attemptId, _count._all]))
 }
+/** Admin statistics: events received in [since, until), counted per type. */
+async countEventsByType(since: Date, until: Date): Promise<{ type: IntegrityEventType; count: number }[]>
+{
+	const groups = await this.prisma.integrityEvent.groupBy({
+		by: ['type'],
+		where: { receivedAt: { gte: since, lt: until } },
+		_count: { _all: true },
+	})
+	return groups.map((row) => ({ type: row.type, count: row._count._all }))
+}
+
 /** Grading overview: the exam's open cases, oldest first, with the attempt's latest counted violation. */
 async listOpenCases(examId: string, tx?: Prisma.TransactionClient): Promise<OpenIntegrityCase[]>
 {
@@ -499,7 +505,7 @@ async listOpenCases(examId: string, tx?: Prisma.TransactionClient): Promise<Open
 
 async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: SessionIntegrityEventType) 
 {
-	const attempt = await tx.attempt.findUnique({where: { id: attemptId }, select: { examId: true }})
+	const attempt = await this.sessions.readIntegrityAttempt(tx, attemptId)
 	if (!attempt)
 		throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
 
@@ -519,11 +525,7 @@ async recordServerEvent(tx: Prisma.TransactionClient, attemptId: string, type: S
 
 async recordOutOfArea(tx: Prisma.TransactionClient, attemptId: string)
 {
-  const attempt = await tx.attempt.findUnique({
-    where: { id: attemptId },
-    select: { examId: true },
-  })
-
+  const attempt = await this.sessions.readIntegrityAttempt(tx, attemptId)
   if (!attempt) 
     throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam session not found.')
 
@@ -564,10 +566,7 @@ async recordOutOfArea(tx: Prisma.TransactionClient, attemptId: string)
 // Notify the teacher of an integrity alert
 async notifyIntegrityAlert(tx: Prisma.TransactionClient, event: IntegrityEvent)
 {
-  const exam = await tx.exam.findUnique({
-    where: { id: event.examId },
-    select: { ownerId: true }
-  })
+  const exam = await this.examsService.getAccessInfo(event.examId, tx)
 
   if (!exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam not found.')
   if (!exam.ownerId) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Exam owner not found.')
@@ -636,10 +635,7 @@ async openCase(tx: Prisma.TransactionClient, input: OpenCaseInput): Promise<stri
     if ((source === 'similarity') !== Boolean(similarityPairId))
         throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Invalid integrity case source.')
 
-    const attempt = await tx.attempt.findUnique({
-        where: { id: attemptId },
-        select: { examId: true, submittedAt: true }
-    })
+    const attempt = await this.sessions.readIntegrityAttempt(tx, attemptId)
 
     if (!attempt)
         throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')

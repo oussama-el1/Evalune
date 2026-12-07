@@ -1,18 +1,14 @@
 import { Panel } from '@evalune/ui'
 import type { GradingIntegrityCasePreview } from '../grading-types'
 import { LinkButton } from '@/components/LinkButton'
+import { attemptIntegrityReportPath } from '@/features/integrity-reports/integrity-review-ui'
 
 interface IntegrityPanelProps {
     examId : string
     cases: GradingIntegrityCasePreview[]
 }
 
-/**
- * Open integrity cases: decisions needed before publishing (US-38 blocks on them). Deciding happens in
- * Member 4's integrity report (US-37), which does not exist yet, and there is no teacher integrity index
- * (decision E20), so there is no link here.
- * TODO(Member 4, US-37): add a "Decide" link to the student's integrity report once its route exists.
- */
+/** Open integrity cases: each needs a decision in the student's integrity report before publishing. */
 export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
     return (
         <Panel title="Integrity" sub="Decisions needed before publishing">
@@ -26,7 +22,7 @@ export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
                                     <span className="grading-integrity-list__event">{integrityCase.label}</span>
                                 )}
                             </p>
-                            <LinkButton size="sm" to={`/teacher/exams/${examId}/integrity/${integrityCase.attemptId}`}>
+                            <LinkButton size="sm" to={attemptIntegrityReportPath(examId, integrityCase.attemptId)}>
                                 Decide
                             </LinkButton>
                         </li>

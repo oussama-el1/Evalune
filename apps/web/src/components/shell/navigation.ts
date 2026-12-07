@@ -93,7 +93,6 @@ export const adminNav: NavGroup[] = [
     label: 'Governance',
     items: [
       { label: 'Audit activity', to: '/admin/audit', icon: 'archive', owner: 'Member 4' },
-      // { label: 'Settings', to: '/admin/settings', icon: 'settings', owner: 'Member 4', title: 'Platform settings' }, 
     ],
   },
 ]

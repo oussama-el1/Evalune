@@ -73,6 +73,22 @@ cp apps/api/.env.example apps/api/.env   # use the same Postgres password in DAT
 If ports 80 or 443 are already used on your machine, change `HTTP_PORT` and `HTTPS_PORT` in `.env`
 (for example `8080` and `8443`).
 
+### The first admin
+
+Sign-up only creates teachers and students. Set the admin account in `.env` (and in `apps/api/.env`
+for the development flow) before the first start:
+
+```bash
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=a-long-password-of-15-or-more-characters
+ADMIN_NAME=Platform Admin
+```
+
+When the API starts and no admin exists yet, it creates this account, already verified. Sign in with
+it and open `/admin`. Once an admin exists these values are ignored: changing them later does not
+reset the password. If the account was not created, the API log says why:
+`docker compose logs api | grep FirstAdminService`.
+
 ### Two ways to run
 
 | | Development flow | Production flow |
@@ -224,8 +240,8 @@ reads and writes only its own tables and calls another module's service for the 
 | --- | --- |
 | Accounts, organizations, invitations, notifications, files | `User`, `AuthToken`, `OAuthIdentity`, `Organization`, `Membership`, `OrganizationInvitation`, `Contact`, `ExamJoinLink`, `ExamInvitation`, `Notification`, `File` |
 | Questions, exams, attempts, answers | `Question`, `Exam`, `ExamQuestion`, `Attempt`, `AttemptQuestion`, `Answer` |
-| Import, grading, results, exports | `ImportJob`, `ImportRow`, `AnswerGrade`, `AttemptResult`, `SimilarityPair`, `ExportJob` |
-| Integrity, location, audit, settings | `IntegrityPolicy`, `IntegrityEvent`, `IntegrityDecision`, `IntegrityCase`, `SystemCheck`, `LocationRule`, `LocationCheck`, `AuditEvent`, `PlatformSetting` |
+| Grading, results, exports | `AnswerGrade`, `AttemptResult`, `SimilarityPair`, `ExportJob` |
+| Integrity, location, audit | `IntegrityPolicy`, `IntegrityEvent`, `IntegrityDecision`, `IntegrityCase`, `SystemCheck`, `LocationRule`, `LocationCheck`, `AuditEvent` |
 
 Sessions, online status, live attempt state, job queues and rate limits live in Redis. Every field,
 relation and lifecycle, with diagrams: [docs/database.md](docs/database.md).
@@ -267,13 +283,14 @@ We need 14 points. We aim for 14 core points plus bonus modules.
 | Modules of choice | Secure Exam Mode with location check (custom) | Major | 2 | Member 4 | Anti-cheating protections, location check, live alerts, integrity report |
 | Web | ORM | Minor | 1 | Members 1 and 2 | Prisma schema and migrations |
 | Web | Notification system | Minor | 1 | Member 1 | A notification for every create, update and delete that concerns someone |
-| AI | LLM system interface (bonus) | Major | 2 | Member 3 | Reads .docx files, suggests short-answer scores, streams the reason |
+| AI | LLM system interface (bonus) | Major | 2 | Member 3 | Suggests short-answer scores, streams the reason, rate limit per user |
+| AI | RAG system (bonus) | Major | 2 | Member 3 | Teacher help assistant that answers only from the retrieved help passages |
 | Data and Analytics | Advanced analytics dashboard (bonus) | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, filters |
-| Data and Analytics | Data export and import (bonus) | Minor | 1 | Member 3 | Import .csv and .docx; export results as CSV, JSON and XML |
+| Data and Analytics | Data export and import (bonus) | Minor | 1 | Member 3 | Import .csv and .docx with validation and bulk save; export results as PDF and CSV |
 | Web | File upload and management (bonus) | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; delete |
 | Web | Advanced search (bonus) | Minor | 1 | Member 2 | Filters, sorting and pages on exams and questions |
 
-Core: 14 points. Bonus: 7 planned, at most 5 counted.
+Core: 14 points. Bonus: 9 planned, at most 5 counted.
 
 ### Custom module: Secure Exam Mode with location check (Major)
 

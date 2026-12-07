@@ -30,7 +30,6 @@ import { StudentResultsService } from './student-results.service'
   // attempts), Invitations (eligible count), Integrity (open cases), Users (names), Organizations (via AccessControl).
   // AiClientModule: the AI service client and job queue. NotificationsModule tells students their results are
   // published (US-38).
-  // TODO(Member 4, S5): SimilarAnswersService.escalate needs IntegrityService.openCase, which does not exist yet.
   imports: [
     AccessControlModule,
     ExamsModule,
