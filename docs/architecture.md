@@ -830,3 +830,34 @@ When no result is confirmed, a short retry delay limits traffic without treating
 request as a completed interval. The browser stores only a short-lived retry timestamp
 in the tab, and Recovery remains the source of the schedule. Location observations are
 not persisted as coordinates by the API.
+
+The teacher Integrity indexes use one read-only SQL aggregate over Integrity events and
+cases, Attempt IDs, and escalated Similarity pairs. The Exams owner supplies the teacher
+and membership scope. The join lets PostgreSQL page by alert count and severity before
+hydrating rows through the owner services. It returns counts and IDs without Answer
+content or grades. The individual report reads its score from Grading. Before Results
+publication, the score is available only when submitted Answers have final grades and
+short Answers are confirmed. After publication, it uses the stored total and maximum.
+
+### Integrity case migration rehearsal
+
+Rehearse the upgrade on a disposable PostgreSQL instance with the same major version as
+release. Set a dedicated database URL and confirm the database name and host before
+running Prisma. Use a sanitized populated dump from the release baseline, or apply the
+mainline migrations to the disposable database and seed representative Attempts,
+Similarity pairs, and existing cases. Record case counts, IDs, and pair links before
+the upgrade. Check for duplicates by grouping non-null `similarity_pair_id` values with
+`attempt_id` and requiring that no group has more than one row. Investigate existing
+escalated pairs without a case for each Attempt before the release.
+
+Quiesce application writers through both migrations. The first migration drops the old
+unique index on the pair alone and the second installs uniqueness on the Attempt/pair
+combination. From `apps/api`, run `prisma migrate deploy` followed by
+`prisma migrate status` using the workspace Prisma binary and disposable URL. Confirm
+both migration records succeeded, all pre-upgrade cases and links survived, and
+PostgreSQL reports the new index as unique and valid. In a rolled-back test transaction,
+verify that two different Attempts can share one pair, a repeat of either Attempt/pair
+fails with SQLSTATE `23505`, and cases with a null pair still work. Exercise escalation
+and Results publication against the disposable database, including retry and rollback
+on a second-case failure. If the upgrade fails, retain the logs, restore the disposable
+snapshot and resolve the failure before repeating the rehearsal.

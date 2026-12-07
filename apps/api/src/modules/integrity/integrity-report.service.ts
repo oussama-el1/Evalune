@@ -4,26 +4,15 @@ import { AppError } from '../../common/errors/app-error'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
-import { ExamsService, ownedIntegrityExamWhere } from '../exams/exams.service'
+import { ExamsService } from '../exams/exams.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { TEACHER_NOTIFICATION_MESSAGES, WARNING_MESSAGES } from './utils/integrity-event-rules'
 import { ModuleRef } from '@nestjs/core'
 import { GradingService } from '../grading/grading.service'
-
-const reportContext = {
-  id: true,
-  status: true,
-  submittedAt: true,
-  student: { select: { id: true, name: true } },
-  exam: { select: {
-    id: true, title: true, status: true, type: true, code: true, organizationId: true,
-    windowStartsAt: true, windowEndsAt: true,
-    organization: { select: { status: true } },
-    integrityPolicy: { select: { examId: true, securityLevel: true, violationRule: true, violationThreshold: true } },
-  } },
-  integrityDecision: { select: { decision: true, penaltyPoints: true, comment: true } },
-} satisfies Prisma.AttemptSelect
+import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import { UsersService } from '../users/users.service'
+import { LocationGateReadService } from '../location/location-gate-read.service'
 
 const caseSelect = { id: true, source: true, status: true, escalatedToAdminAt: true } satisfies Prisma.IntegrityCaseSelect
 
@@ -31,7 +20,8 @@ function caseResponse(row: Prisma.IntegrityCaseGetPayload<{ select: typeof caseS
   return { ...row, escalatedToAdminAt: row.escalatedToAdminAt?.toISOString() ?? null }
 }
 
-type ReportContext = Prisma.AttemptGetPayload<{ select: typeof reportContext }>
+type ReportContext = { submittedAt: Date | null; exam: { status: string } }
+type DecisionRow = { decision: RecordIntegrityDecisionRequest['decision']; penaltyPoints: Prisma.Decimal | null; comment: string | null }
 
 function lifecycleBlock(attempt: ReportContext): IntegrityDecisionUnavailableReason | null {
   if (attempt.exam.status === 'results_published') return 'results_published'
@@ -40,8 +30,8 @@ function lifecycleBlock(attempt: ReportContext): IntegrityDecisionUnavailableRea
   return null
 }
 
-export function decisionResponse(decision: NonNullable<ReportContext['integrityDecision']>): RecordedIntegrityDecision {
-  return { decision: decision.decision, comment: decision.comment, penaltyPoints: decision.penaltyPoints?.toNumber() ?? null }
+export function decisionResponse(decision: DecisionRow): RecordedIntegrityDecision {
+  return { decision: decision.decision, comment: decision.comment ?? '', penaltyPoints: decision.penaltyPoints?.toNumber() ?? null }
 }
 
 @Injectable()
@@ -52,17 +42,18 @@ export class IntegrityReportService {
     private readonly organizations: OrganizationsService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly users: UsersService,
+    private readonly locations: LocationGateReadService,
     private readonly modules: ModuleRef
 ) {}
 
   private async context(tx: Prisma.TransactionClient, attemptId: string, teacherId: string)
   {
-    const attempt = await tx.attempt.findFirst({
-      where: { id: attemptId, exam: ownedIntegrityExamWhere(teacherId) },
-      select: reportContext,
-    })
-    if (!attempt) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-    return attempt
+    const sessions = this.modules.get(ExamSessionsService, { strict: false })
+    const attempt = await sessions.readIntegrityAttempt(tx, attemptId)
+    const exam = attempt && (await this.exams.readIntegrityExamHeaders(tx, teacherId, [attempt.examId]))[0]
+    if (!attempt || !exam) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+    return { ...attempt, exam }
   }
 
   async read(attemptId: string, teacherId: string): Promise<TeacherIntegrityReport>
@@ -80,13 +71,16 @@ export class IntegrityReportService {
         where: { attemptId, examId },
         select: { id: true, type: true, severity: true, occurredAt: true, durationMs: true, countsAsViolation: true },
       })
-      const checks = await tx.locationCheck.findMany({
-        where: { attemptId, examId },
-        select: { id: true, method: true, kind: true, passed: true, checkedAt: true, distanceM: true, failureReason: true },
-      })
+      const checks = await this.locations.readIntegrityEvidence(tx, examId, attemptId)
       const grading = this.modules.get(GradingService, { strict: false })
-      const matches = await grading.listSimilarityEvidenceForAttempt(tx, examId, attemptId)
-      const score = await this.score(tx, attempt)
+      const [matches, score, decision, policy, organization, students] = await Promise.all([
+        grading.listSimilarityEvidenceForAttempt(tx, examId, attemptId),
+        grading.readIntegrityScore(tx, examId, attemptId),
+        tx.integrityDecision.findUnique({ where: { attemptId }, select: { decision: true, penaltyPoints: true, comment: true } }),
+        tx.integrityPolicy.findUnique({ where: { examId }, select: { examId: true, securityLevel: true, violationRule: true, violationThreshold: true } }),
+        this.organizations.requireExisting(attempt.exam.organizationId, tx),
+        this.users.getSummaries([attempt.studentId], tx),
+      ])
       const timeline: TeacherIntegrityReport['timeline'] = [
         ...events.map((event) => ({
           id: event.id,
@@ -114,16 +108,16 @@ export class IntegrityReportService {
         })),
       ]
       timeline.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
-      const { organization, integrityPolicy, windowStartsAt, windowEndsAt, ...header } = attempt.exam
-      const decisionUnavailableReason = attempt.integrityDecision ? 'decision_already_recorded'
+      const { windowStartsAt, windowEndsAt, ...header } = attempt.exam
+      const decisionUnavailableReason = decision ? 'decision_already_recorded'
         : organization.status === 'suspended' ? 'organization_suspended' : lifecycleBlock(attempt)
       return {
         exam: { ...header, windowStartsAt: windowStartsAt?.toISOString() ?? null, windowEndsAt: windowEndsAt?.toISOString() ?? null },
-        student: attempt.student, status: attempt.status,
+        student: { id: attempt.studentId, name: students[0]?.name ?? 'Unknown student' }, status: attempt.status,
         violationCount: events.filter((event) => event.countsAsViolation).length,
         timeline, score, cases: cases.map(caseResponse),
-        policy: integrityPolicy ?? { examId, securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null },
-        decision: attempt.integrityDecision ? decisionResponse(attempt.integrityDecision) : null,
+        policy: policy ?? { examId, securityLevel: 'standard', violationRule: 'warn_only', violationThreshold: null },
+        decision: decision ? decisionResponse(decision) : null,
         canRecordDecision: decisionUnavailableReason === null,
         decisionUnavailableReason,
       }
@@ -137,7 +131,7 @@ export class IntegrityReportService {
       if (!exam || exam.archivedAt !== null || exam.ownerId !== teacherId) {
         throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Integrity case not found.')
       }
-      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
+      await this.organizations.assertPublicationAccess(tx, exam.organizationId, teacherId)
       const where = { id: caseId, attemptId, examId: exam.id }
       const [updated] = await tx.integrityCase.updateManyAndReturn({
         where: { ...where, escalatedToAdminAt: null },
@@ -168,14 +162,17 @@ export class IntegrityReportService {
       const original = await this.context(tx, attemptId, teacherId)
       const exam = await this.exams.lockForSession(tx, original.exam.id)
       if (!exam || exam.ownerId !== teacherId) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
-      await this.organizations.assertActiveForAttempt(tx, exam.organizationId)
-      const [locked] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND exam_id = ${exam.id}::uuid FOR UPDATE
-      `
-      if (!locked) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+      await this.organizations.assertPublicationAccess(tx, exam.organizationId, teacherId)
+      const sessions = this.modules.get(ExamSessionsService, { strict: false })
+      if (!await sessions.lockAttemptForIntegrityDecision(tx, exam.id, attemptId)) {
+        throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Attempt not found.')
+      }
       const attempt = await this.context(tx, attemptId, teacherId)
-      if (attempt.integrityDecision) {
-        const recorded = decisionResponse(attempt.integrityDecision)
+      const existing = await tx.integrityDecision.findUnique({
+        where: { attemptId }, select: { decision: true, penaltyPoints: true, comment: true },
+      })
+      if (existing) {
+        const recorded = decisionResponse(existing)
         if (recorded.decision === input.decision && recorded.comment === comment && recorded.penaltyPoints === penaltyPoints) {
           return { decision: recorded, send: null }
         }
@@ -188,7 +185,7 @@ export class IntegrityReportService {
         select: { decision: true, penaltyPoints: true, comment: true },
       })
       await tx.integrityCase.updateMany({
-        where: { attemptId, status: 'open' },
+        where: { examId: exam.id, attemptId, status: 'open' },
         data: { status: 'resolved', resolvedAt: new Date() },
       })
       await this.audit.record(tx, {
@@ -196,7 +193,7 @@ export class IntegrityReportService {
         organizationId: exam.organizationId, details: { decision: input.decision, penaltyPoints },
       })
       const send = await this.notifications.notify(tx, {
-        userIds: [attempt.student.id],
+        userIds: [attempt.studentId],
         category: 'update',
         type: 'exam.review_updated',
         title: 'Exam review updated',
@@ -206,27 +203,5 @@ export class IntegrityReportService {
     })
     send?.()
     return decision
-  }
-
-  private async score(tx: Prisma.TransactionClient, attempt: ReportContext) {
-    const published = await tx.attemptResult.findUnique({
-      where: { attemptId: attempt.id }, select: { totalScore: true, maxScore: true },
-    })
-    if (published) return { total: published.totalScore.toNumber(), max: published.maxScore.toNumber() }
-    if (!attempt.submittedAt) return null
-    const questions = await tx.attemptQuestion.findMany({
-      where: { attemptId: attempt.id }, select: { examQuestion: { select: { frozen: true } } },
-    })
-    const answers = await tx.answer.findMany({
-      where: { attemptId: attempt.id }, select: { grade: { select: { finalScore: true, autoScore: true } } },
-    })
-    const points = questions.map(({ examQuestion: { frozen } }) =>
-      frozen && typeof frozen === 'object' && !Array.isArray(frozen) && typeof frozen.points === 'number' ? frozen.points : null)
-    const scores = answers.map(({ grade }) => grade?.finalScore ?? grade?.autoScore ?? null)
-    if (points.length === 0 || points.some((value) => value === null) || scores.some((value) => value === null)) return null
-    return {
-      total: scores.reduce<Prisma.Decimal>((sum, value) => sum.plus(value ?? 0), new Prisma.Decimal(0)).toNumber(),
-      max: points.reduce<Prisma.Decimal>((sum, value) => sum.plus(value ?? 0), new Prisma.Decimal(0)).toNumber(),
-    }
   }
 }

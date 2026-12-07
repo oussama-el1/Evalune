@@ -17,7 +17,7 @@ import { ExamAccessInfo, ExamsService } from "../exams/exams.service";
 import type { GetIntegrityPolicyResponse, IntegrityPolicyResponse, IntegrityEventInput, SystemCheckItem, SystemCheckLobbyResponse, SystemCheckResponse, SystemCheckType } from "@evalune/contracts";
 import { Request } from "express";
 import { SubmitSystemCheckDto } from "./dto/submit-system-check.dto";
-import { isDesktopChromium } from "./utils/desktop-chrome.util";
+import { isDesktopChrome } from "./utils/desktop-chrome.util";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { SubmitIntegrityEventsDto } from './dto/submit-integrity-events.dto'
 import type { IntegrityEventResponse } from '@evalune/contracts'
@@ -189,7 +189,7 @@ export class IntegrityService
 				examType: exam?.type,
 				attempt: exam?.attempts[0] ?? null,
 				requireChrome: true,
-				requireFullscreen: true,
+				requireFullscreen: strict,
 				requireSingleDisplay: strict,
 			}
 		}
@@ -238,7 +238,7 @@ export class IntegrityService
 		// The browser claim must match the request headers; the other checks only the browser can see.
 		const observations = dto.results.map(res => ({
 			check: res.check,
-			passed: res.check === 'browser' ? isDesktopChromium(req.headers) : res.passed,
+			passed: res.check === 'browser' ? res.passed && isDesktopChrome(req.headers) : res.passed,
 		}))
 
 		//  overall result

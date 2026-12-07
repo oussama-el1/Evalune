@@ -1,5 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 import { ModuleRef } from '@nestjs/core'
 import { ExamsService } from '../exams/exams.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
@@ -117,7 +116,7 @@ export class AdminService {
         const [labels, alertGroups] = await Promise.all([
             this.exams.adminExamLabels([...new Set(cases.map(item => item.examId))]),
             attemptIds.length ? this.prisma.integrityEvent.groupBy({
-                by: ['attemptId'], where: { attemptId: { in: attemptIds }, ...ALERT_EVENT_FILTER }, _count: { _all: true },
+                by: ['attemptId'], where: { attemptId: { in: attemptIds } }, _count: { _all: true },
             }) : [],
         ])
         const organizationNames = await this.organizations.getNames([...new Set([...labels.values()].map(exam => exam.organizationId))])

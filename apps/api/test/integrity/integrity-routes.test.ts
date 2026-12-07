@@ -27,6 +27,7 @@ import { IntegrityService } from '../../src/modules/integrity/integrity.service'
 import { MAX_COUNTED_EVENTS_PER_ATTEMPT, MAX_LOGGED_EVENTS_PER_ATTEMPT } from '../../src/modules/integrity/utils/integrity-event-rules'
 import { InvitationsService } from '../../src/modules/invitations/invitations.service'
 import { AttemptLocationController } from '../../src/modules/location/attempt-location.controller'
+import { LocationGateReadService } from '../../src/modules/location/location-gate-read.service'
 import { LocationService } from '../../src/modules/location/location.service'
 import { NotificationsService } from '../../src/modules/notifications/notifications.service'
 import { RealtimeService } from '../../src/modules/notifications/realtime.service'
@@ -112,6 +113,7 @@ async function startApi(
     openCases: 1,
     escalatedToAdminAt: null as Date | null,
     failCommit: false,
+    membershipRevoked: false,
     inTransaction: false,
   }
   const exam = {
@@ -179,6 +181,17 @@ async function startApi(
             nextLock = 'organization'
             return [{ id: examId }]
           }
+          if (sql === 'SELECT id, status FROM organizations WHERE id = ?::uuid AND deleted_at IS NULL FOR SHARE') {
+            assert.equal(nextLock, 'organization')
+            assert.deepEqual(values, [organizationId])
+            return [{ id: organizationId, status: organizationStatus }]
+          }
+          if (sql === 'SELECT role FROM memberships WHERE organization_id = ?::uuid AND user_id = ?::uuid FOR SHARE') {
+            assert.equal(nextLock, 'organization')
+            assert.deepEqual(values, [organizationId, teacherId])
+            nextLock = 'attempt'
+            return state.membershipRevoked ? [] : [{ role: 'member' }]
+          }
           if (sql === 'SELECT id FROM organizations WHERE id = ?::uuid FOR SHARE') {
             assert.equal(state.inTransaction, true)
             assert.equal(transaction, activeTransaction)
@@ -196,7 +209,7 @@ async function startApi(
           }
           if (/^SELECT clock_timestamp\(\) AS now$/i.test(sql)) return [{ now: new Date() }]
           if (sql === 'SELECT id FROM attempts WHERE id = ?::uuid AND exam_id = ?::uuid FOR UPDATE') {
-            assert.equal(nextLock, 'invitation')
+            assert.equal(nextLock, 'attempt')
             assert.deepEqual(values, [attemptId, examId])
             nextLock = 'done'
             return [{ id: attemptId }]
@@ -204,23 +217,8 @@ async function startApi(
           throw new Error(`Unexpected transaction SQL: ${sql}`)
         },
         attempt: {
-          findFirst: async ({ where }: { where: {
-            id: string
-            exam: { ownerId: string; organization: { deletedAt: null; memberships: { some: { userId: string } } } }
-          } }) => {
-            assert.deepEqual(where.exam.organization, { deletedAt: null, memberships: { some: { userId: where.exam.ownerId } } })
-            if (where.id !== attemptId || where.exam.ownerId !== teacherId) return null
-            return {
-              ...attempt, ...nextAttempt,
-              student: { id: studentId, name: 'Biology student' },
-              exam: {
-                id: exam.id, title: exam.title, organizationId: exam.organizationId, code: null,
-                status: exam.status, type: exam.type, windowStartsAt: exam.windowStartsAt, windowEndsAt: exam.windowEndsAt,
-                integrityPolicy: exam.integrityPolicy, organization: { status: organizationStatus },
-              },
-              integrityDecision: decision,
-            }
-          },
+          findFirst: async ({ where }: { where: Prisma.AttemptWhereInput }) =>
+            where.id === attemptId && nextAttempt.submittedAt ? { studentId, attemptQuestions: [], answers: [] } : null,
           findUnique: async (query: { where: Prisma.AttemptWhereUniqueInput }) => findAttempt(query, nextAttempt),
           updateManyAndReturn: async ({ where, data }: {
             where: { id: string; status: AttemptStatus | { in: AttemptStatus[] }; submittedAt: null }
@@ -235,6 +233,11 @@ async function startApi(
         },
         exam: {
           findUnique: prisma.exam.findUnique,
+          findMany: async ({ where }: { where: { ownerId: string; id: { in: string[] } } }) => {
+            if (where.ownerId !== teacherId || !where.id.in.includes(examId)) return []
+            const { id, title, organizationId, status, type, windowStartsAt, windowEndsAt } = exam
+            return [{ id, title, organizationId, status, type, code: null, windowStartsAt, windowEndsAt }]
+          },
           findUniqueOrThrow: async () => exam,
         },
         organization: {
@@ -258,6 +261,7 @@ async function startApi(
         attemptQuestion: { findMany: async () => [] },
         similarityPair: { findMany: async () => state.similarityMatches },
         integrityDecision: {
+          findUnique: async () => decision,
           create: async ({ data }: CreateDecision) => {
             assert.equal(nextLock, 'done')
             assert.equal(decision, null)
@@ -280,7 +284,7 @@ async function startApi(
             return [integrityCase()]
           },
           updateMany: async ({ where }: { where: { attemptId: string; status: string } }) => {
-            assert.deepEqual(where, { attemptId, status: 'open' })
+            assert.deepEqual(where, { examId, attemptId, status: 'open' })
             const count = openCases
             openCases = 0
             return { count }
@@ -363,19 +367,26 @@ async function startApi(
       IntegrityService,
       IntegrityReportService,
       LocationService,
+      LocationGateReadService,
       ExamsService,
       AttemptTransitionsService,
       { provide: ExamSessionsService, useValue: {
+        readIntegrityAttempt: ExamSessionsService.prototype.readIntegrityAttempt,
+        lockAttemptForIntegrityDecision: ExamSessionsService.prototype.lockAttemptForIntegrityDecision,
         getAttemptAccess: async (id: string, ownerId: string) => findAttempt({ where: { id, studentId: ownerId } }, state.attempt),
-      } satisfies Pick<ExamSessionsService, 'getAttemptAccess'> },
+      } satisfies Pick<ExamSessionsService, 'getAttemptAccess' | 'readIntegrityAttempt' | 'lockAttemptForIntegrityDecision'> },
       { provide: GradingService, useValue: {
         listSimilarityEvidenceForAttempt: GradingService.prototype.listSimilarityEvidenceForAttempt,
-      } satisfies Pick<GradingService, 'listSimilarityEvidenceForAttempt'> },
+        readIntegrityScore: GradingService.prototype.readIntegrityScore.bind({
+          sessions: { readSubmittedAttemptScoreInputs: ExamSessionsService.prototype.readSubmittedAttemptScoreInputs },
+        }),
+      } satisfies Pick<GradingService, 'listSimilarityEvidenceForAttempt' | 'readIntegrityScore'> },
       NotificationsService,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: EXAM_CONNECTION_OWNERSHIP, useValue: { assertOwnership: () => {} } },
       { provide: OrganizationsService, useValue: {
         lockForAttempt: OrganizationsService.prototype.lockForAttempt,
+        assertPublicationAccess: OrganizationsService.prototype.assertPublicationAccess,
         assertActiveForAttempt: OrganizationsService.prototype.assertActiveForAttempt,
         requireWritable: OrganizationsService.prototype.requireWritable,
         requireExisting: OrganizationsService.prototype.requireExisting,
@@ -399,6 +410,7 @@ async function startApi(
           : null,
       } },
       { provide: UsersService, useValue: {
+        getSummaries: async () => [{ id: studentId, name: 'Biology student' }],
         getAccessProfile: async (userId: string) => ({
           role: userId === adminId ? 'admin' : userId === teacherId || userId === otherTeacherId ? 'teacher' : 'student',
           status: 'active',
