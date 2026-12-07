@@ -9719,19 +9719,6 @@ components:
           type: [integer, 'null']
         resultsVisibility:
           $ref: '#/components/schemas/ResultsVisibility'
-    LiveSessionResponse:
-      type: object
-      additionalProperties: false
-      required: [examId, title, status, windowStartsAt, windowEndsAt, serverTime, canMonitor, canInitialize]
-      properties:
-        examId: { type: string, format: uuid }
-        title: { type: string }
-        status: { $ref: '#/components/schemas/ExamStatus' }
-        windowStartsAt: { type: [string, 'null'], format: date-time }
-        windowEndsAt: { type: [string, 'null'], format: date-time }
-        serverTime: { type: string, format: date-time }
-        canMonitor: { type: boolean }
-        canInitialize: { type: boolean }
     SaveImportedQuestionsRequest:
       type: object
       additionalProperties: false

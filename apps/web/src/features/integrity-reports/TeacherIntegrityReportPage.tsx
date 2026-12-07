@@ -90,7 +90,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
     <>
       <title>{student.name} · Integrity report · Evalune</title>
       <ExamHeader exam={report.exam} active="grading" breadcrumb={<IntegrityBreadcrumb exam={report.exam} student={student.name} />} />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title={`Integrity report · ${student.name}`}
           actions={<Button icon="refresh" size="sm" loading={refreshing} onClick={() => { setConflict(''); refresh() }}>Refresh report</Button>}
           sub={`${timeline.length} timeline ${timeline.length === 1 ? 'entry' : 'entries'} · ${violationCount} counted ${violationCount === 1 ? 'violation' : 'violations'}`} padded={false}>
@@ -119,7 +119,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                         : <Chip tone="neutral">Not counted</Chip>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono">{entry.durationMs === null ? '—' : `${entry.durationMs / 1000} s`}</td>
-                    <td className="px-4 py-3 text-ink-2">{entry.detail}</td>
+                    <td className="min-w-[16rem] px-4 py-3 text-ink-2">{entry.detail}</td>
                   </tr>
                 ))}</tbody>
               </table>

@@ -1,4 +1,4 @@
-import type { ExamType, ExamStatus, QuestionOption, QuestionType } from './exams'
+import type { ExamType, QuestionOption, QuestionType } from './exams'
 
 // Attempts and the live exam (Member 2). Enum values match apps/api/prisma/schema.prisma exactly (docs/database.md#enumerations).
 
@@ -22,17 +22,6 @@ export const SubmitReason = {
   session_ended: 'session_ended',
 } as const
 export type SubmitReason = (typeof SubmitReason)[keyof typeof SubmitReason]
-
-export interface LiveSessionResponse {
-  examId: string
-  title: string
-  status: ExamStatus
-  windowStartsAt: string | null
-  windowEndsAt: string | null
-  serverTime: string
-  canMonitor: boolean
-  canInitialize: boolean
-}
 
 export interface AttemptGateState {
   systemPassed: boolean
