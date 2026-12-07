@@ -210,13 +210,13 @@ export const routes: RouteObject[] = [
                     children: examBuilderRoutes,
                   },
                   { path: 'teacher/questions', element: <TeacherQuestionBankPage /> },
+                  { path: 'teacher/questions/new', element: <Navigate to="/teacher/questions" replace /> },
                   { path: 'teacher/invitations', element: <TeacherInvitationsIndex /> },
                   { path: 'teacher/live', element: <TeacherLiveSessions /> },
                   { path: 'teacher/exams/:examId/monitor', element: <TeacherLiveMonitor /> },
                   {
                     element: <QuestionEditorPage />,
                     children: [
-                      { path: 'teacher/questions/new', element: null },
                       { path: 'teacher/questions/:questionId/edit', element: null },
                     ],
                   },
