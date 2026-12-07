@@ -349,6 +349,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
       { provide: OrganizationsService, useValue: {
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
+        async assertPublicationAccess() { await this.requireWritable() },
         requireWritable: async () => {
           if (options.suspended) {
             throw new AppError(HttpStatus.CONFLICT, 'ORGANIZATION_SUSPENDED', 'This organization is suspended.')

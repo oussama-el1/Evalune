@@ -1,7 +1,12 @@
 import type { IntegrityEventType, IntegritySeverity, SubmitReason } from '@evalune/contracts'
 
 export const ATTEMPT_SUBMITTED = 'attempt.submitted'
+export const EXAM_CLOSED = 'exam.closed'
 export const INTEGRITY_ALERT = 'integrity.alert'
+
+export interface ExamClosed {
+  examId: string
+}
 
 export interface AttemptSubmitted {
   attemptId: string

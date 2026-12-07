@@ -3,6 +3,8 @@ import type { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamsService } from './exams.service'
+import { EventEmitter2 } from '@nestjs/event-emitter'
+import { EXAM_CLOSED, type ExamClosed } from '../../common/events'
 
 const SCAN_INTERVAL_MS = 5_000
 const runningAttempt = { startedAt: { not: null }, submittedAt: null }
@@ -17,7 +19,7 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
   @Inject(ExamsService)
   private readonly exams!: ExamsService
 
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly events: EventEmitter2) {}
 
   onModuleInit(): void {
     this.timer = setInterval(() => void this.scan(), SCAN_INTERVAL_MS)
@@ -34,18 +36,18 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
     const [opened] = await tx.exam.updateManyAndReturn({
       where: { id: examId, status: 'published', archivedAt: null, windowStartsAt: { lte: now } },
       data: { status: 'open', openedAt: now },
-      select: { id: true, organizationId: true , title : true },
+      select: { id: true, organizationId: true, title: true },
     })
     if (!opened) return false
     await this.audit.record(tx, {
       action: 'exam.opened', targetType: 'exam', targetId: examId,
-      organizationId: opened.organizationId, details: { targetName : opened.title },
+      organizationId: opened.organizationId, details: { targetName: opened.title },
     })
     return true
   }
 
   async reconcileOne(examId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const closed = await this.prisma.$transaction(async (tx) => {
       const [row] = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM exams WHERE id = ${examId}::uuid FOR UPDATE
       `
@@ -57,8 +59,14 @@ export class ExamLifecycleService implements OnModuleInit, OnModuleDestroy {
           attempts: { none: runningAttempt } },
         select: { id: true },
       })
-      if (ended) await this.exams.closeSession(tx, examId, now, null)
+      if (!ended) return false
+      await this.exams.closeSession(tx, examId, now, null)
+      return true
     })
+    if (closed) {
+      try { this.events.emit(EXAM_CLOSED, { examId } satisfies ExamClosed) }
+      catch (error) { this.logger.error(`Could not dispatch closure for Exam ${examId}.`, error) }
+    }
   }
 
   private async scan(): Promise<void> {

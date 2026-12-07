@@ -5,6 +5,7 @@ import { it, type TestContext } from 'node:test'
 import { Module, ValidationPipe } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { APP_GUARD, NestFactory } from '@nestjs/core'
+import { EventEmitter2 } from '@nestjs/event-emitter'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import type { Request } from 'express'
 import { HttpExceptionFilter } from '../../src/common/filters/http-exception.filter'
@@ -50,7 +51,7 @@ async function startApi(test: TestContext, prisma: PrismaService) {
   const organizations = new OrganizationsService(prisma, exams, notifications)
   const invitations = new InvitationsService(prisma, {} as InvitationDeliveryService)
   const users = new UsersService(prisma, audit, {} as FilesService)
-  const sessions = new ExamSessionsService(prisma, exams, new ExamLifecycleService(prisma, audit), organizations,
+  const sessions = new ExamSessionsService(prisma, exams, new ExamLifecycleService(prisma, audit, new EventEmitter2()), organizations,
     invitations, new SystemGateReadService(), new LocationGateReadService(), audit)
 
   @Module({

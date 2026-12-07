@@ -371,6 +371,10 @@ question, the reference answer, the grading notes and the answer text are sent: 
 6. On the review page, accepting a suggestion or saving a score opens the next answer that has no score yet.
    Keyboard: A accepts, the number keys pick a score, Enter saves it, ← and → move between answers.
 
+A Closed exam enters In review once it has a submission and every saved answer has a final score.
+Short answers require teacher confirmation, and unanswered questions score zero. The Results publish
+command checks readiness again under the Exam lock before freezing the results.
+
 ## Results and statistics
 
 Stories: US-38 to US-40. Owner: Member 3.

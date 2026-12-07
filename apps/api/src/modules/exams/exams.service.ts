@@ -236,6 +236,18 @@ export class ExamsService {
     return exam?.organization_id ?? null
   }
 
+  /** L2: caller holds the Exam lock and has checked grading readiness. */
+  async markInReview(tx: Prisma.TransactionClient, examId: string): Promise<void> {
+    const [exam] = await tx.exam.updateManyAndReturn({
+      where: { id: examId, status: 'closed', archivedAt: null },
+      data: { status: 'in_review' },
+      select: { organizationId: true },
+    })
+    if (exam) await this.audit.record(tx, {
+      action: 'exam.in_review', targetType: 'exam', targetId: examId, organizationId: exam.organizationId,
+    })
+  }
+
   /** L2, US-38: In review → Results published, inside Grading's publishing transaction. */
   async markResultsPublished(tx: Prisma.TransactionClient, examId: string): Promise<void> {
     const { count } = await tx.exam.updateMany({

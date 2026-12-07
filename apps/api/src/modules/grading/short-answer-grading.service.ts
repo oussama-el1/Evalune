@@ -251,14 +251,19 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
   /** PUT /answers/{answerId}/final-grade: the teacher accepts the suggestion or sets their own score. */
   async setFinalGrade(answerId: string, dto: SetFinalGradeDto, userId: string): Promise<ShortAnswerGradingResponse> {
     const owned = await this.loadOwnedShortAnswer(answerId, userId, { write: true })
-    assertGradable(owned.exam.status)
     const points = owned.question.question.points
     if (dto.score > points) throw invalid('score', `The score must be between 0 and ${points}.`)
 
     const comment = dto.comment ?? null
     const confirmedAt = new Date()
-    const aiScore = num(owned.grade.aiScore)
     await this.prisma.$transaction(async (tx) => {
+      const locked = await this.exams.lockForSession(tx, owned.exam.id)
+      if (!locked || locked.ownerId !== userId) throw notFound('Answer not found.')
+      await this.organizations.assertPublicationAccess(tx, locked.organizationId, userId)
+      assertGradable(locked.status)
+      const previous = await tx.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
+      if (!previous) throw notFound('Answer not found.')
+      const aiScore = num(previous.aiScore)
       await tx.answerGrade.update({
         where: { answerId },
         data: { finalScore: dto.score, comment, confirmedById: userId, confirmedAt },
@@ -273,16 +278,15 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
         details: {
           examId: owned.exam.id,
           questionId: owned.question.questionId,
-          previousFinalScore: num(owned.grade.finalScore),
+          previousFinalScore: num(previous.finalScore),
           finalScore: dto.score,
           aiScore,
-          acceptedSuggestion: owned.grade.aiStatus === 'ready' && aiScore === dto.score,
+          acceptedSuggestion: previous.aiStatus === 'ready' && aiScore === dto.score,
         },
       })
+      await this.data.reconcileReviewLocked(tx, locked)
     })
     this.events?.emit(SCORES_CHANGED, { examId: owned.exam.id } satisfies ScoresChanged)
-    // TODO(Member 2, L2): when ExamsService.markInReview(tx, examId) exists, call it here and at the end of
-    // runSuggestion once the exam is Closed and every submitted answer has a score (QCM auto, short confirmed).
     // No notification: students see scores only after results are published (US-38), see decision G9.
     const saved = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
     return this.toResponse({ ...owned, grade: saved ?? owned.grade })
@@ -318,7 +322,6 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
     { allowPending = false }: { allowPending?: boolean } = {},
   ): Promise<OwnedShortAnswer> {
     const owned = await this.loadOwnedShortAnswer(answerId, userId, { write: true })
-    assertGradable(owned.exam.status)
     if (isManualOnly(owned.grade)) throw aiRefused()
     if (owned.grade.aiStatus === 'pending' && !allowPending) throw suggestionBusy()
     await this.checkRateLimit(userId)
@@ -368,13 +371,20 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
 
     const question = await this.data.examQuestion(exam.id, answer.questionId)
     if (!question || question.question.type !== 'short') throw notFound('Answer not found.')
+    if (write) assertGradable(exam.status)
 
     let grade = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
     if (!grade) {
       // Submitted before US-35 shipped, or the submit event was lost.
       await this.createGrades(exam.id, [{ answerId, attemptId: answer.attemptId, questionId: answer.questionId, text: answer.text }])
       grade = await this.prisma.answerGrade.findUnique({ where: { answerId }, select: gradeSelect })
-      if (!grade) throw notFound('Answer not found.')
+      if (!grade && write) throw notFound('Answer not found.')
+      // Historical answers stay readable without creating a grade after grading has closed.
+      grade ??= {
+        answerId, attemptId: answer.attemptId, examId: exam.id, questionId: answer.questionId,
+        aiStatus: 'failed', aiScore: null, aiReason: REASON_NOT_GRADABLE, aiConfidence: null,
+        finalScore: null, comment: null, confirmedById: null, confirmedAt: null,
+      }
     }
     return {
       exam,
@@ -406,9 +416,10 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
 
   private async createGrades(examId: string, rows: NewShortGrade[]): Promise<void> {
     if (rows.length === 0) return
-    await this.prisma.$transaction(async (tx) => {
+    const eligible = await this.prisma.$transaction(async (tx) => {
       // Exam row first, like every attempt write, so grading never deadlocks with a save or a submit.
-      await this.exams.lockForSession(tx, examId)
+      const exam = await this.exams.lockForSession(tx, examId)
+      if (!exam || !GRADABLE_STATUSES.includes(exam.status)) return false
       await tx.answerGrade.createMany({
         data: rows.map((row) => ({
           answerId: row.answerId,
@@ -421,8 +432,9 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
         })),
         skipDuplicates: true,
       })
+      return true
     })
-    await this.enqueue(rows.filter((row) => !isBlank(row.text)).map((row) => row.answerId))
+    if (eligible) await this.enqueue(rows.filter((row) => !isBlank(row.text)).map((row) => row.answerId))
   }
 
   /** Never throws: a job Redis did not take is queued again at the next start or queue view. */

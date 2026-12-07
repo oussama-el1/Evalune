@@ -1,17 +1,11 @@
 // Owner: Member 3
 import { Injectable, Logger, Optional } from '@nestjs/common'
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter'
-import { ATTEMPT_SUBMITTED, type AttemptSubmitted } from '../../common/events'
+import { ATTEMPT_SUBMITTED, EXAM_CLOSED, type AttemptSubmitted, type ExamClosed } from '../../common/events'
 import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { GradingService } from './grading.service'
 import { ShortAnswerGradingService } from './short-answer-grading.service'
 import { SimilarAnswersService } from './similar-answers.service'
-
-/**
- * Emitted by Member 2's exams module when an exam's window ends (architecture.md, domain events).
- * TODO(Member 2): nothing emits it yet. Use their `EXAM_CLOSED` constant from common/events.ts once it exists.
- */
-export const EXAM_CLOSED_EVENT = 'exam.closed'
 
 /**
  * On `attempt.submitted` (emitted by ExamSessions after its commit, M3):
@@ -54,8 +48,13 @@ export class GradingListener {
     this.events?.emit(SCORES_CHANGED, { examId: event.examId } satisfies ScoresChanged)
   }
 
-  @OnEvent(EXAM_CLOSED_EVENT, { async: true })
-  async onExamClosed(event: { examId: string }): Promise<void> {
+  @OnEvent(EXAM_CLOSED, { async: true })
+  async onExamClosed(event: ExamClosed): Promise<void> {
+    try {
+      await this.grading.reconcileClosedExam(event.examId)
+    } catch (error) {
+      this.logger.error(`Could not reconcile grading readiness for Exam ${event.examId}`, error)
+    }
     try {
       await this.similar.checkOnClose(event.examId)
     } catch (error) {

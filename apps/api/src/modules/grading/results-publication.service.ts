@@ -22,7 +22,7 @@ import { InvitationsService } from '../invitations/invitations.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
 import { UsersService } from '../users/users.service'
-import { GradingDataService, notFound } from './grading-data'
+import { GradingDataService, gradingReadiness, notFound } from './grading-data'
 import { SCORES_CHANGED, type ScoresChanged } from './grading-events'
 import { computeAttemptResult, scoreBands, type AttemptDecision, type ComputedResult } from './results-scoring'
 
@@ -59,6 +59,7 @@ interface Snapshot {
   /** Results already written by an earlier publication (G2: they never change). */
   existing: { totalScore: number; maxScore: number; finalScore: number; cancelled: boolean; publishedAt: Date }[]
   checks: PublicationCheck[]
+  canEnterReview: boolean
 }
 
 @Injectable()
@@ -147,6 +148,8 @@ export class ResultsPublicationService {
       // Then read everything again inside the lock.
       await this.exams.lockForAttempt(tx, exam.id)
       const snapshot = await this.loadSnapshot(exam.id, tx)
+      if (snapshot.exam.ownerId !== actorId) throw notFound('Exam not found.')
+      await this.organizations.assertPublicationAccess(tx, snapshot.exam.organizationId, actorId)
 
       if (isPublished(snapshot)) {
         return {
@@ -165,6 +168,9 @@ export class ResultsPublicationService {
         )
       }
 
+      if (snapshot.canEnterReview) {
+        await this.exams.markInReview(tx, exam.id)
+      }
       await this.examStatus.markResultsPublished(tx, exam.id)
 
       const now = new Date()
@@ -217,6 +223,7 @@ export class ResultsPublicationService {
         ownerId: true,
         title: true,
         status: true,
+        archivedAt: true,
         type: true,
         code: true,
         windowStartsAt: true,
@@ -250,13 +257,9 @@ export class ResultsPublicationService {
     ])
 
     const points = new Map(questions.map((row) => [row.questionId, row.question.points]))
-    const shortIds = new Set(questions.filter((row) => row.question.type === 'short').map((row) => row.questionId))
-    const gradedAnswerIds = new Set(grades.map((grade) => grade.answerId))
     const examAnswers = answers.filter((answer) => points.has(answer.questionId))
-    const missingGrades = examAnswers.filter((answer) => !gradedAnswerIds.has(answer.id)).length
-    const shortGrades = grades.filter((grade) => shortIds.has(grade.questionId))
-    const confirmedShort = shortGrades.filter((grade) => grade.confirmedAt !== null).length
-    const shortAnswerCount = examAnswers.filter((answer) => shortIds.has(answer.questionId)).length
+    const { missingGrades, confirmedShort, shortAnswerCount, ready } = gradingReadiness(questions, examAnswers, grades)
+    const canEnterReview = exam.status === 'closed' && !exam.archivedAt && questions.length > 0 && attempts.length > 0 && ready
 
     const scoresByAttempt = new Map<string, Map<string, number>>()
     for (const grade of grades) {
@@ -280,12 +283,10 @@ export class ResultsPublicationService {
     const checks: PublicationCheck[] = [
       {
         id: 'exam-in-review',
-        // TODO(Member 2, L2): a Closed exam moves to In review through ExamsService.markInReview, which does not
-        // exist yet. The teacher can't do anything about it, so the label says so and there is no "Fix" link.
         label: exam.status === 'closed'
-          ? 'Exam in review (moving a closed exam to review is not available yet)'
+          ? (canEnterReview ? 'Ready for review (confirmed when publishing)' : 'Exam enters review when grading is complete')
           : 'Exam in review',
-        complete: exam.status === 'in_review' || exam.status === 'results_published',
+        complete: exam.status === 'in_review' || exam.status === 'results_published' || canEnterReview,
         blocking: true,
         targetUrl: null,
       },
@@ -345,6 +346,7 @@ export class ResultsPublicationService {
         publishedAt: row.publishedAt,
       })),
       checks,
+      canEnterReview,
     }
   }
 

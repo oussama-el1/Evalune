@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import type { LiveAttemptEvents, LiveMonitorPage, LiveSessionResponse } from '@evalune/contracts'
 import { AppError } from '../../common/errors/app-error'
+import { EXAM_CLOSED, type ExamClosed } from '../../common/events'
 import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ExamsService } from '../exams/exams.service'
@@ -198,6 +199,8 @@ export class TeacherLiveSessionService {
       catch { this.logger.error(`Could not dispatch closure notifications for Exam ${examId}`) }
       try { this.events.emit(LIVE_SESSION_ENDED, { examId: result.session.examId }) }
       catch { this.logger.error(`Could not dispatch committed closure for Exam ${examId}`) }
+      try { this.events.emit(EXAM_CLOSED, { examId } satisfies ExamClosed) }
+      catch { this.logger.error(`Could not dispatch grading closure for Exam ${examId}`) }
     }
     return result.session
   }

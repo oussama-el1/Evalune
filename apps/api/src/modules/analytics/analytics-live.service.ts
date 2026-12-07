@@ -6,11 +6,9 @@ import { Injectable, Logger, type MessageEvent, type OnModuleDestroy } from '@ne
 import { OnEvent } from '@nestjs/event-emitter'
 import type { AnalyticsChangeReason, AnalyticsLiveEvent } from '@evalune/contracts'
 import { Observable, Subject, concat, concatMap, filter, from, interval, map, merge, mergeMap, of, takeUntil, takeWhile } from 'rxjs'
-import { ATTEMPT_SUBMITTED, INTEGRITY_ALERT, type AttemptSubmitted, type IntegrityAlert } from '../../common/events'
-import { LIVE_SESSION_ENDED } from '../exam-sessions/teacher-live-session.service'
+import { ATTEMPT_SUBMITTED, EXAM_CLOSED, INTEGRITY_ALERT, type AttemptSubmitted, type ExamClosed, type IntegrityAlert } from '../../common/events'
 import { ExamsService } from '../exams/exams.service'
 import { SCORES_CHANGED, type ScoresChanged } from '../grading/grading-events'
-import { EXAM_CLOSED_EVENT } from '../grading/grading.listener'
 
 /**
  * The first change of an exam is sent at once; further changes within this window are sent as one follow-up
@@ -59,9 +57,8 @@ export class AnalyticsLiveService implements OnModuleDestroy {
     this.changed(event.examId, 'integrity_alert')
   }
 
-  @OnEvent(EXAM_CLOSED_EVENT)
-  @OnEvent(LIVE_SESSION_ENDED)
-  onExamClosed(event: { examId: string }): void {
+  @OnEvent(EXAM_CLOSED)
+  onExamClosed(event: ExamClosed): void {
     this.changed(event.examId, 'exam_closed')
   }
 
