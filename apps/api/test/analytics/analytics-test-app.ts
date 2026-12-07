@@ -189,10 +189,6 @@ export async function startApi(test: TestContext, options: Options = {}) {
   const submittedIn = (where: any) => attempts.filter((row) => row.submittedAt && inIds(where?.examId, row.examId))
 
   const prisma: any = {
-    user: {
-      findUnique: async ({ where }: { where: { id: string } }) =>
-        where.id === teacherId ? { name: 'Analytics teacher' } : null,
-    },
     exam: {
       findUnique: async ({ where }: any) => state.exams.find((row) => row.id === where.id) ?? null,
       findMany: async ({ where, orderBy }: any) => {
@@ -405,6 +401,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
           status: 'active', emailVerified: true, onboarded: true, deleted: false,
         }),
         getSummaries: async (ids: string[]) => ids.map((id) => {
+          if (id === teacherId) return { id, name: 'Analytics teacher', email: 'teacher@example.com', avatarUrl: null }
           const index = students.indexOf(id)
           const name = index === 0 ? 'Élodie Benali' : index === 1 ? '=HYPERLINK("http://evil")' : `Student ${index}`
           return { id, name, email: `student${index}@example.com`, avatarUrl: null }
