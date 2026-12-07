@@ -152,11 +152,11 @@ password-reset tokens.
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
 | `getSummaries(userIds[], tx?)` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit; `tx` joins the caller's transaction (exams index) |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
-| `listCreatedBetween({ from, until })` | `{ created: { createdAt, role }[], before }`, deleted accounts left out | analytics (`GET /admin/statistics`), access-control (admin dashboard) | Account growth series |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
 | `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
 | `anonymize(tx, userId, actorId)` | nothing | access-control | A7 |
 | `adminSearch(filters, page)` | page of users | access-control | `GET /admin/users` |
+| `listCreatedBetween({ from, until })` | `{ created: { createdAt, role }[], before }`, deleted accounts left out | analytics (`GET /admin/statistics`), access-control (admin dashboard) | Account growth series |
 
 **`organizations`**: `OrganizationsService`
 
@@ -166,10 +166,10 @@ password-reset tokens.
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`), grading (index) | Session payload; the grading index lists only exams in these organizations |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
 | `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
-| `listCreatedBetween({ from, until })` | `{ created: Date[], before }`, deleted organizations left out | analytics (`GET /admin/statistics`) | Organization growth series |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
+| `listCreatedBetween({ from, until })` | `{ created: Date[], before }`, deleted organizations left out | analytics (`GET /admin/statistics`) | Organization growth series |
 | `requireExisting(id)` / `requireWritable(id)` | `{ id, name, status }` / `{ id, name }` | organizations | `404` when missing or deleted; `requireWritable` also `409` when suspended |
 
 **`invitations`**: `InvitationsService`
@@ -261,7 +261,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `adminExamLabels(examIds)` | Title and organization ID keyed by Exam | `AdminService` | Administrative Integrity case display |
 | `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
-| `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
+| `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17); the grading header |
 | `listOwnedSummaries(ownerId, organizationIds[], statuses[])` | the owner's unarchived exams as `getSummary` gives them, latest window first | grading | US-34 grading index |
 | `getReportInfo(examId, tx?)` / `getReportInfos(examIds[])` | `{ id, organizationId, ownerId, title, group, status, archivedAt, type, code, windowStartsAt, windowEndsAt, resultsVisibility, resultsPublishedAt }` | grading (results publication, student results), analytics | Report headers |
 | `countOwnedByOrganization(ownerId, organizationIds[])` | `Map<organizationId, number>` | users (admin user detail) | `GET /admin/users/{userId}` exams per membership |

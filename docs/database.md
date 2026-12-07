@@ -40,7 +40,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | --- | --- | --- | --- |
 | `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized; what other tables keep: A34) | `users` / `auth` | US-01–04, US-11 |
 | `AuthToken` | Hash of an email-verification or password-reset token, expiry, used time | `auth` | US-01, US-02 |
-| `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user (stretch) | `auth` | US-01, US-02 |
+| `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user | `auth` | US-01, US-02 |
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
 | `Membership` | A teacher in an organization, as `owner` or `member`; one owner per organization (O1) | `organizations` | US-05, US-06 |
 | `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry. Expiry is checked when read: a `pending` row past `expiresAt` is reported as `expired`, no job rewrites it (O2) | `organizations` | US-05 |

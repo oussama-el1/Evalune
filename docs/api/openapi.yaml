@@ -318,7 +318,6 @@ paths:
         for 10 minutes behind the `evalune.oauth` cookie; sends the browser to the provider (A35). A
         provider without credentials sends the browser to `/oauth/{provider}/error?code=OAUTH_NOT_CONFIGURED`.'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-01
@@ -368,7 +367,6 @@ paths:
         finds, links or creates the account (A37) and starts a session. It always answers 302 to a web
         page (A41), never JSON.'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-01
@@ -441,7 +439,6 @@ paths:
         pending confirmation behind the `evalune.oauth` cookie. A wrong password counts toward the
         sign-in pause of that email (A18). Not to be confused with linking from the profile (A45).'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-02
@@ -505,7 +502,6 @@ paths:
       description: 'Screens: SharedProfile, Sign-in methods card. Whether my account has a password, and
         the Google and 42 accounts linked to it (A45).'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-03
@@ -528,7 +524,6 @@ paths:
         signed in: the callback adds the provider account to that user instead of signing in (A45). The
         web pages it ends on carry `mode=link`. Without a session it sends the browser to sign in.'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-03
@@ -559,7 +554,6 @@ paths:
       description: 'Screens: SharedProfile, the Unlink button. Refused when it would leave the account
         with no way to sign in: no password and no other provider (A45).'
       x-owner: Member 1
-      x-scope: stretch
       x-module: auth
       x-user-stories:
       - US-03
@@ -2675,35 +2669,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /questions/{questionId}/duplicate:
-    post:
-      tags:
-      - Questions
-      operationId: postQuestionsByQuestionIdDuplicate
-      summary: Duplicate into the same organization
-      description: 'Screens: Question bank.'
-      x-owner: Member 2
-      x-module: questions
-      parameters:
-      - name: questionId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /organizations/{organizationId}/exams:
     get:
       tags:
@@ -2940,64 +2905,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-    delete:
-      tags:
-      - Exams
-      operationId: deleteExamsByExamId
-      summary: Archive a draft according to policy
-      description: 'Screens: Teacher exam list.'
-      x-owner: Member 2
-      x-module: exams
-      parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /exams/{examId}/duplicate:
-    post:
-      tags:
-      - Exams
-      operationId: postExamsByExamIdDuplicate
-      summary: Duplicate exam and questions as a draft
-      description: 'Screens: TeacherExamOverview.'
-      x-owner: Member 2
-      x-scope: stretch
-      x-module: exams
-      parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/questions:
     get:
       tags:
@@ -3127,35 +3034,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PublishExamResponse'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /exams/{examId}/cancel:
-    post:
-      tags:
-      - Exams
-      operationId: postExamsByExamIdCancel
-      summary: Cancel future exam and notify invitees
-      description: 'Screens: StudentExamCancelled.'
-      x-owner: Member 2
-      x-module: exams
-      parameters:
-      - name: examId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -5707,35 +5585,6 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /admin/sessions/{sessionId}/revoke:
-    post:
-      tags:
-      - Admin
-      operationId: postAdminSessionsBySessionIdRevoke
-      summary: Revoke selected session
-      description: 'Screens: AdminActiveSessions.'
-      x-owner: Member 4
-      x-module: access-control
-      parameters:
-      - name: sessionId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /admin/audit-events:
     get:
       tags:
@@ -5849,43 +5698,6 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /admin/settings:
-    get:
-      tags:
-      - Admin
-      operationId: getAdminSettings
-      summary: Safe public platform settings
-      description: 'Screens: AdminSettings.'
-      x-owner: Member 4
-      x-scope: stretch
-      x-module: access-control
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    patch:
-      tags:
-      - Admin
-      operationId: patchAdminSettings
-      summary: OAuth provider toggles, retention and platform policy
-      description: 'Screens: AdminSettings.'
-      x-owner: Member 4
-      x-scope: stretch
-      x-module: access-control
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /exams/{examId}/system-check-policy:
     get:
       tags:
@@ -6462,45 +6274,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /health:
-    get:
-      tags:
-      - Infrastructure
-      operationId: getHealth
-      summary: Basic API liveness
-      x-owner: Member 4
-      x-module: (shared)
-      security: []
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-  /status:
-    get:
-      tags:
-      - Infrastructure
-      operationId: getStatus
-      summary: Sanitized service status used by the public status page
-      x-owner: Member 4
-      x-module: (shared)
-      security: []
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-  /time:
-    get:
-      tags:
-      - Infrastructure
-      operationId: getTime
-      summary: Optional lightweight authoritative server time; exam payloads should already include it
-      x-owner: Member 4
-      x-module: (shared)
-      responses:
-        '200':
-          $ref: '#/components/responses/PendingSchema'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     sessionCookie:

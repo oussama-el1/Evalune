@@ -49,13 +49,11 @@ anti-cheating protection. AI helps with grading, and the teacher always makes th
 - Account basics around these: email verification, password reset, ownership transfer, user and
   organization suspension by the admin, exam cancellation
 
-### Stretch (only after every MVP story works)
+### Built after the MVP
 
-These have routes and screens in the prototype, but nobody starts them before the MVP is done. The
-operations are marked `x-scope: stretch` in [api/openapi.yaml](api/openapi.yaml).
+- Google and 42 OAuth sign-in, with linking and unlinking on the profile (A35 to A45)
 
-- Google and 42 OAuth sign-in, and the admin settings page that toggles it
-- Duplicate an exam
+The prototype's admin settings page and "Duplicate an exam" are dropped.
 
 ### Later (not in the MVP)
 
@@ -180,8 +178,6 @@ does not fully work counts 0.
   not the LLM module's demo.
 - **Dataset.** `apps/ai/knowledge/`: 12 files, 110 sections, about 7,000 words, written from the app and
   checked against the code.
-
-If we run late, we drop Advanced search first, then Data export and import. We never drop a core module.
 
 ### Why the custom module is a Major
 

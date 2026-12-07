@@ -23,7 +23,6 @@ and every module applies them to its HTTP routes and socket events.
 | No | Refused |
 | Own | Allowed only on their own resource |
 | Org | Allowed only inside an organization they belong to |
-| TBD | To be decided by the team |
 | n/a | Does not apply to this actor |
 
 ## Response codes

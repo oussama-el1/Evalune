@@ -362,7 +362,7 @@ Stories: US-38 to US-40. Owner: Member 3.
 - Statistics per exam: average, score distribution, success rate per question, time spent, number of alerts. Filters by date, group and exam.
 - Export: PDF report and CSV grade sheet (US-40).
 
-## Sign in with Google or 42 (stretch)
+## Sign in with Google or 42
 
 Stories: US-01, US-02. Owner: Member 1. Decisions A35 to A44.
 
