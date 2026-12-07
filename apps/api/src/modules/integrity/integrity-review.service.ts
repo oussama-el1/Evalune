@@ -16,7 +16,7 @@ type AttemptAggregate = { id: string; alertCount: number; highestSeverity: Integ
 
 const alertTypes = Prisma.join(ALERT_WITHOUT_VIOLATION_TYPES.map((type) => Prisma.sql`${type}::"IntegrityEventType"`))
 
-// One row per affected attempt. Similarity cases qualify an attempt without adding an alert.
+// One row per affected attempt. Integrity cases qualify an attempt without adding an alert.
 function affectedAttempts(examIds: Prisma.Sql)
 {
   return Prisma.sql`
@@ -29,30 +29,15 @@ function affectedAttempts(examIds: Prisma.Sql)
       GROUP BY event.exam_id, event.attempt_id
     ),
     case_attempts AS (
-        SELECT DISTINCT review.exam_id, review.attempt_id
-        FROM integrity_cases review
-        JOIN eligible_exams exam ON exam.id = review.exam_id
+      SELECT DISTINCT review.exam_id, review.attempt_id
+      FROM integrity_cases review
+      JOIN eligible_exams exam ON exam.id = review.exam_id
     ),
     affected_attempts AS (
-  SELECT
-    attempt.exam_id,
-    attempt.id AS attempt_id,
-    COALESCE(alert_totals.alert_count, 0) AS alert_count,
-    alert_totals.highest_severity
-
-  FROM alert_totals
-  FULL JOIN case_attempts USING (exam_id, attempt_id)
-
-  JOIN attempts attempt
-    ON attempt.id = COALESCE(
-      alert_totals.attempt_id,
-      case_attempts.attempt_id
+      SELECT exam_id, attempt_id,
+        COALESCE(alert_totals.alert_count, 0) AS alert_count, alert_totals.highest_severity
+      FROM alert_totals FULL JOIN case_attempts USING (exam_id, attempt_id)
     )
-    AND attempt.exam_id = COALESCE(
-      alert_totals.exam_id,
-      case_attempts.exam_id
-    )
-)
   `
 }
 

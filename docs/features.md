@@ -262,9 +262,10 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 - Opens 15 minutes before the exam window starts and stays open until the window ends, for an exam
   that is Published or Open. Before that the student sees when it opens (in UTC); after it, that the
   time to join has passed. An exam without a window cannot be joined yet.
-- Checks by level: the **browser** at every level (desktop Google Chrome, checked by the server from
-  the request headers, S15); **fullscreen** and **one screen** only at Strict and Maximum. At Standard
-  only the browser is required.
+- Every level requires a supported desktop browser. The server checks the request headers and accepts
+  desktop Google Chrome and Chromium (S15). The lobby shows **Checking** while the request is in
+  progress and displays **Passed** or **Failed** from the server response. Strict and Maximum also
+  require **fullscreen** and **one screen**.
 - The student must also be online and tick "I understand the exam rules" before **Continue**.
 - An attempt keeps at most 50 saved checks (S13). A suspended organization's lobby refuses checks (S16).
 - On an on-site exam the next step is the location check (**Continue to location check**); the room
@@ -313,16 +314,17 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
 
 The **Integrity** sidebar link and **Integrity review** on the Exams page both open
 `/teacher/exams/integrity`. The teacher chooses an exam and opens an affected student's report.
-The overview shows the total alert count and the number of distinct affected
-attempts for each exam. PostgreSQL sorts and paginates both lists before the API loads the details
-for the requested page. The lists show exams owned by the signed-in teacher in organizations
-where they still have membership.
+The overview shows one row per exam, with the total alert count and the number of distinct affected
+attempts. Opening an exam shows one row per affected attempt. PostgreSQL sorts and paginates both
+lists before the API loads the details for the requested page. The lists show exams owned by the
+signed-in teacher in organizations where they still have membership.
 
 An attempt appears when it has a counted violation, a `SECOND_SESSION` or `OUT_OF_AREA` alert,
-or an integrity case of any source, including manual and similarity cases. Alert totals include
-qualifying events only. A case on its own yields zero alerts and no alert severity. The attempt list sorts by
-highest alert severity, then alert count, with attempt ID as the tie-breaker. **No decision** means
-the teacher can choose whether to take action.
+or an integrity case of any source, including manual and similarity cases. An attempt with several
+cases, or with both cases and alerts, appears once. Qualifying events determine the alert count and
+severity. An attempt with only cases has zero alerts and no alert severity. The attempt list sorts
+by highest alert severity, then alert count, with attempt ID as the tie-breaker. **No decision**
+means the teacher can choose whether to take action.
 
 The attempt report includes the chronological events, location checks, and similarity summaries,
 along with the attempt status, score if available, exam policy, violation count, and any saved
@@ -333,6 +335,30 @@ closed or in review and the organization is active. A comment is required for a 
 cancellation. The student receives a generic review update after the decision is saved. The outcome
 and reason stay private until results publication. At publication, an accepted attempt keeps its
 score, a penalty deducts points, and a cancelled attempt receives no score.
+
+#### How similarity escalation reaches Integrity Review
+
+```mermaid
+flowchart TD
+    A["Teacher escalates a similarity pair from Grading"]
+    B["In one transaction, the API marks the pair as escalated and opens a linked case for each attempt"]
+    C["Each attempt with an integrity case qualifies for review"]
+    D["Each attempt with a qualifying alert also qualifies for review"]
+    E["Combine cases and alerts into one row per affected attempt"]
+    F["The overview shows one row per affected exam with its attempt and alert totals"]
+    G["The teacher opens the exam and sees one row per affected attempt"]
+    H["The teacher opens an attempt report to review its evidence and cases"]
+    I["The teacher can escalate a case to an admin"]
+
+    A --> B --> C --> E
+    D --> E
+    E --> F --> G --> H --> I
+```
+
+If one escalated pair is the exam's only reason for appearing in Integrity Review, the overview
+shows one exam with two affected attempts and zero alerts. The two attempts appear as separate rows
+when the teacher opens the exam. Escalating a case to an admin is a separate action in the attempt
+report.
 
 ### Privacy
 
