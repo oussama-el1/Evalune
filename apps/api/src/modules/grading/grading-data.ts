@@ -41,11 +41,14 @@ export function gradingReadiness(
   for (const answer of answers) {
     const grade = byAnswer.get(answer.id)
     const scored = grade?.finalScore != null
-    if (!scored) missingGrades++
-    if (types.get(answer.questionId) === 'short') {
-      shortAnswerCount++
-      if (scored && grade.confirmedAt !== null) confirmedShort++
+    if (types.get(answer.questionId) !== 'short') {
+      if (!scored) missingGrades++
+      continue
     }
+    // A short answer waiting for the teacher counts only as unconfirmed, not as missing a score.
+    shortAnswerCount++
+    if (!grade) missingGrades++
+    if (scored && grade.confirmedAt !== null) confirmedShort++
   }
   return { missingGrades, shortAnswerCount, confirmedShort, ready: missingGrades === 0 && shortAnswerCount === confirmedShort }
 }
