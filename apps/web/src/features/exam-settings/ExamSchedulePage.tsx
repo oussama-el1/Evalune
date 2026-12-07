@@ -165,7 +165,7 @@ function ScheduleFields({ editor: { saved, draft }, times, errors, timeZone, rea
             errors={errors.durationMinutes} onChange={(durationMinutes) => onChange({ durationMinutes })} />
           {!remote && (
             <>
-              <MinutesField label="Late join (minutes)" hint={`Leave blank to use the server default of ${DEFAULT_LATE_JOIN_MINUTES} minutes. Enter at least 1 minute and no more than the duration.`} field={draft.lateJoinMinutes}
+              <MinutesField label="Late join (minutes)" optional hint={`Leave blank to use the server default of ${DEFAULT_LATE_JOIN_MINUTES} minutes. Enter at least 1 minute and no more than the duration.`} field={draft.lateJoinMinutes}
                 errors={errors.lateJoinMinutes} onChange={(lateJoinMinutes) => onChange({ lateJoinMinutes })} />
               <Field label="Saved entry closes" hint="The server calculates this from the saved start and late-join allowance.">
                 <Input readOnly className="font-mono" value={saved.windowEndsAt ? formatMoment(saved.windowEndsAt) : 'Not set'} />
@@ -198,7 +198,7 @@ function LocalDateField({ label, field, time, errors, onChange }: {
   const selected = time.candidates.find((instant) => instant === field.preferred) ?? ''
   return (
     <div className="min-w-0 space-y-2">
-      <Field label={field.utc ? `${label} (UTC)` : label} optional error={errors}>
+      <Field label={field.utc ? `${label} (UTC)` : label} error={errors}>
         <Input type="datetime-local" step="0.001" className="min-w-0 font-mono" value={field.value}
           onChange={({ currentTarget }) => onChange({ ...field, value: currentTarget.value, badInput: currentTarget.validity.badInput })} />
       </Field>
@@ -218,15 +218,16 @@ function LocalDateField({ label, field, time, errors, onChange }: {
   )
 }
 
-function MinutesField({ label, hint, field, errors, onChange }: {
+function MinutesField({ label, hint, optional = false, field, errors, onChange }: {
   label: string
   hint?: string
+  optional?: boolean
   field: MinuteInput
   errors?: string[]
   onChange: (value: MinuteInput) => void
 }) {
   return (
-    <Field label={label} optional hint={hint} error={errors}>
+    <Field label={label} optional={optional} hint={hint} error={errors}>
       <Input type="number" min={1} max={MAX_MINUTES} step={1} className="font-mono" value={field.value}
         onChange={({ currentTarget }) => onChange({ value: currentTarget.value, badInput: currentTarget.validity.badInput })} />
     </Field>

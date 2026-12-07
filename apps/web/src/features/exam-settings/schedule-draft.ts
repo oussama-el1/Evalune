@@ -165,7 +165,7 @@ export function prepareSchedule(exam: Readonly<PatchDraftExamResponse>, draft: S
   const minuteFields: MinutesField[] = exam.type === 'remote' ? ['durationMinutes'] : ['durationMinutes', 'lateJoinMinutes']
   for (const field of minuteFields) {
     const value = draft[field].badInput ? undefined : minutesValue(draft[field].value)
-    if (value === undefined) errors[field] = ['Enter a whole number from 1 to 2,147,483,647, or leave it blank.']
+    if (value === undefined) errors[field] = [minutesError(field)]
     else if (value !== exam[field]) patch[field] = value
   }
   if (starts.instant && ends?.instant && Date.parse(ends.instant) <= Date.parse(starts.instant)) {
@@ -186,4 +186,10 @@ export function prepareSchedule(exam: Readonly<PatchDraftExamResponse>, draft: S
 export function browserOffset(instant: string, timeZone = browserTimeZone()): string {
   return new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' })
     .formatToParts(new Date(instant)).find(({ type }) => type === 'timeZoneName')?.value ?? ''
+}
+
+// Late join may stay blank (the server default applies); the duration is needed to publish.
+function minutesError(field: MinutesField): string {
+  if (field === 'lateJoinMinutes') return 'Enter a whole number from 1 to 2,147,483,647, or leave it blank.'
+  return 'Enter a whole number from 1 to 2,147,483,647.'
 }

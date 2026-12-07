@@ -6,7 +6,7 @@ A web page cannot lock a whole computer, so Evalune blocks what the browser allo
 
 ## Security levels
 
-Choose a security level on the Security step. Standard: fullscreen is asked, a second screen is only recorded, and the suggested rule is Warn only. Strict: fullscreen and a single screen are required, and the suggested rule is to lock after 3 violations. Maximum: fullscreen and a single screen are required, and the suggested rule is to lock at the first violation. At every level the student must use Google Chrome on a desktop or laptop computer.
+Choose a security level on the Security step. Standard: fullscreen is asked, a second screen is only recorded, and the suggested rule is Warn only. Strict: fullscreen and a single screen are required, and the suggested rule is to lock after 3 violations. Maximum: fullscreen and a single screen are required, and the suggested rule is to submit the exam automatically at the first violation. At every level the student must use Google Chrome on a desktop or laptop computer.
 
 ## Violation rules
 
