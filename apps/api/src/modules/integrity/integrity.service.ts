@@ -475,6 +475,17 @@ async countAlerts(attemptIds: string[], tx: Prisma.TransactionClient): Promise<M
 	})
 	return new Map(alerts.map(({ attemptId, _count }) => [attemptId, _count._all]))
 }
+/** Admin statistics: events received in [since, until), counted per type. */
+async countEventsByType(since: Date, until: Date): Promise<{ type: IntegrityEventType; count: number }[]>
+{
+	const groups = await this.prisma.integrityEvent.groupBy({
+		by: ['type'],
+		where: { receivedAt: { gte: since, lt: until } },
+		_count: { _all: true },
+	})
+	return groups.map((row) => ({ type: row.type, count: row._count._all }))
+}
+
 /** Grading overview: the exam's open cases, oldest first, with the attempt's latest counted violation. */
 async listOpenCases(examId: string, tx?: Prisma.TransactionClient): Promise<OpenIntegrityCase[]>
 {

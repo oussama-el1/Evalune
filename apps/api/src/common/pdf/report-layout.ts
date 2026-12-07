@@ -1,5 +1,5 @@
 // Shared look of the PDF reports (student result, class statistics): brand bar, info grid, notices, footers.
-// pdfkit's built-in Helvetica covers Latin text only; Arabic names or titles need an embedded TTF font later.
+// pdfkit's built-in Helvetica covers Latin text only.
 import PDFDocument from 'pdfkit'
 
 export const COLORS = {

@@ -4,8 +4,6 @@ import type { IntegrityEventType } from './integrity'
 export const ExportFormat = {
   pdf: 'pdf',
   csv: 'csv',
-  json: 'json',
-  xml: 'xml',
 } as const
 export type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat]
 
@@ -224,7 +222,7 @@ export interface AnalyticsPlatformStatistics {
 
 // ---- US-40: exports (decisions G6, G13) ----
 
-/** The formats built now. `json` and `xml` exist in the table for the bonus module but answer 422. */
+/** The formats a teacher can request (G13). */
 export const AVAILABLE_EXPORT_FORMATS = ['pdf', 'csv'] as const satisfies readonly ExportFormat[]
 export type AvailableExportFormat = (typeof AVAILABLE_EXPORT_FORMATS)[number]
 

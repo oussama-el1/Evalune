@@ -41,7 +41,6 @@ export function PublicFooter() {
           <Link to="/privacy" className={link}>Privacy Policy</Link>
           <Link to="/terms" className={link}>Terms of Service</Link>
           <Link to="/help" className={link}>Help</Link>
-          <Link to="/status" className={link}>System status</Link>
         </nav>
       </div>
     </footer>

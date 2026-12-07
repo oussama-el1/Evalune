@@ -1,9 +1,10 @@
 // Owner: Member 3
 // Platform-wide time series (GET /admin/statistics, and the admin dashboard's growth chart). Counts only, no names.
-// TODO(Member 1 / Member 2, C7): users, organizations, exams and attempts have no "count per period" method yet,
-// so these read their tables directly, read-only. Swap for their methods when they exist.
 import type { PlatformSeriesBucket, PlatformSeriesPoint } from '@evalune/contracts'
-import type { PrismaService } from '../../prisma/prisma.service'
+import type { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
+import type { ExamsService } from '../exams/exams.service'
+import type { OrganizationsService } from '../organizations/organizations.service'
+import type { UsersService } from '../users/users.service'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -57,17 +58,24 @@ export function countPerBucket(dates: readonly Date[], bucket: PlatformSeriesBuc
   return counts
 }
 
-const inWindow = (window: SeriesWindow) => ({ gte: window.since, lt: window.until })
+type AccountSource = Pick<UsersService, 'listCreatedBetween'>
+
+/** Each count comes from the module that owns the table (C7). */
+export interface PlatformSeriesSources {
+  users: AccountSource
+  organizations: Pick<OrganizationsService, 'listCreatedBetween'>
+  exams: Pick<ExamsService, 'listCreatedBetween'>
+  sessions: Pick<ExamSessionsService, 'listAttemptTimes'>
+}
+
+const rangeOf = (window: SeriesWindow) => ({ from: window.since, until: window.until })
 
 /**
  * New and total accounts per bucket, by role. `totalAccounts` counts every role, deleted accounts left out
  * (like the dashboard's "Total users").
  */
-export async function accountGrowth(prisma: PrismaService, window: SeriesWindow) {
-  const [rows, before] = await Promise.all([
-    prisma.user.findMany({ where: { deletedAt: null, createdAt: inWindow(window) }, select: { createdAt: true, role: true } }),
-    prisma.user.count({ where: { deletedAt: null, createdAt: { lt: window.since } } }),
-  ])
+export async function accountGrowth(users: AccountSource, window: SeriesWindow) {
+  const { created: rows, before } = await users.listCreatedBetween(rangeOf(window))
   const students = countPerBucket(rows.filter((row) => row.role === 'student').map((row) => row.createdAt), window.bucket)
   const teachers = countPerBucket(rows.filter((row) => row.role === 'teacher').map((row) => row.createdAt), window.bucket)
   const all = countPerBucket(rows.map((row) => row.createdAt), window.bucket)
@@ -80,20 +88,19 @@ export async function accountGrowth(prisma: PrismaService, window: SeriesWindow)
 }
 
 /** Every number of the statistics page, one point per bucket. */
-export async function platformSeries(prisma: PrismaService, window: SeriesWindow): Promise<PlatformSeriesPoint[]> {
-  const [accounts, organizationRows, organizationsBefore, examRows, attemptRows] = await Promise.all([
-    accountGrowth(prisma, window),
-    prisma.organization.findMany({ where: { deletedAt: null, createdAt: inWindow(window) }, select: { createdAt: true } }),
-    prisma.organization.count({ where: { deletedAt: null, createdAt: { lt: window.since } } }),
-    prisma.exam.findMany({ where: { createdAt: inWindow(window) }, select: { createdAt: true } }),
-    prisma.attempt.findMany({ where: { startedAt: inWindow(window) }, select: { startedAt: true, submittedAt: true } }),
+export async function platformSeries(sources: PlatformSeriesSources, window: SeriesWindow): Promise<PlatformSeriesPoint[]> {
+  const range = rangeOf(window)
+  const [accounts, organizationRows, examRows, attemptRows] = await Promise.all([
+    accountGrowth(sources.users, window),
+    sources.organizations.listCreatedBetween(range),
+    sources.exams.listCreatedBetween(range),
+    sources.sessions.listAttemptTimes(range),
   ])
-  const organizations = countPerBucket(organizationRows.map((row) => row.createdAt), window.bucket)
+  const organizations = countPerBucket(organizationRows.created, window.bucket)
   const exams = countPerBucket(examRows.map((row) => row.createdAt), window.bucket)
-  const startedAt = attemptRows.flatMap((row) => (row.startedAt ? [row.startedAt] : []))
-  const started = countPerBucket(startedAt, window.bucket)
-  const submitted = countPerBucket(attemptRows.flatMap((row) => (row.startedAt && row.submittedAt ? [row.startedAt] : [])), window.bucket)
-  let totalOrganizations = organizationsBefore
+  const started = countPerBucket(attemptRows.map((row) => row.startedAt), window.bucket)
+  const submitted = countPerBucket(attemptRows.filter((row) => row.submittedAt).map((row) => row.startedAt), window.bucket)
+  let totalOrganizations = organizationRows.before
   return accounts.map((point) => {
     const newOrganizations = organizations.get(point.period) ?? 0
     totalOrganizations += newOrganizations

@@ -7,6 +7,7 @@ import type { ExamSessionsService } from '../exam-sessions/exam-sessions.service
 import type { GradingDataService, ExamQuestionRow } from '../grading/grading-data'
 import { computeAttemptResult, type AttemptDecision } from '../grading/results-scoring'
 import { percentOf, timeSpentMinutes } from './analytics-math'
+import type { IntegrityService } from '../integrity/integrity.service'
 
 /** One submitted attempt with its score, from the published row or computed live. */
 export interface ScoredAttempt {
@@ -49,6 +50,8 @@ export interface ScoreSources {
   data: GradingDataService
   /** The answers of submitted attempts. */
   sessions: ExamSessionsService
+  /** Integrity decisions and alert counts. */
+  integrity: IntegrityService
 }
 
 /**
@@ -62,32 +65,16 @@ export interface ScoreSources {
  * published (G2), so they add up to the frozen total.
  */
 export async function loadExamScores(sources: ScoreSources, examIds: readonly string[]): Promise<Map<string, ExamScores>> {
-  const { prisma: db, data, sessions } = sources
+  const { prisma: db, data, sessions, integrity } = sources
   const ids = [...new Set(examIds)]
   const out = new Map<string, ExamScores>()
   if (ids.length === 0) return out
 
-  // Questions through GradingDataService (ExamsService.frozenSelection), answers through ExamSessionsService.
-  // TODO(Member 2, C7): submitted attempts with the questions each one received are still read here, as in
-  // ResultsPublicationService.loadSnapshot, until an ExamSessionsService method returns them.
-  // TODO(Member 4, C7): integrity decisions and events are Member 4's. Swap for IntegrityService.getDecisions(examId)
-  // and IntegrityService.countAlerts(attemptIds, tx) (on origin/feat/m4-integrity-alerts, not merged yet).
+  // Questions through GradingDataService, attempts and answers through ExamSessionsService, integrity through IntegrityService.
   const questionLists = await Promise.all(ids.map((id) => data.examQuestions(id)))
   const [answerLists, attempts, grades, results, decisions] = await Promise.all([
     Promise.all(ids.map((id, index) => sessions.listAnswers(id, questionLists[index]!.map((row) => row.questionId)))),
-    db.attempt.findMany({
-      where: { examId: { in: ids }, submittedAt: { not: null } },
-      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        examId: true,
-        studentId: true,
-        status: true,
-        startedAt: true,
-        submittedAt: true,
-        attemptQuestions: { select: { examQuestion: { select: { questionId: true } } } },
-      },
-    }),
+    sessions.listSubmittedAttempts(ids),
     db.answerGrade.findMany({
       where: { examId: { in: ids } },
       select: { attemptId: true, questionId: true, finalScore: true },
@@ -96,12 +83,9 @@ export async function loadExamScores(sources: ScoreSources, examIds: readonly st
       where: { examId: { in: ids } },
       select: { attemptId: true, totalScore: true, maxScore: true, penaltyPoints: true, finalScore: true, cancelled: true },
     }),
-    db.integrityDecision.findMany({
-      where: { examId: { in: ids } },
-      select: { attemptId: true, decision: true, penaltyPoints: true },
-    }),
+    Promise.all(ids.map((id) => integrity.getDecisions(id))).then((lists) => lists.flat()),
   ])
-  const alerts = await countAlerts(db, attempts.map((attempt) => attempt.id))
+  const alerts = await integrity.countAlerts(attempts.map((attempt) => attempt.id), db)
 
   const scores = new Map<string, Map<string, number>>()
   for (const grade of grades) {
@@ -129,7 +113,7 @@ export async function loadExamScores(sources: ScoreSources, examIds: readonly st
     let published = 0
 
     const scored = attempts.filter((attempt) => attempt.examId === examId).map((attempt): ScoredAttempt => {
-      const given = attempt.attemptQuestions.map((row) => row.examQuestion.questionId).filter((id) => order.has(id))
+      const given = attempt.questionIds.filter((id) => order.has(id))
       const questionIds = given.length > 0 ? given.sort((a, b) => order.get(a)! - order.get(b)!) : allQuestionIds
       const attemptScores = scores.get(attempt.id) ?? new Map<string, number>()
       const frozen = resultByAttempt.get(attempt.id)
@@ -181,22 +165,4 @@ export function selectAttempts(attempts: readonly ScoredAttempt[], scope: Analyt
     if (attempt.flagged) return scope !== 'exclude_flagged'
     return true
   })
-}
-
-/**
- * Alerts per attempt, with the same rule as Member 4's `IntegrityService.countAlerts` (ALERT_EVENT_FILTER on
- * origin/feat/m4-integrity-alerts): an event that counts as a violation, a second session, or out of area.
- * TODO(Member 4, C7): replace with `this.integrity.countAlerts(attemptIds, tx)` once it is merged.
- */
-async function countAlerts(db: PrismaService, attemptIds: string[]): Promise<Map<string, number>> {
-  if (attemptIds.length === 0) return new Map()
-  const rows = await db.integrityEvent.groupBy({
-    by: ['attemptId'],
-    where: {
-      attemptId: { in: attemptIds },
-      OR: [{ countsAsViolation: true }, { type: 'SECOND_SESSION' }, { type: 'OUT_OF_AREA' }],
-    },
-    _count: { _all: true },
-  })
-  return new Map(rows.map((row) => [row.attemptId, row._count._all]))
 }
