@@ -158,6 +158,8 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
   ]
   const state = {
     pairs: [] as StoredPair[],
+    cases: [] as { attemptId: string; similarityPairId?: string }[],
+    failSecondCase: false,
     audits: [] as Prisma.AuditEventUncheckedCreateInput[],
   }
   const exam = {
@@ -166,6 +168,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     ownerId: teacherId,
     title: 'Biology midterm',
     status: options.status ?? 'closed',
+    archivedAt: null,
     type: 'remote',
     code: 'BIO-123',
     windowStartsAt: new Date('2026-10-01T09:00:00.000Z'),
@@ -179,6 +182,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
   }))
 
   const prisma = {
+    $queryRaw: async () => [{ id: examId }],
     user: {
       findUnique: async ({ where }: { where: { id: string } }) =>
         where.id === teacherId ? { name: 'Grading teacher' } : null,
@@ -190,6 +194,11 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
       findMany: async ({ where }: { where: { examId: string } }) => examQuestions.filter((row) => row.examId === where.examId),
     },
     answer: {
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const answer = answers.find((row) => row.id === where.id)
+        if (!answer) return null
+        return { ...answer, selectedOptionIds: [], attempt: { examId, submittedAt, studentId: studentIds[attemptIds.indexOf(answer.attemptId)] } }
+      },
       findMany: async ({ where }: { where: { id?: unknown; questionId?: unknown; attemptId?: unknown } }) =>
         answers.map((answer) => ({ ...answer, selectedOptionIds: [] })).filter((answer) =>
           inList(where.id, answer.id) && inList(where.questionId, answer.questionId) && inList(where.attemptId, answer.attemptId)),
@@ -242,11 +251,13 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
     async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
       const pairs = structuredClone(state.pairs)
       const audits = [...state.audits]
+      const cases = [...state.cases]
       try {
         return await run(prisma)
       } catch (error) {
         state.pairs = pairs
         state.audits = audits
+        state.cases = cases
         throw error
       }
     },
@@ -307,6 +318,7 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
       { provide: AiJobQueue, useValue: queue },
       { provide: REDIS_CLIENT, useValue: redis },
       { provide: OrganizationsService, useValue: {
+        assertPublicationAccess: async (tx: unknown) => assert.equal(tx, prisma),
         getMembership: async (orgId: string, userId: string) =>
           orgId === organizationId && userId !== studentId ? { role: 'member' } : null,
         requireWritable: async () => {
@@ -320,7 +332,14 @@ async function startApi(test: TestContext, options: { status?: ExamStatus; suspe
         findForStudent: async () => ({ id: randomUUID(), status: 'joined' }),
       }) },
       { provide: ExamSessionsService, useValue: onFakePrisma(ExamSessionsService) },
-      { provide: IntegrityService, useValue: onFakePrisma(IntegrityService) },
+      { provide: IntegrityService, useValue: Object.assign(onFakePrisma(IntegrityService), {
+        openCase: async (tx: unknown, input: { attemptId: string; similarityPairId?: string }) => {
+          assert.equal(tx, prisma)
+          if (state.failSecondCase && state.cases.length > 0) throw new Error('Second case failed')
+          state.cases.push(input)
+          return randomUUID()
+        },
+      }) },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
@@ -619,21 +638,19 @@ it('accepts a dismiss with no body', async (test) => {
 
 // ---- escalate ----
 
-it('runs every escalate check, then answers 501 until Member 4 adds openCase, leaving the pair unchanged', async (test) => {
+it('escalates both attempts, returns the same receipt on retry and preserves dismissal rules', async (test) => {
   const api = await startApi(test)
   await api.checkNow()
   const [open, other] = api.state.pairs
-  await assertError(await api.escalate(open!.id, { reason: 'Same wording.' }), 501, 'NOT_IMPLEMENTED')
-  assert.deepEqual([open!.status, open!.decidedAt], ['open', null])
-
-  await json(await api.dismiss(other!.id))
-  await assertError(await api.escalate(other!.id), 501, 'NOT_IMPLEMENTED')
-  assert.equal(other!.status, 'dismissed', 'a dismissed pair may still be escalated: it reaches the last step')
-
-  open!.status = 'escalated'
-  await assertError(await api.escalate(open!.id), 409, 'CONFLICT')
+  const receipt = await json<SimilarAnswerPair>(await api.escalate(open!.id, { reason: 'Same wording.' }))
+  assert.equal(receipt.status, 'escalated')
+  assert.deepEqual((await json<SimilarAnswerPair>(await api.escalate(open!.id))), receipt)
+  assert.deepEqual(api.state.cases.map((row) => row.attemptId), [attemptIds[0], attemptIds[1]].sort())
+  assert.ok(api.state.cases.every((row) => row.similarityPairId === open!.id))
+  assert.equal(api.state.audits.filter((row) => row.action === 'grading.similarity_escalated').length, 1)
   await assertError(await api.dismiss(open!.id), 409, 'CONFLICT')
-  assert.equal(api.state.audits.filter((row) => row.action === 'grading.similarity_escalated').length, 0)
+  await json(await api.dismiss(other!.id))
+  assert.equal((await json<SimilarAnswerPair>(await api.escalate(other!.id))).status, 'escalated')
 })
 
 // ---- validation (422) ----

@@ -4647,7 +4647,7 @@ paths:
       operationId: postSimilarityPairsByPairIdEscalate
       summary: Create Member 4 integrity review item
       description: 'Screens: TeacherSimilarAnswers. Exam owner only. `open` or `dismissed` → `escalated`, final;
-        an escalated pair is 409. Only while the exam is Closed or In review (409). Opens an `IntegrityCase` through
+        retries return the escalated pair. New decisions require Closed or In review (409). Opens one `IntegrityCase` per Attempt through
         `IntegrityService.openCase` (S5) and is recorded in the audit log. No notification from Grading (G10).'
       x-owner: Member 3
       x-module: grading
@@ -4669,7 +4669,7 @@ paths:
               $ref: '#/components/schemas/SimilarityDecisionRequest'
       responses:
         '200':
-          description: The pair, now escalated, with its integrity case opened in the same transaction.
+          description: The pair, now escalated, with both integrity cases opened in the same transaction.
           content:
             application/json:
               schema:
@@ -4684,14 +4684,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '501':
-          description: 'Temporary: integrity cases are Member 4''s tables (S5), so a valid request answers
-            `NOT_IMPLEMENTED` until `IntegrityService.openCase` exists. All checks above still run first, and the
-            pair is not changed.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /results/exams:
     get:
       tags:
