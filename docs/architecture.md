@@ -264,6 +264,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
 | `listOwnedSummaries(ownerId, organizationIds[], statuses[])` | the owner's unarchived exams as `getSummary` gives them, latest window first | grading | US-34 grading index |
 | `getReportInfo(examId, tx?)` / `getReportInfos(examIds[])` | `{ id, organizationId, ownerId, title, group, status, archivedAt, type, code, windowStartsAt, windowEndsAt, resultsVisibility, resultsPublishedAt }` | grading (results publication, student results), analytics | Report headers |
+| `countOwnedByOrganization(ownerId, organizationIds[])` | `Map<organizationId, number>` | users (admin user detail) | `GET /admin/users/{userId}` exams per membership |
 | `listForReports(filter)` | the owner's exams as `getReportInfo` gives them, filtered by status, organizations, group (case-insensitive) and window start | analytics | US-40 index and trend |
 | `listCreatedBetween({ from, until })` | `{ id, status, createdAt }[]` | analytics | `GET /admin/statistics` |
 | `listForStudent(examIds[])` | the non-draft exams among them, earliest window first, with `questionCount` | exam-sessions (`GET /students/me/exams`) | US-21 |

@@ -495,6 +495,17 @@ export class ExamsService {
     return this.prisma.exam.findUnique({ where: { id: examId }, select: EXAM_SUMMARY_SELECT })
   }
 
+  /** How many exams this teacher owns in each of these organizations (admin user detail). */
+  async countOwnedByOrganization(ownerId: string, organizationIds: readonly string[]): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map()
+    const rows = await this.prisma.exam.groupBy({
+      by: ['organizationId'],
+      where: { ownerId, organizationId: { in: [...organizationIds] } },
+      _count: { _all: true },
+    })
+    return new Map(rows.map((row) => [row.organizationId, row._count._all]))
+  }
+
   /** Report header of one exam (results, statistics, student results); null when it does not exist. */
   async getReportInfo(examId: string, tx?: Prisma.TransactionClient): Promise<ExamReportInfo | null> {
     return (tx ?? this.prisma).exam.findUnique({ where: { id: examId }, select: EXAM_REPORT_SELECT })
