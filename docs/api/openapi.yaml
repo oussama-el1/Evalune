@@ -5024,7 +5024,7 @@ paths:
       description: 'Screens: TeacherExamAnalytics (Export panel). Exam owner only. Queues a job (G6) and answers
         `202`; poll `GET /exports/{exportId}`. The same export (format and filters) still queued or processing for
         this teacher is returned instead of a second job, so `Idempotency-Key` is accepted (1 to 128 characters)
-        but not needed. `json` and `xml` answer `422` ("not available yet", G13). `pdf` = class summary report;
+        but not needed. Any other format answers `422` (G13). `pdf` = class summary report;
         `csv` = grade sheet, one row per student (name, email, per-question scores, final score), UTF-8 with BOM,
         formula-like cells neutralised. Audit `analytics.export_requested`. No notification: only the requester
         is concerned (N9), the page shows a toast. `409` before the exam is Closed, and in a suspended organization
@@ -7006,8 +7006,6 @@ components:
       enum:
       - pdf
       - csv
-      - json
-      - xml
     ExportStatus:
       type: string
       enum:
@@ -10712,7 +10710,6 @@ components:
         format:
           type: string
           enum: [pdf, csv]
-          description: '`json` and `xml` exist in `ExportFormat` for the bonus module but answer `422` (G13).'
         filters:
           $ref: '#/components/schemas/ExamAnalyticsFilters'
     ExamAnalyticsFilters:

@@ -121,11 +121,11 @@ export async function seedMissing(prisma: PrismaClient, uploadsDir: string) {
       membership: db.membership, organizationInvitation: db.organizationInvitation, contact: db.contact,
       examJoinLink: db.examJoinLink, examInvitation: db.examInvitation, notification: db.notification, file: db.file,
       question: db.question, exam: db.exam, examQuestion: db.examQuestion, attempt: db.attempt,
-      attemptQuestion: db.attemptQuestion, answer: db.answer, importJob: db.importJob, importRow: db.importRow,
+      attemptQuestion: db.attemptQuestion, answer: db.answer,
       answerGrade: db.answerGrade, attemptResult: db.attemptResult, similarityPair: db.similarityPair, exportJob: db.exportJob,
       integrityPolicy: db.integrityPolicy, integrityEvent: db.integrityEvent, integrityDecision: db.integrityDecision,
       integrityCase: db.integrityCase, systemCheck: db.systemCheck, locationRule: db.locationRule,
-      locationCheck: db.locationCheck, auditEvent: db.auditEvent, platformSetting: db.platformSetting,
+      locationCheck: db.locationCheck, auditEvent: db.auditEvent,
     }
     const counts = await Promise.all(Object.entries(tables).map(async ([name, table]) => [name, await table.count({ take: 1 })] as const))
     const empty = new Set(counts.filter(([, count]) => count === 0).map(([name]) => name))
@@ -297,20 +297,11 @@ export async function seedMissing(prisma: PrismaClient, uploadsDir: string) {
         },
       })
     }
-    if (empty.has('file') || empty.has('importJob') || empty.has('importRow')) {
-      const file = await seedCsv(
+    if (empty.has('file')) {
+      await seedCsv(
         db, uploadsDir, teacher.id, 'import_file', 'seed-questions.csv',
         `type,text,referenceAnswer,points\nshort,"${question.text}","${question.referenceAnswer}",2\n`,
       )
-      const id = fixtureId('import-job')
-      await db.importJob.upsert({
-        where: { id },
-        create: { id, examId: activeDraft.id, fileId: file.id, createdById: teacher.id, format: 'csv', status: 'ready', progress: 100 },
-        update: {},
-      })
-      if (empty.has('importRow')) {
-        await db.importRow.create({ data: { importJobId: id, position: 0, status: 'ok', draft: question } })
-      }
     }
     // The admin dashboard counts today's received events and groups all events by type.
     const receivedAt = new Date()
@@ -426,9 +417,6 @@ export async function seedMissing(prisma: PrismaClient, uploadsDir: string) {
           targetId: openExam.id, organizationId: activeOrg.id, createdAt: minutes(-60),
         },
       })
-    }
-    if (empty.has('platformSetting')) {
-      await db.platformSetting.create({ data: { key: 'seed.example', value: { enabled: true } } })
     }
 
     return {

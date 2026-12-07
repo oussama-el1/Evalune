@@ -113,7 +113,7 @@ it('refuses other formats and bad bodies with 422', async (test) => {
     assert.ok(body.fieldErrors?.format, JSON.stringify(body))
   }
   const json = await assertError(await api.createExport({ format: 'json' }), 422, 'VALIDATION_FAILED')
-  assert.match(json.fieldErrors.format[0], /JSON and XML exports are not available yet/)
+  assert.match(json.fieldErrors.format[0], /Choose pdf or csv/)
   const dates = await assertError(await api.createExport({ format: 'csv', filters: { from: '2026-10-20', to: '2026-10-01' } }), 422, 'VALIDATION_FAILED')
   assert.ok(dates.fieldErrors?.['filters.to'], JSON.stringify(dates))
   await assertError(await api.createExport({ format: 'csv', filters: { attempts: 'everyone' } }), 422, 'VALIDATION_FAILED')

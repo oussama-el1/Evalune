@@ -360,8 +360,7 @@ Stories: US-38 to US-40. Owner: Member 3.
 
 - The teacher publishes results when ready; students get a notification and see their score per question (and corrections if the teacher allows it).
 - Statistics per exam: average, score distribution, success rate per question, time spent, number of alerts. Filters by date, group and exam.
-- Export: PDF report and CSV grade sheet (US-40). For the "Data export and import" bonus module the
-  same results also export as JSON and XML; these two formats are dropped with that module if we run late.
+- Export: PDF report and CSV grade sheet (US-40).
 
 ## Sign in with Google or 42 (stretch)
 
