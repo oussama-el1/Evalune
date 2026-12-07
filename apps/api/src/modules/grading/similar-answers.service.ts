@@ -184,8 +184,7 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
   }
 
   /**
-   * `exam.closed` (Member 2, not emitted yet): checks the exam without a teacher. Never throws into the emitter.
-   * TODO(Member 2): nothing emits `exam.closed` yet; see GradingListener.
+   * `exam.closed` (after committed closure): checks the exam without a teacher. Never throws into the emitter.
    */
   async checkOnClose(examId: string): Promise<void> {
     const exam = await this.exams.getAccessInfo(examId)

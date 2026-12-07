@@ -437,7 +437,7 @@ in `apps/api/src/common/events.ts`.
 | `exam.published` | exams | `{ examId, ownerId, code }` | invitations |
 | `exam.cancelled` | exams | `{ examId, reason? }` | invitations |
 | `exam.opened` | exams | `{ examId }` | exam-sessions (notify ready students "exam is open") |
-| `exam.closed` | exams | `{ examId }` | grading (check whether it can move to In review; queue the similar-answers check, G10) |
+| `exam.closed` | exams | `{ examId }` | emitted after committed closure; grading checks readiness and queues the similar-answers check (G10) |
 | `attempt.started` | exam-sessions | `{ attemptId, examId, studentId, startedAt, endsAt }` | invitations, location |
 | `attempt.submitted` | exam-sessions | `{ attemptId, examId, studentId, submittedAt, reason, answers: [{ answerId, questionId, selectedOptionIds, text }] }` | grading, integrity, location |
 | `integrity.alert` | integrity | `{ attemptId, examId, type, severity, occurredAt, violationCount }` | exam-sessions |
