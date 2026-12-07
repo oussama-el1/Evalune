@@ -255,7 +255,10 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | --- | --- | --- | --- |
 | Standard | Asked | Logged (not required) | Warn only |
 | Strict | Required | Required | Lock after 3 violations |
-| Maximum | Required | Required | Lock at the first violation |
+| Maximum | Required | Required | Auto-submit after 1 violation |
+
+Selecting a security level suggests the default rule and threshold above. Teachers can override
+both. Loading a saved policy preserves its actual values.
 
 ### Lobby (system check before the exam)
 
@@ -295,8 +298,9 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
   as unknown. A fullscreen exit concurrent with a tab hide within 150 ms is attributed to the tab hide.
 - The browser may send only the 12 browser events; `SECOND_SESSION`, `DISCONNECTED`, `RECONNECTED`,
   `OUT_OF_AREA` and `SIMILAR_ANSWERS` come from the server (a client sending them gets `422`).
-- On Maximum the exam page calls `navigator.keyboard.lock(['Escape'])`, so leaving fullscreen needs a
-  long press on Esc and one accidental key press does not lock the attempt.
+- During an active Maximum attempt in fullscreen, the exam page requests
+  `navigator.keyboard.lock(['Escape'])` where supported. When granted by the browser, leaving
+  fullscreen requires a long press on Esc, reducing accidental fullscreen exits.
 - An `OUT_OF_AREA` recheck is confirmed when the map check has a position and its distance from the
   centre is more than the radius plus the reported accuracy, counted for at most 50 m (a missing
   accuracy counts as 50 m), the same margin as the map check. A recheck without a position fails
