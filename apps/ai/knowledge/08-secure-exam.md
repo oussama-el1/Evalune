@@ -26,7 +26,7 @@ Alerts appear in the live monitor and on your dashboard while the exam is open: 
 
 ## Integrity decisions
 
-The full integrity report, where a teacher accepts an attempt, applies a penalty or cancels it with a comment, is not available yet. For now, review a student's events in the event timeline of the live monitor's student drawer. A cancelled attempt gets a final score of 0, and an integrity case that is still open blocks the publication of results.
+Open Integrity in the sidebar, or the exam's Integrity panel in Grading, to see the students with an integrity case. Select Decide to open a student's integrity report: it lists the student's events in order. Choose one decision for the attempt: Accept attempt (no penalty, the events stay in the record), Apply a penalty (points deducted from the final score) or Cancel attempt (the attempt receives no score). A comment is required for a penalty or a cancellation. A decision is recorded once and cannot be changed. A cancelled attempt gets a final score of 0, and an integrity case that is still open blocks the publication of results.
 
 ## Students' privacy
 
