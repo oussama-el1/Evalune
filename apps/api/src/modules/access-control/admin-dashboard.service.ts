@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import type { QueryAdminDashboardDto } from './dto/query-admin-dashboard.dto'
 // Member 3's helpers (plain functions, no module import): the same buckets as GET /admin/statistics.
 import { accountGrowth, bucketStart, type SeriesWindow } from '../analytics/platform-series'
+import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 
 /** The growth chart of each range: one point per day (7 and 30 days) or per month (6 months), ending today. */
 const GROWTH_WINDOWS: Record<AdminDashboardRange, { bucket: 'day' | 'month'; points: number; subtitle: string }> = {
@@ -65,7 +66,7 @@ export class AdminDashboardService {
       { totalAttempts, attemptsToday, liveAttempts, submittedAttempts },
       alertsToday,
       escalatedCases,
-      alertGroups,
+      alertGroups, 
       // 👇 Real dynamic delta counts since the start of the period:
       newUsersSince,
       newOrgsSince,
@@ -83,11 +84,11 @@ export class AdminDashboardService {
       this.moduleRef.get(ExamSessionsService, { strict: false }).adminAttemptStats(startOfToday),
 
       // Security alerts
-      this.prisma.integrityEvent.count({ where: { receivedAt: { gte: startOfToday } } }),
+      this.prisma.integrityEvent.count({ where: { ...ALERT_EVENT_FILTER, receivedAt: { gte: startOfToday } } }),
       this.prisma.integrityCase.count({ where: { escalatedToAdminAt: { not: null }, status: 'open' } }),
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
-        where: { receivedAt: { gte: sinceDate } },
+        where: { ...ALERT_EVENT_FILTER, receivedAt: { gte: sinceDate } },
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 4,

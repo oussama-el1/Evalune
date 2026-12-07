@@ -62,7 +62,7 @@ export class IntegrityReportService {
 
       const attempt = await this.context(tx, attemptId, teacherId)
       const examId = attempt.exam.id
-      const cases = await tx.integrityCase.findMany({
+      const cases = await tx.integrityCase.findMany({ // if there is integrity cases we can escalate them to admin 
         where: { attemptId, examId },
         select: caseSelect,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -204,4 +204,5 @@ export class IntegrityReportService {
     send?.()
     return decision
   }
+
 }
