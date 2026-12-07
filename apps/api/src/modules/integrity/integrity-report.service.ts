@@ -237,7 +237,6 @@ export class IntegrityReportService {
     send?.()
     return decision
   }
-
 }
 
 /** Awaiting a decision first, then by name, then by attempt id. */

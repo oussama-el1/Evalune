@@ -248,9 +248,3 @@ export interface IntegrityEventResponse {
   warningsRemaining: number | null
   warnings: IntegrityWarning[]
 }
-
-export interface RelatedIntegrityAttempt {
-  attemptId: string
-  studentName: string
-  hasDecision: boolean
-}

@@ -5737,7 +5737,7 @@ paths:
       summary: Record check results and return pass/fail reasons
       description: Submit one observation for each required check. Duplicate check types are rejected.
         A `browser` observation that passes is saved as failed when the `Sec-CH-UA` (or `User-Agent`) header is
-        not desktop Google Chrome (S15).
+        not desktop Google Chrome or Chromium (S15).
       x-owner: Member 4
       x-module: integrity
       x-user-stories:

@@ -321,7 +321,7 @@ useEffect(() =>
         <>
           <Panel padded={false}>
             <ul className="divide-y divide-line" aria-label="System checks" aria-busy={running}>
-              {checkRow('browser', 'Desktop Chromium-based browser', undefined)}
+              {checkRow('browser', 'Desktop Google Chrome or Chromium', undefined)}
               <CheckRow label="Screen size at least 1280 × 720" status={device.largeScreen ? 'Passed' : 'Recommended'} />
               {checkRow('screens', 'Single display detected', device.singleDisplay)}
               <CheckRow label="Stable connection to Evalune" status={connected ? 'Passed' : 'Failed'} fix="Reconnect to the internet and try again."/>
@@ -405,7 +405,7 @@ function CheckRow({ label, status, fix, action }: { label: string; status: Check
 }
 
 const fallbackFixes: Record<SystemCheckType, string> = {
-  browser: 'Open the exam using a desktop Chromium-based browser.',
+  browser: 'Open the exam in desktop Google Chrome or Chromium.',
   screens: 'Disconnect additional displays and try again.',
   fullscreen: 'Enable fullscreen and try again.',
 }
