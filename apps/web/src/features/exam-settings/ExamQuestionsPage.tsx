@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, matchPath } from 'react-router'
 import type { MembershipRole, QuestionResponse } from '@evalune/contracts'
-import { Button, ConfirmDialog, Field, Icon, IconButton, Input, Notice, Panel, cx } from '@evalune/ui'
+import { Button, ConfirmDialog, Icon, IconButton, Notice, Panel, cx } from '@evalune/ui'
 import { useToast } from '@/components/toast/ToastProvider'
 import { LinkButton } from '@/components/LinkButton'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
@@ -11,7 +11,7 @@ import { ExamBuilderFooter, examSaveIntent } from './ExamBuilderFooter'
 import { ExamBuilderLayout, ExamHydrationFeedback, hydrationAccessLost } from './ExamBuilderLayout'
 import { ExamEditorLeaveDialog, useExamEditorNavigation } from './exam-editor-navigation'
 import type { ExamDraftSnapshot, PersistedExamEditor } from './exam-hydration'
-import { questionIdPattern, questionTypeLabels, readSelectionQuestion, sameQuestionOrder, useSelectionQuestionDetails } from './exam-question-selection'
+import { questionIdPattern, questionTypeLabels, sameQuestionOrder, useSelectionQuestionDetails } from './exam-question-selection'
 import { useQuestionReorder } from './use-question-reorder'
 import { ExamQuestionDropMarker, ExamQuestionReorderHandle } from './ExamQuestionReorderHandle'
 import { examStepPath, examStepPattern } from './exam-builder-steps'
@@ -52,10 +52,6 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   const toast = useToast()
   const { state: session } = useSession()
   const [editor, setEditor] = useState<SelectionEditor | null>(null)
-  const [candidate, setCandidate] = useState('')
-  const [candidateError, setCandidateError] = useState('')
-  const [adding, setAdding] = useState(false)
-  const addRequest = useRef<AbortController | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [saving, setSaving] = useState(false)
   const pending = useRef(false)
@@ -95,7 +91,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   }
   const archived = editor?.draft.some(isArchived)
   const readOnly = Boolean(locked) || hydrationAccessLost(loadFailure)
-  const saveBlocked = checking || adding || hydration.state.status === 'loading' || Boolean(loadFailure || recovery) || readOnly
+  const saveBlocked = checking || hydration.state.status === 'loading' || Boolean(loadFailure || recovery) || readOnly
   const editDisabled = readOnly || (checking && !associationPending.current) || navigation.waiting
   const [reorderStatus, setReorderStatus] = useState('')
   const reorderHint = useId()
@@ -104,8 +100,6 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   if (!editor && snapshot) {
     setEditor({ exam: snapshot.exam, saved: snapshot.questionIds, version: snapshot.updatedAt, draft: snapshot.questionIds })
   }
-
-  useEffect(() => () => addRequest.current?.abort(), [])
 
   function startCheck(kind: 'recover' | 'initial') {
     if (check.current || pending.current || associationPending.current || navigation.acceptedLeave.current) return
@@ -272,7 +266,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   function submitSelection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const intent = examSaveIntent(event)
-    if (!editor || saveBlocked || pending.current || check.current || addRequest.current || navigation.acceptedLeave.current) return
+    if (!editor || saveBlocked || pending.current || check.current || navigation.acceptedLeave.current) return
     if (!dirty) {
       if (intent === 'next') navigation.requestAdvance('clean')
       return
@@ -287,43 +281,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
     setChecking(true)
   }
 
-  async function addQuestion(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!editor || readOnly || checking || check.current || pending.current || navigation.acceptedLeave.current || addRequest.current) return
-    const id = candidate.trim().toLowerCase()
-    if (!questionIdPattern.test(id)) {
-      setCandidateError('Enter a valid Question UUID.')
-      return
-    }
-    if (editor.draft.some((selected) => selected.toLowerCase() === id)) {
-      setCandidateError('This question is already selected.')
-      return
-    }
-
-    const controller = new AbortController()
-    addRequest.current = controller
-    setCandidateError('')
-    setAdding(true)
-    try {
-      const details = await readSelectionQuestion(id, editor.exam.organizationId, controller.signal)
-      if (controller.signal.aborted || navigation.acceptedLeave.current) return
-      if (details && !details.archived) {
-        metadata.remember(id, details)
-        editSelection((ids) => ids.some((selected) => selected.toLowerCase() === id) ? ids : [...ids, id])
-        setCandidate('')
-      } else setCandidateError(details?.archived ? 'Archived questions cannot be added.' : 'This question is unavailable in the Exam’s organization.')
-    } catch (error) {
-      if (controller.signal.aborted || navigation.acceptedLeave.current) return
-      if (error instanceof ApiError && error.status === 401) return
-      setCandidateError(error instanceof ApiError && (error.status === 404 || error.status === 403)
-        ? 'This question is unavailable in the Exam’s organization.' : 'Could not check this question. Try again.')
-    } finally {
-      if (addRequest.current === controller) addRequest.current = null
-      if (!controller.signal.aborted && navigation.mounted.current) setAdding(false)
-    }
-  }
-
-  const canCheckRecovery = Boolean(recovery) && !checking && !saving && !adding && !locked
+  const canCheckRecovery = Boolean(recovery) && !checking && !saving && !locked
 
   function questionText(id: string) {
     const entry = metadata.details.get(id.toLowerCase())
@@ -348,7 +306,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
 
   const authentication = getAuthenticationGeneration()
   const bankReady = Boolean(snapshot && scopeVerified)
-  const bankBusy = checking || saving || adding || combinedPending || confirmClear || navigation.blocked ||
+  const bankBusy = checking || saving || combinedPending || confirmClear || navigation.blocked ||
     navigation.waiting || bankOperationPending()
   const bankUnavailable = bankUnavailableReason()
   const bankAvailable = step === 'source' && !bankUnavailable
@@ -366,7 +324,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
   }, [bankPicker, showBank])
 
   function bankOperationPending() {
-    return Boolean(check.current || pending.current || addRequest.current || associationPending.current || navigation.acceptedLeave.current)
+    return Boolean(check.current || pending.current || associationPending.current || navigation.acceptedLeave.current)
   }
 
   function bankUnavailableReason() {
@@ -429,7 +387,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
 
   function beginAssociation(creatingQuestion: boolean) {
     if (step !== 'manual' || !editor || !canAssociate || associationPending.current || check.current || pending.current ||
-      navigation.acceptedLeave.current || addRequest.current) return null
+      navigation.acceptedLeave.current) return null
     associationPending.current = true
     if (creatingQuestion) setCreating(true)
     return [...editor.draft]
@@ -536,8 +494,8 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
               {recovery.submitted && <ReviewOrder title="Last submitted order" ids={recovery.submitted} questionText={questionText} />}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button disabled={editDisabled || adding || Boolean(loadFailure)} onClick={() => reconcile(true)}>Use saved selection</Button>
-              <Button disabled={editDisabled || adding || Boolean(loadFailure)} onClick={() => reconcile(false)}>Keep proposed selection</Button>
+              <Button disabled={editDisabled || Boolean(loadFailure)} onClick={() => reconcile(true)}>Use saved selection</Button>
+              <Button disabled={editDisabled || Boolean(loadFailure)} onClick={() => reconcile(false)}>Keep proposed selection</Button>
               <Button disabled={!canCheckRecovery} onClick={() => startCheck('recover')}>Check saved selection</Button>
             </div>
           </Panel>
@@ -547,17 +505,8 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
             <QuestionAcquisitionMethods examId={examId} canOpenBank={canOpenBank}
               bankDisabledReason={bankDisabledReason} onOpenBank={openQuestionBank} />
             {bankOpenMessage && !bankDisabledReason && <p role="status" className="text-meta text-muted">{bankOpenMessage}</p>}
-            <Panel title="Add by Question ID">
-              <form noValidate onSubmit={(event) => void addQuestion(event)} className="max-w-lg space-y-3">
-                <Field label="Question ID" hint="If you already know the ID, enter it to add a Question from this Exam’s organization." error={candidateError || undefined}>
-                  <Input value={candidate} onChange={(event) => { setCandidate(event.target.value); setCandidateError('') }}
-                    disabled={editDisabled || adding || saving} autoCapitalize="none" spellCheck={false} />
-                </Field>
-                <Button type="submit" size="sm" disabled={editDisabled || saving} loading={adding}>Add question</Button>
-              </form>
-            </Panel>
             <form noValidate onSubmit={submitSelection} className="space-y-6">
-              <Panel title="Selected questions" actions={<Button disabled={editDisabled || !editor.draft.length}
+              <Panel title="Selected questions" actions={editor.draft.length > 0 && <Button disabled={editDisabled}
                 onClick={() => setConfirmClear(true)}>Clear selection</Button>}>
                 {archived && <Notice tone="warning" title="Archived questions in selection">
                   Remove archived questions before saving a changed selection.
@@ -565,7 +514,7 @@ export function ExamQuestionWorkflow({ examId, step, hydration }: {
                 {proposedIds.length > 1 && !editDisabled && <p id={reorderHint} className="pb-1 text-meta text-muted">
                   Drag a handle to reorder, or open its menu to move a question up or down.
                 </p>}
-                {editor.draft.length === 0 ? <p className="text-body text-muted">No questions selected. You can continue with an empty draft.</p> : (
+                {editor.draft.length === 0 ? <p className="text-body text-muted">No questions selected. Use a method above to add questions, or continue with an empty draft.</p> : (
                   <ol ref={reorder.list} aria-label="Selected questions" className="divide-y divide-line">
                     {editor.draft.map((id, index) => {
                       const entry = metadata.details.get(id.toLowerCase())
@@ -631,7 +580,7 @@ function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, o
     { title: 'Import DOCX', icon: 'file', description: 'Import questions from a Word document.', to: `${examStepPath(examId, 'upload')}?format=docx`, action: 'Upload a file' },
     { title: 'Import CSV', icon: 'list', description: 'Import questions from a spreadsheet saved as CSV.', to: `${examStepPath(examId, 'upload')}?format=csv`, action: 'Upload a file' },
     { title: 'Create manually', icon: 'edit', description: 'Write single-choice, multiple-choice, and short-answer questions.', to: examStepPath(examId, 'manual'), action: 'Open editor' },
-    { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.' },
+    { title: 'Add from Question Bank', icon: 'bank', description: 'Reuse your own questions from this organization.', action: 'Browse questions' },
   ] as const
 
   return (
@@ -640,36 +589,39 @@ function QuestionAcquisitionMethods({ examId, canOpenBank, bankDisabledReason, o
         {methods.map((method) => {
           const titleId = `${id}-${method.icon}`
           const descriptionId = `${titleId}-description`
+          const disabledId = `${titleId}-disabled`
+          const available = 'to' in method || canOpenBank
+          const disabledReason = !available && bankDisabledReason
+          const cardClass = cx(
+            'flex h-full w-full flex-col items-start rounded-lg border border-line bg-surface p-4 text-left transition-colors',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ever',
+            available ? 'hover:border-line-strong hover:bg-surface-2' : 'cursor-not-allowed',
+          )
           const content = (
             <>
-              <Icon name={method.icon} size={20} className={'to' in method || (method.icon === 'bank' && canOpenBank) ? 'text-ever' : 'text-muted'} />
-              <h3 id={titleId} className="mt-2 text-body font-semibold text-ink">{method.title}</h3>
-              <p id={descriptionId} className="text-meta text-muted">{method.description}</p>
+              <Icon name={method.icon} size={20} className={available ? 'text-ever' : 'text-muted'} />
+              <span id={titleId} className="mt-2 text-body font-semibold text-ink">{method.title}</span>
+              <span id={descriptionId} className="text-meta text-muted">{method.description}</span>
+              {disabledReason && <span id={disabledId} className="mt-1 text-meta text-muted">{disabledReason}</span>}
+              <span aria-hidden="true" className={cx('mt-auto inline-flex items-center gap-1 pt-2 text-meta font-medium',
+                available ? 'text-ever' : 'text-muted')}>
+                {method.action} <Icon name="chevronR" size={14} />
+              </span>
             </>
           )
 
           return (
             <li key={method.icon} className="min-w-0">
               {'to' in method ? (
-                <Link to={method.to} aria-labelledby={titleId} aria-describedby={descriptionId}
-                  className="flex h-full flex-col items-start rounded-lg border border-ever/35 bg-ever-50 p-4 transition-colors hover:border-ever hover:bg-ever-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ever">
+                <Link to={method.to} aria-labelledby={titleId} aria-describedby={descriptionId} className={cardClass}>
                   {content}
-                  <span aria-hidden="true" className="mt-auto inline-flex items-center gap-1 pt-2 text-meta font-medium text-ever">
-                    {method.action} <Icon name="chevronR" size={14} />
-                  </span>
                 </Link>
               ) : (
-                <div className="flex h-full flex-col items-start rounded-lg border border-line bg-surface-2 p-4">
+                <button type="button" aria-labelledby={titleId} aria-haspopup="dialog"
+                  aria-describedby={disabledReason ? `${descriptionId} ${disabledId}` : descriptionId}
+                  disabled={!canOpenBank} onClick={onOpenBank} className={cardClass}>
                   {content}
-                  {method.icon === 'bank' ? (
-                    <div className="mt-auto pt-2">
-                      <Button size="sm" aria-labelledby={titleId} aria-haspopup="dialog"
-                        aria-describedby={bankDisabledReason ? `${descriptionId} ${titleId}-disabled` : descriptionId}
-                        disabled={!canOpenBank} onClick={onOpenBank}>Browse questions</Button>
-                      {bankDisabledReason && <p id={`${titleId}-disabled`} className="mt-1 text-meta text-muted">{bankDisabledReason}</p>}
-                    </div>
-                  ) : null}
-                </div>
+                </button>
               )}
             </li>
           )
