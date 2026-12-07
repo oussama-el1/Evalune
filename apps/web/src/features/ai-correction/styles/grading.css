@@ -102,6 +102,25 @@
     margin-top: 16px;
 }
 
+/* Same breakpoint as useFitToWindow: the second row takes the rest of the window. */
+@media (min-width: 1280px) {
+    .grading-overview-grid {
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .grading-integrity-panel {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+    }
+
+    .grading-integrity-panel__body {
+        min-height: 0;
+        flex: 1 1 auto;
+        overflow-y: auto;
+    }
+}
+
 .grading-integrity-list {
     margin: 0;
     padding: 0;
@@ -129,17 +148,14 @@
 }
 
 .grading-integrity-list__student {
+    display: flex;
     min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     color: var(--graphite);
     font-size: 14px;
-}
-
-.grading-integrity-list__event {
-    margin-left: 6px;
-    color: var(--muted);
-    font-family: monospace;
-    font-size: 12px;
 }
 
 .grading-next-panel__action {
