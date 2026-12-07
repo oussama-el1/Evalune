@@ -1,17 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import type {
-  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase, TeacherIntegrityReport,
+  IntegrityDecisionType, IntegrityDecisionUnavailableReason, RecordedIntegrityDecision, RecordIntegrityDecisionRequest, TeacherIntegrityCase,
+  TeacherIntegrityRelatedAttempt, TeacherIntegrityReport,
 } from '@evalune/contracts'
 import { Button, Chip, ConfirmDialog, EmptyState, Field, Input, Notice, Panel, Radio, Spinner, Textarea } from '@evalune/ui'
+import { AttemptStatusChip } from '@/components/exam/AttemptStatusChip'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { LinkButton } from '@/components/LinkButton'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { useToast } from '@/components/toast/ToastProvider'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { formatIntegrityLabel as label, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip } from './integrity-review-ui'
+import {
+  attemptIntegrityReportPath, formatIntegrityLabel as label, IntegrityBreadcrumb, IntegrityEventChip, IntegrityPagination, IntegritySeverityChip,
+} from './integrity-review-ui'
 
 const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
 const TIMELINE_PAGE_SIZE = 10
+const RELATED_PAGE_SIZE = 5
 const choices = [
   ['accept', 'Accept attempt', 'No penalty. Events stay in the record.'],
   ['penalty', 'Apply a penalty', 'Deduct points from the final score.'],
@@ -37,6 +44,7 @@ export function TeacherIntegrityReportPage() {
 function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
   const [report, setReport] = useState<TeacherIntegrityReport>()
   const [timelinePage, setTimelinePage] = useState(1)
+  const [relatedPage, setRelatedPage] = useState(1)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState('')
   const [request, setRequest] = useState(0)
@@ -59,8 +67,10 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
           setError('This attempt belongs to another exam.')
           return
         }
-        setReport(data)
+        const relatedAttempts = data.relatedAttempts ?? []
+        setReport({ ...data, relatedAttempts })
         setTimelinePage((page) => Math.min(page, Math.max(1, Math.ceil(data.timeline.length / TIMELINE_PAGE_SIZE))))
+        setRelatedPage((page) => Math.min(page, Math.max(1, Math.ceil(relatedAttempts.length / RELATED_PAGE_SIZE))))
       } catch (err) {
         if (controller.signal.aborted) return
         setReport(undefined)
@@ -90,14 +100,15 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
     <>
       <title>{student.name} · Integrity report · Evalune</title>
       <ExamHeader exam={report.exam} active="grading" breadcrumb={<IntegrityBreadcrumb exam={report.exam} student={student.name} />} />
-      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Panel title={`Integrity report · ${student.name}`}
+      <ReportLayout>
+        <Panel title={`Integrity report · ${student.name}`} className="2xl:flex 2xl:max-h-full 2xl:min-h-0 2xl:flex-col"
+          bodyClassName="2xl:flex 2xl:min-h-0 2xl:flex-1 2xl:flex-col"
           actions={<Button icon="refresh" size="sm" loading={refreshing} onClick={() => { setConflict(''); refresh() }}>Refresh report</Button>}
           sub={`${timeline.length} timeline ${timeline.length === 1 ? 'entry' : 'entries'} · ${violationCount} counted ${violationCount === 1 ? 'violation' : 'violations'}`} padded={false}>
           {timeline.length === 0 ? <EmptyState title="No evidence recorded" body="Saved events and checks for this attempt will appear here." /> : (
-            <div role="region" aria-label="Integrity evidence timeline" tabIndex={0} className="overflow-x-auto">
+            <div role="region" aria-label="Integrity evidence timeline" tabIndex={0} className="relative overflow-x-auto 2xl:min-h-0 2xl:flex-1 2xl:overflow-y-auto">
               <table className="w-full text-left text-[14px]">
-                <thead className="text-muted">
+                <thead className="sticky top-0 z-10 bg-surface text-muted">
                   <tr>{['Time', 'Event', 'Severity', 'Counts as violation', 'Duration', 'Detail'].map((column) => (
                     <th key={column} scope="col" className="px-4 py-3 font-medium">{column}</th>
                   ))}</tr>
@@ -109,7 +120,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                         {time.format(new Date(entry.occurredAt))}
                       </time>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[12px]">{entry.type}</td>
+                    <td className="whitespace-nowrap px-4 py-3"><IntegrityEventChip type={entry.type} /></td>
                     <td className="px-4 py-3">{entry.severity ? (
                       <IntegritySeverityChip severity={entry.severity} />
                     ) : <Chip tone="neutral">No severity</Chip>}</td>
@@ -128,13 +139,11 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
           <IntegrityPagination label="Integrity timeline pages"
             meta={{ page: timelinePage, pageCount: timelinePageCount }} onPage={setTimelinePage} />
         </Panel>
-        <aside className="space-y-6">
+        <aside className="relative space-y-6 2xl:-mr-4 2xl:max-h-full 2xl:min-h-0 2xl:overflow-y-auto 2xl:pr-4">
           <Panel title="Context">
             <dl className="space-y-2 text-[14px]">
-              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">Student ID</dt>
-                <dd className="break-all text-right font-mono text-meta">{student.id}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Status</dt>
-                <dd><Chip tone={status === 'locked' || status === 'flagged' ? 'warning' : 'neutral'}>{label(status)}</Chip></dd></div>
+                <dd><AttemptStatusChip status={status} /></dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Score before decision</dt>
                 <dd className="font-mono">{score ? `${score.total}/${score.max}` : 'Unavailable until graded'}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Policy</dt><dd>{label(policy.securityLevel)} · {policyText}</dd></div>
@@ -156,6 +165,7 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
             {decision ? <RecordedDecision value={decision} published={report.exam.status === 'results_published'} />
               : report.canRecordDecision ? (
                 <DecisionForm attemptId={attemptId} student={student.name} disabled={refreshing}
+                  openCaseCount={report.cases.filter((entry) => entry.status === 'open').length}
                   onSaved={(saved) => {
                     setConflict('')
                     setReport((current) => current && {
@@ -168,9 +178,52 @@ function Report({ examId, attemptId }: { examId: string; attemptId: string }) {
                   : 'Decisions require a submitted attempt in a closed exam or an exam in review, and an active organization.'}
               </Notice>}
           </Panel>
+          <RelatedStudents examId={examId} attempts={report.relatedAttempts} page={relatedPage} onPage={setRelatedPage} />
         </aside>
-      </div>
+      </ReportLayout>
     </>
+  )
+}
+
+/** Two columns from 2xl: the page fits the window, and the timeline and the side column scroll on their own. */
+function ReportLayout({ children }: { children: ReactNode }) {
+  const grid = useFitToWindow<HTMLDivElement>({ minHeight: 420, minWidth: 1536 })
+  return <div ref={grid} className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_380px] 2xl:grid-rows-[minmax(0,1fr)]">{children}</div>
+}
+
+/** Students who share an escalated similarity pair with this one. Each needs their own decision. */
+function RelatedStudents({ examId, attempts, page, onPage }: {
+  examId: string
+  attempts: TeacherIntegrityRelatedAttempt[]
+  page: number
+  onPage: (page: number) => void
+}) {
+  if (attempts.length === 0) return null
+  const pageCount = Math.ceil(attempts.length / RELATED_PAGE_SIZE)
+  const first = (page - 1) * RELATED_PAGE_SIZE
+  const visible = attempts.slice(first, first + RELATED_PAGE_SIZE)
+
+  return (
+    <Panel title="Related students" sub="Shared escalated similar answers. Each student needs their own decision." padded={false}>
+      <ul aria-label="Related students">
+        {visible.map((related) => (
+          <li key={related.attemptId} className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 first:border-t-0">
+            <div className="min-w-0">
+              <p className="break-words text-[14px]">{related.studentName}</p>
+              {related.hasDecision
+                ? <Chip tone="success">Decision recorded</Chip>
+                : <Chip tone="warning">Awaiting decision</Chip>}
+            </div>
+            <LinkButton to={attemptIntegrityReportPath(examId, related.attemptId)} size="sm"
+              variant={related.hasDecision ? 'secondary' : 'primary'}
+              aria-label={`${related.hasDecision ? 'View decision for' : 'Review'} ${related.studentName}`}>
+              {related.hasDecision ? 'View decision' : 'Review'}
+            </LinkButton>
+          </li>
+        ))}
+      </ul>
+      <IntegrityPagination label="Related students pages" meta={{ page, pageCount }} onPage={onPage} />
+    </Panel>
   )
 }
 
@@ -227,10 +280,12 @@ function RecordedDecision({ value, published }: { value: RecordedIntegrityDecisi
   )
 }
 
-function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
+function DecisionForm({ student, attemptId, disabled, openCaseCount, onSaved, onConflict }: {
   student: string
   attemptId: string
   disabled: boolean
+  /** Every open case is resolved by this one decision. */
+  openCaseCount: number
   onSaved: (decision: RecordedIntegrityDecision) => void
   onConflict: (message: string) => void
 }) {
@@ -272,6 +327,11 @@ function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
 
   return (
     <>
+      {openCaseCount > 1 && <div className="mb-4">
+        <Notice tone="warning" title={`${student} has ${openCaseCount} open cases`}>
+          One decision resolves all of them. For a penalty, enter the total points for every case together.
+        </Notice>
+      </div>}
       {error && <Notice tone="error" title="Could not record decision">{error.message}</Notice>}
       <fieldset disabled={disabled} className="space-y-3">
         <legend className="sr-only">Integrity decision</legend>
@@ -279,8 +339,8 @@ function DecisionForm({ student, attemptId, disabled, onSaved, onConflict }: {
           <Radio key={value} name="integrity-decision" checked={value === decision}
             onChange={() => { setError(null); select(value) }} label={title} desc={desc} />
         ))}
-        {decision === 'penalty' && <div className="w-32">
-          <Field label="Points" error={fieldErrors.penaltyPoints ?? (points && !validPenalty ? 'Enter 0.01 to 9999.99 points with up to two decimal places.' : undefined)}>
+        {decision === 'penalty' && <div className={openCaseCount > 1 ? 'w-48' : 'w-32'}>
+          <Field label="Points" hint={openCaseCount > 1 ? `Total for all ${openCaseCount} cases.` : undefined} error={fieldErrors.penaltyPoints ?? (points && !validPenalty ? 'Enter 0.01 to 9999.99 points with up to two decimal places.' : undefined)}>
             <Input type="number" min="0.01" max="9999.99" step="0.01"
               className="font-mono" value={points} onChange={(event) => setPoints(event.target.value)} />
           </Field>

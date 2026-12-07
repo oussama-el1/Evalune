@@ -1,9 +1,10 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { AttemptStatus, type LiveSessionResponse, type LiveMonitorPage } from '@evalune/contracts'
-import { Avatar, Button, Chip, Dialog, Icon, Notice, Spinner, cx, type ChipTone, type IconName } from '@evalune/ui'
+import { Avatar, Button, Dialog, Icon, Notice, Spinner, cx, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { AttemptStatusChip, attemptStatusLabel } from '@/components/exam/AttemptStatusChip'
 import { examStatusLabel } from '@/components/exam/ExamStatusChip'
 import { getOwnedExam } from '@/features/exam-settings/draft-exam-api'
 import { useLocationRule } from '@/features/exam-settings/use-location-rule'
@@ -140,10 +141,6 @@ function MonitorSession({ exam }: { exam: MonitorExam }) {
   )
 }
 
-const statusLabels: Record<AttemptStatus, string> = {
-  invited: 'Invited', ready: 'Ready', in_progress: 'In progress', disconnected: 'Disconnected',
-  locked: 'Locked', submitted: 'Submitted', flagged: 'Flagged', graded: 'Graded',
-}
 
 function EndSession({ examId, disabled, onEnded }: {
   examId: string; disabled: boolean; onEnded: (value: LiveSessionResponse) => void
@@ -248,16 +245,6 @@ function MonitorMetrics({ data }: { data: LiveMonitorPage }) {
   </dl>
 }
 
-const statusLook: Record<AttemptStatus, [ChipTone, IconName]> = {
-  invited: ['neutral', 'invite'], ready: ['info', 'check'], in_progress: ['success', 'play'],
-  disconnected: ['warning', 'wifiOff'], locked: ['error', 'lock'], submitted: ['brand', 'send'],
-  flagged: ['error', 'flag'], graded: ['neutral', 'grading'],
-}
-
-function AttemptStatusChip({ status }: { status: AttemptStatus }) {
-  const [tone, icon] = statusLook[status]
-  return <Chip tone={tone} icon={icon}>{statusLabels[status]}</Chip>
-}
 
 type LiveState = 'live' | 'polling' | 'paused'
 
@@ -315,7 +302,7 @@ function StatusSelect({ value, onChange }: { value: StatusFilter; onChange: (val
       onChange={event => onChange(event.target.value as StatusFilter)}>
       <option value="">All statuses</option>
       <option value="alerts">Alerts</option>
-      {Object.values(AttemptStatus).map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
+      {Object.values(AttemptStatus).map(status => <option key={status} value={status}>{attemptStatusLabel(status)}</option>)}
     </select>
     <Icon name="chevronD" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
   </span>

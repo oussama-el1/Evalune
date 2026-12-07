@@ -1,25 +1,25 @@
 import { useLayoutEffect, useRef } from 'react'
 
-const WIDE_SCREEN = '(min-width: 1280px)'
-
 interface FitOptions {
   /** Below this height the page scrolls instead, so the area never becomes too small to use. */
   minHeight?: number
   /** 'maxHeight' lets a short area stay short; 'height' always fills the window. */
   property?: 'maxHeight' | 'height'
+  /** The narrowest window, in pixels, where the area is fitted. */
+  minWidth?: number
 }
 
 /**
  * On wide screens, sizes an area so the whole page fits the window and only the area scrolls.
  * Narrow screens keep the area's own CSS sizes.
  */
-export function useFitToWindow<T extends HTMLElement>({ minHeight = 200, property = 'maxHeight' }: FitOptions = {}) {
+export function useFitToWindow<T extends HTMLElement>({ minHeight = 200, property = 'maxHeight', minWidth = 1280 }: FitOptions = {}) {
   const ref = useRef<T>(null)
 
   useLayoutEffect(() => {
     const area = ref.current
     if (!area) return
-    const wide = window.matchMedia(WIDE_SCREEN)
+    const wide = window.matchMedia(`(min-width: ${minWidth}px)`)
 
     function fit() {
       if (!area) return
@@ -41,7 +41,7 @@ export function useFitToWindow<T extends HTMLElement>({ minHeight = 200, propert
       window.removeEventListener('resize', fit)
       wide.removeEventListener('change', fit)
     }
-  }, [minHeight, property])
+  }, [minHeight, property, minWidth])
 
   return ref
 }

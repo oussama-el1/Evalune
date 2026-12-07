@@ -330,6 +330,11 @@ The attempt report includes the chronological events, location checks, and simil
 along with the attempt status, score if available, exam policy, violation count, and any saved
 decision. **Refresh report** fetches the evidence and decision availability again. If the server
 rejects the save because the attempt state or access changed, the report reloads the current state.
+When escalated Similar Answers pairs link the attempt to other attempts of the same exam, a
+**Related students** panel below the decision lists them, five per page: students awaiting a
+decision first, then by name. Only direct pairs count, open or resolved. Each link opens that
+student's report; every attempt needs its own decision, and a decision resolves only that
+attempt's cases.
 The teacher can accept, apply a penalty, or cancel a submitted attempt when the exam is
 closed or in review and the organization is active. A comment is required for a penalty or
 cancellation. The student receives a generic review update after the decision is saved. The outcome

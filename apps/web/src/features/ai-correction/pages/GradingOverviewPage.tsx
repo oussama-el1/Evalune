@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { ExamHeader } from '@/components/exam/ExamHeader'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { ChoiceQuestionsPanel } from '../components/ChoiceQuestionsPanel'
 import { GradingNextPanel } from '../components/GradingNextPanel'
 import { GradingSummary } from '../components/GradingSummary'
@@ -48,7 +49,7 @@ export function GradingOverviewPage() {
                 reviewedShortAnswerCount={overview.reviewedShortAnswerCount}
                 integrityCaseCount={overview.integrityCaseCount}
             />
-            <div className="grading-overview-grid">
+            <OverviewGrid>
                 <ChoiceQuestionsPanel examId={overview.exam.id} issue={overview.choiceQuestionIssue} />
                 <ShortAnswersPanel
                     examId={overview.exam.id}
@@ -62,7 +63,13 @@ export function GradingOverviewPage() {
                 />
                 <IntegrityPanel examId={overview.exam.id} cases={overview.integrityCases} />
                 <GradingNextPanel examId={overview.exam.id} canPublish={canPublish} />
-            </div>
+            </OverviewGrid>
         </>
     )
+}
+
+/** Wide screens: the page fits the window and the integrity list scrolls inside its panel. */
+function OverviewGrid({ children }: { children: ReactNode }) {
+    const grid = useFitToWindow<HTMLDivElement>({ minHeight: 420 })
+    return <div ref={grid} className="grading-overview-grid">{children}</div>
 }

@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { TeacherExamIntegrityResponse, TeacherIntegrityIndexResponse } from '@evalune/contracts'
-import { Button, Chip, EmptyState, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
+import { Button, EmptyState, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
+import { AttemptStatusChip } from '@/components/exam/AttemptStatusChip'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { api, ApiError } from '@/lib/api'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { useSession } from '@/lib/session'
 import {
   attemptIntegrityReportPath, examIntegrityPath, formatIntegrityLabel, IntegrityBreadcrumb, IntegrityPagination, IntegritySeverityChip,
@@ -121,37 +123,46 @@ export function TeacherExamIntegrity() {
     <>
       <title>{exam.title} · Integrity · Evalune</title>
       <ExamHeader exam={exam} active="grading" breadcrumb={<IntegrityBreadcrumb exam={exam} />} />
-      <Panel title="Affected attempts" padded={false}>
-        {items.length === 0 ? (
-          <EmptyState title={meta.total ? 'No attempts on this page' : 'No affected attempts'}
-            body={meta.total ? 'Choose a previous page to return to the attempt list.' : 'Attempts with recorded alerts or escalated similarity cases will appear here.'} />
-        ) : (
-          <div role="region" aria-label="Affected attempts table" tabIndex={0} className="overflow-x-auto">
-            <table className="min-w-full text-left text-[14px]">
-              <thead className="text-muted">
-                <tr>{['Student', 'Status', 'Alerts', 'Highest severity', 'Decision', 'Report'].map((column) => (
-                  <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-medium">{column}</th>
-                ))}</tr>
-              </thead>
-              <tbody>{items.map((attempt) => (
-                <tr key={attempt.attemptId} className="border-t border-line">
-                  <th scope="row" className="min-w-40 px-4 py-3 font-semibold text-ink">{attempt.student.name}</th>
-                  <td className="px-4 py-3"><Chip tone={attempt.status === 'locked' || attempt.status === 'flagged' ? 'warning' : 'neutral'}>{formatIntegrityLabel(attempt.status)}</Chip></td>
-                  <td className="px-4 py-3 font-mono">{attempt.alertCount.toLocaleString()}</td>
-                  <td className="px-4 py-3">{attempt.highestSeverity ? <IntegritySeverityChip severity={attempt.highestSeverity} /> : (
-                    <><span aria-hidden="true">—</span><span className="sr-only">No alert severity</span></>
-                  )}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{attempt.decision ? formatIntegrityLabel(attempt.decision.decision) : <span className="text-muted">No decision</span>}</td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    <LinkButton to={attemptIntegrityReportPath(exam.id, attempt.attemptId)} size="sm" aria-label={`Open report for ${attempt.student.name}`}>Open report</LinkButton>
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        )}
-        <IntegrityPagination meta={meta} onPage={setPage} />
-      </Panel>
+      <FitToWindow>
+        <Panel title="Affected attempts" padded={false} className="xl:flex xl:min-h-0 xl:flex-col"
+          bodyClassName="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+          {items.length === 0 ? (
+            <EmptyState title={meta.total ? 'No attempts on this page' : 'No affected attempts'}
+              body={meta.total ? 'Choose a previous page to return to the attempt list.' : 'Attempts with recorded alerts or escalated similarity cases will appear here.'} />
+          ) : (
+            <div role="region" aria-label="Affected attempts table" tabIndex={0} className="relative overflow-x-auto xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+              <table className="min-w-full text-left text-[14px]">
+                <thead className="sticky top-0 z-10 bg-surface text-muted">
+                  <tr>{['Student', 'Status', 'Alerts', 'Highest severity', 'Decision', 'Report'].map((column) => (
+                    <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-medium">{column}</th>
+                  ))}</tr>
+                </thead>
+                <tbody>{items.map((attempt) => (
+                  <tr key={attempt.attemptId} className="border-t border-line">
+                    <th scope="row" className="min-w-40 px-4 py-3 font-semibold text-ink">{attempt.student.name}</th>
+                    <td className="whitespace-nowrap px-4 py-3"><AttemptStatusChip status={attempt.status} /></td>
+                    <td className="px-4 py-3 font-mono">{attempt.alertCount.toLocaleString()}</td>
+                    <td className="px-4 py-3">{attempt.highestSeverity ? <IntegritySeverityChip severity={attempt.highestSeverity} /> : (
+                      <><span aria-hidden="true">—</span><span className="sr-only">No alert severity</span></>
+                    )}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{attempt.decision ? formatIntegrityLabel(attempt.decision.decision) : <span className="text-muted">No decision</span>}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <LinkButton to={attemptIntegrityReportPath(exam.id, attempt.attemptId)} size="sm" aria-label={`Open report for ${attempt.student.name}`}>Open report</LinkButton>
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          <IntegrityPagination meta={meta} onPage={setPage} />
+        </Panel>
+      </FitToWindow>
     </>
   )
+}
+
+/** Wide screens: the page fits the window and only the attempts table scrolls. */
+function FitToWindow({ children }: { children: ReactNode }) {
+  const area = useFitToWindow<HTMLDivElement>({ minHeight: 320 })
+  return <div ref={area} className="xl:flex xl:flex-col">{children}</div>
 }
