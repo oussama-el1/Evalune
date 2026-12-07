@@ -1,17 +1,30 @@
 import { TeacherExamSort, type ExamStatus, type TeacherExamListItem } from '@evalune/contracts'
 import { readTeacherExamList } from '@/features/search/exams-index/exams-index-api'
 
-// Invitations can be managed while students can still join: Open first, then Published.
+// Students can still join: Open first, then Published. Also read by the dashboard and the live monitor.
 const MANAGEABLE_STATUSES: ExamStatus[] = ['open', 'published']
 
+// Students can be invited, a draft included: its invitations are emailed when it is published.
+const INVITABLE_STATUSES: ExamStatus[] = [...MANAGEABLE_STATUSES, 'draft']
+
 /** The teacher's own Open and Published exams in this organization, every page. */
-export async function readManageableExams(
+export function readManageableExams(organizationId: string, userId: string, signal: AbortSignal): Promise<TeacherExamListItem[]> {
+  return readExams(organizationId, userId, MANAGEABLE_STATUSES, signal)
+}
+
+/** The teacher's own Open, Published and Draft exams in this organization, every page. */
+export function readInvitableExams(organizationId: string, userId: string, signal: AbortSignal): Promise<TeacherExamListItem[]> {
+  return readExams(organizationId, userId, INVITABLE_STATUSES, signal)
+}
+
+async function readExams(
   organizationId: string,
   userId: string,
+  statuses: ExamStatus[],
   signal: AbortSignal,
 ): Promise<TeacherExamListItem[]> {
   const exams: TeacherExamListItem[] = []
-  for (const status of MANAGEABLE_STATUSES) {
+  for (const status of statuses) {
     const ofStatus = await readAllPages(organizationId, userId, status, signal)
     exams.push(...ofStatus.sort(bySoonestStart))
   }
