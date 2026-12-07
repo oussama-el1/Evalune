@@ -354,13 +354,8 @@ export class ResultsPublicationService {
     tx?: Prisma.TransactionClient,
   ): Promise<{ openCaseCount: number; decisions: Map<string, AttemptDecision> }> {
     const [openCases, decisions] = await Promise.all([
-      this.integrity.listOpenCases(examId),
-      // TODO(Member 4, C7): no IntegrityService method gives the decisions of an exam (e.g. getDecisions(examId, tx)
-      // → { attemptId, decision, penaltyPoints }[]); until then this read of integrity_decisions stays here.
-      (tx ?? this.prisma).integrityDecision.findMany({
-        where: { examId },
-        select: { attemptId: true, decision: true, penaltyPoints: true },
-      }),
+      this.integrity.listOpenCases(examId, tx),
+      this.integrity.getDecisions(examId, tx),
     ])
     return {
       openCaseCount: openCases.length,

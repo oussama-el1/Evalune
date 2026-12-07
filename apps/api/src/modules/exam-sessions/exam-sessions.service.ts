@@ -502,8 +502,8 @@ export class ExamSessionsService {
   }
 
   /** Grading: one answer of a submitted attempt, with its exam and student; null otherwise. */
-  async getSubmittedAnswer(answerId: string): Promise<SubmittedAnswerDetail | null> {
-    const answer = await this.prisma.answer.findUnique({
+  async getSubmittedAnswer(answerId: string, tx?: Prisma.TransactionClient): Promise<SubmittedAnswerDetail | null> {
+    const answer = await (tx ?? this.prisma).answer.findUnique({
       where: { id: answerId },
       select: {
         id: true, attemptId: true, questionId: true, selectedOptionIds: true, text: true,
