@@ -168,7 +168,7 @@ does not fully work counts 0.
 | AI | RAG system | Major | 2 | Member 3 | The teacher help assistant (G14): a teacher asks how to use Evalune; the AI service retrieves the best help passages (embeddings + TF-IDF, top 3 above a minimum score) and answers only from them, or says the help does not cover it |
 | Data and Analytics | Advanced analytics dashboard | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, date and group filters |
 | Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as PDF and CSV |
-| Web | File upload and management | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; progress; delete |
+| Web | File upload and management | Minor | 1 | Member 1 | Images (PNG, JPEG, WebP), .docx and .csv; checks on both sides; preview; progress; delete |
 | Web | Advanced search | Minor | 1 | Member 2 | Filters, sorting, pages on exams and questions |
 |  | Total |  | 9 |  |  |
 
