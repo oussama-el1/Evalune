@@ -170,12 +170,6 @@ export type GetIntegrityPolicyResponse =
   | IntegrityPolicyDefaultsResponse
   | IntegrityPolicyResponse
 
-export interface UpdateIntegrityPolicyDto {
-  securityLevel: SecurityLevel
-  violationRule: ViolationRule
-  violationThreshold?: number | null
-}
-
 export type SystemCheckType =
   | 'browser'
   | 'fullscreen'

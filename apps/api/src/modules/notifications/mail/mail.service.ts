@@ -22,8 +22,7 @@ export interface MailMessage {
 
 /**
  * The one way the API sends email: SMTP to SMTP_HOST:SMTP_PORT (Mailpit in development and
- * evaluation, docs/architecture.md), with a login when SMTP_USER is set. Sent directly for now; when
- * the team picks a Redis queue, only the inside of `send` changes, not its callers.
+ * evaluation, docs/architecture.md), with a login when SMTP_USER is set. Sent directly, without a queue.
  */
 @Injectable()
 export class MailService implements OnModuleDestroy {

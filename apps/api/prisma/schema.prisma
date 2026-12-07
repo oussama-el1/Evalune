@@ -626,8 +626,6 @@ enum SimilarityStatus {
 enum ExportFormat {
   pdf
   csv
-  json
-  xml
 }
 
 enum ExportStatus {
@@ -979,13 +977,4 @@ model AuditEvent {
   @@index([actorId])
   @@index([targetType, targetId])
   @@map("audit_events")
-}
-
-// Platform settings (stretch): OAuth toggles, retention.
-model PlatformSetting {
-  key       String   @id
-  value     Json
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@map("platform_settings")
 }

@@ -213,36 +213,12 @@ export class ResultsPublicationService {
 
   private async loadSnapshot(examId: string, tx?: Prisma.TransactionClient): Promise<Snapshot> {
     const db = tx ?? this.prisma
-    // TODO(Member 2, C7): ExamsService.getSummary has no ownerId, resultsVisibility or resultsPublishedAt.
-    // When a method gives them (e.g. getResultsInfo(examId, tx)), use it; until then this read stays here.
-    const exam = await db.exam.findUnique({
-      where: { id: examId },
-      select: {
-        id: true,
-        organizationId: true,
-        ownerId: true,
-        title: true,
-        status: true,
-        archivedAt: true,
-        type: true,
-        code: true,
-        windowStartsAt: true,
-        windowEndsAt: true,
-        resultsVisibility: true,
-        resultsPublishedAt: true,
-      },
-    })
+    const exam = await this.exams.getReportInfo(examId, tx)
     if (!exam) throw notFound('Exam not found.')
 
     const questions = await this.data.examQuestions(examId, tx)
     const [attempts, answers, grades, integrity, openPairCount, existing] = await Promise.all([
-      // TODO(Member 2, C7): no ExamSessionsService method gives each submitted attempt with the questions it
-      // received (e.g. listSubmittedAttempts(examId, tx) → { id, studentId, questionIds }); until then this read stays.
-      db.attempt.findMany({
-        where: { examId, submittedAt: { not: null } },
-        orderBy: { id: 'asc' },
-        select: { id: true, studentId: true, attemptQuestions: { select: { examQuestion: { select: { questionId: true } } } } },
-      }),
+      this.sessions.listSubmittedAttempts([examId], tx),
       this.sessions.listAnswers(examId, questions.map((row) => row.questionId), tx),
       db.answerGrade.findMany({
         where: { examId },
@@ -268,7 +244,7 @@ export class ResultsPublicationService {
     }
     const allQuestionIds = questions.map((row) => row.questionId)
     const results = attempts.map((attempt) => {
-      const given = attempt.attemptQuestions.map((row) => row.examQuestion.questionId)
+      const given = attempt.questionIds
       return computeAttemptResult({
         attemptId: attempt.id,
         studentId: attempt.studentId,

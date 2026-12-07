@@ -5,8 +5,6 @@ import { cx, Icon, Panel, type IconName } from '@evalune/ui'
 import { formatMoment, nominalExamEnding } from '@/components/exam/exam-dates'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { examOverviewPath } from '@/components/exam/exam-tabs'
-import { OpenMonitorButton } from '@/features/live-monitor/OpenMonitorButton'
-import { isMonitorableStatus } from '@/features/live-monitor/api'
 import { useFitToWindow } from '@/lib/useFitToWindow'
 import { getIntegrityPolicy } from './api'
 import { questionTypeLabels } from './exam-question-selection'
@@ -21,9 +19,7 @@ export function PublishedExamOverview({ exam }: { exam: Exam }) {
   const grid = useFitToWindow<HTMLDivElement>({ minHeight: 420 })
   return (
     <div className="w-full min-w-0">
-      <ExamHeader exam={exam} active="overview" actions={isMonitorableStatus(exam.status)
-        ? <OpenMonitorButton examId={exam.id} organizationId={exam.organizationId} />
-        : undefined} />
+      <ExamHeader exam={exam} active="overview" />
       <OverviewStats exam={exam} />
       {/* Wide screens: the page fits the window; the questions list and the right column scroll on their own. */}
       <div ref={grid} className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_340px] xl:grid-rows-[minmax(0,1fr)]">

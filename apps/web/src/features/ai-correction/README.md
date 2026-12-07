@@ -2,8 +2,6 @@
 
 Owner: Member 3
 
-Pages, components and hooks for this feature. Port the screens from
-`reference/figma-make/src` (see `docs/ownership.md` and `docs/design-handoff.md`).
-
-**Grading status, what is left and who we are waiting for:** see
+The teacher's grading pages: the grading overview, QCM results and answer-key correction, the short-answer
+review with AI suggestions, and similar answers. How grading works:
 [`apps/api/src/modules/grading/README.md`](../../../../api/src/modules/grading/README.md).

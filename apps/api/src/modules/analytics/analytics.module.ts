@@ -7,6 +7,7 @@ import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
 import { FilesService } from '../files/files.service'
+import { IntegrityModule } from '../integrity/integrity.module'
 import { GradingDataService } from '../grading/grading-data'
 import { InvitationsModule } from '../invitations/invitations.module'
 import { UsersModule } from '../users/users.module'
@@ -24,7 +25,7 @@ import { ExportsService } from './exports.service'
  * FilesModule the download links and deletion; AiClientModule the shared Redis job queue (queue `export`).
  */
 @Module({
-  imports: [AccessControlModule, AuthModule, ExamsModule, ExamSessionsModule, InvitationsModule, UsersModule, FilesModule, AiClientModule],
+  imports: [AccessControlModule, AuthModule, ExamsModule, ExamSessionsModule, InvitationsModule, UsersModule, FilesModule, AiClientModule, IntegrityModule],
   controllers: [AnalyticsController, ExamAnalyticsController, ExportsController, AnalyticsLiveController, AdminStatisticsController],
   providers: [
     AnalyticsService,
