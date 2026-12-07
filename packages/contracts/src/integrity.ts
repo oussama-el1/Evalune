@@ -19,6 +19,12 @@ export const ViolationRule = {
 export type ViolationRule = (typeof ViolationRule)[keyof typeof ViolationRule]
 
 export const IntegrityEventType = {
+  FULLSCREEN_EXIT: 'FULLSCREEN_EXIT',
+  TAB_HIDDEN: 'TAB_HIDDEN',
+  WINDOW_BLUR: 'WINDOW_BLUR',
+  COPY_ATTEMPT: 'COPY_ATTEMPT',
+  PASTE_ATTEMPT: 'PASTE_ATTEMPT',
+  CUT_ATTEMPT: 'CUT_ATTEMPT',
   CONTEXT_MENU: 'CONTEXT_MENU',
   SELECT_ATTEMPT: 'SELECT_ATTEMPT',
   PRINT_ATTEMPT: 'PRINT_ATTEMPT',
@@ -75,7 +81,6 @@ export interface TeacherIntegrityCase {
 }
 
 export interface TeacherIntegrityReport {
-  relatedAttempts: RelatedIntegrityAttempt[]
   cases: TeacherIntegrityCase[]
   exam: {
     id: string
@@ -175,7 +180,7 @@ export interface SystemCheckObservation
   check   : SystemCheckType
   passed  : boolean
 }
-  
+
 export interface SystemCheckItem extends SystemCheckObservation // data stored in the database
 {
   fix: string | null

@@ -18,7 +18,7 @@ const alertTypes = Prisma.join(ALERT_WITHOUT_VIOLATION_TYPES.map((type) => Prism
 
 // One row per affected attempt. Similarity cases qualify an attempt without adding an alert.
 function affectedAttempts(examIds: Prisma.Sql)
-{ 
+{
   return Prisma.sql`
     eligible_exams AS (${examIds}),
     alert_totals AS (
@@ -54,7 +54,7 @@ function affectedAttempts(examIds: Prisma.Sql)
     )
 )
   `
-} 
+}
 
 async function readAggregatePage<T extends { id: string }>(
   tx: Prisma.TransactionClient, summaries: Prisma.Sql, orderBy: Prisma.Sql, { page, pageSize }: Page,
@@ -107,7 +107,7 @@ export class IntegrityReviewService {
         }),
         meta,
       }
-    }, { isolationLevel: 'RepeatableRead' }) 
+    }, { isolationLevel: 'RepeatableRead' })
   }
 
   listAttempts(examId: string, teacherId: string, query: Page): Promise<TeacherExamIntegrityResponse> {
