@@ -20,6 +20,7 @@ export interface ExamQuestionRow {
   questionId: string
   number: number
   question: FrozenQuestion
+  imageFileId: string | null
 }
 
 export interface ChoiceQuestionRow extends ExamQuestionRow {
@@ -75,7 +76,7 @@ export class GradingDataService {
     const rows = await this.exams.frozenSelection(tx ?? this.prisma, examId)
     return rows.flatMap((row, index) => {
       const question = parseFrozenQuestion(row.frozen)
-      return question ? [{ questionId: row.questionId, number: index + 1, question }] : []
+      return question ? [{ questionId: row.questionId, number: index + 1, question, imageFileId: row.imageFileId ?? null }] : []
     })
   }
 

@@ -5,6 +5,7 @@ import { ExamHeader } from '@/components/exam/ExamHeader'
 import { ApiError } from '@/lib/api'
 import { AnswerDistributionTable } from '../components/AnswerDistributionTable'
 import { QuestionCorrectRateChart } from '../components/QuestionCorrectRateChart'
+import { QuestionPreviewDialog } from '../components/QuestionPreviewDialog'
 import { correctAnswerKey, getQcmSummary, regradeQcm } from '../grading-api'
 import { optionLetter } from '../option-letter'
 import type { LiveChoiceQuestionAnalysis, QcmSummaryResponse } from '../grading-types'
@@ -12,9 +13,11 @@ import '../styles/grading.css'
 
 const REASON_MIN = 3
 const REASON_MAX = 1000
+const SUCCESS_VISIBLE_MS = 6000
+const KEY_CHANGE_STATUSES = new Set(['open', 'closed', 'in_review'])
 
 /**
- * TeacherQcmSummary (US-34): the possible answer-key error, the correct rate by question and one question's
+ * TeacherQcmSummary (US-34): every possible answer-key error, the correct rate by question and one question's
  * answer distribution, as in the design. Clicking a bar shows that question. "Regrade all QCM" is in the
  * exam's "···" menu.
  */
@@ -27,6 +30,8 @@ export function ChoiceQuestionReviewPage() {
     const [success, setSuccess] = useState('')
     const [refreshRequired, setRefreshRequired] = useState(false)
     const [keyChange, setKeyChange] = useState<{ question: LiveChoiceQuestionAnalysis; optionId: string } | null>(null)
+    const [preview, setPreview] = useState<LiveChoiceQuestionAnalysis | null>(null)
+    const distribution = useRef<HTMLDivElement>(null)
 
     const load = useCallback(async (id: string) => {
         const result = await getQcmSummary(id)
@@ -42,6 +47,17 @@ export function ChoiceQuestionReviewPage() {
         if (!examId) return
         load(examId).catch(() => setLoadError(true))
     }, [examId, load])
+
+    useEffect(() => {
+        if (!success) return
+        const timer = window.setTimeout(() => setSuccess(''), SUCCESS_VISIBLE_MS)
+        return () => window.clearTimeout(timer)
+    }, [success])
+
+    function showQuestion(questionId: string) {
+        setSelectedId(questionId)
+        distribution.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
 
     async function regrade() {
         if (!examId) return
@@ -60,7 +76,8 @@ export function ChoiceQuestionReviewPage() {
     if (!data) return <p>Loading QCM grading...</p>
 
     const question = data.questions.find((item) => item.id === selectedId)
-    const flagged = data.questions.find((item) => item.suggestedOptionId) ?? null
+    const flagged = data.questions.filter((item) => item.suggestedOptionId)
+    const canChangeKey = KEY_CHANGE_STATUSES.has(data.exam.status) && !refreshRequired
 
     return (
         <>
@@ -78,11 +95,18 @@ export function ChoiceQuestionReviewPage() {
                         void load(examId).catch(() => setError('Could not refresh grading. Try refreshing again.'))
                     }}>Refresh grading</Button>
                 )}
-                {flagged && !refreshRequired && (
-                    <KeyErrorBanner
-                        question={flagged}
-                        onChangeKey={(optionId) => setKeyChange({ question: flagged, optionId })}
-                    />
+                {flagged.length > 0 && !refreshRequired && (
+                    <div className="key-error-list">
+                        {flagged.map((item) => (
+                            <KeyErrorBanner
+                                key={item.id}
+                                question={item}
+                                canChangeKey={canChangeKey}
+                                onShow={() => showQuestion(item.id)}
+                                onChangeKey={(optionId) => setKeyChange({ question: item, optionId })}
+                            />
+                        ))}
+                    </div>
                 )}
 
                 {data.questions.length === 0 ? (
@@ -90,10 +114,21 @@ export function ChoiceQuestionReviewPage() {
                 ) : (
                     <>
                         <QuestionCorrectRateChart questions={data.questions} selectedId={selectedId} onSelect={setSelectedId} />
-                        {question && <AnswerDistributionTable question={question} />}
+                        <div ref={distribution} className="scroll-mt-6">
+                            {question && (
+                                <AnswerDistributionTable
+                                    question={question}
+                                    canChangeKey={canChangeKey}
+                                    onChangeKey={(optionId) => setKeyChange({ question, optionId })}
+                                    onPreview={() => setPreview(question)}
+                                />
+                            )}
+                        </div>
                     </>
                 )}
             </div>
+
+            {preview && <QuestionPreviewDialog question={preview} onClose={() => setPreview(null)} />}
 
             {keyChange && examId && (
                 <ChangeKeyDialog
@@ -103,17 +138,21 @@ export function ChoiceQuestionReviewPage() {
                     onSave={async (reason) => {
                         setError('')
                         setSuccess('')
+                        let regradedCount = 0
                         try {
-                            await correctAnswerKey(keyChange.question.id, examId, [keyChange.optionId], reason)
+                            const result = await correctAnswerKey(keyChange.question.id, examId, [keyChange.optionId], reason)
+                            regradedCount = result.regradedCount
                         } catch (cause) {
                             if (cause instanceof ApiError && cause.status > 0 && cause.status < 500 && cause.status !== 408) throw cause
                             setRefreshRequired(true)
                             setError('The correction may have been saved. Refresh grading before trying again.')
                             return
                         }
-                        setSuccess(`Q${keyChange.question.questionNumber}: the key was changed and automatic scores were recalculated. Confirmed final scores were kept.`)
+                        const letter = optionLetter(keyChange.question.answerDistribution.findIndex((option) => option.optionId === keyChange.optionId))
+                        const answers = `${regradedCount} ${regradedCount === 1 ? 'answer was' : 'answers were'} regraded`
                         try {
                             await load(examId)
+                            setSuccess(`Q${keyChange.question.questionNumber}: the key is now ${letter}. ${answers}; confirmed final scores were kept.`)
                         } catch {
                             setRefreshRequired(true)
                             setError('The correction was saved, but grading could not be refreshed.')
@@ -126,8 +165,10 @@ export function ChoiceQuestionReviewPage() {
 }
 
 /** "Possible answer-key error on Q4": what the key says, what most students chose, and the fix. */
-function KeyErrorBanner({ question, onChangeKey }: {
+function KeyErrorBanner({ question, canChangeKey, onShow, onChangeKey }: {
     question: LiveChoiceQuestionAnalysis
+    canChangeKey: boolean
+    onShow: () => void
     onChangeKey: (optionId: string) => void
 }) {
     const options = question.answerDistribution
@@ -141,11 +182,16 @@ function KeyErrorBanner({ question, onChangeKey }: {
         <Notice
             tone="warning"
             title={`Possible answer-key error on Q${question.questionNumber}`}
-            action={question.type === 'qcm_single' ? (
-                <Button type="button" size="sm" onClick={() => onChangeKey(suggested.optionId)}>
-                    Change key to {optionLetter(suggestedIndex)}
-                </Button>
-            ) : undefined}
+            action={(
+                <div className="key-error-actions">
+                    <Button type="button" size="sm" variant="tertiary" onClick={onShow}>Show</Button>
+                    {canChangeKey && question.type === 'qcm_single' && (
+                        <Button type="button" size="sm" onClick={() => onChangeKey(suggested.optionId)}>
+                            Change key to {optionLetter(suggestedIndex)}
+                        </Button>
+                    )}
+                </div>
+            )}
         >
             “{question.questionText}” is keyed {keyed.join(' and ')}. {suggested.chosenPercentage}% of students
             chose {describe(suggestedIndex)}.

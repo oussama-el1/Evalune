@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { ConfirmDialog, Notice } from '@evalune/ui'
 import { ExamHeader } from '@/components/exam/ExamHeader'
 import { ApiError } from '@/lib/api'
+import { useFitToWindow } from '@/lib/useFitToWindow'
 import { PublicationChecklist } from '../components/PublicationChecklist'
 import { ResultsNotificationPanel } from '../components/ResultsNotificationPanel'
 import { ResultsScoreDistribution } from '../components/ResultsScoreDistribution'
-import { ResultsVisibilityPanel } from '../components/ResultsVisibilityPanel'
 import { getResultsPublication, publishResults } from '../results-api'
 import type { PublishResultsResponse, ResultsPublicationResponse } from '../results-types'
 import '../styles/results.css'
@@ -15,6 +15,12 @@ function publishErrorMessage(cause: unknown): string {
     if (!(cause instanceof ApiError)) return 'Could not publish the results. Try again.'
     if (cause.status === 409) return `${cause.message} The checklist has been refreshed.`
     return cause.message || 'Could not publish the results. Try again.'
+}
+
+/** On wide screens the two columns fit the window; a column scrolls on its own only when it cannot fit. */
+function ResultsLayout({ children }: { children: ReactNode }) {
+    const layout = useFitToWindow<HTMLDivElement>({ minHeight: 380 })
+    return <div ref={layout} className="results-publication-layout">{children}</div>
 }
 
 /** TeacherResultsPublication and TeacherResultsPublicationBlocked: the blocked look comes from the checklist. */
@@ -111,19 +117,18 @@ export function ResultsPublicationPage() {
                 </div>
             )}
 
-            <div className="results-publication-layout">
+            <ResultsLayout>
                 <div className="results-publication-layout__main">
                     <PublicationChecklist checks={publication.checks} />
 
                     <ResultsScoreDistribution bands={publication.scoreDistribution} />
-
-                    <ResultsVisibilityPanel visibility={publication.visibility} />
                 </div>
 
                 <aside className="results-publication-layout__sidebar">
                     <ResultsNotificationPanel
                         preview={publication.notification}
                         canPublish={publication.canPublish}
+                        visibility={publication.visibility}
                         published={publication.published}
                         publishing={publishing}
                         onPublish={() => {
@@ -131,7 +136,7 @@ export function ResultsPublicationPage() {
                         }}
                     />
                 </aside>
-            </div>
+            </ResultsLayout>
 
             <ConfirmDialog
                 open={confirmationOpen}

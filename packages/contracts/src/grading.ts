@@ -104,6 +104,8 @@ export interface QcmQuestionSummary {
   /** The option outside the key that most students picked, when it looks like a wrong key. */
   suggestedOptionId: string | null
   answerDistribution: QcmAnswerDistribution[]
+  /** A signed link to the question's image as it was published (valid 10 to 20 minutes), or null. */
+  imageUrl: string | null
 }
 
 /** GET /exams/{examId}/grading/qcm */

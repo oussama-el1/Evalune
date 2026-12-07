@@ -8,6 +8,7 @@ import { ExamsService } from '../exams/exams.service'
 import { InvitationsService } from '../invitations/invitations.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { UsersService } from '../users/users.service'
 import { AttemptTransitionsService } from './attempt-transitions.service'
 
 const examSelect = {
@@ -74,6 +75,7 @@ export class TeacherLiveSessionService {
     private readonly transitions: AttemptTransitionsService,
     private readonly events: EventEmitter2,
     private readonly notifications: NotificationsService,
+    private readonly users: UsersService,
   ) {}
 
   async canSubscribe(examId: string, teacherId: string) {
@@ -102,7 +104,7 @@ export class TeacherLiveSessionService {
       const records = await tx.attempt.findMany({
         where, skip: (page - 1) * 50, take: 50, orderBy: { id: 'asc' },
         select: {
-          id: true, status: true, endsAt: true, admittedAt: true, student: { select: { name: true } },
+          id: true, status: true, endsAt: true, admittedAt: true, student: { select: { name: true, avatarFileId: true } },
           _count: { select: {
             answers: { where: { OR: [{ selectedOptionIds: { isEmpty: false } }, { text: { notIn: [''] } }] } },
             attemptQuestions: true,
@@ -125,7 +127,8 @@ export class TeacherLiveSessionService {
         attempts: records.map(row => {
           const alert = row.integrityEvents[0]
           return {
-            attemptId: row.id, studentName: row.student.name, status: row.status,
+            attemptId: row.id, studentName: row.student.name, studentAvatarUrl: this.users.avatarUrl(row.student.avatarFileId),
+            status: row.status,
             answeredCount: row._count.answers, questionCount: row._count.attemptQuestions,
             endsAt: row.endsAt?.toISOString() ?? null, violationCount: row._count.integrityEvents,
             ...(row.admittedAt ? { admitted: true } : {}),
