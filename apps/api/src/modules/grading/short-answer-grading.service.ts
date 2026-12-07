@@ -514,6 +514,8 @@ export class ShortAnswerGradingService implements OnApplicationBootstrap {
       confirmedBy: grade.confirmedById ? { id: grade.confirmedById, name: name(grade.confirmedById, 'Deleted user') } : null,
       confirmedAt: grade.confirmedAt?.toISOString() ?? null,
       aiAvailable,
+      // The same rules prepareSuggestion enforces, so the page never asks for a suggestion it would be refused.
+      canRequestSuggestion: GRADABLE_STATUSES.includes(exam.status) && !isManualOnly(grade),
     }
   }
 }

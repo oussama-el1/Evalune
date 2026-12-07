@@ -9884,7 +9884,7 @@ components:
     ShortAnswerGradingResponse:
       type: object
       additionalProperties: false
-      required: [answerId, exam, question, student, answerText, suggestion, finalScore, comment, confirmedBy, confirmedAt, aiAvailable]
+      required: [answerId, exam, question, student, answerText, suggestion, finalScore, comment, confirmedBy, confirmedAt, aiAvailable, canRequestSuggestion]
       properties:
         answerId: { type: string, format: uuid }
         exam: { $ref: '#/components/schemas/GradingExamHeader' }
@@ -9910,6 +9910,9 @@ components:
           - type: 'null'
         confirmedAt: { type: [string, 'null'], format: date-time }
         aiAvailable: { type: boolean }
+        canRequestSuggestion:
+          type: boolean
+          description: False when POST /answers/{answerId}/suggestion would be refused whatever the AI's state (exam no longer Open, Closed or In review, or the AI refused this answer).
     SetFinalGradeRequest:
       type: object
       additionalProperties: false

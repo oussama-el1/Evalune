@@ -18,6 +18,8 @@ const POLL_MS = 5000
 /** Wait before checking again when another stream already writes this answer's suggestion (409). */
 const BUSY_RETRY_MS = 3000
 const PAGE_SIZE = 100
+/** Scores change only in these states (decision G8); elsewhere the page is read-only. */
+const SCORE_CHANGE_STATUSES = new Set(['open', 'closed', 'in_review'])
 
 /** Loads the whole queue (an exam has at most a few hundred short answers), in the server's order. */
 async function loadQueue(examId: string, questionId?: string): Promise<ShortAnswerQueueResponse> {
@@ -100,6 +102,8 @@ export function ShortAnswerReviewPage() {
     const [loadError, setLoadError] = useState<string | null>(null)
     const [index, setIndex] = useState(0)
     const [grading, setGrading] = useState<ShortAnswerGradingResponse | null>(null)
+    /** The exam left Open / Closed / In review (e.g. results published): the server refuses every score change. */
+    const scoresLocked = grading !== null && !SCORE_CHANGE_STATUSES.has(grading.exam.status)
     const [score, setScore] = useState<number | null>(null)
     const [comment, setComment] = useState('')
     const [streamingText, setStreamingText] = useState<string | null>(null)
@@ -222,6 +226,8 @@ export function ShortAnswerReviewPage() {
     useEffect(() => {
         if (!grading || grading.answerId !== currentId) return
         if (grading.suggestion.status === 'ready' || !grading.aiAvailable) return
+        // Never ask for a suggestion the server would refuse (exam no longer graded, or an answer the AI refused).
+        if (!grading.canRequestSuggestion) return
         if (autoStartedRef.current === grading.answerId) return
         autoStartedRef.current = grading.answerId
         void startStream(grading.answerId)
@@ -276,22 +282,23 @@ export function ShortAnswerReviewPage() {
     }
 
     function accept() {
+        if (scoresLocked) return
         if (grading?.suggestion.status !== 'ready' || grading.suggestion.score === null) return
         setScore(grading.suggestion.score)
         void save(grading.suggestion.score, 'accepted')
     }
 
     function saveScore() {
-        if (score !== null) void save(score, 'saved')
+        if (!scoresLocked && score !== null) void save(score, 'saved')
     }
 
     function retry() {
-        if (grading) void startStream(grading.answerId)
+        if (grading?.canRequestSuggestion) void startStream(grading.answerId)
     }
 
     // Keyboard shortcuts of the design: a = accept, 0–9 = score (whole-point buttons), ← / → = previous / next.
     // Enter saves the chosen score, except on a button or link, where Enter already clicks.
-    const scoreKeys = grading ? scoreButtonsFor(grading.question.points) : null
+    const scoreKeys = grading && !scoresLocked ? scoreButtonsFor(grading.question.points) : null
     useEffect(() => {
         function onKey(event: KeyboardEvent) {
             const target = event.target as HTMLElement
@@ -352,6 +359,14 @@ export function ShortAnswerReviewPage() {
                     }))} />
             )}
 
+            {scoresLocked && (
+                <div className="mb-4">
+                    <Notice tone="info" title="Scores can no longer change">
+                        This exam is no longer being graded, so these answers are shown for reference only.
+                    </Notice>
+                </div>
+            )}
+
             {!grading ? (
                 <p>Loading answer...</p>
             ) : (
@@ -375,6 +390,8 @@ export function ShortAnswerReviewPage() {
                             answerId={grading.answerId}
                             suggestion={grading.suggestion}
                             aiAvailable={grading.aiAvailable}
+                            canRequest={grading.canRequestSuggestion}
+                            scoresLocked={scoresLocked}
                             maxPoints={grading.question.points}
                             streamingText={streamingText}
                             failure={failure}
@@ -392,11 +409,12 @@ export function ShortAnswerReviewPage() {
                             onCommentChange={setComment}
                             onSave={saveScore}
                             saving={saving}
+                            readOnly={scoresLocked}
                             error={saveError}
                         />
 
                         <p className="short-answer-review__shortcuts">
-                            Shortcuts: A accept{scoreKeys ? ` · 0–${scoreKeys.at(-1)} score · Enter save` : ''} · ← → navigate
+                            Shortcuts: {scoresLocked ? '' : 'A accept · '}{scoreKeys ? `0–${scoreKeys.at(-1)} score · Enter save · ` : ''}← → navigate
                         </p>
                     </aside>
                 </div>
