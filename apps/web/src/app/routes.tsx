@@ -36,7 +36,6 @@ import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { HelpPage } from '@/features/public/HelpPage'
 import { PrivacyPolicyPage, TermsOfServicePage } from '@/features/public/legal/LegalPages'
-import { SystemStatusPage } from '@/features/public/SystemStatusPage'
 import {
   ForbiddenPage,
   MaintenancePage,
@@ -94,7 +93,6 @@ export const routes: RouteObject[] = [
           { path: 'privacy', element: <PrivacyPolicyPage /> },
           { path: 'terms', element: <TermsOfServicePage /> },
           { path: 'help', element: <HelpPage /> },
-          { path: 'status', element: <SystemStatusPage /> },
           { path: '403', element: <ForbiddenPage /> },
           { path: '404', element: <NotFoundPage /> },
           { path: '500', element: <ServerErrorPage /> },
