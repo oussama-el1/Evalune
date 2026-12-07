@@ -260,7 +260,7 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `organizationIdsForExams(examIds)` | Distinct organization IDs keyed by Exam | `AdminDashboardService` | Live dashboard organization totals |
 | `listAdminExams(query)` | Filtered Exam page and total | `AdminService` | Administrative Exam listing |
 | `adminExamLabels(examIds)` | Title and organization ID keyed by Exam | `AdminService` | Administrative Integrity case display |
-| `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
+| `getAccessInfo(examId, tx?)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
 | `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17); the grading header |
 | `listOwnedSummaries(ownerId, organizationIds[], statuses[])` | the owner's unarchived exams as `getSummary` gives them, latest window first | grading | US-34 grading index |
@@ -341,7 +341,9 @@ create audit rows (S8).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
+| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards; integrity and location (lobby checks, events) | Owner-scoped Attempt context |
+| `readIntegrityAttempt(tx, attemptId)` | `{ id, examId, studentId, status, submittedAt }` or `null` | integrity | Server events, out-of-area, cases, reports |
+| `lockStudentAttempt(tx, examId, attemptId, studentId)` | `{ status, endsAt, submittedAt }` or `null`, row locked | integrity, location | Caller holds the Exam lock (`lockForSession`) |
 | `listIntegrityAttempts(tx, examId, attemptIds[])` | attempt IDs, student IDs and statuses for an exam | integrity | US-37 review list |
 | `adminAttemptStats(startOfToday)` | total, created today, in-progress and submitted Attempt counts | `AdminDashboardService` | Dashboard overview |
 | `adminLiveAttemptStats()` | live, disconnected and locked Attempt counts, with live counts by Exam | `AdminService` | Admin sessions and live dashboard |

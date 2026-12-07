@@ -410,6 +410,16 @@ export class ExamSessionsService {
     return attempt ?? null
   }
 
+  /** Locks the student's attempt row. The caller already holds the parent exam lock (lockForSession). */
+  async lockStudentAttempt(tx: Prisma.TransactionClient, examId: string, attemptId: string, studentId: string) {
+    const [attempt] = await tx.$queryRaw<{ status: AttemptStatus; endsAt: Date | null; submittedAt: Date | null }[]>`
+      SELECT status, ends_at AS "endsAt", submitted_at AS "submittedAt"
+      FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid AND exam_id = ${examId}::uuid
+      FOR UPDATE
+    `
+    return attempt ?? null
+  }
+
   readSubmittedAttemptScoreInputs(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
     return tx.attempt.findFirst({
       where: { id: attemptId, examId, submittedAt: { not: null } },
