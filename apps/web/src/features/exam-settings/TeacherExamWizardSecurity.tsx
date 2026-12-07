@@ -16,7 +16,7 @@ import type { PersistedExamEditor } from './exam-hydration'
 const presets = [
   { securityLevel: 'standard', label: 'Standard', description: 'Suggests Warn only', violationRule: 'warn_only', violationThreshold: null },
   { securityLevel: 'strict', label: 'Strict', description: 'Suggests lock after 3 violations', violationRule: 'lock_after', violationThreshold: 3 },
-  { securityLevel: 'maximum', label: 'Maximum', description: 'Suggests lock after 1 violation', violationRule: 'lock_after', violationThreshold: 1 },
+  { securityLevel: 'maximum', label: 'Maximum', description: 'Suggests auto-submit after 1 violation', violationRule: 'auto_submit_after', violationThreshold: 1 },
 ] as const
 
 const rules = {
@@ -233,7 +233,7 @@ function SecurityEditor({ examId, hydration, scopeReady, generation }: SecurityP
         </Panel>}
         {draft && (
           <form noValidate onSubmit={(event) => void save(event)} className="space-y-6">
-            <Notice title="Draft security configuration">Save these settings to configure this draft. Enforcement during student attempts is pending.</Notice>
+            <Notice title="Draft security configuration">Save these settings to configure this draft. During active attempts, the server applies the saved violation rule and threshold.</Notice>
             <fieldset disabled={formDisabled} className="min-w-0 space-y-2"
               aria-invalid={levelErrors?.length ? true : undefined}
               aria-describedby={levelErrors?.length ? `${ruleGroup}-level-error` : undefined}>
