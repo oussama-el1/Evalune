@@ -147,6 +147,11 @@
     border-top: 1px solid var(--line);
 }
 
+.grading-integrity-list__count {
+    color: var(--muted);
+    font-size: 13px;
+}
+
 .grading-integrity-list__student {
     display: flex;
     min-width: 0;
