@@ -132,11 +132,22 @@ export const routes: RouteObject[] = [
         element: <RequireRole role="student" />,
         children: [{
           path: 'student/exams/:examId',
-          element: <StudentExamSession />,
           children: [
             { index: true, element: <AppLayout><StudentExamDetailsPage /></AppLayout> },
-            { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
-            { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+            {
+              element: <StudentExamSession />,
+              children: [
+                {
+                  element: <AppLayout />,
+                  children: [
+                    { path: 'lobby', element: <StudentLobby /> },
+                    { path: 'location/:attemptId', element: <StudentLocationCheck /> },
+                  ],
+                },
+                { path: 'waiting', element: <AppLayout studentWaitingRoom><StudentWaitingRoom /></AppLayout> },
+                { path: 'secure/:attemptId?', element: <StudentSecureExam /> },
+              ],
+            },
           ],
         }],
       },
@@ -165,10 +176,8 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireRole role="student" />,
                 children: [
-                  { path: 'student/exams/:examId/lobby', element: <StudentLobby /> },
                   { path: 'student', element: <StudentDashboardPage /> },
                   { path: 'student/in-progress', element: <StudentDashboardPage inProgress /> },
-                  { path: 'student/exams/:examId/location/:attemptId', element: <StudentLocationCheck /> },
                   // Member 3 (US-39): the results notification of US-38 links to student/results/:examId.
                   { path: 'student/results', element: <StudentResultsPage /> },
                   { path: 'student/results/:examId', element: <StudentResultPage /> },
