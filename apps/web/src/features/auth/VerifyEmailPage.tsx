@@ -119,7 +119,7 @@ function InvalidLink() {
       await authApi.resendVerification({ email: email.trim() })
       setSent(true)
     } catch (e) {
-      setError(e instanceof ApiError && e.code === 'NETWORK_ERROR' ? "Can't reach Evalune. Try again." : 'Something went wrong. Try again.')
+      setError(resendErrorMessage(e))
     } finally {
       setSending(false)
     }
@@ -155,4 +155,11 @@ function InvalidLink() {
       }
     />
   )
+}
+
+function resendErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Something went wrong. Try again.'
+  if (error.code === 'NETWORK_ERROR') return "Can't reach Evalune. Try again."
+  if (error.code === 'TOO_MANY_REQUESTS') return error.message
+  return 'Something went wrong. Try again.'
 }

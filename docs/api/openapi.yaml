@@ -187,7 +187,8 @@ paths:
       summary: Resend the verification link
       description: 'Screens: AuthSignUpSuccess, AuthSignIn (after EMAIL_NOT_VERIFIED). Public, and always
         202: only an account waiting for verification gets an email, so the answer reveals nothing. At
-        most 5 sign-up emails per address per hour (A22).'
+        most 5 sign-up emails per address per hour (A22), and at most 20 requests per IP per 15 minutes
+        (A53).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
@@ -204,6 +205,8 @@ paths:
           description: Accepted.
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/email-verification/confirm:
     post:
       tags:
@@ -258,7 +261,7 @@ paths:
       description: 'Screens: AuthForgotPassword. Always answers 202. An account with a password gets a
         reset link (1 hour, after `#token=`); an account that signs in with Google or 42 gets an email
         saying it has no password; an unknown email gets nothing. Counts toward the 5 emails per address
-        per hour (decisions.md A22, A24).'
+        per hour (decisions.md A22, A24). At most 20 requests per IP per 15 minutes, then 429 (A53).'
       x-owner: Member 1
       x-module: auth
       x-user-stories:
@@ -275,6 +278,8 @@ paths:
           description: Accepted. The email tells the user what happens next.
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/password/reset:
     post:
       tags:
@@ -1767,7 +1772,8 @@ paths:
       description: 'Screens: PublicJoinByLink, PublicJoinByLinkState. Works signed out. With a session,
         `me` is my own invitation status. `?i=<invitationId>` (the link in the invitation email) marks
         that invitation `opened` when it is still `invited` (I12) and fills `invitedEmail` for the
-        sign-up form (I23); a wrong id is ignored. Never returns the list or other addresses (I11).'
+        sign-up form (I23), only while that invitation is `invited` or `opened` and never for a
+        signed-in viewer with another email; a wrong id is ignored. Never returns the list or other addresses (I11).'
       x-owner: Member 1
       x-module: invitations
       x-user-stories:
@@ -2281,15 +2287,18 @@ paths:
       summary: The file's bytes, through a signed link
       description: 'Used as `<img src>` or a download link; the URL comes from `FileInfo.url`, `avatarUrl`,
         or another module''s response. No session needed: the HMAC signature is the permission (F-d, F-e).
-        The module that hands out the link decided who may see the file. Links are valid 10 to 20
-        minutes. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+        The module that hands out the link decided who may see the file. Exception: an `export` file
+        (US-40) also needs the owner''s session, so a leaked link alone does not open it (F5). Links are
+        valid 10 to 20 minutes. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
         default-src ''none''; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control:
         private, max-age=<seconds left>`; documents are sent as attachments.'
       x-owner: Member 1
       x-module: files
       x-user-stories:
       - US-42
-      security: []
+      security:
+      - {}
+      - sessionCookie: []
       parameters:
       - $ref: '#/components/parameters/FileId'
       - name: exp
@@ -2321,6 +2330,12 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          description: '`UNAUTHENTICATED`: an `export` file and no session.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
           description: '`FILE_LINK_INVALID`: changed, expired, or valid for too long.'
           content:
@@ -2328,7 +2343,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: '`NOT_FOUND`: no such file, or an `export` file of another user.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{organizationId}/questions:
     get:
       tags:
@@ -5947,9 +5966,15 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           description: |
-            The batch would pass 200 saved counted violations for the attempt (S18). Nothing in the
-            batch is saved and the attempt is not locked. Log-only events never cause a 429: after
-            200 saved ones, later log-only events are accepted but not saved.
+            The batch would pass 200 saved counted violations for the attempt (S18), or the attempt
+            sent more than 120 requests in the last minute (then with `Retry-After`). Nothing in the
+            batch is saved and the attempt is not locked. Log-only events never pass the counted cap:
+            after 200 saved ones, later log-only events are accepted but not saved.
+          headers:
+            Retry-After:
+              description: Seconds to wait, sent with the per-minute request limit.
+              schema:
+                type: integer
           content:
             application/json:
               schema:

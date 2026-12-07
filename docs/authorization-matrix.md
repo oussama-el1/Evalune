@@ -59,7 +59,7 @@ answers `403 ORIGIN_NOT_ALLOWED`. Every route requires a session unless it is ma
 | Read and mark own notifications | No | Own | Own | Own |
 | Upload a file | No | Avatar only | Avatar, question image, import file | Avatar only |
 | Read a file's details or delete a file (someone else's answers 404) | No | Own, and delete only when nothing still uses the file | Own, same rule | Own, same rule |
-| Open a file's bytes through a signed link (`/files/{id}/content?exp&sig`, 10 to 20 minutes) | Anyone holding a valid link; the module that gives out the link decides who gets one (F5): own avatar, avatars of people you can see, the images of an exam you take or teach | same | same | same |
+| Open a file's bytes through a signed link (`/files/{id}/content?exp&sig`, 10 to 20 minutes) | Anyone holding a valid link; the module that gives out the link decides who gets one (F5): own avatar, avatars of people you can see, the images of an exam you take or teach. An export file also needs its owner's session (`401` without one, `404` for anyone else) | same | same | same |
 | Open a live socket (`/socket.io`) and receive own `notification:new` | No | Own | Own | Own |
 | Read the Privacy Policy, Terms, status and help pages | Yes | Yes | Yes | Yes |
 

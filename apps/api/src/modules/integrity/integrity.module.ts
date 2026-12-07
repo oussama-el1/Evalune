@@ -15,10 +15,11 @@ import { IntegrityReviewController } from './integrity-review.controller'
 import { IntegrityReviewService } from './integrity-review.service'
 import { UsersModule } from '../users/users.module'
 
+import { IntegrityRequestLimit } from './integrity-request-limit.service'
 @Module({
   imports: [LocationGateReadModule, ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule, UsersModule],
   controllers: [IntegrityController, IntegrityAttemptsController, IntegrityReportController, IntegrityReviewController],
-  providers: [IntegrityService, IntegrityReportService, IntegrityReviewService],
+  providers: [IntegrityService, IntegrityReportService, IntegrityReviewService, IntegrityRequestLimit],
   exports: [IntegrityService],
 })
 export class IntegrityModule {}
