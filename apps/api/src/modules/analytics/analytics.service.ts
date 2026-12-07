@@ -23,6 +23,7 @@ import { ExamsService } from '../exams/exams.service'
 import { GradingDataService, invalid, notFound } from '../grading/grading-data'
 import { InvitationsService } from '../invitations/invitations.service'
 import { OrganizationsService } from '../organizations/organizations.service'
+import { IntegrityService } from '../integrity/integrity.service'
 import { UsersService } from '../users/users.service'
 import { loadExamScores, selectAttempts, type ExamScores, type ScoredAttempt } from './analytics-data'
 import { chooseBucket, isoDay, platformSeries, type SeriesWindow } from './platform-series'
@@ -66,10 +67,11 @@ export class AnalyticsService {
     private readonly invitations: InvitationsService,
     private readonly organizations: OrganizationsService,
     private readonly users: UsersService,
+    private readonly integrity: IntegrityService,
   ) {}
 
   private loadScores(examIds: readonly string[]) {
-    return loadExamScores({ prisma: this.prisma, data: this.data, sessions: this.sessions }, examIds)
+    return loadExamScores({ prisma: this.prisma, data: this.data, sessions: this.sessions, integrity: this.integrity }, examIds)
   }
 
   /**
@@ -199,12 +201,7 @@ export class AnalyticsService {
       this.sessions.countSubmitted(examIds),
       this.prisma.attemptResult.findMany({ where: { examId: { in: examIds } }, select: { finalScore: true, maxScore: true, cancelled: true } }),
       platformSeries(sources, window),
-      // TODO(Member 4, C7): no IntegrityService method counts events per type for a period yet.
-      this.prisma.integrityEvent.groupBy({
-        by: ['type'],
-        where: { receivedAt: { gte: range.from, lt: range.toExclusive } },
-        _count: { _all: true },
-      }),
+      this.integrity.countEventsByType(range.from, range.toExclusive),
     ])
     const percents = results
       .filter((row) => !row.cancelled && row.maxScore.toNumber() > 0)
@@ -219,7 +216,6 @@ export class AnalyticsService {
       averagePublishedPercent: maybe(mean(percents)),
       series,
       alertsByType: alertGroups
-        .map((row) => ({ type: row.type, count: row._count._all }))
         .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type)),
     }
   }

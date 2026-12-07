@@ -407,7 +407,7 @@ already imports `exams`, and its "In progress" tab will need this module's attem
 
 Listens to: `attempt.submitted` (score QCM from the frozen key, queue short-answer suggestions,
 create `AnswerGrade` rows); `exam.closed` (queue the similar-answers check, US-36, G10).
-Calls: `IntegrityService.openCase` when a similarity pair is escalated (S5; not built yet, the route answers 501).
+Calls: `IntegrityService.openCase` when a similarity pair is escalated (S5).
 Emits: `results.published`.
 
 **`analytics`**: `AnalyticsService`
@@ -448,9 +448,10 @@ status on the request for downstream guards.
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getPolicy(examId)` | `{ securityLevel, violationRule, violationThreshold }` (default when none, S1) | exam-sessions (start), exams (overview) | Rules applied during the exam |
-| `countAlerts(attemptIds[])` | alerts per attempt | exam-sessions (monitor rows), analytics | US-30, US-40 |
+| `countAlerts(attemptIds[])` | alerts per attempt | analytics | US-40 |
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
-| `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
+| `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication), analytics | S4 |
+| `countEventsByType(since, until)` | `{ type, count }[]` | analytics (admin statistics) | US-40 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
 | `listOpenCases(examId, tx?)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel. Both reads use the caller's transaction when supplied |
 

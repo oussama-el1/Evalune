@@ -38,8 +38,8 @@ their own result. Stories US-34 to US-36, US-38 and US-39; decisions G1 to G12 i
 | `GET /results/exams`, `GET /exams/{examId}/results/publication`, `POST .../results/publish` | Exam owner |
 | `GET /students/me/results`, `GET .../{examId}`, `GET .../{examId}/report.pdf` | The student, own results only |
 
-Escalating a similar pair needs `IntegrityService.openCase` from the integrity module (S5); until that method
-is merged the route answers `501 NOT_IMPLEMENTED` and the pair stays open.
+Escalating a similar pair opens an integrity case for each of its two attempts through
+`IntegrityService.openCase` (S5), in the same transaction.
 
 ## Files
 

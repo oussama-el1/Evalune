@@ -8,7 +8,7 @@ const WINDOW_SECONDS = 60
 /**
  * Counts one AI request for `userId` under `scope` and answers 429 `TOO_MANY_REQUESTS` with `Retry-After` past
  * `limit` per minute. The window starts at the user's first request and lasts 60 s; a refused request still counts.
- * Shared by the AI features (G9, G14). TODO(Member 4): use the shared rate limiter when it exists.
+ * Shared by the AI features (G9, G14).
  */
 export async function checkAiRateLimit(
   redis: RedisClient,

@@ -443,7 +443,7 @@ the AI's `0.7 × meaning + 0.3 × wording`, 3 decimals. A new check creates miss
 the score of `open` pairs only; it never changes a `dismissed` or `escalated` pair. Pairs are never deleted.
 Decisions are allowed only while the exam is Closed or In review, set `decidedAt`, and are audit events
 (`grading.similarity_dismissed`, `grading.similarity_escalated`, G3). Escalating also creates the
-`IntegrityCase` through `IntegrityService.openCase` (S5, Member 4; not available yet, so the route answers 501).
+`IntegrityCase` through `IntegrityService.openCase` (S5, Member 4).
 
 ```mermaid
 stateDiagram-v2
@@ -471,8 +471,7 @@ has a grade, every short-answer grade is confirmed, and no integrity case is ope
 The rows, the exam status change, the audit event `grading.results_published` and the students' notifications are
 one transaction, taken after the exam row is locked (`ExamsService.lockForAttempt`). The rows never change
 afterwards: a second publish finds them and returns the first publication (`attemptId` is unique as a last guard).
-Open cases come from `IntegrityService.listOpenCases`. Until Member 4 adds a method for an exam's decisions, Grading
-reads `integrity_decisions` itself, read-only (marked `TODO(Member 4, C7)`).
+Open cases come from `IntegrityService.listOpenCases` and decisions from `IntegrityService.getDecisions`.
 
 **Student results (US-39, G12).** `GET /students/me/results[/{examId}]` reads the student's own `Attempt` (by
 `examId` + `studentId`, unique) and its `AttemptResult`. With no `AttemptResult` the answer is a state only
@@ -484,8 +483,7 @@ comment are left out with `score_only`. Nothing is written.
 **Statistics (US-40, G13).** Analytics writes only `export_jobs`. Per exam it reads the submitted `Attempt` rows,
 `AnswerGrade.finalScore`, the frozen questions and, once results are published, the `AttemptResult` rows (else the
 total is computed live with the G11 rule and the response is `provisional`). Integrity decisions and alert counts
-are read from `integrity_decisions` and `integrity_events`, read-only, until Member 4's `getDecisions` and
-`countAlerts` are merged (`TODO(Member 4, C7)`). The index and the trend load all their exams in one query per table.
+come from `IntegrityService.getDecisions` and `countAlerts`. The index and the trend load all their exams in one query per table.
 
 **Export jobs (US-40, G6, G13).** `POST /exams/{examId}/exports` stores `format` (`pdf` or `csv`) and the page's `filters` (`group`, `from`, `to`, `attempts`), writes the audit event
 `analytics.export_requested` in the same transaction, then queues the job id on Redis (queue `export`, the shared
