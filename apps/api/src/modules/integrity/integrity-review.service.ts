@@ -32,16 +32,12 @@ function affectedAttempts(examIds: Prisma.Sql)
       SELECT DISTINCT review.exam_id, review.attempt_id
       FROM integrity_cases review
       JOIN eligible_exams exam ON exam.id = review.exam_id
-      JOIN similarity_pairs pair ON pair.id = review.similarity_pair_id
-      WHERE review.source = 'similarity' AND pair.status = 'escalated'
+      WHERE review.source = 'similarity'
     ),
     affected_attempts AS (
-      SELECT attempt.exam_id, attempt.id AS attempt_id,
+      SELECT exam_id, attempt_id,
         COALESCE(alert_totals.alert_count, 0) AS alert_count, alert_totals.highest_severity
       FROM alert_totals FULL JOIN similarity_attempts USING (exam_id, attempt_id)
-      JOIN attempts attempt
-        ON attempt.id = COALESCE(alert_totals.attempt_id, similarity_attempts.attempt_id)
-        AND attempt.exam_id = COALESCE(alert_totals.exam_id, similarity_attempts.exam_id)
     )
   `
 } 

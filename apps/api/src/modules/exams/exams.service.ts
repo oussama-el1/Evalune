@@ -508,9 +508,8 @@ export class ExamsService {
 
 
 
-   // added By Delyassss
-  async getAccessInfo(examId: string): Promise<ExamAccessInfo | null> {
-    return await this.prisma.exam.findUnique({
+  async getAccessInfo(examId: string, tx?: Prisma.TransactionClient): Promise<ExamAccessInfo | null> {
+    return (tx ?? this.prisma).exam.findUnique({
       where: { id: examId },
       select: {
         id: true,
