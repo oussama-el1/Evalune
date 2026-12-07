@@ -1,5 +1,8 @@
+import { Navigate } from 'react-router'
 import { Icon, type IconName } from '@evalune/ui'
 import { LinkButton } from '@/components/LinkButton'
+import { useSession } from '@/lib/session'
+import { landingPath } from '@/features/auth/landing'
 import { ExamPreview } from './ExamPreview'
 
 /* PublicWelcome, route / (US-43). From reference/figma-make/src/features/public-auth/screens.tsx.
@@ -33,6 +36,10 @@ const commitments: { icon: IconName; title: string; body: string }[] = [
 ]
 
 export function WelcomePage() {
+  const { state } = useSession()
+  if (state.status === 'loading') return null
+  if (state.status === 'signed-in') return <Navigate to={landingPath(state.session.user)} replace />
+
   return (
     <>
       <title>Evalune · Online exams for schools and universities</title>
