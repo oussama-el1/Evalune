@@ -49,13 +49,11 @@ anti-cheating protection. AI helps with grading, and the teacher always makes th
 - Account basics around these: email verification, password reset, ownership transfer, user and
   organization suspension by the admin, exam cancellation
 
-### Stretch (only after every MVP story works)
+### Built after the MVP
 
-These have routes and screens in the prototype, but nobody starts them before the MVP is done. The
-operations are marked `x-scope: stretch` in [api/openapi.yaml](api/openapi.yaml).
+- Google and 42 OAuth sign-in, with linking and unlinking on the profile (A35 to A45)
 
-- Google and 42 OAuth sign-in, and the admin settings page that toggles it
-- Duplicate an exam
+The prototype's admin settings page and "Duplicate an exam" are dropped.
 
 ### Later (not in the MVP)
 
@@ -167,23 +165,19 @@ does not fully work counts 0.
 | Category | Module | Type | Points | Lead | What we show at evaluation |
 | --- | --- | --- | --- | --- | --- |
 | AI | LLM system interface | Major | 2 | Member 3 | AI suggests short-answer scores; the AI reason is streamed to the teacher; errors handled; rate limit per user. The teacher help assistant (G14) shows the same: answers streamed word by word, errors handled, 5 questions per teacher per minute |
-| AI | RAG system (proposed, see below) | Major | 2 | Member 3 | The teacher help assistant (G14): a teacher asks how to use Evalune; the AI service retrieves the best help passages (embeddings + TF-IDF, top 3 above a minimum score) and answers only from them, or says the help does not cover it |
+| AI | RAG system | Major | 2 | Member 3 | The teacher help assistant (G14): a teacher asks how to use Evalune; the AI service retrieves the best help passages (embeddings + TF-IDF, top 3 above a minimum score) and answers only from them, or says the help does not cover it |
 | Data and Analytics | Advanced analytics dashboard | Major | 2 | Member 3 | Charts, live updates, PDF and CSV export, date and group filters |
-| Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as CSV, JSON and XML |
+| Data and Analytics | Data export and import | Minor | 1 | Member 3 | Import .csv / .docx with validation and bulk save; export results as PDF and CSV |
 | Web | File upload and management | Minor | 1 | Member 1 | Images, PDF, .docx, .csv; checks on both sides; preview; progress; delete |
 | Web | Advanced search | Minor | 1 | Member 2 | Filters, sorting, pages on exams and questions |
 |  | Total |  | 9 |  |  |
 
-**RAG module: open questions (added 2026-12-06, not yet agreed by the team).**
-- **One feature, two majors?** The help assistant is the demo for RAG and also a second demo for the LLM
-  interface. Ask the team, and check the subject, whether one feature may count for both. If not, the LLM
-  module keeps the short-answer suggestions as its demo and RAG keeps the assistant.
-- **"Large dataset" may still be too small.** `apps/ai/knowledge/` holds about 7,000 words (12 files, 110
-  sections, written from the app and checked in the code). The subject asks for a large dataset: the team decides
-  whether this is enough or grows it further (without developer-only material), with test questions and the
-  passages they should find.
-
-If we run late, we drop Advanced search first, then Data export and import. We never drop a core module.
+**RAG module.**
+- **One demo per module.** The LLM module is shown with the short-answer suggestions (streamed reason, errors,
+  rate limit); the RAG module is shown with the teacher help assistant. The assistant also streams, but it is
+  not the LLM module's demo.
+- **Dataset.** `apps/ai/knowledge/`: 12 files, 110 sections, about 7,000 words, written from the app and
+  checked against the code.
 
 ### Why the custom module is a Major
 

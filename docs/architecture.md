@@ -147,6 +147,7 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
+| `hasActiveAdmin()` · `createFirstAdmin({ email, name, passwordHash })` | `boolean` / `'created' \| 'admin_exists' \| 'email_taken'` | auth (`FirstAdminService`, on start) | A52; never promotes an existing account |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
@@ -157,6 +158,7 @@ password-reset tokens.
 | `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
 | `anonymize(tx, userId, actorId)` | nothing | access-control | A7 |
 | `adminSearch(filters, page)` | page of users | access-control | `GET /admin/users` |
+| `listCreatedBetween({ from, until })` | `{ created: { createdAt, role }[], before }`, deleted accounts left out | analytics (`GET /admin/statistics`), access-control (admin dashboard) | Account growth series |
 
 **`organizations`**: `OrganizationsService`
 
@@ -169,6 +171,7 @@ password-reset tokens.
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
+| `listCreatedBetween({ from, until })` | `{ created: Date[], before }`, deleted organizations left out | analytics (`GET /admin/statistics`) | Organization growth series |
 | `requireExisting(id)` / `requireWritable(id)` | `{ id, name, status }` / `{ id, name }` | organizations | `404` when missing or deleted; `requireWritable` also `409` when suspended |
 
 **`invitations`**: `InvitationsService`
@@ -258,10 +261,14 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `organizationIdsForExams(examIds)` | Distinct organization IDs keyed by Exam | `AdminDashboardService` | Live dashboard organization totals |
 | `listAdminExams(query)` | Filtered Exam page and total | `AdminService` | Administrative Exam listing |
 | `adminExamLabels(examIds)` | Title and organization ID keyed by Exam | `AdminService` | Administrative Integrity case display |
-| `getAccessInfo(examId)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
+| `getAccessInfo(examId, tx?)` | `{ organizationId, ownerId, status, type, code, windowStartsAt, windowEndsAt, durationMinutes, lateJoinMinutes }` or `null` | access-control, invitations, exam-sessions, integrity, location, grading, analytics | Ownership and state checks |
 | `getByCode(code)` | the access info plus `title`, or `null` (a draft has no code) | invitations | `GET /public/exams/join/{code}`; the organization name comes from `OrganizationsService` |
-| `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17, proposed); the grading header |
+| `getSummary(examId)` | `{ id, organizationId, title, status, type, code, windowStartsAt, windowEndsAt }` or `null` | invitations, location, grading | The invitations page heading (I17); the grading header |
 | `listOwnedSummaries(ownerId, organizationIds[], statuses[])` | the owner's unarchived exams as `getSummary` gives them, latest window first | grading | US-34 grading index |
+| `getReportInfo(examId, tx?)` / `getReportInfos(examIds[])` | `{ id, organizationId, ownerId, title, group, status, archivedAt, type, code, windowStartsAt, windowEndsAt, resultsVisibility, resultsPublishedAt }` | grading (results publication, student results), analytics | Report headers |
+| `countOwnedByOrganization(ownerId, organizationIds[])` | `Map<organizationId, number>` | users (admin user detail) | `GET /admin/users/{userId}` exams per membership |
+| `listForReports(filter)` | the owner's exams as `getReportInfo` gives them, filtered by status, organizations, group (case-insensitive) and window start | analytics | US-40 index and trend |
+| `listCreatedBetween({ from, until })` | `{ id, status, createdAt }[]` | analytics | `GET /admin/statistics` |
 | `listForStudent(examIds[])` | the non-draft exams among them, earliest window first, with `questionCount` | exam-sessions (`GET /students/me/exams`) | US-21 |
 | `getFrozenQuestions(examId)` | frozen copies with position (E1) | analytics | What every student got |
 | `frozenSelection(tx, examId)` | `{ id, questionId, position, frozen, frozenAt, imageFileId }[]` in exam order | exam-sessions (start), grading (outside a transaction it gets the Prisma client) | E1: scoring and review use the copy frozen at publish |
@@ -335,7 +342,9 @@ create audit rows (S8).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
+| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards; integrity and location (lobby checks, events) | Owner-scoped Attempt context |
+| `readIntegrityAttempt(tx, attemptId)` | `{ id, examId, studentId, status, submittedAt }` or `null` | integrity | Server events, out-of-area, cases, reports |
+| `lockStudentAttempt(tx, examId, attemptId, studentId)` | `{ status, endsAt, submittedAt }` or `null`, row locked | integrity, location | Caller holds the Exam lock (`lockForSession`) |
 | `listIntegrityAttempts(tx, examId, attemptIds[])` | attempt IDs, student IDs and statuses for an exam | integrity | US-37 review list |
 | `adminAttemptStats(startOfToday)` | total, created today, in-progress and submitted Attempt counts | `AdminDashboardService` | Dashboard overview |
 | `adminLiveAttemptStats()` | live, disconnected and locked Attempt counts, with live counts by Exam | `AdminService` | Admin sessions and live dashboard |
@@ -355,6 +364,10 @@ create audit rows (S8).
 | `getSubmittedAttempts(attemptIds[])` | `Map<attemptId, { studentId, submittedAt }>` | grading | US-36 similar answers: who and when |
 | `listAnswerIds(attemptId)` | answer ids | grading | US-36 similar answers of one attempt (integrity report) |
 | `countReceivedQuestions(examId, questionIds[])` | `Map<questionId, number>` of submitted attempts that received it | grading | With `drawCount`, rates count only students who got the question |
+| `listSubmittedAttempts(examIds[], tx?)` | `{ id, examId, studentId, status, startedAt, submittedAt, questionIds }[]`, by submit time | grading (results publication), analytics | Scores per attempt; `questionIds` is empty when the exam gave every question |
+| `listStudentSubmissions(studentId)` / `getStudentSubmission(examId, studentId)` | `{ id, examId, submittedAt }` of submitted attempts only | grading | US-39 student results |
+| `listReceivedQuestions(attemptId)` | `{ questionId, optionOrder }[]` in the order the student saw them | grading | US-39 per-question correction |
+| `listAttemptTimes({ from, until })` | `{ startedAt, submittedAt }[]` of attempts started in the range | analytics | `GET /admin/statistics` |
 
 Emits: `attempt.started`, `attempt.submitted`.
 
@@ -397,7 +410,7 @@ already imports `exams`, and its "In progress" tab will need this module's attem
 
 Listens to: `attempt.submitted` (score QCM from the frozen key, queue short-answer suggestions,
 create `AnswerGrade` rows); `exam.closed` (queue the similar-answers check, US-36, G10).
-Calls: `IntegrityService.openCase` when a similarity pair is escalated (S5; not built yet, the route answers 501).
+Calls: `IntegrityService.openCase` when a similarity pair is escalated (S5).
 Emits: `results.published`.
 
 **`analytics`**: `AnalyticsService`
@@ -438,9 +451,10 @@ status on the request for downstream guards.
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
 | `getPolicy(examId)` | `{ securityLevel, violationRule, violationThreshold }` (default when none, S1) | exam-sessions (start), exams (overview) | Rules applied during the exam |
-| `countAlerts(attemptIds[])` | alerts per attempt | exam-sessions (monitor rows), analytics | US-30, US-40 |
+| `countAlerts(attemptIds[])` | alerts per attempt | analytics | US-40 |
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
-| `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
+| `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication), analytics | S4 |
+| `countEventsByType(since, until)` | `{ type, count }[]` | analytics (admin statistics) | US-40 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
 | `listOpenCases(examId, tx?)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel. Both reads use the caller's transaction when supplied |
 
@@ -607,6 +621,10 @@ pnpm install
 cp .env.example .env                         # replace every CHANGE_ME
 cp apps/api/.env.example apps/api/.env       # put the same Postgres password in DATABASE_URL
 ```
+
+Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME` in both files. While no admin exists, the API
+creates this account when it starts (`FirstAdminService` in the auth module, decision A52); afterwards the
+values are ignored.
 
 ### Daily development
 

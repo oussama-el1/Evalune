@@ -206,6 +206,11 @@ export interface ShortAnswerGradingResponse {
   confirmedBy: GradingStudent | null
   confirmedAt: string | null
   aiAvailable: boolean
+  /**
+   * False when POST /answers/{answerId}/suggestion would be refused whatever the AI's state: the exam is no longer
+   * Open, Closed or In review, or the AI refused this answer (it must be graded by hand).
+   */
+  canRequestSuggestion: boolean
 }
 
 /** PUT /answers/{answerId}/final-grade. Accepting the suggestion sends its score. */

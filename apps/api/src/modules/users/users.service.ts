@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
 import { normalizeEmail } from './email'
 import { currentUserSelect, summarySelect, toCurrentUser, type CurrentUserRow, type SummaryRow } from './users.mapper'
-import type { AccessProfile, LoginCandidate, NewUser, UserSummaryWithEmail } from './users.types'
+import type { AccessProfile, FirstAdminOutcome, LoginCandidate, NewUser, UserSummaryWithEmail } from './users.types'
 import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
 import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
@@ -33,6 +33,45 @@ export class UsersService {
       if (isUniqueViolation(error)) {
         throw new AppError(HttpStatus.CONFLICT, 'EMAIL_TAKEN', 'An account already uses this email.')
       }
+      throw error
+    }
+  }
+
+  /** True when an active, not deleted admin can sign in. */
+  async hasActiveAdmin(): Promise<boolean> {
+    const admin = await this.prisma.user.findFirst({
+      where: { role: 'admin', status: 'active', deletedAt: null },
+      select: { id: true },
+    })
+    return admin !== null
+  }
+
+  /**
+   * Creates the platform's first admin from the server settings (A52): only while no active admin exists,
+   * and never by promoting an existing account. The account is verified and onboarded.
+   */
+  async createFirstAdmin(data: NewUser): Promise<FirstAdminOutcome> {
+    const email = normalizeEmail(data.email)
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const admin = await tx.user.findFirst({ where: { role: 'admin', status: 'active', deletedAt: null }, select: { id: true } })
+        if (admin) return 'admin_exists'
+        const taken = await tx.user.findUnique({ where: { email }, select: { id: true } })
+        if (taken) return 'email_taken'
+
+        const now = new Date()
+        const created = await tx.user.create({
+          data: { ...data, email, role: 'admin', status: 'active', emailVerifiedAt: now, onboardedAt: now },
+          select: { id: true },
+        })
+        await this.auditservice.record(tx, {
+          actorId: created.id, action: 'user.first_admin_created', targetType: 'user', targetId: created.id,
+          details: { source: 'ADMIN_EMAIL' },
+        })
+        return 'created'
+      })
+    } catch (error) {
+      if (isUniqueViolation(error)) return 'email_taken'
       throw error
     }
   }
@@ -184,6 +223,15 @@ export class UsersService {
       select: summarySelect,
     })
     return rows.map((row) => this.toSummary(row))
+  }
+
+  /** Platform statistics: accounts created in the range, and how many existed before it. Deleted ones left out. */
+  async listCreatedBetween(range: { from: Date; until: Date }): Promise<{ created: { createdAt: Date; role: PlatformRole }[]; before: number }> {
+    const [created, before] = await Promise.all([
+      this.prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: range.from, lt: range.until } }, select: { createdAt: true, role: true } }),
+      this.prisma.user.count({ where: { deletedAt: null, createdAt: { lt: range.from } } }),
+    ])
+    return { created, before }
   }
 
   /** Owner-name matches for administrative Exam search. Includes historical owners. */

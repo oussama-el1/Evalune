@@ -8,13 +8,15 @@ import { ApiError } from '@/lib/api'
 import type { ExamHydrationFailure, ExamHydrationState } from './exam-hydration'
 import { examBuilderSteps, examStepPath, isExamStepVisible, type ExamEditorStep } from './exam-builder-steps'
 
-export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType, title, dirty, children }: {
+export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType, title, dirty, draftAction, showSavedStatus, children }: {
   examId?: string
   step?: ExamEditorStep
   saved: CreateDraftExamResponse | null
   newExamType?: CreateDraftExamResponse['type']
   title: string
   dirty: boolean
+  draftAction?: ReactNode
+  showSavedStatus?: boolean
   children: ReactNode
 }) {
   return (
@@ -30,13 +32,13 @@ export function ExamBuilderLayout({ examId, step = 'basics', saved, newExamType,
             </ol>
           </nav>
         )}
-        description={saved && (
+        description={(saved || (draftAction && dirty)) && (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <ExamStatusChip status={saved.status} />
-            {dirty && <span>Unsaved changes</span>}
+            {saved && <ExamStatusChip status={saved.status} />}
+            {dirty ? <span>Unsaved changes</span> : showSavedStatus && <span>All changes saved</span>}
           </span>
         )}
-        actions={<LinkButton to="/teacher/exams" variant="tertiary">Exit</LinkButton>}
+        actions={<><LinkButton to="/teacher/exams" variant="tertiary">Exit</LinkButton>{draftAction}</>}
       />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[13.75rem_minmax(0,1fr)] xl:gap-8">
         <ExamBuilderSteps examId={examId} step={step} examType={saved?.type ?? newExamType} />

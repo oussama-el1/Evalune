@@ -410,6 +410,16 @@ export class ExamSessionsService {
     return attempt ?? null
   }
 
+  /** Locks the student's attempt row. The caller already holds the parent exam lock (lockForSession). */
+  async lockStudentAttempt(tx: Prisma.TransactionClient, examId: string, attemptId: string, studentId: string) {
+    const [attempt] = await tx.$queryRaw<{ status: AttemptStatus; endsAt: Date | null; submittedAt: Date | null }[]>`
+      SELECT status, ends_at AS "endsAt", submitted_at AS "submittedAt"
+      FROM attempts WHERE id = ${attemptId}::uuid AND student_id = ${studentId}::uuid AND exam_id = ${examId}::uuid
+      FOR UPDATE
+    `
+    return attempt ?? null
+  }
+
   readSubmittedAttemptScoreInputs(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
     return tx.attempt.findFirst({
       where: { id: attemptId, examId, submittedAt: { not: null } },
@@ -552,6 +562,85 @@ export class ExamSessionsService {
     for (const { examQuestion } of rows) counts.set(examQuestion.questionId, (counts.get(examQuestion.questionId) ?? 0) + 1)
     return counts
   }
+
+  /** Grading and Analytics: the submitted attempts of these exams with the questions each one received. */
+  async listSubmittedAttempts(examIds: readonly string[], tx?: Prisma.TransactionClient): Promise<SubmittedAttemptRow[]> {
+    if (examIds.length === 0) return []
+    const rows = await (tx ?? this.prisma).attempt.findMany({
+      where: { examId: { in: [...new Set(examIds)] }, submittedAt: { not: null } },
+      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        examId: true,
+        studentId: true,
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        attemptQuestions: { orderBy: [{ position: 'asc' }, { id: 'asc' }], select: { examQuestion: { select: { questionId: true } } } },
+      },
+    })
+    return rows.map(({ attemptQuestions, ...attempt }) => ({
+      ...attempt,
+      submittedAt: attempt.submittedAt!,
+      questionIds: attemptQuestions.map((row) => row.examQuestion.questionId),
+    }))
+  }
+
+  /** Student results: this student's submitted attempts, newest first. */
+  async listStudentSubmissions(studentId: string): Promise<StudentSubmission[]> {
+    const rows = await this.prisma.attempt.findMany({
+      where: { studentId, submittedAt: { not: null } },
+      orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }],
+      select: { id: true, examId: true, submittedAt: true },
+    })
+    return rows.map((row) => ({ ...row, submittedAt: row.submittedAt! }))
+  }
+
+  /** Student results: the student's attempt of this exam, only once submitted. */
+  async getStudentSubmission(examId: string, studentId: string): Promise<StudentSubmission | null> {
+    const row = await this.prisma.attempt.findUnique({
+      where: { examId_studentId: { examId, studentId } },
+      select: { id: true, examId: true, submittedAt: true },
+    })
+    if (!row || row.submittedAt === null) return null
+    return { ...row, submittedAt: row.submittedAt }
+  }
+
+  /** Student results: the questions one attempt received, in the order the student saw them. */
+  async listReceivedQuestions(attemptId: string): Promise<{ questionId: string; optionOrder: string[] }[]> {
+    const rows = await this.prisma.attemptQuestion.findMany({
+      where: { attemptId },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { optionOrder: true, examQuestion: { select: { questionId: true } } },
+    })
+    return rows.map((row) => ({ questionId: row.examQuestion.questionId, optionOrder: row.optionOrder }))
+  }
+
+  /** Platform statistics: start and submit times of the attempts started in the range. */
+  async listAttemptTimes(range: { from: Date; until: Date }): Promise<{ startedAt: Date; submittedAt: Date | null }[]> {
+    const rows = await this.prisma.attempt.findMany({
+      where: { startedAt: { gte: range.from, lt: range.until } },
+      select: { startedAt: true, submittedAt: true },
+    })
+    return rows.flatMap((row) => (row.startedAt ? [{ startedAt: row.startedAt, submittedAt: row.submittedAt }] : []))
+  }
+}
+
+export interface SubmittedAttemptRow {
+  id: string
+  examId: string
+  studentId: string
+  status: AttemptStatus
+  startedAt: Date | null
+  submittedAt: Date
+  /** Empty when the exam gave every question (no question pool). */
+  questionIds: string[]
+}
+
+export interface StudentSubmission {
+  id: string
+  examId: string
+  submittedAt: Date
 }
 
 export interface SubmittedAnswer {

@@ -40,7 +40,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | --- | --- | --- | --- |
 | `User` | Email (unique, lower-case), password hash, name, avatar file, platform role, onboarded, email verified, status and suspension, last seen, deleted (anonymized; what other tables keep: A34) | `users` / `auth` | US-01–04, US-11 |
 | `AuthToken` | Hash of an email-verification or password-reset token, expiry, used time | `auth` | US-01, US-02 |
-| `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user (stretch) | `auth` | US-01, US-02 |
+| `OAuthIdentity` | Provider (`google`, `forty_two`) and provider user id linked to a user | `auth` | US-01, US-02 |
 | `Organization` | Name, settings (jsonb), status and suspension, soft delete | `organizations` | US-05, US-06 |
 | `Membership` | A teacher in an organization, as `owner` or `member`; one owner per organization (O1) | `organizations` | US-05, US-06 |
 | `OrganizationInvitation` | Email invited to join an organization as a teacher, token hash, status, expiry. Expiry is checked when read: a `pending` row past `expiresAt` is reported as `expired`, no job rewrites it (O2) | `organizations` | US-05 |
@@ -82,7 +82,6 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 | `LocationRule` | Map center and radius, allowed IP ranges, room code on or off and its secret (S6) | `location` | US-18, US-32 |
 | `LocationCheck` | Method, initial or recheck, passed, distance, accuracy, failure reason, time (S7) | `location` | US-23 |
 | `AuditEvent` | Actor, action, target, organization, details, IP, time. Append-only (S9) | `access-control` | US-11, US-41 |
-| `PlatformSetting` | Key and value (jsonb) of a platform setting (stretch) | `access-control` | none |
 
 For S5, the `manual` source supports optional teacher-created cases beyond the original specification. The first teacher escalation of an existing case sets `IntegrityCase.escalatedToAdminAt` and writes an audit entry in the same transaction. The admin queue reads cases whose timestamp is set. A retry returns the saved timestamp.
 
@@ -383,7 +382,7 @@ erDiagram
         uuid id PK
         uuid examId FK
         uuid requestedById FK
-        enum format "pdf, csv, json, xml"
+        enum format "pdf, csv"
         jsonb filters
         enum status "queued, processing, ready, failed"
         uuid fileId FK "output, SetNull"
@@ -444,7 +443,7 @@ the AI's `0.7 × meaning + 0.3 × wording`, 3 decimals. A new check creates miss
 the score of `open` pairs only; it never changes a `dismissed` or `escalated` pair. Pairs are never deleted.
 Decisions are allowed only while the exam is Closed or In review, set `decidedAt`, and are audit events
 (`grading.similarity_dismissed`, `grading.similarity_escalated`, G3). Escalating also creates the
-`IntegrityCase` through `IntegrityService.openCase` (S5, Member 4; not available yet, so the route answers 501).
+`IntegrityCase` through `IntegrityService.openCase` (S5, Member 4).
 
 ```mermaid
 stateDiagram-v2
@@ -472,8 +471,7 @@ has a grade, every short-answer grade is confirmed, and no integrity case is ope
 The rows, the exam status change, the audit event `grading.results_published` and the students' notifications are
 one transaction, taken after the exam row is locked (`ExamsService.lockForAttempt`). The rows never change
 afterwards: a second publish finds them and returns the first publication (`attemptId` is unique as a last guard).
-Open cases come from `IntegrityService.listOpenCases`. Until Member 4 adds a method for an exam's decisions, Grading
-reads `integrity_decisions` itself, read-only (marked `TODO(Member 4, C7)`).
+Open cases come from `IntegrityService.listOpenCases` and decisions from `IntegrityService.getDecisions`.
 
 **Student results (US-39, G12).** `GET /students/me/results[/{examId}]` reads the student's own `Attempt` (by
 `examId` + `studentId`, unique) and its `AttemptResult`. With no `AttemptResult` the answer is a state only
@@ -485,11 +483,9 @@ comment are left out with `score_only`. Nothing is written.
 **Statistics (US-40, G13).** Analytics writes only `export_jobs`. Per exam it reads the submitted `Attempt` rows,
 `AnswerGrade.finalScore`, the frozen questions and, once results are published, the `AttemptResult` rows (else the
 total is computed live with the G11 rule and the response is `provisional`). Integrity decisions and alert counts
-are read from `integrity_decisions` and `integrity_events`, read-only, until Member 4's `getDecisions` and
-`countAlerts` are merged (`TODO(Member 4, C7)`). The index and the trend load all their exams in one query per table.
+come from `IntegrityService.getDecisions` and `countAlerts`. The index and the trend load all their exams in one query per table.
 
-**Export jobs (US-40, G6, G13).** `POST /exams/{examId}/exports` stores `format` (`pdf` or `csv`; `json` and `xml`
-are refused for now) and the page's `filters` (`group`, `from`, `to`, `attempts`), writes the audit event
+**Export jobs (US-40, G6, G13).** `POST /exams/{examId}/exports` stores `format` (`pdf` or `csv`) and the page's `filters` (`group`, `from`, `to`, `attempts`), writes the audit event
 `analytics.export_requested` in the same transaction, then queues the job id on Redis (queue `export`, the shared
 `AiJobQueue`). The row is the truth: jobs still `queued` or `processing` are queued again at start, and a poll of a
 `queued` job queues it again if Redis lost it.
@@ -587,10 +583,6 @@ erDiagram
         uuid organizationId
         jsonb details
         text ip
-    }
-    PlatformSetting {
-        text key PK
-        jsonb value
     }
     Exam ||--o| IntegrityPolicy : "secured by"
     Exam ||--o| LocationRule : "located by"
@@ -829,7 +821,7 @@ Shared enumerations live in `packages/contracts` with exactly the spelling used 
 | `SubmitReason` | `student`, `time_up`, `teacher`, `violation_rule`, `session_ended` |
 | `AiSuggestionStatus` | `pending`, `ready`, `failed` |
 | `SimilarityStatus` | `open`, `dismissed`, `escalated` |
-| `ExportFormat` | `pdf`, `csv`, `json`, `xml` |
+| `ExportFormat` | `pdf`, `csv` |
 | `ExportStatus` | `queued`, `processing`, `ready`, `failed` |
 | `SecurityLevel` | `standard`, `strict`, `maximum` |
 | `ViolationRule` | `warn_only`, `lock_after`, `auto_submit_after` |

@@ -26,7 +26,7 @@ Suggestions are prepared in the background after each submission. A blank answer
 
 ## Similar answers
 
-Similar answers compares students' short answers to the same question and lists pairs that are very alike, side by side, with a similarity score. Start the comparison with Check similar answers once the exam is closed or in review. Similarity is a reason to look closer, not proof of cheating. Dismiss a pair that is a false positive. Escalating a pair to an integrity review is not available yet. Open pairs only warn: they do not block publishing.
+Similar answers compares students' short answers to the same question and lists pairs that are very alike, side by side, with a similarity score. Start the comparison with Check similar answers once the exam is closed or in review. Similarity is a reason to look closer, not proof of cheating. Dismiss a pair that is a false positive. Escalate a pair to open an integrity case for each of the two students; you then decide each case in the integrity report. Escalating is final, but a dismissed pair can still be escalated later. Open pairs only warn: they do not block publishing, but the integrity cases opened by escalating do until you decide them.
 
 ## What the AI receives
 

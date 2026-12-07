@@ -10,6 +10,8 @@ interface ScoreOverridePanelProps {
     onCommentChange: (comment: string) => void
     onSave: () => void
     saving: boolean
+    /** The exam is no longer graded: the score and comment are shown but can't change. */
+    readOnly?: boolean
     /** A refusal from the server (409, 422…), shown under the button. */
     error: string | null
 }
@@ -32,6 +34,7 @@ export function ScoreOverridePanel({
     onCommentChange,
     onSave,
     saving,
+    readOnly = false,
     error,
 }: ScoreOverridePanelProps) {
     const buttons = scoreButtonsFor(maxPoints)
@@ -54,6 +57,7 @@ export function ScoreOverridePanel({
                             role="radio"
                             aria-checked={score === value}
                             className="score-override__button"
+                            disabled={readOnly}
                             onClick={() => onScoreChange(value)}
                         >
                             {value}
@@ -70,6 +74,7 @@ export function ScoreOverridePanel({
                             step="0.01"
                             value={score ?? ''}
                             placeholder="0"
+                            disabled={readOnly}
                             onChange={(event) => {
                                 const value = event.target.value
                                 onScoreChange(value === '' ? null : Number(value))
@@ -86,19 +91,22 @@ export function ScoreOverridePanel({
                     aria-label="Comment for the student (optional)"
                     placeholder="Comment for the student (optional)"
                     value={comment}
+                    disabled={readOnly}
                     onChange={(event) => onCommentChange(event.target.value)}
                 />
             </div>
 
-            <Button
-                type="button"
-                className="score-override__save"
-                disabled={!scoreIsValid}
-                loading={saving}
-                onClick={onSave}
-            >
-                {score === null ? `Save –/${maxPoints}` : `Save ${score}/${maxPoints}`}
-            </Button>
+            {!readOnly && (
+                <Button
+                    type="button"
+                    className="score-override__save"
+                    disabled={!scoreIsValid}
+                    loading={saving}
+                    onClick={onSave}
+                >
+                    {score === null ? `Save –/${maxPoints}` : `Save ${score}/${maxPoints}`}
+                </Button>
+            )}
 
             {error && <p className="score-override__error" role="alert">{error}</p>}
         </Panel>

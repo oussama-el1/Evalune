@@ -222,6 +222,15 @@ export class OrganizationsService {
     return new Map(rows.map((row) => [row.id, row.name]))
   }
 
+  /** Platform statistics: organizations created in the range, and how many existed before it. Deleted ones left out. */
+  async listCreatedBetween(range: { from: Date; until: Date }): Promise<{ created: Date[]; before: number }> {
+    const [rows, before] = await Promise.all([
+      this.prisma.organization.findMany({ where: { ...notDeleted, createdAt: { gte: range.from, lt: range.until } }, select: { createdAt: true } }),
+      this.prisma.organization.count({ where: { ...notDeleted, createdAt: { lt: range.from } } }),
+    ])
+    return { created: rows.map((row) => row.createdAt), before }
+  }
+
   async activeIds(ids: string[]): Promise<Set<string>> {
     if (!ids.length) return new Set()
     const rows = await this.prisma.organization.findMany({

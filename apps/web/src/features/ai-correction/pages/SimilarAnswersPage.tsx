@@ -19,12 +19,7 @@ import '../styles/grading.css'
 const POLL_MS = 5000
 
 function errorText(error: unknown): string {
-    if (error instanceof ApiError) {
-        if (error.code === 'NOT_IMPLEMENTED') {
-            return "Integrity review isn't available yet, so this pair stays as it is. Try again once it ships."
-        }
-        return error.message
-    }
+    if (error instanceof ApiError) return error.message
     return 'Something went wrong. Try again.'
 }
 
