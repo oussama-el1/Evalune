@@ -128,13 +128,18 @@ export class SimilarAnswersService implements OnApplicationBootstrap {
 
   /** GET /exams/{examId}/similar-answers */
   async listPairs(examId: string, query: Pick<SimilarAnswersQueryDto, 'status'>): Promise<SimilarAnswersResponse> {
-    const [{ exam }, questions, rows, check, aiAvailable] = await Promise.all([
+    const [{ exam }, questions, rows, storedCheck, aiAvailable] = await Promise.all([
       this.data.examSummary(examId),
       this.data.examQuestions(examId),
       this.prisma.similarityPair.findMany({ where: { examId }, select: pairSelect }),
       this.readCheck(examId),
       this.ai.health(),
     ])
+    // The check state expires in Redis (CHECK_STATE_SECONDS), but the pairs stay: pairs exist only after a
+    // finished check, so the exam was checked, at a time no longer known.
+    const check: SimilarityCheckState = storedCheck.status === 'not_checked' && rows.length > 0
+      ? { ...storedCheck, status: 'done', pairCount: rows.length }
+      : storedCheck
     const counts: Record<SimilarityStatus, number> = { open: 0, dismissed: 0, escalated: 0 }
     for (const row of rows) counts[row.status]++
     const shown = rows.filter((row) => query.status === 'all' || row.status === query.status)
