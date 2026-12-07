@@ -623,7 +623,7 @@ export function AdminDashboard() {
       {/* ── Recent Activity & Organizations Needing Attention ───────────── */}
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <DashboardPanel
-          title="Recent admin activity"
+          title="Recent activity"
           pad={false}
           actions={
             <LinkButton size="sm" variant="tertiary" to="/admin/audit">
