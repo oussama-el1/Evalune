@@ -73,6 +73,22 @@ cp apps/api/.env.example apps/api/.env   # use the same Postgres password in DAT
 If ports 80 or 443 are already used on your machine, change `HTTP_PORT` and `HTTPS_PORT` in `.env`
 (for example `8080` and `8443`).
 
+### The first admin
+
+Sign-up only creates teachers and students. Set the admin account in `.env` (and in `apps/api/.env`
+for the development flow) before the first start:
+
+```bash
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=a-long-password-of-15-or-more-characters
+ADMIN_NAME=Platform Admin
+```
+
+When the API starts and no admin exists yet, it creates this account, already verified. Sign in with
+it and open `/admin`. Once an admin exists these values are ignored: changing them later does not
+reset the password. If the account was not created, the API log says why:
+`docker compose logs api | grep FirstAdminService`.
+
 ### Two ways to run
 
 | | Development flow | Production flow |
