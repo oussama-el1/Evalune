@@ -5,7 +5,7 @@ import { Button, EmptyState, Icon, Input, PageHeader, Panel, Spinner } from '@ev
 import { LinkButton } from '@/components/LinkButton'
 import { ExamStatusChip } from '@/components/exam/ExamStatusChip'
 import { formatShortMoment } from '@/components/exam/exam-dates'
-import { examOverviewPath } from '@/components/exam/exam-tabs'
+import { examOverviewPath, integrityReviewPath } from '@/components/exam/exam-tabs'
 import { pickOrganization, useCurrentOrganization } from '@/features/organizations/current-organization'
 import { StatusPage } from '@/features/public/StatusPage'
 import { ApiError, getAuthenticationGeneration } from '@/lib/api'
@@ -212,7 +212,12 @@ export function TeacherExamsIndex() {
       <PageHeader
         eyebrow="Plan"
         title="Exams"
-        actions={<LinkButton className={FOCUS_RING} size="sm" variant="primary" icon="plus" to="/teacher/exams/new">Create exam</LinkButton>}
+        actions={
+          <>
+            <LinkButton className={FOCUS_RING} size="sm" icon="shield" to={integrityReviewPath}>Integrity review</LinkButton>
+            <LinkButton className={FOCUS_RING} size="sm" variant="primary" icon="plus" to="/teacher/exams/new">Create exam</LinkButton>
+          </>
+        }
       />
 
       {!organization ? (

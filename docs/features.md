@@ -135,6 +135,8 @@ Details (decisions I6 to I34):
 
 ## Location check for on-site exams
 
+**Active rechecks.** A recheck requires the current exam connection credential in the `X-Exam-Connection` header. A request can wait for another transaction while the student reconnects. The server checks the credential again under the Attempt lock before saving, so a previous connection cannot add Location evidence, lock the attempt, or alert the teacher. A missing or stale credential returns `403 EXAM_CONNECTION_REQUIRED`. The server uses PostgreSQL time and the saved personal deadline. The initial Location check in the lobby works before the active exam connection is established.
+
 Stories: US-18, US-23, US-32. Owner: Member 4.
 
 For on-site exams, the student must prove they are in the right place before starting and during the
@@ -307,11 +309,30 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
 - Lock after N violations (the teacher unlocks or force-submits).
 - Auto-submit after N violations (attempt marked Flagged).
 
-### Integrity report
+### Teacher integrity review (US-37)
 
-After the exam, each student has a timeline of every event, the location checks, and any
-similar-answer matches. The teacher chooses to accept, apply a penalty or cancel the attempt, and
-adds a comment.
+The **Integrity** sidebar link and **Integrity review** on the Exams page both open
+`/teacher/exams/integrity`. The teacher chooses an exam and opens an affected student's report.
+The overview shows the total alert count and the number of distinct affected
+attempts for each exam. PostgreSQL sorts and paginates both lists before the API loads the details
+for the requested page. The lists show exams owned by the signed-in teacher in organizations
+where they still have membership.
+
+An attempt appears when it has a counted violation, a `SECOND_SESSION` or `OUT_OF_AREA` alert,
+or a similarity case referred for integrity review. Alert totals include qualifying events only.
+A similarity case on its own yields zero alerts and no alert severity. The attempt list sorts by
+highest alert severity, then alert count, with attempt ID as the tie-breaker. **No decision** means
+the teacher can choose whether to take action.
+
+The attempt report includes the chronological events, location checks, and similarity summaries,
+along with the attempt status, score if available, exam policy, violation count, and any saved
+decision. **Refresh report** fetches the evidence and decision availability again. If the server
+rejects the save because the attempt state or access changed, the report reloads the current state.
+The teacher can accept, apply a penalty, or cancel a submitted attempt when the exam is
+closed or in review and the organization is active. A comment is required for a penalty or
+cancellation. The student receives a generic review update after the decision is saved. The outcome
+and reason stay private until results publication. At publication, an accepted attempt keeps its
+score, a penalty deducts points, and a cancelled attempt receives no score.
 
 ### Privacy
 

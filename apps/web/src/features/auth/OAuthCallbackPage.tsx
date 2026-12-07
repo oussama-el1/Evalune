@@ -265,6 +265,11 @@ function isOAuthErrorCode(code: string | null): code is OAuthErrorCode {
 }
 
 function SignInError({ provider, code, linkMode }: { provider: Provider; code: string | null; linkMode: boolean }) {
+  const { state } = useSession()
+  // An old provider page (browser Back) replays a used flow; someone already signed in just goes home.
+  if (code === 'OAUTH_STATE_MISMATCH' && !linkMode && state.status === 'signed-in') {
+    return <Navigate to={landingPath(state.session.user)} replace />
+  }
   const known = isOAuthErrorCode(code)
   const text = known
     ? errorText(code, provider)

@@ -259,20 +259,6 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
               : `${totalUsersCount.toLocaleString()} ${totalUsersCount === 1 ? 'account' : 'accounts'} across all organizations.`}
           </p>
         </div>
-
-        <button
-          onClick={() =>
-            showToast(
-              'success',
-              'Export ready',
-              `users-${new Date().toISOString().split('T')[0]}.csv`,
-            )
-          }
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-[14px] font-medium text-[var(--graphite)] whitespace-nowrap transition-[background,border,color] duration-150 ease-out hover:bg-[var(--surface-2)] hover:border-[var(--ink-2)]/40"
-        >
-          <Icon name="download" size={18} />
-          Export CSV
-        </button>
       </header>
 
       {error && (
@@ -392,15 +378,6 @@ export function AdminUsersList({ state }: { state?: 'loading' | 'empty' }) {
           {selected.length > 0 && (
             <div className="ml-auto flex items-center gap-2 text-[13px]">
               <span className="font-medium tnum">{selected.length} selected</span>
-              <button
-                onClick={() => {
-                  showToast('success', `${selected.length} users exported`)
-                  setSelected([])
-                }}
-                className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--graphite)] hover:bg-[var(--surface-2)]"
-              >
-                Export
-              </button>
               <button
                 onClick={() =>
                   showToast(

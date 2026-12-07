@@ -23,10 +23,11 @@ export interface ExamHeaderExam {
 /**
  * The top of every page of one exam
  */
-export function ExamHeader({ exam, active, actions, menuItems = [] }: {
+export function ExamHeader({ exam, active, actions, breadcrumb, menuItems = [] }: {
   exam: ExamHeaderExam
   active: ExamTabId
   actions?: ReactNode
+  breadcrumb?: ReactNode
   menuItems?: MenuItem[]
 }) {
   const toast = useToast()
@@ -49,7 +50,7 @@ export function ExamHeader({ exam, active, actions, menuItems = [] }: {
   return (
     <>
       <PageHeader
-        breadcrumb={<Breadcrumb title={exam.title} />}
+        breadcrumb={breadcrumb ?? <Breadcrumb title={exam.title} />}
         title={exam.title}
         description={<ExamFacts exam={exam} />}
         actions={
@@ -110,8 +111,8 @@ function ExamTabs({ examId, status, active }: { examId: string; status: ExamStat
           const look = cx('relative flex h-11 items-center whitespace-nowrap text-[14px]', isActive ? 'font-semibold text-ink' : 'text-muted')
           return (
             <li key={tab.id}>
-              {reason && !isActive ? (
-                <span aria-disabled="true" title={reason} className={cx(look, 'cursor-not-allowed opacity-40')}>{tab.label}</span>
+              {reason && (!isActive || !tab.built) ? (
+                <span aria-disabled="true" title={reason} className={cx(look, 'cursor-not-allowed', !isActive && 'opacity-40')}>{tab.label}</span>
               ) : (
                 <NavLink to={examTabPath(examId, tab)} end aria-current={isActive ? 'page' : undefined} className={cx(look, !isActive && 'hover:text-ink')}>
                   {tab.label}

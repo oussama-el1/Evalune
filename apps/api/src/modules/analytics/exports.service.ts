@@ -10,6 +10,7 @@ import { AiJobQueue, type QueueOptions } from '../ai-client/ai-job-queue'
 import type { ExamAccessInfo } from '../exams/exams.service'
 import { FilesService } from '../files/files.service'
 import { notFound } from '../grading/grading-data'
+import { UsersService } from '../users/users.service'
 import { AnalyticsService, cleanFilters } from './analytics.service'
 import { renderGradeSheetCsv } from './export-csv'
 import { EXPORT_FILE_STORE, type ExportFileStore } from './export-file-store'
@@ -39,6 +40,7 @@ export class ExportsService implements OnApplicationBootstrap {
     private readonly files: FilesService,
     private readonly queue: AiJobQueue,
     @Inject(EXPORT_FILE_STORE) private readonly store: ExportFileStore,
+    private readonly users: UsersService,
   ) {}
 
   /** Starts the worker, then queues every job left queued or processing (the database is the source of truth). */
@@ -60,7 +62,7 @@ export class ExportsService implements OnApplicationBootstrap {
    * returned instead of a second job, so a double click makes one file.
    */
   async create(exam: ExamAccessInfo, userId: string, request: CreateExportRequest): Promise<ExportJobResponse> {
-    await this.analytics.loadExam(exam.id) // 409 before the exam is closed
+    const { title } = await this.analytics.loadExam(exam.id) // 409 before the exam is closed
     const filters = cleanFilters(request.filters ?? {})
     const waiting = await this.prisma.exportJob.findMany({
       where: { examId: exam.id, requestedById: userId, format: request.format, status: { in: [...ACTIVE] } },
@@ -76,13 +78,14 @@ export class ExportsService implements OnApplicationBootstrap {
       const created = await tx.exportJob.create({
         data: { examId: exam.id, requestedById: userId, format: request.format, filters: { ...filters } },
       })
+      const [actor] = await this.users.getSummaries([userId], tx)
       await this.audit.record(tx, {
         action: 'analytics.export_requested',
         actorId: userId,
         targetType: 'exam',
         targetId: exam.id,
         organizationId: exam.organizationId,
-        details: { exportId: created.id, format: request.format, filters: { ...filters } },
+        details: { exportId: created.id, format: request.format, filters: { ...filters }, actorName: actor?.name, targetName: title },
       })
       return created
     })

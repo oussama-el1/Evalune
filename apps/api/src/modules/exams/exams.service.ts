@@ -1,9 +1,10 @@
 // Owner: Member 2
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
+import { escapeLike } from '../../common/search/escape-like'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { CreateDraftExamRequest, CreateDraftExamResponse, ExamStatus, ExamType } from '@evalune/contracts'
-import type { Prisma } from '../../generated/prisma/client'
+import { Prisma } from '../../generated/prisma/client'
 import { AuthContext } from '../access-control/auth-context'
 import { AuditService } from '../access-control/audit.service'
 import { validateAnswerKeyCorrection, validateQuestionContent, type AnswerKeyCorrection } from '../questions/question-validation'
@@ -17,15 +18,6 @@ import {
   type TimeRange,
 } from './exam-reports'
 
-interface AdminExamListQuery {
-  page: number
-  pageSize: number
-  status?: ExamStatus
-  type?: ExamType
-  q?: string
-  matchingOwnerIds?: readonly string[]
-}
-
 export const GRADABLE_EXAM_STATUSES: readonly ExamStatus[] = ['open', 'closed', 'in_review']
 
 export function assertGradableExam(status: ExamStatus): void {
@@ -33,6 +25,7 @@ export function assertGradableExam(status: ExamStatus): void {
     throw new AppError(HttpStatus.CONFLICT, 'CONFLICT', 'Scores can change only while the exam is Open, Closed or In review.')
   }
 }
+
 
 const draftSettingsSelect = {
   id: true,
@@ -91,8 +84,50 @@ const EXAM_SUMMARY_SELECT = {
   windowEndsAt: true,
 } as const
 
+/** Admin query inputs are validated by AccessControl's HTTP DTO before reaching this service. */
+export interface AdminExamListQuery {
+  page: number
+  pageSize: number
+  q?: string
+  /** User ids whose names match q, supplied by the Users module. Required when q is present. */
+  matchingOwnerIds?: readonly string[]
+  status?: ExamStatus
+  type?: ExamType
+}
+
 export interface ExamJoinInfo extends ExamAccessInfo {
   title: string
+}
+
+export interface SessionExamInfo extends ExamJoinInfo {
+  archivedAt: Date | null
+  shuffleQuestions: boolean
+  shuffleOptions: boolean
+  drawCount: number | null
+}
+
+const sessionExamSelect = {
+  id: true, organizationId: true, ownerId: true, title: true, status: true, type: true,
+  code: true, windowStartsAt: true, windowEndsAt: true, durationMinutes: true,
+  lateJoinMinutes: true, archivedAt: true, shuffleQuestions: true, shuffleOptions: true, drawCount: true,
+} satisfies Prisma.ExamSelect
+
+/** Exam visibility for owner-only integrity review, including historical exams. */
+export function ownedIntegrityExamWhere(teacherId: string): Prisma.ExamWhereInput {
+  return {
+    ownerId: teacherId,
+    organization: { deletedAt: null, memberships: { some: { userId: teacherId } } },
+  }
+}
+
+/** SQL scope for integrity summaries ordered by a derived alert count. */
+export function ownedIntegrityExamIdsSql(teacherId: string) {
+  return Prisma.sql`
+    SELECT exam.id FROM exams exam
+    JOIN organizations org ON org.id = exam.organization_id
+    JOIN memberships member ON member.organization_id = org.id AND member.user_id = ${teacherId}::uuid
+    WHERE exam.owner_id = ${teacherId}::uuid AND org.deleted_at IS NULL
+  `
 }
 
 /** A published exam as a student's dashboard shows it (US-21). */
@@ -129,19 +164,6 @@ const studentExamSelect = {
 
 type StudentExamSelected = Prisma.ExamGetPayload<{ select: typeof studentExamSelect }>
 
-export interface SessionExamInfo extends ExamJoinInfo {
-  archivedAt: Date | null
-  shuffleQuestions: boolean
-  shuffleOptions: boolean
-  drawCount: number | null
-}
-
-const sessionExamSelect = {
-  id: true, organizationId: true, ownerId: true, title: true, status: true, type: true,
-  code: true, windowStartsAt: true, windowEndsAt: true, durationMinutes: true,
-  lateJoinMinutes: true, archivedAt: true, shuffleQuestions: true, shuffleOptions: true, drawCount: true,
-} satisfies Prisma.ExamSelect
-
 /**
  * Started by Member 1 with the one method the organizations module needs (decisions O3, O4), using
  * the signature agreed in docs/architecture.md. Member 2 owns this service and extends it.
@@ -169,7 +191,7 @@ export class ExamsService {
       ...(query.status && { status: query.status }),
       ...(query.type && { type: query.type }),
       ...(search && { OR: [
-        { title: { contains: search, mode: 'insensitive' } },
+        { title: { contains: escapeLike(search), mode: 'insensitive' } },
         { ownerId: { in: [...(query.matchingOwnerIds ?? [])] } },
       ] }),
     }
@@ -262,6 +284,20 @@ export class ExamsService {
       action: 'exam.closed', actorId, targetType: 'exam', targetId: examId, organizationId: exam.organizationId,
     })
     return exam
+  }
+
+  findOwnedSession(examId: string, ownerId: string): Promise<SessionExamInfo | null> {
+    return this.prisma.exam.findFirst({ where: { id: examId, ownerId }, select: sessionExamSelect })
+  }
+
+  readIntegrityExamHeaders(tx: Prisma.TransactionClient, teacherId: string, examIds: string[]) {
+    return tx.exam.findMany({
+      where: { ...ownedIntegrityExamWhere(teacherId), id: { in: examIds } },
+      select: {
+        id: true, title: true, organizationId: true, status: true, type: true,
+        code: true, windowStartsAt: true, windowEndsAt: true,
+      },
+    })
   }
 
   /** Frozen Exam-owned selection; the caller must never serialize `frozen` to students. */

@@ -10,14 +10,12 @@ import { attemptEntry } from '../live-exam/student-exam-view'
 import { getSystemCheckLobby, submitSystemCheck } from './api'
 import { getStudentLocationRule } from '../location/api'
 
-
 function readSetup()
 {
 
   const browser = navigator as Navigator &
   {
-    userAgentData?: { mobile: boolean; brands: { brand: string; version: string }[] } 
-    // browser has the properties of Navigator combined with the additional properties we described.
+    userAgentData?: { mobile: boolean; brands: { brand: string; version: string }[] }
   }
 
   const chrome = browser.userAgentData?.brands.find(({ brand }) => brand === 'Google Chrome')
@@ -25,7 +23,7 @@ function readSetup()
   const version = chrome?.version ?? browser.userAgent.match(/Chrome\/(\d+)/)?.[1]
 
   const desktopChrome = browser.userAgentData ? !browser.userAgentData.mobile && Boolean(chrome)
-  : Boolean(version) && !/Mobile|Android|Edg\/|OPR\/|SamsungBrowser\/|YaBrowser\//.test(browser.userAgent)
+    : Boolean(version) && !/Mobile|Android|Edg\/|OPR\/|SamsungBrowser\/|YaBrowser\//.test(browser.userAgent)
 
   //indicates whether the display environment is extended across multiple screens
   const extended = (window.screen as Screen & { isExtended?: boolean }).isExtended 

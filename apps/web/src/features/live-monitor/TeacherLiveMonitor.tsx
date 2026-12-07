@@ -397,7 +397,12 @@ function ConnectionCell({ status }: { status: AttemptStatus }) {
 
 function LastAlert({ alert }: { alert: LiveMonitorPage['attempts'][number]['latestAlert'] }) {
   if (!alert) return <span className="text-muted">—</span>
-  return <span title={verificationTime.format(new Date(alert.occurredAt))} className="font-mono text-[12px] text-oxide">
-    {alert.type.replaceAll('_', ' ')}
-  </span>
+  return <div className="flex flex-col gap-1">
+    <span className="font-mono text-[12px] text-oxide first-letter:uppercase">
+      {alert.type.replaceAll('_', ' ').toLowerCase()}
+    </span>
+    <time dateTime={alert.occurredAt} className="whitespace-nowrap text-meta text-muted">
+      {verificationTime.format(new Date(alert.occurredAt))}
+    </time>
+  </div>
 }

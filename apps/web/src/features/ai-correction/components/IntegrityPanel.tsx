@@ -1,7 +1,9 @@
 import { Panel } from '@evalune/ui'
 import type { GradingIntegrityCasePreview } from '../grading-types'
+import { LinkButton } from '@/components/LinkButton'
 
 interface IntegrityPanelProps {
+    examId : string
     cases: GradingIntegrityCasePreview[]
 }
 
@@ -11,7 +13,7 @@ interface IntegrityPanelProps {
  * (decision E20), so there is no link here.
  * TODO(Member 4, US-37): add a "Decide" link to the student's integrity report once its route exists.
  */
-export function IntegrityPanel({ cases }: IntegrityPanelProps) {
+export function IntegrityPanel({ examId , cases }: IntegrityPanelProps) {
     return (
         <Panel title="Integrity" sub="Decisions needed before publishing">
             {cases.length > 0 ? (
@@ -24,7 +26,9 @@ export function IntegrityPanel({ cases }: IntegrityPanelProps) {
                                     <span className="grading-integrity-list__event">{integrityCase.label}</span>
                                 )}
                             </p>
-                            <span className="grading-integrity-list__event">Decision pending</span>
+                            <LinkButton size="sm" to={`/teacher/exams/${examId}/integrity/${integrityCase.attemptId}`}>
+                                Decide
+                            </LinkButton>
                         </li>
                     ))}
                 </ul>

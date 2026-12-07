@@ -3,6 +3,8 @@ import type {
   IntegrityEventType, IntegritySeverity, LiveAttemptEvent, LiveMonitorAttempt, LiveSessionResponse,
 } from '@evalune/contracts'
 import { Button, Drawer, Notice, Spinner, cx } from '@evalune/ui'
+import { LinkButton } from '@/components/LinkButton'
+import { attemptIntegrityReportPath } from '@/features/integrity-reports/integrity-review-ui'
 import { readAttemptEvents } from './api'
 import { availableInterventions, interventionLabels, type InterventionSelection } from './TeacherInterventionControls'
 
@@ -68,7 +70,7 @@ export function StudentAttemptDrawer({ examId, row, session, onSite, disabled, t
       <Timeline examId={examId} row={row} />
       <Notice tone="info" title="Alerts are signals, not proof">Review the full report before making a decision.</Notice>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled>Full integrity report</Button>
+        <LinkButton size="sm" to={attemptIntegrityReportPath(examId, row.attemptId)}>Full integrity report</LinkButton>
         {actions.includes('force-submit') && <Button size="sm" variant="danger" disabled={disabled} onClick={act('force-submit')}>Force submit</Button>}
         {actions.includes('lock') && <Button size="sm" variant="tertiary" icon="lock" disabled={disabled} onClick={act('lock')}>Lock</Button>}
       </div>

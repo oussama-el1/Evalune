@@ -152,6 +152,7 @@ password-reset tokens.
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
 | `getSummaries(userIds[], tx?)` | `{ id, name, email, avatarUrl }[]` | every module that shows people | Names in lists, monitor, grading, audit; `tx` joins the caller's transaction (exams index) |
 | `findByEmail(email)` | summary or `null` | invitations, organizations | Match invitations to accounts |
+| `findIdsByName(search)` | `string[]` of matching user IDs | access-control (`GET /admin/exams`) | Find exam owners by case-insensitive name search |
 | `setRole(tx, userId, role, actorId)` | summary | access-control | US-11 |
 | `suspend(tx, userId, reason, actorId)` / `restore(...)` | summary | access-control | US-11; revokes sessions |
 | `anonymize(tx, userId, actorId)` | nothing | access-control | A7 |
@@ -165,7 +166,7 @@ password-reset tokens.
 | `getMembership(organizationId, userId)` | `{ role }` or `null` | access-control (org guard) | Organization access |
 | `listForUser(userId)` | `{ id, name, role }[]` | auth (`GET /auth/session`), grading (index) | Session payload; the grading index lists only exams in these organizations |
 | `isActive(organizationId)` | boolean | access-control (org guard; exams gets it through the guard, M6) | Suspended or deleted organizations are read-only |
-| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`) | US-21 |
+| `getNames(organizationIds[])` | `Map<id, name>`, deleted organizations included | exam-sessions (`GET /students/me/exams`), access-control (`GET /admin/sessions`) | Display organization names in the student exam list and admin active sessions |
 | `adminList(filters, page)` / `adminGet(id)` | organizations with member counts | access-control | `/admin/organizations` |
 | `suspend(tx, id, reason, actorId)` / `restore(...)` | summary | access-control | Admin suspension |
 | `deleteByAdmin(id)` | `{ id, name, deletedAt }` | access-control (admin delete) | The same soft delete as the Owner's (O3), also when suspended; every member is notified |
@@ -275,7 +276,17 @@ address. A free Gmail account sends about 500 emails a day. The password lives o
 | `markClosed(tx, examId)` | nothing | exam-sessions (last attempt submitted, or session ended) | Exam lifecycle |
 | `markInReview(tx, examId)` / `markResultsPublished(tx, examId)` | nothing | grading | L2, in the caller transaction under the parent Exam lock |
 | `countActive({ organizationId, ownerId? })` | number of Published, Open, Closed or In review exams | organizations | O3, O4 |
-| `adminList(filters, page)` | page of exams | access-control | `GET /admin/exams` |
+| `countAdminOpen()` | number of Open Exams | access-control dashboard | Existing admin count |
+| `readIntegrityExamHeaders(tx, teacherId, examIds[])` | owned exam headers in organizations where the teacher is a member | integrity | US-37 review screens |
+| `listAdminExams({ page, pageSize, q?, matchingOwnerIds?, status?, type? })` | stable Exam page with owner ids | access-control | `GET /admin/exams`; when searching, UsersService supplies all owner ids matching the name, then AccessControl resolves page names and Attempt totals through their owning services |
+| `organizationIdsForExams(examIds[])` | Exam-to-organization map | access-control | Group live Attempt totals; resolve names through OrganizationsService |
+
+The admin Exam search still needs a Users-owned name-to-id lookup. It must use the same literal,
+case-insensitive substring match as Exam title search, treating `%`, `_` and backslash literally.
+It must supply the complete set of matching owner IDs before Exam filtering and pagination,
+or explicitly signal that the results are incomplete so the caller can avoid serving a partial page.
+The Exams service requires those IDs when `q` is present. AccessControl combines the Exam page
+with `UsersService.getSummaries` and `ExamSessionsService.adminAttemptCounts` for the existing fields.
 
 G4 corrections acquire the Exam lock before locking organization and membership access. Grading
 updates the bank, updates the target frozen copy, and regrades the affected submitted answers in
@@ -330,10 +341,12 @@ create audit rows (S8).
 
 | Method | Returns | Called by | For |
 | --- | --- | --- | --- |
-| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | Access Control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
-| `adminAttemptStats(startOfToday)` | Total, created today, in-progress and submitted counts | `AdminDashboardService` | Dashboard overview |
-| `adminLiveAttemptStats()` | Live, disconnected and locked counts with live counts by Exam | `AdminDashboardService` | Live dashboard |
-| `adminAttemptCounts(examIds)` | All Attempt counts by Exam | `AdminService` | Exam listing student totals |
+| `getAttemptAccess(attemptId, studentId)` | `{ id, examId, studentId, status }` or `null` | access-control Attempt ownership, Exam type and invitation guards | Owner-scoped Attempt context |
+| `listIntegrityAttempts(tx, examId, attemptIds[])` | attempt IDs, student IDs and statuses for an exam | integrity | US-37 review list |
+| `adminAttemptStats(startOfToday)` | total, created today, in-progress and submitted Attempt counts | `AdminDashboardService` | Dashboard overview |
+| `adminLiveAttemptStats()` | live, disconnected and locked Attempt counts, with live counts by Exam | `AdminService` | Admin sessions and live dashboard |
+| `adminAttemptCounts(examIds[])` | `Map<examId, number>` of all Attempts | `AdminService` | Exam listing student totals |
+| `AttemptTransitionsService.lock/unlock/submit(tx, ...)` | conditional state transition; submit returns a post-commit event callback | integrity, teacher actions, exam closure | Caller holds Exam, Organization, Invitation, Attempt locks in that order and owns transaction commit |
 | `countSubmitted(examIds[], tx?)` | `Map<examId, number>` of attempts with a submit time | exams (teacher exams index), grading | US-20 Submitted column, US-34 |
 | `prepare` / `acceptRules` | authoritative gate state | student HTTP routes | `invited` → `ready` only after system, applicable location and rules acceptance |
 | `AttemptTransitionsService.lock(tx, attemptId, reason, actor)` / `unlock(...)` | new status | integrity, location | Violation rule, `OUT_OF_AREA` |
@@ -354,9 +367,30 @@ create audit rows (S8).
 | `listAttemptTimes({ from, until })` | `{ startedAt, submittedAt }[]` of attempts started in the range | analytics | `GET /admin/statistics` |
 
 Emits: `attempt.started`, `attempt.submitted`.
-Pass the caller's transaction to `lock` and `submit`. For locks, `actor` is the teacher's user ID or
-`null` for a system action. Run the `submit` callback only after the transaction commits to publish
-`attempt.submitted` with the saved answers.
+
+`AttemptTransitionsModule` exports the transition service without importing Integrity. A caller
+must obtain the parent locks in the order Exam → Organization → Invitation → Attempt before
+calling it, and must invoke the returned `afterCommit` callback only after its transaction
+commits, using the application's shared `attempt.submitted` event emitter. Unlock leaves all
+IntegrityEvent rows and their cumulative violation count untouched. A new counted violation
+after unlock may therefore trigger `lock_after` again immediately. The current Integrity
+consumer on incoming main still locks Attempt first and imports `ExamSessionsModule`; its
+controlled integration must change that lock order and import `AttemptTransitionsModule`.
+
+For the later Socket.IO transport milestone, connection identity is per Attempt, never global
+user presence. Reject a second active connection before takeover and ask Integrity to record
+`SECOND_SESSION`. Record one `DISCONNECTED` event only after a confirmed connection-loss
+episode; record `RECONNECTED` only when that episode ends through an authenticated reconnection.
+These three server events use Integrity's `recordServerEvent(tx, attemptId, type)` and never
+increase violations. The authorized teacher monitor subscribes to the existing post-commit
+`INTEGRITY_ALERT` event and broadcasts `monitor:update`; a reconnecting monitor reloads its
+authoritative snapshot because events missed while offline are not replayed. No second gateway
+or event bus is introduced by this contract.
+
+Revocation after start is currently refused by invitation decision I5. Forced Exam termination
+may call `submit(tx, attemptId, 'session_ended')` for each active Attempt after the canonical
+locks; ending the entry window alone does not submit a running student's personal Attempt.
+The controlling caller must invoke each submission callback only after commit.
 
 `exam-sessions` also serves the student dashboard, `GET /students/me/exams` (US-21, `StudentExamsService`), by
 calling invitations, exams, organizations and users. It lives here, not in `exams`, because `invitations`
@@ -418,7 +452,7 @@ status on the request for downstream guards.
 | `openCase(tx, { attemptId, source, similarityPairId? })` | case id | grading (escalate) | US-36, US-37 |
 | `getDecisions(examId)` | `{ attemptId, decision, penaltyPoints }[]` | grading (results publication) | S4 |
 | `hasOpenCases(examId)` | boolean | grading | Blocks results publication |
-| `listOpenCases(examId)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel |
+| `listOpenCases(examId, tx?)` | `{ id, attemptId, source, latestViolationType }[]`, oldest first | grading (overview) | The overview's Integrity panel. Both reads use the caller's transaction when supplied |
 
 Listens to: `attempt.submitted` (flag the attempt if it has alerts to review).
 Emits: `integrity.alert` (exam-sessions uses it to invalidate the teacher monitor snapshot). Integrity itself calls `notify(...)`
@@ -806,3 +840,34 @@ When no result is confirmed, a short retry delay limits traffic without treating
 request as a completed interval. The browser stores only a short-lived retry timestamp
 in the tab, and Recovery remains the source of the schedule. Location observations are
 not persisted as coordinates by the API.
+
+The teacher Integrity indexes use one read-only SQL aggregate over Integrity events and
+cases, Attempt IDs, and escalated Similarity pairs. The Exams owner supplies the teacher
+and membership scope. The join lets PostgreSQL page by alert count and severity before
+hydrating rows through the owner services. It returns counts and IDs without Answer
+content or grades. The individual report reads its score from Grading. Before Results
+publication, the score is available only when submitted Answers have final grades and
+short Answers are confirmed. After publication, it uses the stored total and maximum.
+
+### Integrity case migration rehearsal
+
+Rehearse the upgrade on a disposable PostgreSQL instance with the same major version as
+release. Set a dedicated database URL and confirm the database name and host before
+running Prisma. Use a sanitized populated dump from the release baseline, or apply the
+mainline migrations to the disposable database and seed representative Attempts,
+Similarity pairs, and existing cases. Record case counts, IDs, and pair links before
+the upgrade. Check for duplicates by grouping non-null `similarity_pair_id` values with
+`attempt_id` and requiring that no group has more than one row. Investigate existing
+escalated pairs without a case for each Attempt before the release.
+
+Quiesce application writers through both migrations. The first migration drops the old
+unique index on the pair alone and the second installs uniqueness on the Attempt/pair
+combination. From `apps/api`, run `prisma migrate deploy` followed by
+`prisma migrate status` using the workspace Prisma binary and disposable URL. Confirm
+both migration records succeeded, all pre-upgrade cases and links survived, and
+PostgreSQL reports the new index as unique and valid. In a rolled-back test transaction,
+verify that two different Attempts can share one pair, a repeat of either Attempt/pair
+fails with SQLSTATE `23505`, and cases with a null pair still work. Exercise escalation
+and Results publication against the disposable database, including retry and rollback
+on a second-case failure. If the upgrade fails, retain the logs, restore the disposable
+snapshot and resolve the failure before repeating the rehearsal.
