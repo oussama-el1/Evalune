@@ -1,3 +1,4 @@
+import { computeAttemptResult } from './results-scoring'
 // Owner: Member 3
 import { Injectable } from '@nestjs/common'
 import type {
@@ -11,7 +12,7 @@ import type {
   AttemptSimilarityItem,
 } from '@evalune/contracts'
 import type { AttemptSubmitted } from '../../common/events'
-import type { Prisma } from '../../generated/prisma/client'
+import { Prisma } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AuditService } from '../access-control/audit.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
@@ -343,6 +344,41 @@ export class GradingService {
         })),
       }
     })
+  }
+
+  async readIntegrityScore(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    const published = await tx.attemptResult.findUnique({
+      where: { attemptId, examId }, select: { totalScore: true, maxScore: true },
+    })
+    if (published) return { total: published.totalScore.toNumber(), max: published.maxScore.toNumber() }
+    const inputs = await this.sessions.readSubmittedAttemptScoreInputs(tx, examId, attemptId)
+    if (!inputs?.attemptQuestions.length) return null
+    const selection = await this.exams.frozenSelection(tx, examId)
+    const byId = new Map(selection.map((row) => [row.id, row]))
+    const assigned = inputs.attemptQuestions.map(({ examQuestionId }) => byId.get(examQuestionId))
+    const points = new Map<string, number>()
+    const shortQuestions = new Set<string>()
+    for (const question of assigned) {
+      const frozen = question?.frozen
+      if (!question || !frozen || typeof frozen !== 'object' || Array.isArray(frozen) || typeof frozen.points !== 'number') return null
+      points.set(question.questionId, frozen.points)
+      if (frozen.type === 'short') shortQuestions.add(question.questionId)
+    }
+    const grades = await tx.answerGrade.findMany({
+      where: { examId, attemptId }, select: { answerId: true, finalScore: true, confirmedAt: true },
+    })
+    const byAnswer = new Map(grades.map((grade) => [grade.answerId, grade]))
+    const finalScores = new Map<string, number>()
+    for (const { id, questionId } of inputs.answers) {
+      if (!points.has(questionId)) continue
+      const grade = byAnswer.get(id)
+      if (!grade?.finalScore || (shortQuestions.has(questionId) && !grade.confirmedAt)) return null
+      finalScores.set(questionId, grade.finalScore.toNumber())
+    }
+    const { totalScore, maxScore } = computeAttemptResult({
+      attemptId, studentId: inputs.studentId, questionIds: [...points.keys()], points, finalScores,
+    })
+    return { total: totalScore, max: maxScore }
   }
 
   async listSimilarityEvidenceForAttempt(tx: Prisma.TransactionClient, examId: string, attemptId: string)

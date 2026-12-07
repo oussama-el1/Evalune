@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
-import { ALERT_EVENT_FILTER } from '../integrity/utils/integrity-event-rules'
 import { ExamsService } from '../exams/exams.service'
 import { ExamSessionsService } from '../exam-sessions/exam-sessions.service'
 import type { AdminDashboardResponse } from '@evalune/contracts'
@@ -85,11 +84,10 @@ export class AdminDashboardService {
       this.moduleRef.get(ExamSessionsService, { strict: false }).adminAttemptStats(startOfToday),
 
       // Security alerts
-      this.prisma.integrityEvent.count({ where: { ...ALERT_EVENT_FILTER, receivedAt: { gte: startOfToday } } }),
+      this.prisma.integrityEvent.count({ where: { receivedAt: { gte: startOfToday } } }),
       this.prisma.integrityCase.count({ where: { escalatedToAdminAt: { not: null }, status: 'open' } }),
       this.prisma.integrityEvent.groupBy({
         by: ['type'],
-        where: ALERT_EVENT_FILTER,
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 4,

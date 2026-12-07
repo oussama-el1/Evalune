@@ -58,6 +58,7 @@ async function startApi(test: TestContext, prisma: PrismaService) {
     providers: [
       IntegrityReviewService,
       IntegrityReportService,
+      LocationGateReadService,
       { provide: AuditService, useValue: audit },
       { provide: NotificationsService, useValue: notifications },
       { provide: PrismaService, useValue: prisma },
@@ -67,6 +68,7 @@ async function startApi(test: TestContext, prisma: PrismaService) {
       { provide: ExamSessionsService, useValue: sessions },
       { provide: GradingService, useValue: {
         listSimilarityEvidenceForAttempt: GradingService.prototype.listSimilarityEvidenceForAttempt,
+        readIntegrityScore: GradingService.prototype.readIntegrityScore.bind({ sessions, exams }),
       } },
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: SessionService, useValue: {

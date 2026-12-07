@@ -43,17 +43,6 @@ export class AuditService
             ])
             details = {...(input.details as any), "actorName" : actor?.name , "targetName" : target?.name , "targetRole" : target?.role }
         }
-        else if (input.targetType.toLowerCase() === 'exam')
-            {
-                const [actor, target] = await Promise.all([
-                    input.actorId ? client.user.findUnique({ where: { id: input.actorId }, select: { name: true }}): null,
-
-                    input.targetId ? client.exam.findUnique({ where: { id: input.targetId }, select: { title: true }}) : null
-                ])
-
-                details = { ...(input.details as object), actorName: actor?.name, targetName: target?.title}
-            }
-
         return await client.auditEvent.create(
             {
                 data : {

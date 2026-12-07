@@ -397,6 +397,29 @@ export class ExamSessionsService {
     })
   }
 
+  readIntegrityAttempt(tx: Prisma.TransactionClient, attemptId: string) {
+    return tx.attempt.findUnique({
+      where: { id: attemptId }, select: { id: true, examId: true, studentId: true, status: true, submittedAt: true },
+    })
+  }
+
+  async lockAttemptForIntegrityDecision(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    const [attempt] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM attempts WHERE id = ${attemptId}::uuid AND exam_id = ${examId}::uuid FOR UPDATE
+    `
+    return attempt ?? null
+  }
+
+  readSubmittedAttemptScoreInputs(tx: Prisma.TransactionClient, examId: string, attemptId: string) {
+    return tx.attempt.findFirst({
+      where: { id: attemptId, examId, submittedAt: { not: null } },
+      select: {
+        studentId: true, attemptQuestions: { select: { examQuestionId: true } },
+        answers: { select: { id: true, questionId: true } },
+      },
+    })
+  }
+
   listIntegrityAttempts(tx: Prisma.TransactionClient, examId: string, attemptIds: string[]) {
     return tx.attempt.findMany({
       where: { examId, id: { in: attemptIds } },

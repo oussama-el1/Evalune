@@ -1,3 +1,4 @@
+import { LocationGateReadModule } from '../location/location-gate-read.module'
 // Owner: Member 4
 import { Module } from '@nestjs/common'
 import { IntegrityService } from './integrity.service';
@@ -15,7 +16,7 @@ import { IntegrityReviewService } from './integrity-review.service'
 import { UsersModule } from '../users/users.module'
 
 @Module({
-  imports: [ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule, UsersModule],
+  imports: [LocationGateReadModule, ExamsModule , AccessControlModule, NotificationsModule, AttemptTransitionsModule, InvitationsModule, UsersModule],
   controllers: [IntegrityController, IntegrityAttemptsController, IntegrityReportController, IntegrityReviewController],
   providers: [IntegrityService, IntegrityReportService, IntegrityReviewService],
   exports: [IntegrityService],
