@@ -1,62 +1,37 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router'
-import { Button, ConfirmDialog, Dialog, IconButton, Notice, PageHeader, Panel, Spinner } from '@evalune/ui'
-import { useCurrentOrganization } from '@/features/organizations/current-organization'
+import { useEffect, useState } from 'react'
+import { useBlocker, useParams } from 'react-router'
+import { Button, ConfirmDialog, Dialog, IconButton, PageHeader, Panel, Spinner } from '@evalune/ui'
 import { useFollowOrganization } from '@/features/organizations/follow-organization'
 import { useSession } from '@/lib/session'
 import { QuestionEditorNotices } from './QuestionEditorNotices'
 import { QuestionForm } from './QuestionForm'
 import { QuestionImageField } from './QuestionImageField'
 import { QuestionPreviewDialog } from './QuestionPreviewDialog'
-import { useQuestionEditor, type QuestionEditorSeed } from './use-question-editor'
+import { useQuestionEditor } from './use-question-editor'
 
+/** /teacher/questions/:questionId/edit. New questions are created in the Question Bank and the Exam Builder. */
 export function QuestionEditorPage() {
-  const { questionId } = useParams<'questionId'>()
-  const [created, setCreated] = useState<QuestionEditorSeed | null>(null)
-  const initial = created && questionId === created.question.id ? created : null
-
-  // The parent route carries the draft and any failed File attempt in memory once.
-  useEffect(() => {
-    if (created && questionId) setCreated(null)
-  }, [created, questionId])
-
-  return (
-    <QuestionEditor
-      key={questionId ? `edit:${questionId}` : 'new'}
-      questionId={questionId}
-      initial={initial}
-      onCreated={setCreated}
-    />
-  )
+  const { questionId = '' } = useParams<'questionId'>()
+  return <QuestionEditor key={questionId} questionId={questionId} />
 }
 
-function QuestionEditor({ questionId, initial, onCreated }: {
-  questionId?: string
-  initial: QuestionEditorSeed | null
-  onCreated: (created: QuestionEditorSeed) => void
-}) {
-  const navigate = useNavigate()
-  const organization = useCurrentOrganization()
+function QuestionEditor({ questionId }: { questionId: string }) {
   const { state: session } = useSession()
-  const [creationOrganization] = useState(() => organization)
   const [confirmReload, setConfirmReload] = useState(false)
-  const canonicalPath = useRef<string | null>(null)
-  const editor = useQuestionEditor({ questionId, creationOrganizationId: creationOrganization?.id, initial })
+  const editor = useQuestionEditor({ questionId })
   const {
     question, draft, dirty, saving, hasNewerEdits, loading, saveDisabled, errors, readOnly,
     reload, changeDraft, save, images, preview, openPreview, closePreview, onPreviewImageError,
   } = editor
-  useFollowOrganization(questionId ? question?.organizationId : undefined, 'question')
-  const { upload, snapshot: imageSnapshot } = images
+  useFollowOrganization(question?.organizationId, 'question')
+  const { upload } = images
   const shouldProtectDraft = dirty || hasNewerEdits || upload.uploading
   const owningOrganization = question && session.status === 'signed-in'
     ? session.session.organizations.find(({ id }) => id === question.organizationId)
     : null
-  const organizationName = questionId ? owningOrganization?.name : creationOrganization?.name
+  const organizationName = owningOrganization?.name
 
-  const blocker = useBlocker(({ nextLocation, historyAction }) =>
-    shouldProtectDraft && !(historyAction === 'REPLACE' && nextLocation.pathname === canonicalPath.current),
-  )
+  const blocker = useBlocker(shouldProtectDraft)
 
   useEffect(() => {
     if (!shouldProtectDraft && blocker.state === 'blocked') blocker.reset()
@@ -72,15 +47,6 @@ function QuestionEditor({ questionId, initial, onCreated }: {
     return () => window.removeEventListener('beforeunload', warn)
   }, [shouldProtectDraft])
 
-  useEffect(() => {
-    // Let a newer upload settle before handing the draft to the canonical edit route.
-    if (questionId || !question || !draft || upload.uploading || canonicalPath.current) return
-    const path = `/teacher/questions/${encodeURIComponent(question.id)}/edit`
-    canonicalPath.current = path
-    onCreated({ question, draft, images: imageSnapshot(), uploadFailure: upload.failure })
-    void navigate(path, { replace: true })
-  }, [questionId, question, draft, upload.uploading, upload.failure, imageSnapshot, onCreated, navigate])
-
   function requestReload() {
     if (shouldProtectDraft) setConfirmReload(true)
     else reload()
@@ -89,21 +55,17 @@ function QuestionEditor({ questionId, initial, onCreated }: {
   return (
     <div className="mx-auto max-w-[680px]">
       <PageHeader
-        title={questionId ? 'Edit question' : 'New question'}
+        title="Edit question"
         description={organizationName ?? (question ? 'Question bank' : undefined)}
       />
 
-      {!questionId && !creationOrganization ? (
-        <Notice title="Set up an organization to add questions">
-          <Link className="font-medium text-ever underline" to="/teacher/onboarding">Set up organization</Link>
-        </Notice>
-      ) : loading ? (
+      {loading ? (
         <Panel>
           <p role="status" className="flex items-center gap-2 text-body text-muted"><Spinner /> Loading question…</p>
         </Panel>
       ) : (
         <div className="space-y-4">
-          <QuestionEditorNotices editor={editor} editing={Boolean(questionId)} onReload={requestReload} />
+          <QuestionEditorNotices editor={editor} editing onReload={requestReload} />
           {draft && (
             <Panel
               title="Question"

@@ -4,8 +4,7 @@ import { HeaderAccount } from '@/features/auth/HeaderAccount'
 import { SkipLink } from './SkipLink'
 import { Toaster } from './toast/Toaster'
 
-/* The frame around every public page (welcome, legal, help, system pages), from
-   reference/figma-make/src/components/shells.tsx. Owner of app shells: Member 4. */
+/* The frame around every public page (welcome, legal, help, system pages). Owner of app shells: Member 4. */
 
 export function PublicHeader() {
   return (

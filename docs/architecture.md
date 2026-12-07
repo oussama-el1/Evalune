@@ -65,7 +65,6 @@ The browser never calls the AI service, the database or Redis directly.
 | Test factories and API/socket test clients | `packages/test-utils/` |
 | AI logic | `apps/ai/app/` |
 | Docker and Nginx | `infra/` |
-| Design prototype (read-only) | `reference/figma-make/` (see [design-handoff.md](design-handoff.md)) |
 
 ## Backend modules
 
@@ -573,8 +572,8 @@ other). Nest needs `forwardRef()` for that pair; keep it to these two modules.
   session in the app, and the guard redirects. Role checks per page belong to the role guards (Member 4).
 - **Shared web pieces** (US-03, US-41, US-42): signed-in pages render inside the shells in
   `apps/web/src/components/shell/` (add your route and its path in `BUILT_PATHS` to replace its
-  "coming soon" page, W2); `useToast()` shows a message; `<FileUploadField purpose=… onChange=…>`
-  uploads one file with progress, retry and delete, then you send only its id (check it with
+  "coming soon" page, W2); `useToast()` shows a message; `@/lib/upload` with `FileUploader`
+  uploads one file with progress, then you send only its id (check it with
   `FilesService.assertUsable`); `useNotifications()` gives the unread count and `subscribe()` for live
   notifications. Building blocks (`Panel`, `Dialog`, `Menu`, `Segmented`…) are in `packages/ui`.
   Pictures and examples of all of them: [ui-components.md](ui-components.md).

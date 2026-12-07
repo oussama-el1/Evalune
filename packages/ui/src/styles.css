@@ -1,5 +1,5 @@
 /*
- * Evalune design tokens, copied from reference/figma-make/src/index.css.
+ * Evalune design tokens.
  * Import once, after `@import "tailwindcss"`, in each app's main stylesheet.
  *
  * 1. Fonts are self-hosted (@fontsource) instead of loaded from Google Fonts, so a visitor's
