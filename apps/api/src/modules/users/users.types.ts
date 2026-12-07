@@ -23,6 +23,9 @@ export interface NewUser {
   passwordHash: string
 }
 
+/** What happened when the API tried to create the first admin (A52). */
+export type FirstAdminOutcome = 'created' | 'admin_exists' | 'email_taken'
+
 export interface UserSummaryWithEmail {
   id: string
   name: string

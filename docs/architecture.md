@@ -147,6 +147,7 @@ password-reset tokens.
 | --- | --- | --- | --- |
 | `getAccessProfile(userId)` | `{ role, status, emailVerified, onboarded, deleted }` | access-control (every request) | A2 |
 | `create({ email, name, passwordHash })` · `findForLogin(email)` · `setPasswordHash(...)` · `replacePendingRegistration(...)` · `markEmailVerified(userId)` · `getCurrentUser(userId)` | `CurrentUser` / login data | auth | Sign-up, sign-in, verification, password reset; `findForLogin` is the only method that reads the password hash |
+| `hasActiveAdmin()` · `createFirstAdmin({ email, name, passwordHash })` | `boolean` / `'created' \| 'admin_exists' \| 'email_taken'` | auth (`FirstAdminService`, on start) | A52; never promotes an existing account |
 | `completeOnboarding(userId, { role, name? })` | `CurrentUser`, or `409 ALREADY_ONBOARDED` | auth, invitations (sign-up from an invitation) | A21 |
 | `onboardAsTeacher(tx, userId)` | nothing; no change if the role was already chosen | organizations (accepting a teacher invitation, O9) | A21 |
 | `onboardAsStudent(tx, userId)` | nothing; no change if the role was already chosen | invitations (joining an exam, I13) | A21 |
@@ -620,6 +621,10 @@ pnpm install
 cp .env.example .env                         # replace every CHANGE_ME
 cp apps/api/.env.example apps/api/.env       # put the same Postgres password in DATABASE_URL
 ```
+
+Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME` in both files. While no admin exists, the API
+creates this account when it starts (`FirstAdminService` in the auth module, decision A52); afterwards the
+values are ignored.
 
 ### Daily development
 
