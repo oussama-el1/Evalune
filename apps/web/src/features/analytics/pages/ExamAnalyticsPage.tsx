@@ -70,11 +70,13 @@ export function ExamAnalyticsPage() {
         <>
             <ExamHeader exam={analytics.exam} active="analytics" />
 
-            <div className="analytics-toolbar">
-                <LiveStatus state={live} updatedAt={updatedAt} />
-            </div>
-
-            <AnalyticsFiltersBar variant="exam" value={filters} onChange={setFilters} errors={filterErrors} />
+            <AnalyticsFiltersBar
+                variant="exam"
+                value={filters}
+                onChange={setFilters}
+                errors={filterErrors}
+                live={<LiveStatus state={live} updatedAt={updatedAt} />}
+            />
 
             {analytics.provisional && (
                 <div className="analytics-notice">

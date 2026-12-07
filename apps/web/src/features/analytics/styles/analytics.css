@@ -131,6 +131,15 @@
     align-self: flex-end;
 }
 
+/* Pushed to the right end of the row; as tall as an input so the badge sits on their centre line. */
+.analytics-filters__live {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 40px;
+    margin-left: auto;
+}
+
 .analytics-filters__actions {
     display: flex;
     gap: 8px;
