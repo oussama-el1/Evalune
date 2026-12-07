@@ -1,14 +1,15 @@
 // Owner: Member 3
 // US-40: statistics and exports (authorization-matrix: exam statistics and exports = exam owner only).
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Query, Res, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common'
 import type { AnalyticsExamSummary, AnalyticsPlatformStatistics, ExamAnalyticsResponse, ExportJobResponse } from '@evalune/contracts'
-import type { Response } from 'express'
+import type { Request, Response } from 'express'
 import { ParseUuidPipe } from '../../common/validation/parse-uuid.pipe'
 import { Roles } from '../access-control/decorators/roles.decorators'
 import { ExamOwnerGuard } from '../access-control/guards/exam-owner.guard'
 import { RolesGuard } from '../access-control/guards/roles.guard'
 import type { AuthContext } from '../access-control/auth-context'
 import { CurrentAuth, CurrentUser } from '../auth/session/current-user.decorator'
+import { SessionService } from '../auth/session/session.service'
 import type { SessionUser } from '../auth/session/session.types'
 import { CurrentExam } from '../exams/decorators/current-exam.decorator'
 import type { ExamAccessInfo } from '../exams/exams.service'
@@ -93,10 +94,13 @@ export class ExportsController {
 @Roles('teacher', 'admin')
 @UseGuards(RolesGuard)
 export class AnalyticsLiveController {
-  constructor(private readonly live: AnalyticsLiveService) {}
+  constructor(
+    private readonly live: AnalyticsLiveService,
+    private readonly sessions: SessionService,
+  ) {}
 
   @Get('live')
-  stream(@CurrentAuth() auth: AuthContext, @Res() res: Response): void {
+  stream(@CurrentAuth() auth: AuthContext, @Req() req: Request, @Res() res: Response): void {
     res.status(HttpStatus.OK).set({
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -105,7 +109,8 @@ export class AnalyticsLiveController {
     })
     res.flushHeaders()
     const audience = auth.role === 'admin' ? { role: 'admin' as const } : { role: 'teacher' as const, userId: auth.userId }
-    const subscription = this.live.stream(audience).subscribe({
+    const stillSignedIn = () => this.sessions.isActive(req.sessionID, auth.userId)
+    const subscription = this.live.stream(audience, stillSignedIn).subscribe({
       next: ({ type, data }) => {
         res.write(type === 'ping' ? ': ping\n\n' : `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`)
       },

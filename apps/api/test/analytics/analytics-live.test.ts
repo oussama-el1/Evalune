@@ -20,12 +20,14 @@ async function openStream(url: string, userId: string) {
   const events: SseEvent[] = []
   const waiting: { test: (event: SseEvent) => boolean; resolve: (event: SseEvent) => void }[] = []
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let markEnded: () => void = () => {}
+  const ended = new Promise<void>((resolve) => { markEnded = resolve })
   void (async () => {
     let buffer = ''
     try {
       for (;;) {
         const { value, done } = await reader.read()
-        if (done) return
+        if (done) return markEnded()
         buffer += value
         let end: number
         while ((end = buffer.indexOf('\n\n')) >= 0) {
@@ -52,7 +54,7 @@ async function openStream(url: string, userId: string) {
       if (found) resolve(found)
       else waiting.push({ test, resolve })
     })
-  return { events, next, close: () => controller.abort() }
+  return { events, next, ended, close: () => controller.abort() }
 }
 
 const changedFor = (id: string) => (event: SseEvent) => event.event === 'changed' && (JSON.parse(event.data) as AnalyticsLiveEvent).examId === id
@@ -102,4 +104,21 @@ it('is for teachers and admins: 401 signed out, 403 for students', async (test) 
   const api = await startApi(test)
   await assertError(await api.request('/analytics/live', null), 401, 'UNAUTHENTICATED')
   await assertError(await api.request('/analytics/live', studentId), 403, 'FORBIDDEN')
+})
+
+it('ends a stream at the next message once its session is over (signed out, revoked or expired)', async (test) => {
+  const api = await startApi(test)
+  const teacher = await openStream(api.url, teacherId)
+  test.after(() => teacher.close())
+  await teacher.next((event) => event.event === 'ready')
+
+  api.live.changed(examId, 'scores_changed')
+  await teacher.next(changedFor(examId))
+  api.state.signedOut.add(teacherId)
+  await new Promise((resolve) => setTimeout(resolve, LIVE_COALESCE_MS + 50))
+  api.live.changed(examId, 'attempt_submitted')
+
+  await teacher.ended
+  const sent = teacher.events.filter(changedFor(examId)).map((event) => (JSON.parse(event.data) as AnalyticsLiveEvent).reason)
+  assert.deepEqual(sent, ['scores_changed'], 'nothing is sent after the session ended')
 })

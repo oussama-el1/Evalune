@@ -146,6 +146,8 @@ export async function startApi(test: TestContext, options: Options = {}) {
     exams,
     /** Teachers removed from the school (OrganizationsService.listForUser returns nothing). */
     leftSchool: new Set<string>(),
+    /** Users whose session ended (SessionService.isActive returns false). */
+    signedOut: new Set<string>(),
     jobs: [] as JobRow[],
     audits: [] as Record<string, unknown>[],
     enqueued: [] as { name: string; id: string }[],
@@ -390,6 +392,7 @@ export async function startApi(test: TestContext, options: Options = {}) {
       } },
       { provide: SessionService, useValue: {
         endIfRevoked: async () => false,
+        isActive: async (_sessionId: string, userId: string) => !state.signedOut.has(userId),
         getSessionUser: async (req: Request) => (req.headers['x-test-user'] ? { userId: req.headers['x-test-user'] } : null),
       } },
       { provide: UsersService, useValue: {

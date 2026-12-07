@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common'
 import { AccessControlModule } from '../access-control/access-control.module'
 import { AiClientModule } from '../ai-client/ai-client.module'
+import { AuthModule } from '../auth/auth.module'
 import { ExamSessionsModule } from '../exam-sessions/exam-sessions.module'
 import { ExamsModule } from '../exams/exams.module'
 import { FilesModule } from '../files/files.module'
@@ -23,7 +24,7 @@ import { ExportsService } from './exports.service'
  * FilesModule the download links and deletion; AiClientModule the shared Redis job queue (queue `export`).
  */
 @Module({
-  imports: [AccessControlModule, ExamsModule, ExamSessionsModule, InvitationsModule, UsersModule, FilesModule, AiClientModule],
+  imports: [AccessControlModule, AuthModule, ExamsModule, ExamSessionsModule, InvitationsModule, UsersModule, FilesModule, AiClientModule],
   controllers: [AnalyticsController, ExamAnalyticsController, ExportsController, AnalyticsLiveController, AdminStatisticsController],
   providers: [
     AnalyticsService,

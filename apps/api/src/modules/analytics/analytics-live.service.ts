@@ -5,7 +5,7 @@
 import { Injectable, Logger, type MessageEvent, type OnModuleDestroy } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import type { AnalyticsChangeReason, AnalyticsLiveEvent } from '@evalune/contracts'
-import { Observable, Subject, filter, from, interval, map, merge, mergeMap, of, takeUntil } from 'rxjs'
+import { Observable, Subject, concat, concatMap, filter, from, interval, map, merge, mergeMap, of, takeUntil, takeWhile } from 'rxjs'
 import { ATTEMPT_SUBMITTED, INTEGRITY_ALERT, type AttemptSubmitted, type IntegrityAlert } from '../../common/events'
 import { LIVE_SESSION_ENDED } from '../exam-sessions/teacher-live-session.service'
 import { ExamsService } from '../exams/exams.service'
@@ -87,9 +87,10 @@ export class AnalyticsLiveService implements OnModuleDestroy {
 
   /**
    * The SSE stream of one viewer: a `ready` event, then `changed` events (a teacher: their own exams only; an
-   * admin: all), and a `ping` every LIVE_HEARTBEAT_MS.
+   * admin: all), and a `ping` every LIVE_HEARTBEAT_MS. It ends at the first message after `stillSignedIn` says no
+   * (signed out, revoked or expired session).
    */
-  stream(audience: LiveAudience): Observable<MessageEvent> {
+  stream(audience: LiveAudience, stillSignedIn: () => Promise<boolean> = async () => true): Observable<MessageEvent> {
     const changes = this.changes.pipe(
       mergeMap((event) => (audience.role === 'admin' ? of(event) : from(this.isOwner(event.examId, audience.userId)).pipe(
         filter(Boolean),
@@ -98,7 +99,12 @@ export class AnalyticsLiveService implements OnModuleDestroy {
       map((event): MessageEvent => ({ type: 'changed', data: event })),
     )
     const heartbeat = interval(LIVE_HEARTBEAT_MS).pipe(map((): MessageEvent => ({ type: 'ping', data: '' })))
-    return merge(of<MessageEvent>({ type: 'ready', data: { at: new Date().toISOString() } }), changes, heartbeat).pipe(takeUntil(this.destroyed))
+    const checked = merge(changes, heartbeat).pipe(
+      concatMap(async (message) => ({ message, allowed: await stillSignedIn().catch(() => false) })),
+      takeWhile(({ allowed }) => allowed),
+      map(({ message }) => message),
+    )
+    return concat(of<MessageEvent>({ type: 'ready', data: { at: new Date().toISOString() } }), checked).pipe(takeUntil(this.destroyed))
   }
 
   private async isOwner(examId: string, userId: string): Promise<boolean> {
