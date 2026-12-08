@@ -159,7 +159,8 @@ The lobby and recheck endpoints verify and record the applicable methods. An uns
 on an open on-site exam is refused as misconfigured. A confirmed `OUT_OF_AREA` recheck locks the
 attempt and produces an integrity alert. Room codes and manual admission apply to entry only.
 A missing browser position leaves the map check unverified and can still be submitted for the
-school-network check. The first check is due five minutes after actual Start. The latest
+school-network check. During the exam the browser reads the position only when location access is
+already allowed: a permission prompt would make the browser leave fullscreen (S19). The first check is due five minutes after actual Start. The latest
 saved active check anchors the next interval, including after reload, reconnect or teacher
 unlock. An overdue check runs when eligible fullscreen access returns. Failed requests
 use a short retry delay while an ambiguous response is reconciled through Recovery.
@@ -240,7 +241,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 | Tab or window switch | Detected with the time away; alert `TAB_HIDDEN` or `WINDOW_BLUR` |
 | Copy, paste, cut, right-click, text selection, print | Blocked where observable and cancelable; observations logged (`COPY_ATTEMPT`, `PASTE_ATTEMPT`, ...) |
 | Common shortcuts (Ctrl+C, Ctrl+V, Ctrl+P, F12, ...) | Blocked when the browser allows it; logged as the specific clipboard or print event, or `SHORTCUT_BLOCKED` for other restricted shortcuts |
-| Second screen | Checked in the lobby and during the exam: blocks the start at Strict and Maximum; logged at Standard; alert `SECOND_SCREEN` |
+| Second screen | Checked in the lobby and during the exam: blocks the start at Strict and Maximum; logged at Standard; alert `SECOND_SCREEN`. A browser that cannot report its displays (for example Brave) shows "Not detectable" and is not blocked (S19) |
 | Very small window (split screen) | Alert `WINDOW_TOO_SMALL` |
 | Second tab or device | Refused; alert `SECOND_SESSION` |
 | Heartbeat every 10 seconds | Missing heartbeats mark the student Disconnected; `DISCONNECTED` / `RECONNECTED` logged |
@@ -283,7 +284,7 @@ Count: recorded, explained to the student, and one violation added. Log: recorde
 | --- | --- | --- | --- |
 | `TAB_HIDDEN`, `PRINT_ATTEMPT` | Count | Count | Count |
 | `FULLSCREEN_EXIT`, `COPY_ATTEMPT`, `PASTE_ATTEMPT`, `CUT_ATTEMPT`, `SECOND_SCREEN` | Log | Count | Count |
-| `WINDOW_BLUR` | Log | Count when focus stays away more than 10 s and the tab stays visible; otherwise log | Same as Strict |
+| `WINDOW_BLUR` | Log | Count when focus stays away more than 7 s and the tab stays visible; otherwise log | Same as Strict |
 | `CONTEXT_MENU`, `SELECT_ATTEMPT`, `SHORTCUT_BLOCKED`, `WINDOW_TOO_SMALL`, `DISCONNECTED`, `RECONNECTED` | Log | Log | Log |
 | `SECOND_SESSION` | Refuse and log | Refuse and log | Refuse and log |
 | `OUT_OF_AREA` | Lock when confirmed | Lock when confirmed | Lock when confirmed |

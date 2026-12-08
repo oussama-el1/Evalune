@@ -66,7 +66,7 @@ export const WARNING_MESSAGES: Partial<Record<IntegrityEventType, string>> = {
 
   WINDOW_TOO_SMALL: 'Your exam window is too small. Enlarge your browser window.',
 
-  WINDOW_BLUR: 'The exam window lost focus for more than 10 seconds. Keep the exam window focused.',
+  WINDOW_BLUR: 'The exam window lost focus for more than 7 seconds. Keep the exam window focused.',
 }
 
 export function getIntegrityAction(type: IntegrityEventType, level: SecurityLevel,): IntegrityAction
@@ -92,12 +92,14 @@ export function validateEvents(event: IntegrityEventInput): void
 }
 
 
+const WINDOW_BLUR_LIMIT_MS = 7_000
+
 export function countsAsViolation(event: IntegrityEventInput, level: SecurityLevel,): boolean // return true it count as violation for the integrity policy, false otherwise
 {
 
   if (event.type === 'WINDOW_BLUR')
   {
-    return ( level !== 'standard' && (event.durationMs ?? 0) > 10_000 && event.details?.tabStayedVisible === true )
+    return ( level !== 'standard' && (event.durationMs ?? 0) > WINDOW_BLUR_LIMIT_MS && event.details?.tabStayedVisible === true )
   }
 
   return getIntegrityAction(event.type, level) === 'count'

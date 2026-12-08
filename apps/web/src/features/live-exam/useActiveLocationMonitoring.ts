@@ -20,6 +20,24 @@ type Options = {
 
 type Observation = { body: LocationRecheckRequest; notice?: string }
 
+const BLOCKED = 'Location access is blocked. Allow location in your browser settings or ask your teacher.'
+const NOT_ALLOWED = 'Location access is no longer allowed for this site. Allow it in your browser settings or ask your teacher.'
+
+// A permission prompt makes the browser leave fullscreen, so the exam reads the position only when already allowed.
+async function readPositionIfAllowed(signal: AbortSignal): Promise<Observation> {
+  const state = await geolocationPermission()
+  if (state === 'granted' || state === 'unknown') return readPosition(signal)
+  return { body: {}, notice: state === 'denied' ? BLOCKED : NOT_ALLOWED }
+}
+
+async function geolocationPermission(): Promise<PermissionState | 'unknown'> {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state
+  } catch {
+    return 'unknown'
+  }
+}
+
 function readPosition(signal: AbortSignal): Promise<Observation> {
   return new Promise(resolve => {
     if (signal.aborted) { resolve({ body: {} }); return }
@@ -37,9 +55,7 @@ function readPosition(signal: AbortSignal): Promise<Observation> {
     }, error => {
       finish({
         body: {},
-        notice: error?.code === 1
-          ? 'Location access is blocked. Allow location in your browser settings or ask your teacher.'
-          : unavailable,
+        notice: error?.code === 1 ? BLOCKED : unavailable,
       })
     })
   })
@@ -122,7 +138,7 @@ export function useActiveLocationMonitoring(options: Options): string | undefine
             return
           }
         }
-        const observation = scope.methods.map ? await readPosition(lifetime.signal) : { body: {} }
+        const observation = scope.methods.map ? await readPositionIfAllowed(lifetime.signal) : { body: {} }
         if (!current()) return
         posted = true
         deferRetry(true)

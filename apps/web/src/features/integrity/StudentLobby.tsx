@@ -187,7 +187,7 @@ function LobbyChecks({ policy }: { policy: SystemCheckLobbyResponse })
         setResult(await submitSystemCheck(attempt.id, {
           results: [
             { check: 'browser', passed: true },
-            { check: 'screens', passed: setup.singleDisplay === true },
+            { check: 'screens', passed: setup.singleDisplay !== false },
             { check: 'fullscreen', passed: ownsFullscreen() },
           ],
         }))
@@ -289,12 +289,10 @@ useEffect(() =>
 
 
     if (!passed && !required[check]) return <CheckRow label={label} status="Not required" />
+    // Some Chromium builds (Brave) hide whether a second display is connected: that cannot block entry.
+    if (check === 'screens' && observed === undefined) return <CheckRow label={label} status="Not detectable" />
 
-    const fix = check === 'screens' && observed === undefined
-      ? 'Open the exam in a browser that can detect connected displays and try again.'
-      : item?.fix ?? fallbackFixes[check]
-
-    return <CheckRow label={label} status={passed ? 'Passed' : 'Failed'} fix={fix} />
+    return <CheckRow label={label} status={passed ? 'Passed' : 'Failed'} fix={item?.fix ?? fallbackFixes[check]} />
   }
 
   return (
@@ -368,7 +366,7 @@ useEffect(() =>
   )
 }
 
-type CheckStatus = 'Passed' | 'Failed' | 'Checking' | 'Not required' | 'Recommended' | 'Action needed'
+type CheckStatus = 'Passed' | 'Failed' | 'Checking' | 'Not required' | 'Not detectable' | 'Recommended' | 'Action needed'
 
 function CheckRow({ label, status, fix, action }: { label: string; status: CheckStatus; fix?: string | null; action?: ReactNode })
 {
