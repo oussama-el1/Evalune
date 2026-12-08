@@ -14,7 +14,7 @@ The violation rule decides what happens when violations add up. Warn only: the s
 
 ## Which events count as violations
 
-Some events count as a violation and others are only recorded. Leaving the exam tab and trying to print count at every level. Leaving fullscreen, copy, paste, cut and a second screen count at Strict and Maximum, and are only recorded at Standard. Losing focus to another window counts at Strict and Maximum when it lasts more than 10 seconds. Right-click, text selection, blocked shortcuts, a too-small window, and disconnections are only recorded. Problems fixed in the lobby before the exam never count.
+Some events count as a violation and others are only recorded. Leaving the exam tab and trying to print count at every level. Leaving fullscreen, copy, paste, cut and a second screen count at Strict and Maximum, and are only recorded at Standard. Losing focus to another window counts at Strict and Maximum when it lasts more than 7 seconds. Right-click, text selection, blocked shortcuts, a too-small window, and disconnections are only recorded. Problems fixed in the lobby before the exam never count.
 
 ## The lobby and system check
 
