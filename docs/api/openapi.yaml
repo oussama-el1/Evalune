@@ -11608,7 +11608,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     ValidationFailed:
-      description: DTO validation failed.
+      description: DTO validation failed, or a text value contains a NUL character (B16).
       content:
         application/json:
           schema:

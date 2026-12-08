@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import { HttpExceptionFilter } from './common/filters/http-exception.filter'
 import { noStore } from './common/security/no-store.middleware'
 import { originCheck } from './common/security/origin-check.middleware'
+import { RejectNulPipe } from './common/validation/reject-nul.pipe'
 import { validationExceptionFactory } from './common/validation/validation-exception.factory'
 import { createSessionMiddleware } from './modules/auth/session/session.middleware'
 import { registerDraftExamPatchBodyParser } from './modules/exams/draft-exam-patch-body'
@@ -24,6 +25,7 @@ export function configureApp(app: NestExpressApplication): void {
   registerDraftExamPatchBodyParser(app, prefix)
   registerImportSaveBodyParser(app, prefix)
   app.useGlobalPipes(
+    new RejectNulPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
