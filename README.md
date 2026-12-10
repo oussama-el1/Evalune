@@ -234,7 +234,7 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 ## Database Schema
 
-PostgreSQL, 32 tables managed by Prisma migrations (`apps/api/prisma/schema.prisma`). Each module
+PostgreSQL, 29 tables managed by Prisma migrations (`apps/api/prisma/schema.prisma`). Each module
 reads and writes only its own tables and calls another module's service for the rest.
 
 | Area | Main tables |

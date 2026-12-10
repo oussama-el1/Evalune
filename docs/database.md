@@ -32,7 +32,7 @@ are in [decisions.md](decisions.md); decision ids such as `E1` refer to it.
 
 ## Tables
 
-32 tables. "Stories" lists the user stories that need each table.
+29 tables. "Stories" lists the user stories that need each table.
 
 ### Member 1: accounts, organizations, invitations, notifications, files
 
