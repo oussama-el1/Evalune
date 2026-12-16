@@ -254,7 +254,7 @@ report the rest. An alert is never proof of cheating: the teacher always decides
 
 | Level | Fullscreen | One screen | Default rule |
 | --- | --- | --- | --- |
-| Standard | Asked | Logged (not required) | Warn only |
+| Standard | Required | Logged (not required) | Warn only |
 | Strict | Required | Required | Lock after 3 violations |
 | Maximum | Required | Required | Auto-submit after 1 violation |
 
@@ -268,8 +268,9 @@ both. Loading a saved policy preserves its actual values.
   time to join has passed. An exam without a window cannot be joined yet.
 - Every level requires a supported desktop browser. The server checks the request headers and accepts
   desktop Google Chrome and Chromium (S15). The lobby shows **Checking** while the request is in
-  progress and displays **Passed** or **Failed** from the server response. Strict and Maximum also
-  require **fullscreen** and **one screen**.
+  progress and displays **Passed** or **Failed** from the server response. Every level also requires
+  **fullscreen**, because the exam page hides the questions outside it (S20). Strict and Maximum also
+  require **one screen**.
 - The student must also be online and tick "I understand the exam rules" before **Continue**.
 - An attempt keeps at most 50 saved checks (S13). A suspended organization's lobby refuses checks (S16).
 - On an on-site exam the next step is the location check (**Continue to location check**); the room

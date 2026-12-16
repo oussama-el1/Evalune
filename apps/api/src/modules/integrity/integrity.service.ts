@@ -196,7 +196,7 @@ export class IntegrityService
 				examType: exam?.type,
 				attempt: exam?.attempts[0] ?? null,
 				requireChrome: true,
-				requireFullscreen: strict,
+				requireFullscreen: true,
 				requireSingleDisplay: strict,
 			}
 		}

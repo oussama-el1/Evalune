@@ -1,0 +1,156 @@
+/*
+ * The welcome page (/). Its idea is an exam paper: ruled sheets with a red margin, a teacher's
+ * red pen, and one question followed from the Word file to the published grade.
+ * Mostly transform and opacity are animated. Sections pause their loops while off screen
+ * ([data-paused]); the reduced-motion rule in @evalune/ui/styles.css turns every animation and
+ * transition off for people who ask for it.
+ */
+
+.lp-page {
+  overflow-x: clip;
+  color: var(--graphite);
+}
+html:has(.lp-page) { scroll-behavior: smooth; }
+
+/* Handwriting (Caveat, SIL Open Font License, fonts/caveat-OFL.txt). Downloaded only by pages that use it. */
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/caveat-latin.woff2') format('woff2');
+}
+.lp-page ::selection { background: rgb(242 183 5 / 0.3); }
+.lp-page :focus-visible { outline-color: var(--color-jade); }
+
+[data-paused],
+[data-paused] * { animation-play-state: paused !important; }
+
+/* Reveal on scroll */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+.lp-reveal[data-shown] { opacity: 1; transform: none; }
+
+/*
+ * Every public page is one ruled exam sheet (the French "copie double"): a strong line every 32 px,
+ * three faint ones between, and from tablet width up a red margin line 10 px inside the content
+ * column (the column is 1200 px wide and centred). PublicLayout puts it on its wrapper.
+ */
+.ev-paper {
+  --lp-rule-strong: rgb(49 94 114 / 0.11);
+  --lp-rule-faint: rgb(49 94 114 / 0.035);
+  --lp-rule-column: rgb(49 94 114 / 0.045);
+  background-color: #FBFCFB;
+  background-image:
+    repeating-linear-gradient(180deg, var(--lp-rule-strong) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(180deg, var(--lp-rule-faint) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--lp-rule-column) 0 1px, transparent 1px 32px);
+  background-position: 0 16px;
+}
+@media (min-width: 640px) {
+  .ev-paper {
+    background-image:
+      linear-gradient(rgb(181 66 53 / 0.32), rgb(181 66 53 / 0.32)),
+      repeating-linear-gradient(180deg, var(--lp-rule-strong) 0 1px, transparent 1px 32px),
+      repeating-linear-gradient(180deg, var(--lp-rule-faint) 0 1px, transparent 1px 8px),
+      repeating-linear-gradient(90deg, var(--lp-rule-column) 0 1px, transparent 1px 32px);
+    background-size: 1px 100%, auto, auto, auto;
+    background-repeat: no-repeat, repeat, repeat, repeat;
+    background-position: calc(max(0px, 50% - 600px) + 10px) 0, 0 16px, 0 16px, 0 16px;
+  }
+}
+
+/* The teacher's red pen: a stroke that draws itself once it is in view. */
+.lp-pen {
+  fill: none;
+  stroke: var(--oxide);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.6, 0, 0.3, 1);
+  transition-delay: var(--d, 0ms);
+}
+.lp-pen[data-shown] { stroke-dashoffset: 0; }
+.lp-pen-ink { color: var(--oxide); rotate: -4deg; }
+/*
+ * The pen drawing a mark as soon as it appears (ticks), writing a word from left to right (scores),
+ * and the pen-shaped pointer where the visitor grades.
+ */
+.lp-pen-write { animation: lp-draw 0.32s cubic-bezier(0.5, 0, 0.4, 1) var(--d, 0ms) forwards; }
+@keyframes lp-draw { to { stroke-dashoffset: 0; } }
+.lp-write {
+  clip-path: inset(-30% 100% -30% -10%);
+  animation: lp-write 0.7s cubic-bezier(0.4, 0, 0.5, 1) var(--d, 0ms) forwards;
+}
+@keyframes lp-write { to { clip-path: inset(-30% -10% -30% -10%); } }
+.lp-pen-cursor {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M4 24l2.2-6.8L19 4.4l4.6 4.6L10.8 21.8z' fill='%23B54235' stroke='white' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M4 24l2.2-6.8 4.6 4.6z' fill='%23171B1A'/%3E%3C/svg%3E") 3 25, pointer;
+}
+
+/* Cards that light up softly under the pointer */
+.lp-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid rgb(23 27 26 / 0.1);
+  transition: border-color 0.3s ease;
+}
+.lp-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgb(242 183 5 / 0.08), transparent 45%);
+  transition: opacity 0.3s ease;
+}
+.lp-card:hover { border-color: rgb(23 27 26 / 0.25); }
+.lp-card:hover::after { opacity: 1; }
+
+/* Small loops used by the "How it works" scenes */
+.lp-scan {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 40%;
+  background: linear-gradient(180deg, transparent, rgb(10 127 96 / 0.12) 85%, rgb(10 127 96 / 0.6) 100%);
+  animation: lp-scan 2.6s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+@keyframes lp-scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(250%); }
+}
+
+.lp-pin { animation: lp-pin 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+/* Uses `transform`: Tailwind's translate utilities place the pin with the `translate` property. */
+@keyframes lp-pin {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Uses `translate`, not `transform`, so it adds to an element's own transform. */
+.lp-enter { animation: lp-enter 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes lp-enter {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.lp-caret::after {
+  content: '';
+  display: inline-block;
+  width: 7px; height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--color-jade);
+  animation: lp-blink 1s steps(1) infinite;
+}
+@keyframes lp-blink { 50% { opacity: 0; } }
+
+.lp-bar { transform-origin: bottom; transition: transform 1s cubic-bezier(0.2, 0.7, 0.2, 1); }

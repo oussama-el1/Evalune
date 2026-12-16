@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@evalune/ui/styles.css";
+@import "./landing.css";
 
 /* Tailwind only generates the classes it finds in scanned files. It skips node_modules, where the
    workspace package is linked, so point it at the shared components' source explicitly. */
@@ -15,3 +16,12 @@
   .legal-prose a { color: var(--evergreen); text-decoration: underline; text-underline-offset: 2px; }
   .legal-prose strong { color: var(--graphite); font-weight: 600; }
 }
+
+/* Accents of the welcome page (/). Effects live in landing.css. */
+@theme {
+  --color-jade: #0A7F60;
+  --color-honey: #8F6700;
+  --color-biro: #27448F;
+  --font-hand: 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
+}
+
