@@ -10877,7 +10877,7 @@ components:
             status:
               $ref: '#/components/schemas/AttemptStatus'
         requireChrome: { type: boolean }
-        requireFullscreen: { type: boolean }
+        requireFullscreen: { type: boolean, description: 'Always true: every security level hides the questions outside fullscreen (S20).' }
         requireSingleDisplay: { type: boolean }
     SystemCheckObservation:
       type: object
