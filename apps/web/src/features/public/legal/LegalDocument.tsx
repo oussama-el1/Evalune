@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { cx } from '@evalune/ui'
+import { scrollToSection } from '@/components/scrollToSection'
+import { Biro } from '../landing/pen'
 import { legalInfo } from './legalInfo'
 
 export type LegalSection = {
@@ -38,31 +40,31 @@ function useActiveSection(sections: readonly LegalSection[]) {
 }
 
 /**
- * A long legal text: title, date, numbered sections and an "On this page" menu of anchor links.
+ * A long legal text printed on a white sheet laid on the exam paper: title, date, sections numbered
+ * by hand, and an "On this page" menu of anchor links.
  */
 export function LegalDocument({ title, intro, sections }: { title: string; intro: ReactNode; sections: readonly LegalSection[] }) {
   const active = useActiveSection(sections)
-  const number = (index: number) => String(index + 1).padStart(2, '0')
 
   return (
     <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
       <title>{`${title} · Evalune`}</title>
 
-      <nav aria-labelledby="toc-title" className="lg:sticky lg:top-8 lg:self-start">
-        <p id="toc-title" className="text-meta font-medium uppercase tracking-[0.08em] text-muted">On this page</p>
-        <ol className="mt-3 space-y-1 border-l border-line text-[14px]">
+      <nav aria-labelledby="toc-title" className="lg:sticky lg:top-24 lg:self-start">
+        <p id="toc-title" className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">On this page</p>
+        <ol className="mt-4 space-y-1 border-l border-dashed border-ink/20 text-[14px]">
           {sections.map((section, index) => (
             <li key={section.id}>
-              {/* A plain <a href="#id">: the browser scrolls to the element with that id. */}
               <a
                 href={`#${section.id}`}
+                onClick={(event) => scrollToSection(event, `#${section.id}`)}
                 aria-current={active === section.id ? 'location' : undefined}
                 className={cx(
-                  '-ml-px flex gap-2 border-l-2 py-1 pl-3 hover:text-ink',
-                  active === section.id ? 'border-ever font-medium text-ink' : 'border-transparent text-muted',
+                  '-ml-px flex items-baseline gap-2.5 border-l-2 py-1.5 pl-3 hover:text-ink',
+                  active === section.id ? 'border-oxide font-medium text-ink' : 'border-transparent text-ink-2',
                 )}
               >
-                <span className="font-mono text-meta">{number(index)}</span>
+                <Biro className="w-5 shrink-0 text-[19px] leading-none">{index + 1}.</Biro>
                 {section.title}
               </a>
             </li>
@@ -70,9 +72,10 @@ export function LegalDocument({ title, intro, sections }: { title: string; intro
         </ol>
       </nav>
 
-      <article className="max-w-[680px]">
-        <h1 className="text-title font-semibold">{title}</h1>
-        <p className="mt-2 text-meta text-muted">
+      <article className="relative max-w-[760px] rounded-2xl border border-ink/10 bg-surface p-6 pl-10 shadow-[0_1px_0_rgb(16_40_33/0.04),0_30px_60px_-30px_rgb(16_40_33/0.18)] sm:p-12 sm:pl-16">
+        <span className="pointer-events-none absolute bottom-0 left-6 top-0 w-px bg-oxide/30 sm:left-10" aria-hidden="true" />
+        <h1 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[42px]">{title}</h1>
+        <p className="mt-3 text-meta text-muted">
           Last updated <time dateTime={legalInfo.updatedIso}>{legalInfo.updatedLabel}</time> · Questions:{' '}
           <a href={`mailto:${legalInfo.contactEmail}`} className="text-ever underline underline-offset-2">{legalInfo.contactEmail}</a>
         </p>
@@ -80,9 +83,9 @@ export function LegalDocument({ title, intro, sections }: { title: string; intro
 
         {sections.map((section, index) => (
           // scroll-mt leaves space above the heading when an anchor link scrolls to it.
-          <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className="mt-10 scroll-mt-8">
-            <h2 id={`${section.id}-title`} className="text-section font-semibold text-ink">
-              <span className="mr-3 font-mono text-card text-muted">{number(index)}</span>
+          <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className="mt-12 scroll-mt-24 border-t border-dashed border-ink/15 pt-8">
+            <h2 id={`${section.id}-title`} className="flex items-baseline gap-3 text-section font-semibold text-ink">
+              <Biro className="text-[30px] leading-none">{index + 1}.</Biro>
               {section.title}
             </h2>
             <div className="legal-prose text-body text-ink-2">{section.content}</div>
