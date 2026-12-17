@@ -31,7 +31,7 @@ export function QuestionNavigation({ ids, currentId, onSelect, isAnswered, flagg
             <button type="button" aria-label={`Question ${position + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}`}
               aria-current={id === currentId ? 'step' : undefined} onClick={() => onSelect(id)}
               className={cx('relative h-9 w-full rounded-md border font-mono text-[12px]',
-                answered ? 'bg-ever text-white' : 'bg-surface text-ink',
+                answered ? 'bg-ever text-on-ever' : 'bg-surface text-ink',
                 id === currentId ? 'border-ink ring-1 ring-ink' : answered ? 'border-ever' : 'border-line')}>
               {position + 1}
               {flagged && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-surface bg-signal" />}

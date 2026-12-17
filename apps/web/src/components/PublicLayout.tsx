@@ -1,6 +1,7 @@
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { cx, EvaluneLogo, EvaluneMark } from '@evalune/ui'
 import { HeaderAccount } from '@/features/auth/HeaderAccount'
+import { useLightTheme } from '@/lib/theme'
 import { scrollToSection } from './scrollToSection'
 import { SkipLink } from './SkipLink'
 import { Toaster } from './toast/Toaster'
@@ -104,6 +105,7 @@ export function PublicFooter() {
  */
 export function PublicLayout() {
   const landing = useLocation().pathname === '/'
+  useLightTheme()
 
   return (
     <div className="ev-paper flex min-h-screen flex-col">

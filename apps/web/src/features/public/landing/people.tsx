@@ -1,18 +1,18 @@
 import { cx } from '@evalune/ui'
 import amina from './people/amina.webp'
-import leo from './people/leo.webp'
+import lea from './people/lea.webp'
 import nadia from './people/nadia.webp'
 import omar from './people/omar.webp'
 import sami from './people/sami.webp'
 import yanis from './people/yanis.webp'
 
-/* The sample people on the welcome page. The photos are from Unsplash (people/CREDITS.md); the names are made up. */
+/* The sample people on the welcome page. The photos are from Pexels (people/CREDITS.md); the names are made up. */
 
 export const people = {
   amina: { name: 'Amina Belkadi', short: 'Amina B.', role: 'Student, Networks 2', photo: amina },
   nadia: { name: 'Nadia Rahmani', short: 'Nadia R.', role: 'Networks teacher', photo: nadia },
   yanis: { name: 'Yanis Karim', short: 'Yanis K.', role: 'Student', photo: yanis },
-  leo: { name: 'Léo Nguyen', short: 'Léo N.', role: 'Student', photo: leo },
+  lea: { name: 'Léa Martin', short: 'Léa M.', role: 'Student', photo: lea },
   omar: { name: 'Omar Tahiri', short: 'Omar T.', role: 'Student', photo: omar },
   sami: { name: 'Sami Haddad', short: 'Sami H.', role: 'Student', photo: sami },
 }

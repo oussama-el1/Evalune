@@ -39,13 +39,62 @@
   --oxide: #B54235;
   --oxide-100: #F7E3E0;
   --ring: #123F36;
+  --on-evergreen: #FFFFFF;
+  --on-oxide: #FFFFFF;
+  --on-signal: #171B1A;
+  --scrim: rgb(23 27 26 / 0.4);
+  --avatar-1: #E3EEEA;
+  --avatar-2: #E2ECF1;
+  --avatar-3: #F0EDE4;
+  --avatar-4: #E8E6EE;
+  --avatar-5: #E1F0E9;
+  --map-ground: #EEF1EF;
+  --map-block: #E1E6E3;
+  --map-street: #FFFFFF;
   --radius: 10px;
 }
+/* Dark mode: green-tinted charcoal, never pure black, soft white text; every text colour meets WCAG AA. */
 .dark {
-  --canvas: #101413; --surface: #171C1B; --surface-2: #1D2321; --graphite: #EEF2F0; --ink-2: #C9D1CE;
-  --muted: #9AA6A2; --line: #2C3431; --line-strong: #3E4845; --evergreen: #7FC2AE; --evergreen-100: #1E3530;
-  --evergreen-50: #18292500; --ring: #7FC2AE;
+  color-scheme: dark;
+  --canvas: #131917;
+  --surface: #1A211F;
+  --surface-2: #202826;
+  --graphite: #E7EDEA;
+  --ink-2: #C4CECA;
+  --muted: #97A5A0;
+  --line: #2D3633;
+  --line-strong: #56645E;
+  --evergreen: #7CC4AD;
+  --evergreen-700: #98D4C0;
+  --evergreen-100: #1D3832;
+  --evergreen-50: #182B27;
+  --on-evergreen: #0C1D18;
+  --signal: #E5B32B;
+  --signal-100: #3A3116;
+  --signal-ink: #EDCB6E;
+  --ocean: #8EC0D5;
+  --ocean-100: #1B313B;
+  --leaf: #7BCBA4;
+  --leaf-100: #1A3528;
+  --leaf-200: #21402F;
+  --oxide: #F0958A;
+  --oxide-100: #3E2422;
+  --on-oxide: #2B0F0B;
+  --on-signal: #1F1A08;
+  --scrim: rgb(5 8 7 / 0.6);
+  --avatar-1: #1D3832;
+  --avatar-2: #1B313B;
+  --avatar-3: #2E2A1F;
+  --avatar-4: #28263A;
+  --avatar-5: #1A3528;
+  --map-ground: #1C2321;
+  --map-block: #262F2C;
+  --map-street: #323D39;
+  --ring: #7CC4AD;
 }
+
+/* `dark:` follows the .dark class (set on <html> for signed-in pages), not the device setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
@@ -71,6 +120,10 @@
   --color-leaf-100: var(--leaf-100);
   --color-oxide: var(--oxide);
   --color-oxide-100: var(--oxide-100);
+  --color-on-ever: var(--on-evergreen);
+  --color-on-oxide: var(--on-oxide);
+  --color-on-signal: var(--on-signal);
+  --color-scrim: var(--scrim);
   --text-display: 36px; --text-display--line-height: 42px;
   --text-title: 30px; --text-title--line-height: 38px;
   --text-section: 22px; --text-section--line-height: 30px;
@@ -102,7 +155,7 @@
   ::selection { background: var(--evergreen-100); }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
   .tnum { font-variant-numeric: tabular-nums; }
-  dialog::backdrop { background: rgb(23 27 26 / 0.4); }
+  dialog::backdrop { background: var(--scrim); }
 }
 
 @keyframes ev-slide { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }

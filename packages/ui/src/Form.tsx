@@ -142,7 +142,7 @@ export function Checkbox({ checked, onChange, label, error, disabled }: {
             aria-hidden="true"
             className={cx(
               'flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-ever peer-focus-visible:ring-offset-2',
-              checked ? 'border-ever bg-ever text-white' : error ? 'border-oxide bg-surface' : 'border-line-strong bg-surface',
+              checked ? 'border-ever bg-ever text-on-ever' : error ? 'border-oxide bg-surface' : 'border-line-strong bg-surface',
             )}
           >
             {checked && (

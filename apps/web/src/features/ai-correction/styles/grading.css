@@ -684,7 +684,7 @@
 }
 
 .score-override__button[aria-checked='true'] {
-    color: #fff;
+    color: var(--on-evergreen);
     background-color: var(--evergreen-700);
     border-color: var(--evergreen-700);
 }

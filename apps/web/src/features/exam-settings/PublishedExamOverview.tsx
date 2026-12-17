@@ -121,7 +121,7 @@ function ProgressItem({ step }: { step: ProgressStep }) {
     <>
       <span className={cx(
         'flex size-6 shrink-0 items-center justify-center rounded-full border',
-        step.done ? 'border-leaf bg-leaf text-white' : 'border-line-strong text-muted',
+        step.done ? 'border-leaf bg-leaf text-on-ever' : 'border-line-strong text-muted',
       )}>
         {step.done ? <Icon name="check" size={13} /> : <span className="size-1.5 rounded-full bg-current" />}
       </span>

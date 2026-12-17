@@ -273,14 +273,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="status"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#315e72]/30 bg-[#e2ecf1]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-ocean/30 bg-ocean-100/60"
                   >
-                    <Icon name="info" size={18} className="shrink-0 mt-0.5 text-[#315e72]" />
+                    <Icon name="info" size={18} className="shrink-0 mt-0.5 text-ocean" />
                     <div className="space-y-1">
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         Allow location access
                       </p>
-                      <p className="text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="text-[14px] leading-[20px] text-ink-2">
                         Allow your browser to check your location.
                       </p>
                     </div>
@@ -301,14 +301,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="status"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#315e72]/30 bg-[#e2ecf1]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-ocean/30 bg-ocean-100/60"
                   >
-                    <Icon name="info" size={18} className="shrink-0 mt-0.5 text-[#315e72]" />
+                    <Icon name="info" size={18} className="shrink-0 mt-0.5 text-ocean" />
                     <div>
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         Checking your location
                       </p>
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         {rule.mapEnabled
                           ? 'This takes a few seconds. Stay near a window if indoor signal is weak.'
                           : 'This takes a few seconds.'}
@@ -328,7 +328,7 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
               {allPassed && (
                 <div
                   role="status"
-                  className="flex gap-3 rounded-lg border px-4 py-3 border-[#2f7258]/30 bg-[#e1f0e9]/60"
+                  className="flex gap-3 rounded-lg border px-4 py-3 border-leaf/30 bg-leaf-100/60"
                 >
                   <svg
                     width="18"
@@ -338,7 +338,7 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                     stroke="currentColor"
                     strokeWidth="2"
                     strokeLinecap="square"
-                    className="shrink-0 mt-0.5 text-[#2f7258]"
+                    className="shrink-0 mt-0.5 text-leaf"
                     aria-hidden="true"
                   >
                     <path d="M4.5 10.5l3.5 3.5 7.5-8" />
@@ -348,7 +348,7 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                       Location check passed
                     </p>
                     {distanceM != null && (
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         {distanceM} m from the centre of the exam area.
                       </p>
                     )}
@@ -367,14 +367,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="alert"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#b54235]/30 bg-[#f7e3e0]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-oxide/30 bg-oxide-100/60"
                   >
-                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-[#b54235]" />
+                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-oxide" />
                     <div>
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         You appear to be outside the exam area
                       </p>
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         Your device reports {distanceM} m from the centre of the exam area. If you are in the room, the signal may be inaccurate.
                       </p>
                     </div>
@@ -405,14 +405,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="alert"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#b54235]/30 bg-[#f7e3e0]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-oxide/30 bg-oxide-100/60"
                   >
-                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-[#b54235]" />
+                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-oxide" />
                     <div>
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         Not on the school network
                       </p>
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         Connect to the school Wi-Fi network. Mobile hotspots and VPNs are not accepted.
                       </p>
                     </div>
@@ -443,14 +443,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="alert"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#b54235]/30 bg-[#f7e3e0]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-oxide/30 bg-oxide-100/60"
                   >
-                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-[#b54235]" />
+                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-oxide" />
                     <div>
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         Location permission denied
                       </p>
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         Open browser site settings, allow location for evalune.app, then try again. Or ask your teacher to admit you manually.
                       </p>
                     </div>
@@ -480,14 +480,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
                 <>
                   <div
                     role="alert"
-                    className="flex gap-3 rounded-lg border px-4 py-3 border-[#b54235]/30 bg-[#f7e3e0]/60"
+                    className="flex gap-3 rounded-lg border px-4 py-3 border-oxide/30 bg-oxide-100/60"
                   >
-                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-[#b54235]" />
+                    <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-oxide" />
                     <div>
                       <p className="text-[14px] font-semibold text-[var(--graphite)]">
                         Location verification failed
                       </p>
-                      <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                      <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                         {verificationError}
                       </p>
                     </div>
@@ -516,14 +516,14 @@ function LocationForm({ examId, attemptId }: { examId: string; attemptId: string
               {locationState === 'teacher-help' && (
                 <div
                   role="status"
-                  className="flex gap-3 rounded-lg border px-4 py-3 border-[#f2b705]/50 bg-[#fcf1cc]/70"
+                  className="flex gap-3 rounded-lg border px-4 py-3 border-signal/50 bg-signal-100/70"
                 >
-                  <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-[#6b5100]" />
+                  <Icon name="alert" size={18} className="shrink-0 mt-0.5 text-signal-ink" />
                   <div>
                     <p className="text-[14px] font-semibold text-[var(--graphite)]">
                       Ask your teacher for help
                     </p>
-                    <p className="mt-0.5 text-[14px] leading-[20px] text-[#3a4240]">
+                    <p className="mt-0.5 text-[14px] leading-[20px] text-ink-2">
                       Speak to your teacher directly if you need help getting into the exam.
                     </p>
                   </div>

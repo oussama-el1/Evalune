@@ -124,7 +124,7 @@ export function TeacherAssistant() {
           aria-haspopup="dialog"
           aria-label="Open the help assistant"
           title="Help assistant"
-          className="fixed right-4 bottom-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-ever bg-ever text-white shadow-[0_12px_32px_-12px_rgba(23,27,26,.55)] transition-[background,transform] duration-150 hover:bg-ever-700 active:translate-y-px sm:right-6 sm:bottom-6 print:hidden"
+          className="fixed right-4 bottom-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-ever bg-ever text-on-ever shadow-[0_12px_32px_-12px_rgba(23,27,26,.55)] transition-[background,transform] duration-150 hover:bg-ever-700 active:translate-y-px sm:right-6 sm:bottom-6 print:hidden"
         >
           <Icon name="message" size={22} />
           {busy && <span className="absolute top-0 right-0 h-3 w-3 rounded-full border-2 border-surface bg-signal" aria-hidden="true" />}
