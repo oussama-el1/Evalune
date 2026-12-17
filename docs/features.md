@@ -468,6 +468,10 @@ is not linked has **Link**: the person goes through Google or 42 and comes back 
 only way to sign in ("your only way to sign in"). An account without a password says "No password.
 You sign in with Google or 42." and has no password button.
 
+The "Appearance" card picks **Light**, **Dark** or **Match device** (the default, which follows the
+device's setting). The account menu has the same switch in one click (**Dark mode** / **Light mode**).
+The choice is kept in this browser and themes every signed-in page; public pages stay light (A55).
+
 ## Contacts
 
 Story: US-04. Owner: Member 1. Rules: decisions.md A10 and A27 to A32.

@@ -76,8 +76,8 @@ export function StudentQuestion({ question, number, total, value, onChange, flag
                   })} className="sr-only" />
                 <span aria-hidden="true" className={cx('flex size-5 shrink-0 items-center justify-center border-2',
                   single ? 'rounded-full' : 'rounded-[4px]',
-                  checked ? 'border-ever bg-ever text-white' : 'border-line-strong')}>
-                  {checked && (single ? <span className="size-2 rounded-full bg-white" /> : <Icon name="check" size={12} />)}
+                  checked ? 'border-ever bg-ever text-on-ever' : 'border-line-strong')}>
+                  {checked && (single ? <span className="size-2 rounded-full bg-on-ever" /> : <Icon name="check" size={12} />)}
                 </span>
                 <span aria-hidden="true" className="w-4 shrink-0 font-mono text-meta text-muted">{String.fromCharCode(65 + index)}</span>
                 <span>{option.text}</span>

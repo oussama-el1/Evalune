@@ -425,7 +425,7 @@ export function AdminOrganizationDetail() {
                 setDeleteInput('')
                 setModalType('delete')
               }}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-white transition-opacity hover:opacity-95"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-on-oxide transition-opacity hover:opacity-95"
             >
               <Icon name="trash" size={16} />
               <span>Delete</span>
@@ -552,7 +552,7 @@ export function AdminOrganizationDetail() {
       {modalType === 'suspend' && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-[var(--graphite)]/40 transition-opacity"
+            className="absolute inset-0 bg-scrim transition-opacity"
             onClick={() => setModalType(null)}
           />
           <div
@@ -614,7 +614,7 @@ export function AdminOrganizationDetail() {
                 type="button"
                 disabled={suspendComment.trim().length <= 3}
                 onClick={handleConfirmSuspend}
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-on-oxide hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Suspend
               </button>
@@ -625,7 +625,7 @@ export function AdminOrganizationDetail() {
       {modalType === 'reactivate' && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-[var(--graphite)]/40 transition-opacity"
+            className="absolute inset-0 bg-scrim transition-opacity"
             onClick={() => setModalType(null)}
           />
           <div
@@ -669,7 +669,7 @@ export function AdminOrganizationDetail() {
               <button
                 type="button"
                 onClick={handleReactivate}
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--evergreen)] bg-[var(--evergreen)] px-4 text-[14px] font-medium text-white hover:bg-[var(--evergreen-700)]"
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--evergreen)] bg-[var(--evergreen)] px-4 text-[14px] font-medium text-on-ever hover:bg-[var(--evergreen-700)]"
               >
                 Reactivate
               </button>
@@ -682,7 +682,7 @@ export function AdminOrganizationDetail() {
       {modalType === 'delete' && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-[var(--graphite)]/40 transition-opacity"
+            className="absolute inset-0 bg-scrim transition-opacity"
             onClick={() => setModalType(null)}
           />
           <div
@@ -743,7 +743,7 @@ export function AdminOrganizationDetail() {
                 type="button"
                 disabled={deleteInput !== org.name}
                 onClick={handleConfirmDelete}
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--oxide)] bg-[var(--oxide)] px-4 text-[14px] font-medium text-on-oxide hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Delete organization
               </button>

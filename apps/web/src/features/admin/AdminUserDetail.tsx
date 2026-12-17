@@ -352,7 +352,7 @@ export function AdminUserDetail()
     aria-haspopup="menu"
     aria-expanded={isActionModelopen}
     onClick={() => setActionModal((prev) => !prev)}
-    className="flex h-10 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-white px-3.5 text-[14px] font-medium text-[var(--graphite)] shadow-sm hover:bg-[var(--surface-2)]"
+    className="flex h-10 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-surface px-3.5 text-[14px] font-medium text-[var(--graphite)] shadow-sm hover:bg-[var(--surface-2)]"
   >
     Actions
     <Icon name="chevronD" size={14} className="text-[var(--muted)]" />
@@ -361,7 +361,7 @@ export function AdminUserDetail()
   {isActionModelopen && (
     <div
       role="menu"
-      className="absolute top-full right-0 mt-1 z-50 min-w-48 rounded-lg border border-[var(--line)] bg-white py-1 shadow-lg"
+      className="absolute top-full right-0 mt-1 z-50 min-w-48 rounded-lg border border-[var(--line)] bg-surface py-1 shadow-lg"
     >
       {/* 0. Edit Profile Option */}
       <button
@@ -440,7 +440,7 @@ export function AdminUserDetail()
         {/* Memberships & Recent Activity */}
         <div className="space-y-6">
           {/* Memberships & Activity panels will go here */}
-      <div className="rounded-xl border border-[var(--line-strong)] bg-white shadow-sm overflow-hidden">
+      <div className="rounded-xl border border-[var(--line-strong)] bg-surface shadow-sm overflow-hidden">
         {/* Panel Header */}
           <div className="border-b border-[var(--line)] px-5 py-4">
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Memberships</h2>
@@ -503,7 +503,7 @@ export function AdminUserDetail()
       )}
     </div>
             {/* ─── Recent Activity Panel ─── */}
-        <div className="rounded-xl border border-[var(--line-strong)] bg-white shadow-sm overflow-hidden">
+        <div className="rounded-xl border border-[var(--line-strong)] bg-surface shadow-sm overflow-hidden">
           {/* Panel Header */}
           <div className="border-b border-[var(--line)] px-5 py-4">
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Recent activity</h2>
@@ -527,7 +527,7 @@ export function AdminUserDetail()
         </div>
              {/* RIGHT COLUMN: Holds the Account Card */}
         <div>
-          <div className="rounded-xl border border-[var(--line-strong)] bg-white p-5 shadow-sm">
+          <div className="rounded-xl border border-[var(--line-strong)] bg-surface p-5 shadow-sm">
             <h2 className="text-[16px] font-semibold text-[var(--graphite)]">Account</h2>
             {/* Avatar & User Summary */}
             <div className="mt-4 flex items-center gap-3">
@@ -633,11 +633,11 @@ export function AdminUserDetail()
       {/* 4.5 Edit Profile Modal */}
       {isEditModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
           onClick={() => setEditModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
@@ -677,7 +677,7 @@ export function AdminUserDetail()
                 type="button"
                 disabled={isEditing || !editName.trim()}
                 onClick={() => void handleConfirmEdit()}
-                className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 transition-colors"
+                className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-on-ever hover:opacity-90 disabled:opacity-50 transition-colors"
               >
                 {isEditing ? 'Saving...' : 'Save changes'}
               </button>
@@ -688,11 +688,11 @@ export function AdminUserDetail()
       {/* 5. Role Confirmation Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
           onClick={() => handleConfirmRole('cancel')}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[18px] font-semibold text-[var(--graphite)]">
@@ -712,7 +712,7 @@ export function AdminUserDetail()
               </button>
               <button
                 onClick={() => {handleConfirmRole('accept')}}
-                className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
+                className="rounded-lg bg-[var(--evergreen)] px-4 py-2 text-[14px] font-medium text-on-ever hover:opacity-90"
               >
                 Change role
               </button>
@@ -723,7 +723,7 @@ export function AdminUserDetail()
       {/* 6. Suspend / Reactivate Confirmation Modal */}
       {isSuspendModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
           onClick={() => {
             setSuspendModal(false)
             setSuspendComment('')
@@ -731,7 +731,7 @@ export function AdminUserDetail()
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h3
@@ -777,10 +777,10 @@ export function AdminUserDetail()
               <button
                 disabled={isSuspended ? false : suspendBtnstate}
                 onClick={() => handleConfirmSuspend()}
-                className={`rounded-lg px-4 py-2 text-[14px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`rounded-lg px-4 py-2 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
                     isSuspended
-                    ? 'bg-[var(--evergreen)] hover:opacity-90'
-                    : 'bg-[var(--oxide)] hover:bg-[var(--oxide)]'
+                    ? 'bg-[var(--evergreen)] text-on-ever hover:opacity-90'
+                    : 'bg-[var(--oxide)] text-on-oxide hover:bg-[var(--oxide)]'
                 }`}
               >
                 {isSuspended ? 'Reactivate' : 'Suspend'}
@@ -791,14 +791,14 @@ export function AdminUserDetail()
       )}
       {isDeleteModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
           onClick={() => {
             setDeleteModal(false)
             setDeleteConfirmInput('')
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
 
@@ -833,7 +833,7 @@ export function AdminUserDetail()
               <button
                 disabled={deleteConfirmInput === user.email ? false : true}
                 onClick={() => handleConfirmDelete()}
-                className="rounded-lg bg-[var(--oxide)] px-4 py-2 text-[14px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 hover:opacity-90"
+                className="rounded-lg bg-[var(--oxide)] px-4 py-2 text-[14px] font-medium text-on-oxide disabled:cursor-not-allowed disabled:opacity-40 hover:opacity-90"
               >
                 Delete user
               </button>

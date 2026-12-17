@@ -6,10 +6,10 @@ export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger' | 's
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-ever text-white hover:bg-ever-700 active:translate-y-px border border-ever',
+  primary: 'bg-ever text-on-ever hover:bg-ever-700 active:translate-y-px border border-ever',
   secondary: 'bg-surface text-ink border border-line-strong hover:bg-surface-2 hover:border-ink-2/40',
   tertiary: 'text-ever hover:bg-ever-50 border border-transparent',
-  danger: 'bg-oxide text-white border border-oxide hover:brightness-95',
+  danger: 'bg-oxide text-on-oxide border border-oxide hover:brightness-95',
   success: 'bg-leaf-100 text-leaf border border-leaf/30',
 }
 const sizes: Record<ButtonSize, string> = {

@@ -223,6 +223,20 @@ monitor's student, the admin's user, a question from the question bank.
 The drop zone and file row in the picture above. It only **displays**: you give it an `item` and it
 calls `onSelect`, `onCancel`, `onRetry`, `onDelete`. Connect it to the API with `@/lib/upload` (above).
 
+## Colours and dark mode
+
+Signed-in pages follow the user's light or dark choice (Settings → Appearance, or the account menu);
+public pages always stay light (A55). Dark mode only swaps the colour tokens in
+`packages/ui/src/styles.css`, so a page built with them works in both themes for free:
+
+- Use the token classes (`bg-surface`, `bg-canvas`, `text-ink`, `text-muted`, `border-line`,
+  `bg-ever`, `text-oxide`, …), never fixed colours such as `bg-white`, `text-[#3a4240]` or `#fff`.
+- Text on a solid accent: `bg-ever text-on-ever`, `bg-oxide text-on-oxide`, `bg-signal text-on-signal`
+  (`text-white` turns unreadable in dark mode, where the accents are light).
+- The dimmed layer behind a modal: `bg-scrim`.
+- Need a one-off? `dark:` follows the theme class, e.g. `bg-ocean-100 dark:bg-ocean-100/40`.
+- In code, `useTheme()` from `@/lib/theme` gives `theme` (`light` or `dark`) and `setPreference`.
+
 ## Already there (sign-in pages)
 
 ![button, chip, field, notice](images/ui/existing.png)

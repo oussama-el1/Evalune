@@ -120,7 +120,7 @@ export function Bell() {
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="tnum absolute right-1 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-signal px-1 font-mono text-[11px] font-semibold text-ink"
+            className="tnum absolute right-1 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-signal px-1 font-mono text-[11px] font-semibold text-on-signal"
           >
             {unread > 99 ? '99+' : unread}
           </span>

@@ -186,7 +186,7 @@ function Timetable({ week }: { week: Slot[] }) {
             <p className="mt-0.5 text-[14px] leading-[1.5] text-ink-2">{slot.detail}</p>
             {slot.crowd && (
               <div className="mt-2 flex items-center gap-2">
-                <AvatarStack persons={['amina', 'yanis', 'leo', 'omar', 'sami']} extra={19} size={24} />
+                <AvatarStack persons={['amina', 'yanis', 'lea', 'omar', 'sami']} extra={19} size={24} />
                 <span className="text-[12px] text-muted">24 students</span>
               </div>
             )}

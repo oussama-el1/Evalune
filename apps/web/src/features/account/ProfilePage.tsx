@@ -13,6 +13,7 @@ import { FortyTwoMark, GoogleMark, oauthLinkStartHref } from '@/features/auth/OA
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { accountApi } from './account-api'
+import { AppearancePanel } from './AppearancePanel'
 import { AvatarUploader } from './AvatarUploader'
 
 const ROLE_LABEL: Record<PlatformRole, string> = { admin: 'Admin', teacher: 'Teacher', student: 'Student' }
@@ -117,6 +118,7 @@ function Profile({ user, onSaved }: { user: CurrentUser; onSaved: (user: Current
             </form>
           </Panel>
           <SignInMethods email={user.email} />
+          <AppearancePanel />
         </div>
         <AvatarUploader user={user} onSaved={onSaved} />
       </div>

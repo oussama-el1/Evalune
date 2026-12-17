@@ -144,6 +144,11 @@
     border-radius: 4px 4px 0 0;
 }
 
+/* Dark mode: a calmer fill, large bright areas tire the eyes. */
+.dark .results-score-distribution__bar {
+    background-color: #4f9a83;
+}
+
 .results-visibility {
     margin-top: 16px;
 }

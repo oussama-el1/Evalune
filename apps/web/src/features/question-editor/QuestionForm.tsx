@@ -178,7 +178,7 @@ function ChoiceOptions({ draft, errors, readOnly, onTouch, onChange }: {
                 className={cx(
                   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border font-mono text-meta',
                   keyInvalid ? 'border-oxide text-oxide'
-                    : correct ? 'border-leaf bg-leaf text-white' : 'border-line-strong text-muted enabled:hover:border-ink-2',
+                    : correct ? 'border-leaf bg-leaf text-on-ever' : 'border-line-strong text-muted enabled:hover:border-ink-2',
                 )}
               >
                 {correct ? <Icon name="check" size={16} /> : label}

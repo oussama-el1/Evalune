@@ -30,6 +30,7 @@ import { StudentSecureExam } from '@/features/live-exam/StudentSecureExam'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
 import { RequireSession } from '@/features/auth/RequireSession'
+import { SignedInTheme } from '@/components/SignedInTheme'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SessionExpiredPage, SignedOutPage } from '@/features/auth/SignedOutPages'
 import { SignInPage } from '@/features/auth/SignInPage'
@@ -125,7 +126,7 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    element: <RequireSession />,
+    element: <SignedInTheme><RequireSession /></SignedInTheme>,
     errorElement: <RouteErrorPage />,
     children: [
       {

@@ -66,7 +66,7 @@ function ExamBuilderSteps({ examId, step, examType }: { examId?: string; step: E
           const content = (
             <>
               <span aria-hidden="true" className={cx('grid size-6 shrink-0 place-items-center rounded-full border font-mono text-meta',
-                current ? 'border-ever bg-ever text-white' : 'border-line-strong')}>{index + 1}</span>
+                current ? 'border-ever bg-ever text-on-ever' : 'border-line-strong')}>{index + 1}</span>
               {label}
             </>
           )

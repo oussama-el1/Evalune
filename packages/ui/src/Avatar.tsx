@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cx } from './cx'
 
-const BACKGROUNDS = ['#E3EEEA', '#E2ECF1', '#F0EDE4', '#E8E6EE', '#E1F0E9']
+const BACKGROUNDS = ['var(--avatar-1)', 'var(--avatar-2)', 'var(--avatar-3)', 'var(--avatar-4)', 'var(--avatar-5)']
 
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter((word) => word && !word.endsWith('.'))

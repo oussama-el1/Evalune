@@ -25,15 +25,15 @@ export function MapRadius({
   return (
     <svg
       viewBox="0 0 400 240"
-      className={`w-full rounded-lg border border-line bg-[#EEF1EF] ${className}`}
+      className={`w-full rounded-lg border border-line bg-[var(--map-ground)] ${className}`}
       role="img"
       aria-label={ariaDesc}
     >
-      <g id="map-streets" stroke="#fff" strokeWidth="10">
+      <g id="map-streets" stroke="var(--map-street)" strokeWidth="10">
         <path d="M0 70h400M0 170h400M120 0v240M290 0v240" />
         <path d="M0 230L400 20" strokeWidth="6" />
       </g>
-      <g id="map-blocks" fill="#E1E6E3">
+      <g id="map-blocks" fill="var(--map-block)">
         <rect x="140" y="88" width="60" height="62" />
         <rect x="214" y="90" width="60" height="30" />
         <rect x="214" y="128" width="60" height="26" />
@@ -58,14 +58,14 @@ export function MapRadius({
           d="M0 0c-8-10-12-15-12-21a12 12 0 0 1 24 0c0 6-4 11-12 21z"
           fill="var(--evergreen)"
         />
-        <circle cy="-21" r="4" fill="#fff" />
+        <circle cy="-21" r="4" fill="var(--surface)" />
       </g>
       {student && (
         <g id="map-student" transform={`translate(${200 + student.dx} ${120 + student.dy})`}>
           <circle
             r="7"
             fill={student.inside ? 'var(--leaf)' : 'var(--oxide)'}
-            stroke="#fff"
+            stroke="var(--surface)"
             strokeWidth="2"
           />
           <circle

@@ -109,10 +109,10 @@
 }
 
 .dark {
-    --chart-1: #7fc2ae;
-    --chart-2: #2e8060;
-    --chart-3: #f2b705;
-    --chart-4: #e06a5c;
+    --chart-1: var(--evergreen);
+    --chart-2: #3e9a76;
+    --chart-3: var(--signal);
+    --chart-4: var(--oxide);
 }
 
 .analytics-filters {
