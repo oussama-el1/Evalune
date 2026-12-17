@@ -104,7 +104,7 @@ export function AdminStatistics() {
   const fieldErrors = error instanceof ApiError && error.status === 422 ? error.fieldErrors : {}
 
   return (
-    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7">
+    <div className="w-full min-w-0">
       <PageHeader
         eyebrow="Overview"
         title="Platform statistics"

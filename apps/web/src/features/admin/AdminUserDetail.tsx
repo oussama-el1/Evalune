@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router';
 
 
 import {
-  ACTIONS_LABELS,
+  auditActionLabel,
   deleteUser,
   getAdminUser,
   restoreUser,
@@ -16,6 +16,11 @@ import { StatusChip } from './AdminUsersList'
 import { NotFoundPage } from '../public/SystemPages';
 import { Avatar, Icon } from '@evalune/ui'
 import { formatAuditTime } from '@evalune/contracts';
+
+/** "17 December 2026" */
+function formatLongDate(value: string): string {
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+}
 
 function formatSuspensionDate(value: string): string {
   const parsed = new Date(value)
@@ -310,7 +315,7 @@ export function AdminUserDetail()
     if (isLoading)
     {
       return (
-        <div className="min-h-screen bg-[var(--canvas)] p-8 text-[14px] text-[var(--muted)]">
+        <div role="status" className="text-[14px] text-[var(--muted)]">
           Loading user details...
         </div>
       );
@@ -323,7 +328,7 @@ export function AdminUserDetail()
 
   return (
     /* 1. Page Background Wrapper */
-    <div className="min-h-screen bg-[var(--canvas)] p-8">
+    <div className="w-full min-w-0">
       {/* 2. Full-Width Header */}
       <header className="mb-6">
         <nav aria-label="user_page_info" className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
@@ -509,7 +514,7 @@ export function AdminUserDetail()
               {user.activity.map((item, idx) => (
                 <li key={idx} className="flex items-center gap-6 px-5 py-3.5 hover:bg-[var(--surface-2)]">
                   <span className="shrink-0 font-mono text-[12px] text-[var(--muted)] whitespace-nowrap">{formatAuditTime(item.timestamp)}</span>
-                  <span className="text-[var(--graphite)]">{ACTIONS_LABELS[item.text] ?? item.text}</span>
+                  <span className="text-[var(--graphite)]">{auditActionLabel(item.text)}</span>
                 </li>
               ))}
             </ul>
@@ -573,8 +578,18 @@ export function AdminUserDetail()
               {/* Status Badge Row */}
               <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
                 <span className="text-[var(--muted)]">Status</span>
-                <StatusChip status={user.status} />
+                <StatusChip status={user.status} emailVerified={user.emailVerified} />
               </div>
+              <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
+                <span className="text-[var(--muted)]">Email</span>
+                <span className="font-medium text-[var(--graphite)]">{user.emailVerified ? 'Verified' : 'Not verified yet'}</span>
+              </div>
+              {user.createdAt && (
+                <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
+                  <span className="text-[var(--muted)]">Joined</span>
+                  <time dateTime={user.createdAt} className="font-medium text-[var(--graphite)]">{formatLongDate(user.createdAt)}</time>
+                </div>
+              )}
               {user.status.toLowerCase() === 'suspended' && user.suspendReason && (
                 <div className="flex items-start justify-between gap-4 border-t border-[var(--line)] pt-3">
                   <span className="shrink-0 text-[var(--muted)]">Reason</span>

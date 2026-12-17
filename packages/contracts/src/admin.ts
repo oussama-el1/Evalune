@@ -76,6 +76,7 @@ export interface AdminUserSummary {
   lastSeenAt: string | null
   status: UserStatus
   createdAt: string
+  emailVerified: boolean
 }
 
 export interface AdminUsersPageResponse {

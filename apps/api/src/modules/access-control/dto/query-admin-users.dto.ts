@@ -11,11 +11,11 @@ const USER_STATUSES : UserStatus[] = ['active', 'suspended']
 
 const AUTH_PROVIDERS  = ['email', 'google', 'forty_two'] as const satisfies readonly ('email' | OAuthProvider)[]
 
-type sortFields = 'name' | 'lastSeenAt'
+export type AdminUserSortField = 'name' | 'lastSeenAt' | 'createdAt'
 type sortDir = 'asc' | 'desc'
 
 
-const SORT_FIELDS : sortFields[] = ['name', 'lastSeenAt']
+const SORT_FIELDS : AdminUserSortField[] = ['name', 'lastSeenAt', 'createdAt']
 
 const SORT_DIRS  : sortDir[] = ['asc', 'desc']
 
@@ -49,11 +49,12 @@ export class QueryAdminUsersDto
 
      @IsOptional()
      @IsIn(SORT_FIELDS)
-    sortBy ?: sortFields = 'name'
+    sortBy : AdminUserSortField = 'createdAt'
 
+    /** Defaults to newest first for dates and A to Z for names. */
     @IsOptional()
     @IsIn(SORT_DIRS)
-    sortDir ?: sortDir = 'asc'
+    sortDir ?: sortDir
 
     @IsOptional()
     @Type(() => Number)

@@ -5074,7 +5074,9 @@ paths:
           enum:
           - name
           - lastSeenAt
-          default: name
+          - createdAt
+          default: createdAt
+        description: Ties are ordered by id, so a user never shows on two pages. Users never seen come last when sorting by lastSeenAt.
       - name: sortDir
         in: query
         required: false
@@ -5083,7 +5085,7 @@ paths:
           enum:
           - asc
           - desc
-          default: asc
+        description: Default desc (newest first) for createdAt and lastSeenAt, asc (A to Z) for name.
       - name: page
         in: query
         required: false
@@ -7498,6 +7500,7 @@ components:
       - lastSeenAt
       - status
       - createdAt
+      - emailVerified
       properties:
         id:
           type: string
@@ -7533,6 +7536,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        emailVerified:
+          type: boolean
+          description: False until the user confirms their email address.
     AdminUsersPageResponse:
       type: object
       required:
