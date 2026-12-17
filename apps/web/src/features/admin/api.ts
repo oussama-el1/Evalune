@@ -55,6 +55,7 @@ export interface AdminUser {
   suspendedAt?: string | null
   suspendReason?: string | null
   createdAt?: string,
+  emailVerified?: boolean
   activity ?: Array<Record<string, string>>
 }
 
@@ -88,7 +89,27 @@ export const ACTIONS_LABELS : Record<string , string> = {
   'organization.suspended': 'Suspended organization',
   'organization.restored': 'Reactivated organization',
   'exam.integrity_policy_updated' : 'Exam integrity policy updated',
-  'exam.location_rule_updated' : 'Exam location rule updated'
+  'exam.location_rule_updated' : 'Exam location rule updated',
+  'user.first_admin_created': 'Created first admin',
+  'organization.created': 'Created organization',
+  'exam.created': 'Created exam',
+  'exam.updated': 'Edited exam',
+  'exam.published': 'Published exam',
+  'exam.opened': 'Opened exam',
+  'exam.closed': 'Closed exam',
+  'exam.in_review': 'Exam in review',
+  'exam.cancelled': 'Cancelled exam',
+  'grading.results_published': 'Published results',
+  'integrity.case_escalated': 'Escalated integrity case',
+  'integrity.decision_recorded': 'Recorded integrity decision',
+}
+
+/** "exam.questions_replaced" → "Exam questions replaced" for actions without a written label. */
+export function auditActionLabel(action: string): string {
+  const known = ACTIONS_LABELS[action]
+  if (known) return known
+  const words = action.replace(/[._]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export interface AdminAuditEvent {
@@ -163,12 +184,16 @@ export interface AdminDashboardStats {
   alertsByType: DashboardAlertPoint[]
 }
 
+export type AdminUserSortField = 'name' | 'lastSeenAt' | 'createdAt'
+export type AdminUserStatusFilter = UserStatus | 'unverified'
+export type AdminUserProvider = 'email' | 'google' | 'forty_two'
+
 export interface UserFilterParams {
   search?: string
-  role?: string
-  status?: string
-  provider?: string
-  sortBy?: 'name' | 'lastSeenAt'
+  role?: PlatformRole
+  status?: AdminUserStatusFilter
+  provider?: AdminUserProvider
+  sortBy?: AdminUserSortField
   sortDir?: 'asc' | 'desc'
   page?: number
   pageSize?: number
@@ -248,13 +273,12 @@ function mapAdminUserDetail(u: AdminUserDetailResponse): AdminUser {
       since: new Date(m.since).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
     })),
     provider: u.provider === 'forty_two' ? '42' : u.provider === 'google' ? 'Google' : 'Email',
-    lastSeenAt: u.lastSeenAt
-      ? new Date(u.lastSeenAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-      : 'Never',
+    lastSeenAt: u.lastSeenAt ? formatShortDate(u.lastSeenAt) : 'Never',
     status: u.status,
     suspendedAt: u.suspendedAt,
     suspendReason: u.suspendReason,
     createdAt: u.createdAt,
+    emailVerified: u.emailVerified,
     activity: u.activity,
   }
 }
@@ -284,47 +308,51 @@ export function getAdminStatistics(filters: PlatformStatisticsFilters = {}): Pro
 }
 
 /** GET /admin/users */
-export async function getAdminUsersPage(params?: UserFilterParams): Promise<AdminUsersPage>
+export async function getAdminUsersPage(params: UserFilterParams = {}): Promise<AdminUsersPage>
 {
-  const search = new URLSearchParams();
-  if (params?.page) search.set('page', String(params.page))
-  if (params?.pageSize) search.set('pageSize', String(params.pageSize))
-  if (params?.search)
-      search.set('q', params.search);
-  if (params?.role && !params.role.startsWith('All'))
-      search.set('role', params.role.toLowerCase())
-  if (params?.status && !params.status.startsWith('All'))
-    {
-       if (params.status.toLowerCase().startsWith('pending'))
-            search.set('emailVerified', 'false')
-        else
-          search.set('status', params.status.toLowerCase())
-    }
-
-  if (params?.provider && !params.provider.startsWith('All'))
-    search.set('provider' , params.provider === '42' ? 'forty_two' : params.provider.toLowerCase())
-  if (params?.sortBy)
-      search.set('sortBy', params.sortBy)
-  if (params?.sortDir)
-      search.set('sortDir', params.sortDir)
-
-  const query = search.toString();
-
-  const res = await api<AdminUsersPageResponse>(query ? `/admin/users?${query}` : '/admin/users')
-   const items = res.items.map((u) => ({
+  const res = await api<AdminUsersPageResponse>(`/admin/users?${adminUsersQuery(params)}`)
+  const items = res.items.map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,
     avatarUrl: u.avatarUrl,
     role: u.role,
     orgs: u.orgs,
-    provider: u.provider === 'forty_two' ? '42' as const : u.provider === 'google' ? 'Google' as const : 'Email' as const,
-    lastSeenAt: u.lastSeenAt ? new Date(u.lastSeenAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Never',
+    provider: providerLabel(u.provider),
+    lastSeenAt: u.lastSeenAt ? formatShortDate(u.lastSeenAt) : 'Never',
     status: u.status,
     createdAt: u.createdAt,
+    emailVerified: u.emailVerified,
   }))
 
-  return {items , meta : res.meta}
+  return { items, meta: res.meta }
+}
+
+function adminUsersQuery(params: UserFilterParams): string {
+  const search = new URLSearchParams()
+  if (params.page) search.set('page', String(params.page))
+  if (params.pageSize) search.set('pageSize', String(params.pageSize))
+  if (params.search) search.set('q', params.search)
+  if (params.role) search.set('role', params.role)
+  if (params.status === 'unverified') search.set('emailVerified', 'false')
+  else if (params.status) search.set('status', params.status)
+  if (params.provider) search.set('provider', params.provider)
+  if (params.sortBy) search.set('sortBy', params.sortBy)
+  if (params.sortDir) search.set('sortDir', params.sortDir)
+  return search.toString()
+}
+
+function providerLabel(provider: AdminUserProvider): AdminUser['provider'] {
+  if (provider === 'forty_two') return '42'
+  if (provider === 'google') return 'Google'
+  return 'Email'
+}
+
+/** "17 Dec", with the year only when it is not the current one. */
+export function formatShortDate(iso: string): string {
+  const date = new Date(iso)
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })
 }
 
 export async function getAdminUsers(params?: UserFilterParams): Promise<AdminUser[]> {
@@ -456,7 +484,7 @@ export async function getAdminAuditEventsPage(params ?: AuditEventFilterParams) 
       id: row.id,
       timestamp: formatAuditTime(row.createdAt),
       actor: (row.details as any)?.actorName  ?? row.actorId ?? 'System',
-      action: ACTIONS_LABELS[row.action] ?? row.action,
+      action: auditActionLabel(row.action),
       target:(row.details as any)?.targetName ??  row.targetId ?? row.targetType,
       detail: formatAuditDetail(row.details)
     }

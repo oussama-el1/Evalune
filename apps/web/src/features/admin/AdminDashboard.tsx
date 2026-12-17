@@ -22,12 +22,15 @@ import {
   getAdminAuditEvents,
   getAdminDashboardStats,
   getAdminOrganizations,
+  getAdminUsersPage,
   type AdminAuditEvent,
+  type AdminUser,
   type AdminDashboardStats,
   type AdminOrganization,
   type DashboardAlertPoint,
   type DashboardTimeRange,
 } from './api'
+import { NewestAccounts } from './NewestAccounts'
 
 const TIME_RANGES: readonly DashboardTimeRange[] = [
   '7 days',
@@ -365,6 +368,7 @@ export function AdminDashboard() {
   const [stats, setStats] = useState<AdminDashboardStats | null>(null)
   const [recentAudit, setRecentAudit] = useState<AdminAuditEvent[]>([])
   const [attentionOrgs, setAttentionOrgs] = useState<AdminOrganization[]>([])
+  const [newestUsers, setNewestUsers] = useState<AdminUser[]>([])
   const [isStatsLoading, setIsStatsLoading] = useState<boolean>(true)
   const [statsError, setStatsError] = useState<string | null>(null)
   const [listsError, setListsError] = useState<string | null>(null)
@@ -405,13 +409,15 @@ export function AdminDashboard() {
     async function loadLists() {
       try {
         if (!refresh) setListsError(null)
-        const [auditEvents, organizations] = await Promise.all([
+        const [auditEvents, organizations, newest] = await Promise.all([
           getAdminAuditEvents({ page: 1, pageSize: 4 }),
           getAdminOrganizations({page : 1 , pageSize : 4 , status : 'suspended' }),
+          getAdminUsersPage({ page: 1, pageSize: 5, sortBy: 'createdAt', sortDir: 'desc' }),
         ])
         if (cancelled) return
         setRecentAudit(auditEvents)
         setAttentionOrgs(organizations)
+        setNewestUsers(newest.items)
         setListsError(null)
       } catch {
         if (!cancelled && !refresh) {
@@ -464,7 +470,7 @@ export function AdminDashboard() {
   }, [range, reload])
 
   return (
-    <div className="w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-7 font-[var(--font-sans)]">
+    <div className="w-full min-w-0">
       {/* ── Page Header & Time Range Toggle ─────────────────────────────── */}
       <header className="mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -620,8 +626,20 @@ export function AdminDashboard() {
         </DashboardPanel>
       </div>
 
-      {/* ── Recent Activity & Organizations Needing Attention ───────────── */}
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      {/* ── Newest Accounts, Recent Activity & Organizations Needing Attention ── */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]">
+        <DashboardPanel
+          title="Newest accounts"
+          pad={false}
+          actions={
+            <LinkButton size="sm" variant="tertiary" to="/admin/users">
+              View all
+            </LinkButton>
+          }
+        >
+          <NewestAccounts users={newestUsers} />
+        </DashboardPanel>
+
         <DashboardPanel
           title="Recent activity"
           pad={false}
@@ -660,7 +678,7 @@ export function AdminDashboard() {
                     </span>
                   </span>
                   <span title={event.id} className="cursor-help font-mono text-[13px] leading-[18px] text-[var(--muted)]">
-                    {`AUD-${event.id.length > 10 ? event.id.slice(0, 5) : event.id}…`}
+                    {`AUD-${event.id.slice(-6).toUpperCase()}`}
                   </span>
                 </li>
               ))}

@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common'
 import { AppError } from '../../common/errors/app-error'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../files/files.service'
-import { QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
+import { AdminUserSortField, QueryAdminUsersDto } from '../access-control/dto/query-admin-users.dto'
 import { Prisma } from '../../generated/prisma/client'
 import { AuditService } from '../access-control/audit.service'
 import { PatchAdminUserDto } from '../access-control/dto/patch-admin-user.dto'
@@ -10,6 +10,17 @@ import type { AdminUserDetailResponse, AdminUsersPageResponse, PlatformRole, Adm
 import { UsersService } from './users.service'
 import { ExamsService } from '../exams/exams.service'
 
+
+/** Dates sort newest first and names A to Z unless the query says otherwise. */
+function adminUserOrder(field: AdminUserSortField, dir?: Prisma.SortOrder): Prisma.UserOrderByWithRelationInput[] {
+  const direction = dir ?? (field === 'name' ? 'asc' : 'desc')
+  // The id breaks ties, so a row never shows on two pages.
+  const tieBreak = { id: direction }
+  if (field === 'lastSeenAt') {
+    return [{ lastSeenAt: { sort: direction, nulls: 'last' } }, tieBreak]
+  }
+  return [{ [field]: direction }, tieBreak]
+}
 
 /** Service for users */
 @Injectable()
@@ -59,7 +70,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         where,
         skip,
         take: query.pageSize,
-        orderBy: { [query.sortBy ?? 'name']: query.sortDir },
+        orderBy: adminUserOrder(query.sortBy, query.sortDir),
         select: {
           id: true,
           name: true,
@@ -68,6 +79,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
           status: true,
           lastSeenAt: true,
           createdAt: true,
+          emailVerifiedAt: true,
           avatarFileId: true,
           memberships: {
             select: { organization: { select: { name: true } } },
@@ -93,6 +105,7 @@ async adminSearch(query: QueryAdminUsersDto): Promise<AdminUsersPageResponse>
         provider: (u.oauthIdentities[0]?.provider ?? 'email') as 'email' | 'google' | 'forty_two',
         lastSeenAt: u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
         createdAt: u.createdAt.toISOString(),
+        emailVerified: u.emailVerifiedAt !== null,
       }))
 
     return {
